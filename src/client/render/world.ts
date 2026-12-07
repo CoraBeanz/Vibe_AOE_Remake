@@ -1271,10 +1271,11 @@ export class WorldRenderer implements WorldView {
         if (blobs) this.blob(x + 0.05, z - 0.04, UNITS[e.type].radius * 1.4 + 0.1);
         const maxHp = maxHpOf(state, e);
         // What belongs to nobody is nobody's enemy: its ring and its bar are the yellow of neutral things.
+        // The bar of a wild creature grows with it: a little wider than a soldier's, up to the great beast's.
         const wild = e.owner < 0;
         if (selected) this.ring(x, z, UNITS[e.type].radius * 1.7 + 0.12, e.owner === f.localPlayer ? 0x7dff8a : mine || wild ? 0xffe066 : 0xff5a4d);
         if (selected || e.hp < maxHp) {
-          this.bars.push({ x, y: model.height * UNIT_SCALE + 0.15, z, frac: e.hp / maxHp, w: wild ? 64 : 26, kind: wild ? 2 : mine ? 0 : 1, rank: e.rank });
+          this.bars.push({ x, y: model.height * UNIT_SCALE + 0.15, z, frac: e.hp / maxHp, w: wild ? Math.round(Math.max(32, Math.min(64, UNITS[e.type].radius * 56))) : 26, kind: wild ? 2 : mine ? 0 : 1, rank: e.rank });
         }
       } else {
         if (e.x + e.size < minX || e.x - e.size > maxX || e.y + e.size < minZ || e.y - e.size > maxZ) continue;

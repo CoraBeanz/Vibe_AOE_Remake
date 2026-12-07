@@ -363,18 +363,53 @@ function makeBuildings(): Record<string, BuildingModel> {
     done('cairn', b, t, 2.4);
     out.cairn.turns = true;
   }
-  // PLACEHOLDERS: the den of a guarded camp (2x2) and a stone of its ring (1x1), until they have models of their own.
+  // Den (2x2): the burrow of a guarded camp. A low mound of earth and piled stones with a small standing stone
+  // on top, a dark mouth framed by two uprights and a lintel, and the hoard its guards keep beside it: a heap
+  // of gold with a jewel on it, crates and a sack.
   {
+    const moss = 0x64803d;
     const b = new GeoBuilder();
     const t = new GeoBuilder(1);
-    b.cyl(0.9, 1.0, 0.9, 0, 0.45, 0, C.stoneDark, 8);
-    done('den', b, t, 1.2);
+    // Earth and the mound, set back so that the mouth stands in front of it.
+    b.taper(1.5, 1.5, 1.22, 1.22, 0.12, 0, 0.06, 0, C.soil);
+    b.taper(1.36, 1.36, 1.1, 1.1, 0.12, 0, 0.06, 0, shade(C.soil, 0.94), Math.PI / 4);
+    b.taper(1.45, 1.25, 0.9, 0.75, 0.6, 0, 0.42, -0.2, shade(C.soil, 0.82));
+    b.taper(1.1, 1.1, 0.7, 0.7, 0.5, 0, 0.37, -0.35, shade(C.soil, 0.76), Math.PI / 4);
+    // Boulders heaped against it, and on top.
+    b.box(0.5, 0.45, 0.42, -0.62, 0.3, -0.3, C.stoneDark, 0.4, 0, 0.12);
+    b.box(0.46, 0.4, 0.4, 0.6, 0.28, -0.42, C.stone, -0.5, 0.1, -0.1);
+    b.box(0.38, 0.3, 0.34, 0.24, 0.84, -0.3, C.stone, 0.6, 0.08, 0.1);
+    b.box(0.32, 0.26, 0.3, -0.26, 0.82, -0.42, C.stoneDark, -0.3, 0, 0.15);
+    b.taper(0.26, 0.22, 0.16, 0.13, 0.42, -0.02, 1.0, -0.36, C.stoneLight, 0, -0.06, 0.08);
+    b.box(0.6, 0.04, 0.4, 0.02, 0.73, -0.12, moss, 0.2);
+    // The mouth: two uprights, a lintel with moss on it, and the dark beyond.
+    b.box(0.2, 0.55, 0.24, -0.33, 0.395, 0.52, C.stoneDark, 0.12);
+    b.box(0.2, 0.52, 0.24, 0.33, 0.38, 0.52, C.stone, -0.12);
+    b.box(0.92, 0.16, 0.3, 0, 0.74, 0.5, C.stoneLight, 0, 0, 0.04);
+    b.box(0.46, 0.03, 0.2, -0.12, 0.83, 0.48, moss);
+    b.plate(0.48, 0.52, 0, 0.38, 0.5, 0x17120e);
+    // The hoard: a heap of gold with a red jewel, coins spilt about it, two crates, a sack.
+    b.cone(0.27, 0.22, 0.64, 0.23, 0.6, C.gold, 6);
+    b.gem(0.06, 0.66, 0.34, 0.6, C.berry, 1.3);
+    b.gem(0.07, 0.44, 0.15, 0.8, C.gold, 0.5);
+    b.box(0.26, 0.24, 0.26, 0.76, 0.24, 0.1, C.wood, 0.3);
+    b.box(0.2, 0.18, 0.2, 0.36, 0.2, 0.84, C.woodLight, -0.4, 0, 0.12);
+    b.taper(0.22, 0.22, 0.13, 0.13, 0.26, -0.64, 0.25, 0.58, C.cloth, 0.3);
+    b.box(0.08, 0.06, 0.08, -0.64, 0.41, 0.58, C.leather, 0.3);
+    done('den', b, t, 1.25);
   }
+  // Den Stone (1x1): one of the ring round a den. A squat, rough boulder with a smaller one against it, low on a
+  // pad of moss; lower and rougher than the lair's tall standing stones, and turned at random like them.
   {
     const b = new GeoBuilder();
     const t = new GeoBuilder(1);
-    b.box(0.5, 0.9, 0.4, 0, 0.45, 0, C.stone);
-    done('denstone', b, t, 1.1);
+    b.taper(0.72, 0.6, 0.56, 0.48, 0.06, 0, 0.03, 0, 0x64803d, 0.3);
+    b.taper(0.5, 0.42, 0.36, 0.3, 0.7, -0.06, 0.37, -0.03, C.rock, 0.2, 0.05, -0.07);
+    b.taper(0.34, 0.28, 0.2, 0.17, 0.2, -0.1, 0.8, -0.01, C.rockDark, 0.6, 0.05, -0.1);
+    b.box(0.3, 0.32, 0.28, 0.24, 0.16, 0.17, C.stone, -0.6, 0.12, 0.2);
+    b.box(0.18, 0.03, 0.15, -0.11, 0.9, 0, 0x64803d, 0.6, 0.05, -0.1);
+    done('denstone', b, t, 0.95);
+    out.denstone.turns = true;
   }
   return out;
 }

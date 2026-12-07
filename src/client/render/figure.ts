@@ -40,7 +40,10 @@ export interface Figure {
   flat: boolean;
   /** Height of the health bar above the ground, in model units. */
   height: number;
-  /** How it carries itself: a walker flinches and leans, a rider less, an engine hardly at all, a great beast not at all. */
+  /**
+   * How it carries itself: a walker flinches and leans, a rider less (and so does a creature on four legs that
+   * is no bigger than a horse: a camp's guard), an engine hardly at all, a great beast not at all.
+   */
   kind: 'foot' | 'rider' | 'engine' | 'beast';
   /** Ground the figure covers in one pass of its walk clip, in model units, so that feet and wheels do not slide. */
   stride: number;
