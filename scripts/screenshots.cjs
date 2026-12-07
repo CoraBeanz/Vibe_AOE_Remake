@@ -16,7 +16,7 @@
 //
 // Scenes: battle (hero.jpg, battle.jpg, siege.jpg, town.jpg), maps (map-<type>.jpg),
 //         screens (skirmish.jpg, lobby.jpg; the lobby needs the game server),
-//         keepfall (keepfall.jpg), units (units.jpg).
+//         keepfall (keepfall.jpg), beast (lair.jpg, beast.jpg), units (units.jpg).
 // Environment: BASE (default http://localhost:5173), OUT (default docs/images),
 //              SCALE (device pixels per CSS pixel, default 1.5: 1920 x 1080 pictures), SEED (default 7).
 //
@@ -76,7 +76,8 @@ async function look(page, x, y, dist) {
 async function hud(page, on) {
   await page.evaluate((on) => {
     const h = document.querySelector('.hud');
-    if (h) h.style.visibility = on ? '' : 'hidden';
+    // Opacity, not visibility: a part that sets its own visibility (the bar of an age on its way) would stay in the picture.
+    if (h) h.style.opacity = on ? '' : '0';
     const a = document.querySelector('.hud .alerts');
     if (a) a.style.visibility = 'hidden';
   }, on);
@@ -296,6 +297,51 @@ async function sceneKeepfall(browser) {
   await page.context().close();
 }
 
+/**
+ * lair.jpg and beast.jpg: the great beast in a 4v4 that bots play, with the
+ * whole map shown. The first is its lair while it sleeps, close up. The second
+ * is taken just after it has woken, with the beast selected as a click on it
+ * would, so that the picture has its chip in the top bar, its panel and the
+ * ring on the minimap.
+ */
+async function sceneBeast(browser) {
+  log('beast: the lair at the middle of a 4v4 on Highgrass Steppe');
+  const page = await openGame(browser, `teams=4v4&level=3&seed=${SEED}&map=steppe&reveal=1`);
+  const lair = await page.evaluate(() => {
+    const b = window.__hm.session.state.beast;
+    return b.on ? { x: b.x, y: b.y, hx: b.hx, hy: b.hy, due: b.due } : null;
+  });
+  if (!lair) {
+    log('  no pictures: this match has no great beast.');
+    await page.context().close();
+    return;
+  }
+  // Asleep: half way to the minute it wakes, from close by.
+  await ff(page, Math.round(lair.due / 2));
+  await hud(page, false);
+  await look(page, (lair.x + lair.hx) / 2, (lair.y + lair.hy) / 2 + 1, 17);
+  await snap(page, 'lair');
+  // Awake: run to the tick it wakes and a little past, then give the picture the seconds it takes to get up.
+  const tick = await page.evaluate(() => window.__hm.session.state.tick);
+  await ff(page, lair.due - tick + 40);
+  const awake = await page.evaluate(() => {
+    const s = window.__hm.session;
+    const e = s.state.rt.byId.get(s.state.beast.id);
+    if (!e || e.dead || s.state.beast.due > 0) return false;
+    s.select([e]);
+    return true;
+  });
+  if (awake) {
+    await hud(page, true);
+    // A little south of the ring's middle, which lifts the ring clear of the panels along the bottom.
+    await look(page, lair.x, lair.y + 3.2, 30);
+    await snap(page, 'beast');
+  } else {
+    log('  no picture of the beast awake: it was not in its lair when it should have woken.');
+  }
+  await page.context().close();
+}
+
 /** units.jpg: every unit's figure once, standing ready, as the figure lab draws them. */
 async function sceneUnits(browser) {
   log('units: the line-up of the figure lab');
@@ -310,7 +356,7 @@ async function sceneUnits(browser) {
   await page.context().close();
 }
 
-const SCENES = { battle: sceneBattle, maps: sceneMaps, screens: sceneScreens, keepfall: sceneKeepfall, units: sceneUnits };
+const SCENES = { battle: sceneBattle, maps: sceneMaps, screens: sceneScreens, keepfall: sceneKeepfall, beast: sceneBeast, units: sceneUnits };
 
 (async () => {
   const names = process.argv.slice(2);

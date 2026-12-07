@@ -1400,7 +1400,8 @@ export class WorldRenderer implements WorldView {
   private ring(x: number, z: number, r: number, color: number): void {
     this.m1.makeScale(r, 1, r);
     this.m1.setPosition(x, 0.05, z);
-    this.ringPool.add(this.m1, color);
+    // A great body takes the thin ring of the buildings: the units' ring grown to its size would be a fat band.
+    (r > 1.4 ? this.bRingPool : this.ringPool).add(this.m1, color);
   }
 
   private blob(x: number, z: number, r: number): void {
