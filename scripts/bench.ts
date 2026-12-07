@@ -15,12 +15,15 @@
 //   factions=a,b,..  faction key per player (default: cycles through all factions)
 //   pop=200          population cap
 //   res=1            starting resources: 0 low, 1 standard, 2 high
+//   mode=keepfall    game mode (a MODES key; default standard). Keepfall progress lines show keeps instead of villagers,
+//                    and keeps lost, razed and raised are listed as they happen
 //   every=2          minutes between progress lines (0 = none)
 //   quiet=1          only print the final summary
 //
 // Examples:
 //   npx tsx scripts/bench.ts 2 40 steppe 7 3,3
 //   npx tsx scripts/bench.ts 8 60 gloamwood 11 3,3,3,3,2,2,2,2 teams=4v4
+//   npx tsx scripts/bench.ts 8 40 steppe 11 3,3,3,3,3,3,3,3 teams=4v4 mode=keepfall
 //
 // Timing: "wall" figures are wall-clock time, so on a machine that is busy with other work they
 // are inflated, the worst tick most of all. "cpu" is the processor time the run itself used
@@ -51,6 +54,8 @@ cfg.seed = seed;
 cfg.mapType = mapType;
 if (opts.pop) cfg.popCap = Number(opts.pop);
 if (opts.res) cfg.startRes = Number(opts.res);
+if (opts.mode) cfg.mode = opts.mode;
+const keepfall = opts.mode === 'keepfall';
 cfg.players = [];
 const teamOf: number[] = [];
 if (teamSizes) teamSizes.forEach((size, t) => { for (let i = 0; i < size; i++) teamOf.push(t); });
@@ -65,7 +70,7 @@ for (let i = 0; i < nPlayers; i++) {
 }
 const state = createGame(cfg);
 const teamLabel = teamSizes ? teamSizes.join('v') : 'free-for-all';
-console.log(`map ${state.map.w}x${state.map.h} ${state.map.type}, ${nPlayers} bots (${teamLabel}), up to ${minutes} min, seed ${seed}`);
+console.log(`map ${state.map.w}x${state.map.h} ${state.map.type}, ${nPlayers} bots (${teamLabel}), up to ${minutes} min, seed ${seed}${keepfall ? ', Keepfall' : ''}`);
 const ticks = minutes * 60 * 20;
 const min = (t: number) => (t / 1200).toFixed(2);
 let worst = 0;
@@ -84,12 +89,16 @@ for (let i = 0; i < ticks && state.winner === -1; i++) {
     for (const ev of state.events) {
       if (ev.t === 'age') console.log(`  ${min(state.tick)}m P${ev.owner} reached ${AGE_NAMES[ev.age]}`);
       else if (ev.t === 'defeat') console.log(`  ${min(state.tick)}m P${ev.player} defeated`);
+      else if (ev.t === 'spoils') console.log(`  ${min(state.tick)}m P${ev.player} razed a keep`);
+      else if (keepfall && ev.t === 'built' && ev.type === 'keep') console.log(`  ${min(state.tick)}m P${ev.owner} finished raising a keep`);
+      else if (keepfall && ev.t === 'death' && ev.type === 'keep') console.log(`  ${min(state.tick)}m P${ev.owner} lost a keep`);
     }
   }
   if (!quiet && every > 0 && state.tick % (20 * 60 * every) === 0) {
     const line = state.players.map((p) => {
       let u = 0, b = 0, v = 0;
       for (const e of state.ents) if (e.owner === p.id) { if (e.k === K_UNIT) { u++; if (e.type === 'villager') v++; } else if (e.k === K_BUILDING) b++; }
+      if (keepfall) return `P${p.id}[${AI_NAMES[p.ai]} ${AGE_NAMES[p.age].split(' ')[0]} k${b} a${u} pop ${p.pop}/${p.popCap} kills ${p.score.kills}${p.defeated ? ' DEAD' : ''}]`;
       return `P${p.id}[${AI_NAMES[p.ai]} ${AGE_NAMES[p.age].split(' ')[0]} v${v} a${u - v} b${b} res ${p.res.map((r) => Math.round(r)).join('/')}${p.defeated ? ' DEAD' : ''}]`;
     }).join(' ');
     console.log(`${String(state.tick / 1200).padStart(4)}m ents=${state.ents.length} ${line}`);

@@ -59,6 +59,12 @@ Hearthmarch is made in the spirit of the classic medieval "ages" strategy games,
 
 Teammates start side by side, and every player gets the same starting resources.
 
+### Keepfall, the battle mode
+
+<p align="center"><img src="docs/images/keepfall.jpg" alt="Keepfall: two enemy armies storm the player's keep while an ally comes to its aid. The top bar counts keeps, kills, spoils and soldiers, and the command card picks which soldier the keep musters" width="100%"></p>
+
+For a fight without an economy, choose **Keepfall** under Mode in the skirmish setup or in a room. Every player starts with a keep that musters soldiers by itself, and you only pick which kind. Kills bring the ages, Waystones speed the muster, and keeps fall to rams. Razing a keep pays for raising one of your own; lose your last keep and you are out.
+
 ### What is in it
 
 - **Economy:** villagers gather food, wood, gold and stone and carry them to drop-off buildings; houses raise the population limit; farms never run out.
@@ -69,8 +75,9 @@ Teammates start side by side, and every player gets the same starting resources.
 - **Waystones:** standing stones that give gold and vision to whoever holds them.
 - **Market and tribute:** sell food, wood and stone for gold or buy them back on one price list the whole match shares and every trade moves; send resources to an ally for a fee.
 - **Ways to win:** conquest, and two endings a match can switch on: Concord (hold most Waystones through a countdown that everyone sees) and a time limit decided on score.
+- **Keepfall:** the battle mode above, a match of keeps and armies with no villagers at all. Bots play it at all four levels.
 - **Bots** at four levels (Easy, Medium, Hard, Brutal). They act only through the same commands a player has and get no free resources. From Medium up they pick one enemy as a team, come to an ally's aid, trade at the Market and resign a lost game.
-- **Multiplayer:** rooms, teams, chat, pause, reconnect, spectators. One deterministic simulation runs on every player's machine and on the server, which compares them and repairs a client that drifts.
+- **Multiplayer:** rooms, teams, chat, pause, reconnect, spectators. When a player's connection drops, a bot holds their seat within seconds and hands it back the moment they return, so nobody's team plays a town short. One deterministic simulation runs on every player's machine and on the server, which compares them and repairs a client that drifts.
 
 ## Play it
 
@@ -86,7 +93,7 @@ npm start
 
 Then open <http://localhost:8787>. **Skirmish** starts a game against bots (the default is a 4v4 with three allied bots). **Multiplayer** opens a room with a five-letter code.
 
-<p align="center"><img src="docs/images/skirmish.jpg" alt="The skirmish setup screen: eight seats with factions and teams, three maps, starting resources, population cap and the optional endings" width="80%"></p>
+<p align="center"><img src="docs/images/skirmish.jpg" alt="The skirmish setup screen: eight seats with factions and teams, the mode, three maps, starting resources, population cap and the optional endings" width="80%"></p>
 
 ### Play with friends
 
@@ -121,7 +128,7 @@ Left click selects, right click gives the order that fits what is under the poin
 | Q W E / A S D / Z, at a Market | Sell food, wood or stone for gold / buy them with gold (Shift: five lots) / open the tribute panel |
 | Ctrl+1…9, then 1…9 | Save and recall control groups (Shift+1…9 adds the selection to a group; press a number twice to jump there) |
 | . and , | Next idle villager (Shift+. selects all idle villagers) / all military units |
-| H or Home, Space | Jump to your Great Hall / to the last alert |
+| H or Home, Space | Jump to your Great Hall (in Keepfall, your keep) / to the last alert |
 | Tab (hold) | Show the players: teams, colours, factions and ages |
 | Arrow keys, screen edges, middle-drag, mouse wheel | Move and zoom the camera |
 | Delete | Destroy the selected unit or building |
@@ -184,4 +191,4 @@ The full set of rules, with reasons, is in [CLAUDE.md](CLAUDE.md#hard-rules) and
 
 ## What is next
 
-Keepfall, a battle mode without an economy in which keeps muster soldiers by themselves (its rules are in, its bots and screens are being built); a bot that holds the seat of a player who drops out; bots that wall, fight over a Concord countdown and use stances; then campaigns and a map set in space, with more new mechanics from [docs/DESIGN_RESEARCH.md](docs/DESIGN_RESEARCH.md). [docs/ROADMAP.md](docs/ROADMAP.md) has the full list with sizes and the files each item touches.
+Bots that fight over a Concord countdown, wall their towns and use stances, and a balance pass of Keepfall. Then three ideas from the people who play it: a great beast in its lair that a team has to set out to slay for a reward everyone can see coming, small guarded camps with a modest, known prize, and heroes as an optional setting. After that, campaigns and a map set in space, with more from [docs/DESIGN_RESEARCH.md](docs/DESIGN_RESEARCH.md). [docs/ROADMAP.md](docs/ROADMAP.md) has the full list with sizes and the files each item touches.

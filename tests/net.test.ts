@@ -17,6 +17,11 @@ import { parseClientMsg, PROTOCOL_VERSION, validateCommand } from '../src/net/pr
 import type { ChatMsg, RoomState } from '../src/net/protocol';
 import { canPlace, hashState, RT_TREE, serializeState } from '../src/sim';
 import type { GameState } from '../src/sim';
+import { DEFAULT_TUNING, Room } from '../server/room';
+import type { Conn, Game, Member, Tuning } from '../server/room';
+import { Bucket } from '../server/util';
+import { deserializeState, step } from '../src/sim';
+import type { GameMsg, ServerMsg, TickMsg } from '../src/net/protocol';
 
 const FAST = {
   tickMs: 5,
@@ -1316,5 +1321,347 @@ describe('match options', () => {
       expect(state.concord).toEqual({ team: -1, since: 0 });
       expect(state.wonBy).toBe(0);
     }
+  });
+});
+
+describe('the regent: a bot holds a dropped player\'s seat', () => {
+  // The server's side of it in two parts. First the room on its own, with
+  // stand-in connections and a clock the test turns by hand (sweeps and ticks
+  // happen exactly when the test says), so the order of events is certain.
+  // Then the same story over real sockets, with real clients, a spectator
+  // and hash checks.
+
+  /** A connection that records what the server sends it. */
+  class FakeConn implements Conn {
+    static next = 1;
+    readonly id = FakeConn.next++;
+    readonly ip = '127.0.0.1';
+    member: Member | null = null;
+    room: Room | null = null;
+    readonly cmds = new Bucket(60, 30);
+    readonly chats = new Bucket(5, 0.7);
+    readonly signals = new Bucket(4, 0.5);
+    readonly lobby = new Bucket(40, 10);
+    readonly views = new Bucket(3, 0.5);
+    readonly out: ServerMsg[] = [];
+    send(msg: ServerMsg): void {
+      this.out.push(JSON.parse(JSON.stringify(msg)));
+    }
+    sendRaw(data: string): void {
+      this.out.push(JSON.parse(data));
+    }
+    close(): void {}
+    notices(): string[] {
+      return this.out.flatMap((m) => (m.t === 'chat' && m.from === '' ? [m.text] : []));
+    }
+    /**
+     * What a client would have on screen: the last snapshot it was sent, with
+     * every tick that came after it played on top, as NetDriver does.
+     */
+    replay(): GameState {
+      let at = -1;
+      this.out.forEach((m, i) => {
+        if (m.t === 'game') at = i;
+      });
+      if (at < 0) throw new Error('never sent the match');
+      const s = deserializeState((this.out[at] as GameMsg).snap);
+      for (const m of this.out.slice(at + 1)) {
+        if (m.t !== 'tick') continue;
+        const t = m as TickMsg;
+        expect(t.n).toBe(s.tick + 1);
+        step(s, (t.c ?? []).map(([p, c]) => ({ p, c })));
+      }
+      return s;
+    }
+  }
+
+  /** A room with a hand-turned clock: two players and, if asked, a spectator. */
+  function bench(t: Partial<Tuning> = {}, spectator = false) {
+    const logs: string[] = [];
+    // The room's own timer never fires during a test: every tick is called by hand.
+    const tuning: Tuning = {
+      ...DEFAULT_TUNING, tickMs: 1e6, startDelayMs: 1e6, overGraceTicks: 3, regentAfterMs: 2000, dropForfeitMs: 60000, ...t,
+    };
+    const room = new Room({ tuning, log: { info: (s) => logs.push(s), warn: (s) => logs.push(`WARN ${s}`) }, removeRoom: () => {} }, 'TESTS');
+    let now = Date.now();
+    const enter = (name: string) => {
+      const conn = new FakeConn();
+      const m = room.join(conn, name) as Member;
+      room.entered(m, true, false);
+      return { conn, m };
+    };
+    const a = enter('Avery'); // seat 0, team 1, the host
+    const b = enter('Blake'); // seat 4, team 2
+    const c = spectator ? enter('Casey') : null;
+    if (c) room.handle(c.m, { t: 'sit', seat: -1 });
+    room.handle(b.m, { t: 'ready', on: true });
+    room.handle(a.m, { t: 'start' });
+    const g = room.game as Game;
+    expect(g).not.toBeNull();
+    const tick = (n = 1) => {
+      for (let i = 0; i < n; i++) (room as unknown as { tick(g: Game): void }).tick(g);
+    };
+    /** Let `ms` pass, in sweeps of a second as the server makes them. */
+    const wait = (ms: number) => {
+      for (let left = ms; left > 0; left -= 1000) {
+        now += Math.min(1000, left);
+        room.sweep(now);
+      }
+    };
+    const drop = (who: { m: Member }) => room.detach(who.m);
+    const back = (who: { m: Member; conn: FakeConn }) => {
+      const conn = new FakeConn();
+      const m = room.resume(conn, who.m.token, false, who.m.name);
+      expect(m).toBe(who.m);
+      room.entered(who.m, true, true);
+      who.conn = conn;
+      return conn;
+    };
+    const regentCmds = () => g.pending.filter((pc) => pc.c.t === 'regent').map((pc) => [pc.p, (pc.c as { level: number }).level]);
+    return { room, g, a, b, c, tick, wait, drop, back, logs, tuning, regentCmds, dispose: () => room.dispose() };
+  }
+
+  it('leaves a seat alone when its player is back before the regent is due', () => {
+    const r = bench();
+    r.tick(10);
+    r.drop(r.b);
+    r.wait(1000);
+    r.tick(5);
+    expect(r.regentCmds()).toEqual([]);
+    r.back(r.b);
+    r.wait(3000);
+    r.tick(5);
+    expect(r.g.state.players[1]).toMatchObject({ ai: 0, regent: false });
+    expect(r.a.conn.notices()).toContain('Blake reconnected.');
+    r.dispose();
+  });
+
+  it('puts a regent on the seat once the time is up, holds it past the forfeit, and hands it back on return', () => {
+    const r = bench({}, true);
+    r.tick(10);
+    r.drop(r.b);
+    r.wait(2000);
+    expect(r.b.m.regent).toBe(true);
+    expect(r.regentCmds()).toEqual([[1, 2]]);
+    r.tick();
+    expect(r.g.state.players[1]).toMatchObject({ ai: 2, regent: true });
+    expect(r.a.conn.notices().some((n) => /Blake is still away: a bot holds their seat/.test(n))).toBe(true);
+    expect(r.logs.some((l) => /a regent \(Medium\) holds the seat of Blake \(player 1\)/.test(l))).toBe(true);
+    // Far past the forfeit: the seat is held, not resigned.
+    r.wait(r.tuning.dropForfeitMs + 5000);
+    r.tick(100);
+    expect(r.room.members.has(r.b.m.id)).toBe(true);
+    expect(r.g.state.players[1].defeated).toBe(false);
+    expect(r.regentCmds()).toEqual([]);
+
+    // The player returns: the hand-back is queued before their snapshot goes out ...
+    const conn = r.back(r.b);
+    expect(r.regentCmds()).toEqual([[1, 0]]);
+    const snap = deserializeState((conn.out.find((m) => m.t === 'game') as GameMsg).snap);
+    expect(snap.players[1].regent).toBe(true);
+    expect(r.a.conn.notices()).toContain('Blake reconnected and takes their seat back.');
+    expect(r.logs.some((l) => /Blake \(player 1\) takes their seat back from the regent/.test(l))).toBe(true);
+    // ... and runs in the first tick they receive after it.
+    r.tick();
+    expect(r.g.state.players[1]).toMatchObject({ ai: 0, regent: false, aiState: null });
+    r.tick(30);
+    for (const who of [r.a.conn, r.b.conn, r.c!.conn]) {
+      const s = who.replay();
+      expect(s.tick).toBe(r.g.state.tick);
+      expect(hashState(s)).toBe(hashState(r.g.state));
+      expect(s.players[1].regent).toBe(false);
+    }
+    // The seat answers to its player again: the regent does nothing any more and B's commands count.
+    const hall = r.g.state.ents.find((e) => e.owner === 1 && e.type === 'hall')!;
+    r.room.handle(r.b.m, { t: 'cmd', c: { t: 'rally', ids: [hall.id], x: hall.x + 3, y: hall.y + 3 } });
+    r.tick();
+    expect(hall.rx).toBe(hall.x + 3);
+    expect(r.g.state.rt.errors).toBe(0);
+    r.dispose();
+  });
+
+  it('hands the seat back cleanly when the player returns before the takeover has run, or in the tick after', () => {
+    for (const ticksBetween of [0, 1]) {
+      const r = bench();
+      r.tick(10);
+      r.drop(r.b);
+      r.wait(2000);
+      r.tick(ticksBetween);
+      r.back(r.b);
+      expect(r.regentCmds()).toEqual(ticksBetween === 0 ? [[1, 2], [1, 0]] : [[1, 0]]);
+      r.tick();
+      const ev = r.g.state.events.filter((e) => e.t === 'regent');
+      expect(ev[ev.length - 1]).toEqual({ t: 'regent', player: 1, on: false });
+      expect(r.g.state.players[1]).toMatchObject({ ai: 0, regent: false });
+      r.tick(20);
+      const s = r.b.conn.replay();
+      expect(hashState(s)).toBe(hashState(r.g.state));
+      expect(r.b.m.regent).toBe(false);
+      r.dispose();
+    }
+  });
+
+  it('starts the count afresh when the player drops again, and holds two seats at once', () => {
+    const r = bench();
+    r.tick(5);
+    r.drop(r.b);
+    r.wait(2000);
+    r.tick();
+    r.back(r.b);
+    r.tick();
+    r.drop(r.b);
+    r.wait(1000);
+    expect(r.b.m.regent).toBe(false); // a full regentAfterMs again, not what was left of the first
+    // The host drops too.
+    r.drop(r.a);
+    r.wait(1000);
+    expect(r.b.m.regent).toBe(true);
+    expect(r.a.m.regent).toBe(false);
+    r.wait(1000);
+    expect(r.a.m.regent).toBe(true);
+    r.tick();
+    expect(r.g.state.players.map((p) => [p.ai, p.regent])).toEqual([[2, true], [2, true]]);
+    // Nobody is connected: the room is empty but nobody forfeits, and the host stays the host.
+    expect(r.room.host).toBe(r.a.m.id);
+    r.wait(r.tuning.dropForfeitMs * 2);
+    expect(r.room.members.size).toBe(2);
+    r.back(r.a);
+    r.tick();
+    expect(r.g.state.players.map((p) => [p.ai, p.regent])).toEqual([[0, false], [2, true]]);
+    r.dispose();
+  });
+
+  it('does not count while the match is paused', () => {
+    const r = bench({ pauseCooldownMs: 0 });
+    r.tick(5);
+    r.drop(r.b);
+    r.room.handle(r.a.m, { t: 'pause', on: true });
+    expect(r.g.paused).toBe(true);
+    r.wait(5000);
+    expect(r.b.m.regent).toBe(false);
+    r.room.handle(r.a.m, { t: 'pause', on: false });
+    expect(r.g.paused).toBe(false);
+    r.wait(1000);
+    expect(r.b.m.regent).toBe(false);
+    r.wait(1000);
+    expect(r.b.m.regent).toBe(true);
+    r.dispose();
+  });
+
+  it('treats a seat under a regent like any other disconnected seat when the match ends', () => {
+    const r = bench();
+    r.tick(5);
+    r.drop(r.a); // the host
+    r.wait(2000);
+    r.tick();
+    expect(r.g.state.players[0].regent).toBe(true);
+    // B gives up; A's side wins while A is away. After the grace the room returns to its lobby without A.
+    r.room.handle(r.b.m, { t: 'cmd', c: { t: 'resign' } });
+    r.tick(1 + r.tuning.overGraceTicks);
+    expect(r.room.phase).toBe('lobby');
+    expect(r.room.members.has(r.a.m.id)).toBe(false);
+    expect(r.room.host).toBe(r.b.m.id);
+    r.dispose();
+  });
+
+  it('keeps the forfeit exactly as it was with regentAfterMs 0, and a player who leaves still resigns', () => {
+    const r = bench({ regentAfterMs: 0, dropForfeitMs: 4000 });
+    r.tick(5);
+    r.drop(r.b);
+    r.wait(3000);
+    expect(r.b.m.regent).toBe(false);
+    expect(r.regentCmds()).toEqual([]);
+    r.wait(1000);
+    expect(r.room.members.has(r.b.m.id)).toBe(false);
+    expect(r.g.pending).toEqual([{ p: 1, c: { t: 'resign' } }]);
+    r.dispose();
+
+    const l = bench();
+    l.tick(5);
+    l.room.handle(l.b.m, { t: 'leave' });
+    expect(l.g.pending).toEqual([{ p: 1, c: { t: 'resign' } }]);
+    l.wait(5000);
+    expect(l.regentCmds()).toEqual([]);
+    l.dispose();
+  });
+
+  it('refuses the regent command from a client', () => {
+    expect(validateCommand({ t: 'regent', level: 2 })).toBeNull();
+    expect(validateCommand({ t: 'regent', level: 0 })).toBeNull();
+    expect(parseClientMsg(JSON.stringify({ t: 'cmd', c: { t: 'regent', level: 2 } }))).toBeNull();
+  });
+
+  describe('over real sockets', () => {
+    let server: GameServer;
+
+    beforeAll(async () => {
+      server = await startServer({ port: 0, quiet: true, tuning: { ...FAST, regentAfterMs: 300, regentLevel: 2 } });
+    });
+
+    afterAll(async () => {
+      await shutdown(server);
+    });
+
+    it('every client and the server switch the seat at the same tick, and the player gets it back', async () => {
+      const a = peer(server);
+      a.client.create('Avery');
+      await until(() => a.client.state === 'open', 'A');
+      const code = a.room.code;
+      const b = peer(server);
+      b.client.join(code, 'Blake');
+      await until(() => b.client.state === 'open', 'B');
+      const c = peer(server);
+      c.client.join(code, 'Casey');
+      await until(() => c.client.state === 'open', 'C');
+      c.client.send({ t: 'sit', seat: -1 });
+      await until(() => a.room.specs.length === 1, 'C to watch');
+      a.room.seats.forEach((x, i) => {
+        if (x.kind === 'open') a.client.send({ t: 'seat', seat: i, kind: 'closed' });
+      });
+      await until(() => a.room.seats.every((x) => x.kind !== 'open'), 'the empty seats to close');
+      b.client.send({ t: 'ready', on: true });
+      await until(() => a.room.seats[4].ready, 'B ready');
+      a.client.send({ t: 'start' });
+      await until(() => a.driver !== null && b.driver !== null && c.driver !== null, 'everyone to get the match');
+      const room = server.rooms.get(code)!;
+      const g = room.game!;
+      await until(() => g.state.tick > 40, 'the match to run');
+
+      // A client cannot switch a seat over: the frame is refused and nothing changes.
+      const raw = new RawSocket(`ws://127.0.0.1:${server.port}/ws`);
+      await new Promise((r) => raw.once('open', r));
+      raw.send(JSON.stringify({ t: 'cmd', c: { t: 'regent', level: 2 } }));
+      a.client.send({ t: 'cmd', c: { t: 'regent', level: 3 } } as never);
+      raw.close();
+
+      // B's network goes away and stays away for a while: reconnects fail.
+      const url = (b.client as unknown as { url: string }).url;
+      (b.client as unknown as { url: string }).url = 'ws://127.0.0.1:1/ws';
+      (room.members.get(b.client.me)!.conn as unknown as { ws: RawSocket }).ws.terminate();
+      await until(() => g.state.players[1].regent, 'a regent on B\'s seat', 10000);
+      expect(g.state.players[0]).toMatchObject({ ai: 0, regent: false });
+      expect(g.state.players[1].ai).toBe(2);
+      await until(() => a.d.state.players[1].regent && c.d.state.players[1].regent, 'A and C to see it');
+      expect(a.gameChat.some((l) => l.includes('Blake is still away'))).toBe(true);
+      // The regent plays: give it time to queue something, then compare everyone.
+      const trained = g.state.players[1].score.trained;
+      await until(() => g.state.players[1].score.trained > trained || g.state.ents.some((e) => e.owner === 1 && e.type === 'hall' && e.q.length > 0), 'the regent to act');
+      await expectInSync(server, code, a, [a, c]);
+      await resume(server, code, a);
+
+      // B's network comes back.
+      (b.client as unknown as { url: string }).url = url;
+      await until(() => b.client.state === 'open' && !g.state.players[1].regent, 'B to be back and hold the seat', 15000);
+      await until(() => !b.d.state.players[1].regent && b.d.backlog() === 0, "B's own game to show it");
+      expect(b.d.localPlayer).toBe(1);
+      const hall = b.d.state.ents.find((e) => e.owner === 1 && e.type === 'hall')!;
+      b.d.send({ t: 'rally', ids: [hall.id], x: hall.x - 4, y: hall.y + 4 });
+      await until(() => g.state.ents.find((e) => e.id === hall.id)!.rx === hall.x - 4, "B's command to be played");
+      await expectInSync(server, code, a, [a, b, c]);
+      for (const m of room.members.values()) expect(m.desyncs).toBe(0);
+      for (const p of [a, b, c]) expect(p.d.repaired).toBe(0);
+      expect(g.state.rt.errors).toBe(0);
+      await resume(server, code, a);
+    });
   });
 });

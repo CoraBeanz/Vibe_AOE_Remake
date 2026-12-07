@@ -25,7 +25,7 @@ import type { Command } from '../sim';
 import { isTradable, MARKET_MAX_LOTS, TRIBUTE_MAX, TRIBUTE_STEP } from '../sim';
 
 /** Bump when a message changes shape. Clients with another version are told to refresh. */
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 6;
 
 export const MAX_SEATS = 8;
 export const MAX_SPECTATORS = 8;
@@ -354,6 +354,14 @@ export function validateCommand(v: unknown): Command | null {
       return { t: 'tribute', to: v.to, res: v.res, amount: v.amount };
     case 'resign':
       return { t: 'resign' };
+    case 'regent':
+      // Refused on purpose, the one command that is: a bot taking over a seat
+      // (or leaving it) is the server's decision when a connection drops or
+      // comes back, and the server queues it itself. A client that could send
+      // it would play its seat with a bot's help, or switch an ally's off.
+      // Clients still run it when it comes in a tick from the server: the
+      // commands of a tick are not checked here on their way in.
+      return null;
     default:
       return null;
   }

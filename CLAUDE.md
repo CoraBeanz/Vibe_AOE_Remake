@@ -18,7 +18,7 @@ Hearthmarch (working title) is an original 3D real-time strategy game that runs 
 | Tests by name | `npx vitest run tests/regress.test.ts -t "finding 3"` |
 | Production build | `npm run build` (client to `dist/client`, server to `dist/server/index.js`) |
 | Run the build | `npm start`, then open <http://localhost:8787> |
-| Headless bot game | `npx tsx scripts/bench.ts 8 60 gloamwood 11 3,3,3,3,2,2,2,2 teams=4v4` (arguments: header of `scripts/bench.ts`) |
+| Headless bot game | `npx tsx scripts/bench.ts 8 60 gloamwood 11 3,3,3,3,2,2,2,2 teams=4v4` (arguments: header of `scripts/bench.ts`); add `mode=keepfall` for a Keepfall game, here and in `scripts/ladder.ts` |
 | Balance and map tools | `npx tsx scripts/arena.ts matrix` (controlled fights), `scripts/ladder.ts` (many bot games, summarised), `scripts/mapview.ts` (draws maps to an image, prints fairness figures). Arguments are in each file's header. |
 | A long ladder, on GitHub | Write its arguments on a line of `scripts/ladder-request.txt`, push the branch, and read the `report` job of the `Ladder` workflow run (`.github/workflows/ladder.yml`). Use it for anything over ten minutes, such as a ladder of 4v4 games. |
 
@@ -36,7 +36,7 @@ Use Node 22, as CI does. CI (`.github/workflows/ci.yml`) runs `npm ci`, type che
 | `src/sim/ai.ts`, `mapgen.ts`, `game.ts` | Bots, map generation (`MAP_TYPES`, `generateMap`), match setup (`createGame`). |
 | `src/sim/victory.ts` | The optional endings: the Concord countdown, the time limit, and the score (`updateVictory`, `playerScore`). |
 | `src/sim/market.ts`, `ai_market.ts` | The Market: the match's shared price list (`state.market`), trades and tribute; and what bots do with it. |
-| `src/sim/keepfall.ts`, `ai_keepfall.ts` | Keepfall, the mode without an economy (`GameConfig.mode`): keeps that muster soldiers by themselves, ages from kills, spoils and raised keeps; and the bots of that mode (not written yet). |
+| `src/sim/keepfall.ts`, `ai_keepfall.ts` | Keepfall, the mode without an economy (`GameConfig.mode`): keeps that muster soldiers by themselves, ages from kills, spoils and raised keeps; and the bots of that mode (`thinkKeepfall()`). |
 | `src/sim/hash.ts`, `serialize.ts`, `vision.ts`, `dmath.ts` | State hash, snapshots, fog of war (derived, not hashed), deterministic maths and random numbers. |
 | `src/net/` | `driver.ts` (`Driver`, `LocalDriver`), `netdriver.ts` (`NetClient`, `NetDriver`), `protocol.ts` (messages, limits, validators). |
 | `server/` | Node game server: `index.ts` (entry, environment), `server.ts` (HTTP, WebSocket, rate limits), `room.ts` (lobby and authoritative match), `static.ts`, `util.ts`. |
@@ -152,6 +152,7 @@ Steps are in the order to make them. Numbers (stats, costs, rates) go in `src/si
 - **Swallowed errors.** `step()` catches exceptions from commands and bots and counts them in `state.rt.errors` (`rt.lastError` has the message). A test that only checks "did not crash" can hide a bug: assert that `rt.errors` is 0.
 - **Desyncs.** Hashes are compared every `HASH_EVERY` ticks. A mismatch shows as `out of sync at tick N` in the server log and the client receives a fresh snapshot. The cause is almost always a broken determinism rule or state that a snapshot does not carry.
 - **Two `MAX_IDS`.** The wire limit in `src/net/protocol.ts` is deliberately smaller than the simulation's in `src/sim/commands.ts`.
+- **`regent` is the one command `validateCommand()` refuses on purpose.** Only the server issues it (`Room.startRegent()`, `endRegent()`), so that a bot can hold a dropped player's seat. While one does, that player has `ai > 0` and `regent: true`: `ai > 0` alone does not mean the seat belongs to a bot.
 - **Fog of war is client-side.** `Vision` is not part of the hashed state. Never read it from simulation code.
 - **Ports.** Development uses 8787 (server) and 5173 (Vite, which proxies `/ws` and `/api` to 8787). In development open 5173: port 8787 serves the last production build in `dist/client` if there is one, not your working tree.
 - **`dist/`** is build output, ignored by git. `npm start` serves whatever was built last.

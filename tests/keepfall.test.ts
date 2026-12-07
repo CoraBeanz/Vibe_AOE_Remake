@@ -187,6 +187,26 @@ describe('keepfall: the start and the muster', () => {
     run(s, 3 * MINUTE);
     expect(units(s, 0).length).toBeGreaterThan(units(s, 1).length);
   });
+
+  it('a keep takes a rally point, and its soldiers walk there as they step out', () => {
+    const s = game();
+    const k = keeps(s, 0)[0];
+    const x = k.x + 9;
+    const y = k.y + 2;
+    expect(validateCommand({ t: 'rally', ids: [k.id], x, y })).toEqual({ t: 'rally', ids: [k.id], x, y });
+    run(s, 1, 0, [{ t: 'rally', ids: [k.id], x, y }]);
+    expect([k.rx, k.ry]).toEqual([x, y]);
+    // Another player's rally order does nothing to it.
+    run(s, 1, 1, [{ t: 'rally', ids: [k.id], x: 3, y: 3 }]);
+    expect([k.rx, k.ry]).toEqual([x, y]);
+    run(s, 3 * ticksFor(s, 0, KEEPFALL_FIRST) + 10 * TICK_RATE);
+    const soldiers = units(s, 0, KEEPFALL_FIRST);
+    expect(soldiers.length).toBeGreaterThanOrEqual(3);
+    // The first ones out have arrived by now, and none of them stands at the door.
+    const near = soldiers.filter((u) => Math.abs(u.x - x) < 3 && Math.abs(u.y - y) < 3);
+    expect(near.length).toBeGreaterThanOrEqual(2);
+    expect(s.rt.errors).toBe(0);
+  });
 });
 
 describe('keepfall: ages', () => {

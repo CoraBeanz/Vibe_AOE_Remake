@@ -70,7 +70,14 @@ export interface Player {
   team: number;
   color: number;
   faction: string;
+  /** Bot level (1 to 4) of a seat a bot plays, 0 for a person. A regent's level while one holds the seat. */
   ai: number;
+  /**
+   * True while a regent holds the seat: a bot that plays for a person whose
+   * connection dropped, until they return (the `regent` command, which only
+   * the server issues). `ai` is then the regent's level.
+   */
+  regent: boolean;
   res: number[];
   pop: number;
   popCap: number;
@@ -268,6 +275,8 @@ export type SimEvent =
   /** Tribute: `sent` of resource `res` left player `from`, `got` (less the fee) reached ally `to`. */
   | { t: 'tribute'; from: number; to: number; res: number; sent: number; got: number }
   | { t: 'rank'; id: number; owner: number; rank: number }
+  /** A regent took over `player`'s seat (`on`), or handed it back to them. */
+  | { t: 'regent'; player: number; on: boolean }
   | { t: 'note'; player: number; msg: string };
 
 export interface Runtime {

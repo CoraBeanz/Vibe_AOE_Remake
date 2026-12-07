@@ -159,6 +159,11 @@
 
 .lobby-h { margin: 0 0 8px; font-family: var(--display); font-size: 16px; color: var(--gold-2); letter-spacing: 0.03em; }
 .lobby-settings { padding: 12px 16px; }
+.lobby-settings-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.lobby-settings-head .lobby-h { margin: 0; }
+.lobby-mode-field { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+.lobby-mode-field select { padding-top: 3px; padding-bottom: 3px; }
+.lobby-mode-field select:disabled { appearance: none; -webkit-appearance: none; background: none; border-color: transparent; padding-right: 0; opacity: 1; color: var(--gold-2); font-weight: 600; cursor: default; }
 .lobby-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px 12px; }
 /* Settings you cannot change (you are not the host, or a match is running) read as plain text too. */
 .lobby-grid .field input:disabled, .lobby-grid .field select:disabled {

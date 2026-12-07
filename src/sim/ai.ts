@@ -138,6 +138,20 @@ export interface AIState {
   focus: number;
   /** Tick since which the game has looked lost (0 = it does not); see Level.concede. */
   lost: number;
+  /** Keepfall only: the memory of thinkKeepfall() (ai_keepfall.ts), created there on its first decision. */
+  kf?: {
+    /** The enemy keep the current siege wave is going for (0 = none). */
+    tgt: number;
+    /** The waystone the army is going for (0 = none). */
+    ws: number;
+    /** No siege wave sets out before this tick (after a wave pulled back). */
+    back: number;
+    /** Where the army was last sent, so an order is repeated only when the point moves. */
+    px: number;
+    py: number;
+    /** Tick of the last decision at which the bot was ready to besiege a keep; its allies read it to set out together. */
+    rdy: number;
+  };
 }
 
 /** An attack that has dragged on this long (ticks) commits more: the army target grows as after a lost wave. */
@@ -162,9 +176,9 @@ const ORPHAN_LIMIT = 4;
 /** How long (ticks) a failed search for a resource is trusted before looking again. */
 const NO_RES_TICKS = 300;
 /** Bots with allies only set out on this beat (ticks), so a team's waves leave together instead of trickling in. */
-const TEAM_BEAT = 1800;
+export const TEAM_BEAT = 1800;
 /** The team's target is looked at again in the last ticks before each beat, so everyone sets out knowing it. */
-const FOCUS_WINDOW = 200;
+export const FOCUS_WINDOW = 200;
 /** A bot that concedes does so no earlier than this tick (25 minutes) ... */
 const CONCEDE_AFTER = 30000;
 /** ... and only after the game has looked lost for this long (8 minutes) without a break. */
@@ -203,6 +217,10 @@ export function updateAI(state: GameState): void {
         next: 20 + p.id * 3, n: 0, style: pickStyle(state, p.faction), wave: 0, waveSize: 0, attacking: false, atkTick: 0,
         waveIds: [], scoutId: 0, kite: [], rallyX: -1, rallyY: -1, orph: {}, noRes: [0, 0, 0, 0], focus: -1, lost: 0,
       };
+      // A regent starts in the middle of a match: its patience with an army
+      // that is not yet a match for the enemy's (Level.patience) runs from now,
+      // not from the first tick, or it would send the player's soldiers out at once.
+      if (p.regent) s.atkTick = state.tick;
       p.aiState = s;
     }
     const ai = p.aiState as AIState;
@@ -339,7 +357,8 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
     }
   }
   // ---- A lost game: give up (see Level.concede).
-  if (lv.concede && state.tick >= CONCEDE_AFTER && ai.n % 10 === 0) {
+  // A regent never gives up: the seat is a person's, held only until they come back.
+  if (lv.concede && !p.regent && state.tick >= CONCEDE_AFTER && ai.n % 10 === 0) {
     const worthBy: number[] = []; // army value and population by team
     const popBy: number[] = [];
     const alive: boolean[] = [];
@@ -349,7 +368,8 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
       if (q.defeated) continue;
       alive[rt.teams[q.id]] = true;
       popBy[rt.teams[q.id]] += q.pop;
-      if (q.ai === 0 && rt.teams[q.id] === myTeam) human = true;
+      // A seat a regent holds counts as the person who will be back to play it.
+      if ((q.ai === 0 || q.regent) && rt.teams[q.id] === myTeam) human = true;
     }
     for (const e of state.ents) {
       if (!e.dead && e.k === K_UNIT && e.owner >= 0 && !UNITS[e.type].canGather) worthBy[rt.teams[e.owner]] += worthOf(e);

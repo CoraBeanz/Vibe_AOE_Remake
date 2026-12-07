@@ -11,8 +11,10 @@
 
 import './lobby.css';
 import {
-  AI_NAMES, CONCORD_CHOICES, FACTIONS, FACTION_KEYS, MAP_TYPES, PLAYER_COLOR_NAMES, PLAYER_COLORS, TIME_LIMIT_CHOICES,
+  AI_NAMES, CONCORD_CHOICES, FACTIONS, FACTION_KEYS, MAP_TYPES, MODE_KEYS, MODES, PLAYER_COLOR_NAMES, PLAYER_COLORS,
+  TIME_LIMIT_CHOICES,
 } from '../sim';
+import { modeIgnoresStartRes } from './menu';
 import type { Driver } from '../net/driver';
 import { NetClient, rememberedRoom } from '../net/netdriver';
 import {
@@ -137,8 +139,15 @@ function show(e: HTMLElement, on: boolean): void {
 }
 
 /** One line on how this match can end besides conquest, for the settings panel. */
-function endingsText(concord: number, limit: number): string {
+function endingsText(concord: number, limit: number, mode: string): string {
   const parts: string[] = [];
+  // Keepfall changes what conquest means; the line says so in place of the general hint (the full rules are the mode's tooltip and How to play).
+  if (mode === 'keepfall') {
+    parts.push('Keepfall: no economy, keeps muster soldiers by themselves, and the last team with a keep wins.');
+    if (concord > 0) parts.push(`Or hold most Waystones for ${concord} minutes in a row.`);
+    if (limit > 0) parts.push(`After ${limit} minutes the best score wins.`);
+    return parts.join(' ');
+  }
   if (concord > 0) parts.push(`A team that holds most Waystones for ${concord} minutes in a row wins.`);
   if (limit > 0) parts.push(`After ${limit} minutes the team with the best score wins.`);
   if (parts.length > 0) return parts.join(' ');
@@ -467,7 +476,11 @@ class RoomView implements View {
   private readonly map: HTMLSelectElement;
   private readonly mapDesc: HTMLElement;
   private readonly mapSize: HTMLSelectElement;
+  private readonly mode: HTMLSelectElement;
+  private readonly modeField: HTMLElement;
+  private readonly revealField: HTMLElement;
   private readonly startRes: HTMLSelectElement;
+  private readonly startResField: HTMLElement;
   private readonly popCap: HTMLSelectElement;
   private readonly concord: HTMLSelectElement;
   private readonly timeLimit: HTMLSelectElement;
@@ -604,7 +617,10 @@ class RoomView implements View {
     // Right column: settings, spectators, chat.
     const right = h('div', 'lobby-side');
     const settings = h('div', 'panel lobby-settings');
-    settings.append(h('h3', 'lobby-h', 'Match settings'));
+    // The mode sits in the heading, apart from the grid, so a standard room keeps its layout.
+    const settingsHead = h('div', 'lobby-settings-head');
+    settingsHead.append(h('h3', 'lobby-h', 'Match settings'), h('span', 'grow'));
+    settings.append(settingsHead);
     const grid = h('div', 'lobby-grid');
     const field = (label: string, control: HTMLElement): HTMLElement => {
       const f = h('label', 'field');
@@ -619,6 +635,11 @@ class RoomView implements View {
       MAP_SIZES.map((n) => [String(n), n === 0 ? 'Automatic' : `${n} x ${n}`] as [string, string]),
       (v) => send({ t: 'cfg', k: 'mapSize', v: Number(v) }),
     );
+    this.mode = select(MODE_KEYS.map((k) => [k, MODES[k].name] as [string, string]), (v) => send({ t: 'cfg', k: 'mode', v }));
+    this.mode.classList.add('lobby-mode');
+    this.modeField = h('label', 'lobby-mode-field');
+    this.modeField.append('Mode', this.mode);
+    settingsHead.append(this.modeField);
     this.startRes = select(
       START_RES_NAMES.map((n, i) => [String(i), n] as [string, string]),
       (v) => send({ t: 'cfg', k: 'startRes', v: Number(v) }),
@@ -655,10 +676,12 @@ class RoomView implements View {
     this.reveal.addEventListener('change', () => send({ t: 'cfg', k: 'reveal', v: this.reveal.checked }));
     const revealField = h('label', 'lobby-check');
     revealField.append(this.reveal, 'Reveal the whole map');
+    this.revealField = revealField;
+    this.startResField = field('Starting resources', this.startRes);
     grid.append(
       field('Map', this.map),
       field('Map size', this.mapSize),
-      field('Starting resources', this.startRes),
+      this.startResField,
       field('Population limit', this.popCap),
       field('Map seed', this.seed),
       revealField,
@@ -757,17 +780,27 @@ class RoomView implements View {
     this.renderFaction(mine ? mine.faction : '');
 
     const cfg = r.cfg;
+    setValue(this.mode, cfg.mode);
+    // Keepfall starts everyone with nothing, so the starting resources mean nothing there.
+    // What the mode means is in its tooltip: the panel has no height to spare for it.
+    const modeTip = MODES[cfg.mode] ? MODES[cfg.mode].desc : '';
+    if (this.modeField.title !== modeTip) this.modeField.title = modeTip;
+    const noRes = modeIgnoresStartRes(cfg.mode);
+    show(this.startResField, !noRes);
+    // Without the starting resources the check box moves to the end, so the two columns stay paired as before.
+    const order = noRes ? '1' : '';
+    if (this.revealField.style.order !== order) this.revealField.style.order = order;
     setValue(this.map, cfg.map);
     setValue(this.mapSize, String(cfg.mapSize));
     setValue(this.startRes, String(cfg.startRes));
     setValue(this.popCap, String(cfg.popCap));
     setValue(this.concord, String(cfg.concord));
     setValue(this.timeLimit, String(cfg.timeLimit));
-    setText(this.endings, endingsText(cfg.concord, cfg.timeLimit));
+    setText(this.endings, endingsText(cfg.concord, cfg.timeLimit, cfg.mode));
     setValue(this.seed, cfg.seed ? String(cfg.seed) : '');
     if (this.reveal.checked !== cfg.reveal) this.reveal.checked = cfg.reveal;
     const canEdit = host && lobby && online;
-    for (const e of [this.map, this.mapSize, this.startRes, this.popCap, this.seed, this.reveal, this.concord, this.timeLimit]) {
+    for (const e of [this.mode, this.map, this.mapSize, this.startRes, this.popCap, this.seed, this.reveal, this.concord, this.timeLimit]) {
       e.disabled = !canEdit;
     }
     setText(

@@ -34,6 +34,7 @@
 .setup-screen { justify-content: flex-start; padding-top: 3vh; }
 .setup-panel { width: min(1080px, 97vw); margin-block: auto; }
 .setup-presets { flex-wrap: wrap; margin-bottom: 14px; }
+.setup-mode-desc { flex-basis: 100%; margin-top: -2px; font-size: 12px; text-align: right; }
 .setup-cols { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 22px; }
 .seat-table { display: flex; flex-direction: column; gap: 6px; }
 .seat-row { display: grid; grid-template-columns: 26px minmax(0, 1.25fr) minmax(0, 1.2fr) minmax(0, 0.85fr) 30px; gap: 8px; align-items: center; }
@@ -159,6 +160,13 @@
 .pop-chip { min-width: 86px; }
 .pop-chip.housed { background: rgba(239, 106, 91, 0.3); box-shadow: 0 0 0 1px var(--bad) inset; animation: hud-pulse 0.9s ease-in-out infinite; }
 .pop-chip.maxed .res-n { color: var(--gold-2); }
+/* Keepfall's chips (hud.ts buildTop): keeps, kills toward the next age, the Waystone pace. */
+.kf-chip { min-width: 0; }
+.kf-ic { width: 22px; height: 22px; flex: none; }
+.kf-kills { min-width: 120px; }
+.kf-pace .res-n { color: var(--muted); min-width: 0; }
+.kf-pace.on .res-n { color: var(--good); }
+.res-chip.kf-raise { cursor: pointer; color: var(--text); background: rgba(226, 182, 89, 0.2); box-shadow: 0 0 0 1px var(--gold) inset; animation: hud-pulse 1.2s ease-in-out infinite; }
 .age-box { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .age-line { display: flex; gap: 8px; align-items: center; font-family: var(--display); color: var(--gold-2); font-size: 16px; white-space: nowrap; }
 .age-num { font-family: var(--font); font-size: 11px; font-weight: 700; padding: 1px 6px; border: 1px solid var(--gold); border-radius: 4px; }
