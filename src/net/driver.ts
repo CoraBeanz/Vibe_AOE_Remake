@@ -24,12 +24,22 @@ export interface Driver {
   /** Human-readable connection problem, or '' when fine. */
   status(): string;
   dispose(): void;
-  /** Multiplayer only: send a chat line to everyone in the game. */
-  chat?(text: string): void;
-  /** Multiplayer only: the session sets this to show incoming chat lines. `color` is a PLAYER_COLORS slot, or -1. */
+  /** Multiplayer only: send a chat line to everyone in the game, or with `allies` to the sender's team only. */
+  chat?(text: string, allies?: boolean): void;
+  /**
+   * Multiplayer only: the session sets this to show incoming chat lines.
+   * `color` is a PLAYER_COLORS slot, or -1. `from` is '' for notices from the
+   * game itself ("Dana lost connection.").
+   */
   onChat?: (from: string, text: string, color: number) => void;
   /** Multiplayer only: round-trip latency to the server in ms, if known. */
   ping?(): number;
+  /**
+   * Multiplayer only: ask the server to pause or resume the match for
+   * everyone. `paused` then mirrors what the server decided. (In a local
+   * game, where `local` is true, set `paused` directly instead.)
+   */
+  requestPause?(on: boolean): void;
 }
 
 const TICK_MS = 1000 / TICK_RATE;

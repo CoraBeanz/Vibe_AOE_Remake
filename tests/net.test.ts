@@ -1,0 +1,996 @@
+// Multiplayer end to end: the real server on an ephemeral port, real
+// WebSockets, and real NetClient/NetDriver instances playing real matches.
+//
+// The server's clock is sped up (5 ms per tick instead of 50) and every
+// client is pumped with simulated frame times, so a few hundred ticks take a
+// couple of seconds. Nothing here asserts on wall-clock time.
+
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { WebSocket as RawSocket } from 'ws';
+import type { GameServer } from '../server/server';
+import { startServer } from '../server/server';
+import { NetClient, NetDriver, rememberedRoom } from '../src/net/netdriver';
+import { parseClientMsg, PROTOCOL_VERSION, validateCommand } from '../src/net/protocol';
+import type { ChatMsg, RoomState } from '../src/net/protocol';
+import { canPlace, hashState, RT_TREE, serializeState } from '../src/sim';
+import type { GameState } from '../src/sim';
+
+const FAST = {
+  tickMs: 5,
+  startDelayMs: 30,
+  overGraceTicks: 10,
+  pauseCooldownMs: 0,
+  resyncMinMs: 0,
+};
+
+async function until(cond: () => boolean, what: string, ms = 30000): Promise<void> {
+  const t0 = Date.now();
+  while (!cond()) {
+    if (Date.now() - t0 > ms) throw new Error(`timed out waiting for ${what}`);
+    await new Promise((r) => setTimeout(r, 4));
+  }
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** One player: a NetClient plus whatever match it is currently shown. */
+class Peer {
+  readonly client: NetClient;
+  driver: NetDriver | null = null;
+  games = 0;
+  readonly notices: string[] = [];
+  readonly chats: ChatMsg[] = [];
+  readonly gameChat: string[] = [];
+  /** True while the page is "in a background tab": the browser stops calling update(). */
+  frozen = false;
+  private t = 1000;
+
+  constructor(url: string, remember = false) {
+    this.client = new NetClient({ url, remember });
+    this.client.onGame = (d) => {
+      this.driver = d;
+      this.games++;
+      d.onChat = (from, text) => this.gameChat.push(`${from}|${text}`);
+    };
+    this.client.onNotice = (_code, msg) => this.notices.push(msg);
+    this.client.onChat = (m) => this.chats.push(m);
+  }
+
+  get room(): RoomState {
+    if (!this.client.room) throw new Error('not in a room');
+    return this.client.room;
+  }
+
+  get d(): NetDriver {
+    if (!this.driver) throw new Error('no match');
+    return this.driver;
+  }
+
+  /** One simulated 50 ms frame. */
+  pump(): void {
+    const d = this.driver;
+    if (!d || d.disposed || this.frozen) return;
+    this.t += 50;
+    d.update(this.t, () => {});
+  }
+}
+
+const peers = new Set<Peer>();
+let pumpTimer: ReturnType<typeof setInterval>;
+
+function peer(server: GameServer, remember = false): Peer {
+  const p = new Peer(`ws://127.0.0.1:${server.port}/ws`, remember);
+  peers.add(p);
+  return p;
+}
+
+/** The whole plain state, in a form two peers can be compared by. */
+function plain(state: GameState): unknown {
+  return JSON.parse(serializeState(state));
+}
+
+/**
+ * Pause the match, wait until every peer has played everything the server
+ * sent, and require every peer's complete state to equal the server's.
+ */
+async function expectInSync(server: GameServer, code: string, pauser: Peer, all: Peer[]): Promise<number> {
+  const g = server.rooms.get(code)?.game;
+  if (!g) throw new Error('no match on the server');
+  pauser.d.requestPause(true);
+  await until(() => g.paused, 'the server to pause');
+  const n = g.state.tick;
+  await until(
+    () => all.every((p) => p.d.state.tick === n && p.d.backlog() === 0 && p.d.paused),
+    `every peer to reach tick ${n} and see the pause`,
+  );
+  const want = hashState(g.state);
+  const full = plain(g.state);
+  for (const p of all) {
+    expect(hashState(p.d.state)).toBe(want);
+    expect(plain(p.d.state)).toEqual(full);
+    expect(p.d.paused).toBe(true);
+  }
+  return n;
+}
+
+async function resume(server: GameServer, code: string, by: Peer): Promise<void> {
+  const g = server.rooms.get(code)?.game;
+  if (!g) throw new Error('no match on the server');
+  by.d.requestPause(false);
+  await until(() => !g.paused, 'the server to resume');
+}
+
+function nearestTree(state: GameState, x: number, y: number): number {
+  const { w, h, resT } = state.map;
+  let best = -1;
+  let bd = Infinity;
+  for (let i = 0; i < w * h; i++) {
+    if (resT[i] !== RT_TREE) continue;
+    const dx = (i % w) + 0.5 - x;
+    const dy = Math.floor(i / w) + 0.5 - y;
+    const d = dx * dx + dy * dy;
+    if (d < bd) {
+      bd = d;
+      best = i;
+    }
+  }
+  return best;
+}
+
+beforeAll(() => {
+  pumpTimer = setInterval(() => {
+    for (const p of peers) p.pump();
+  }, 1);
+});
+
+afterAll(() => {
+  clearInterval(pumpTimer);
+});
+
+/** Close every peer and the server at the end of a describe block. */
+async function shutdown(server: GameServer): Promise<void> {
+  for (const p of peers) p.client.close();
+  peers.clear();
+  await server.close();
+}
+
+describe('protocol validation', () => {
+  it('accepts well-formed commands and returns clean copies', () => {
+    expect(validateCommand({ t: 'move', ids: [1, 2], x: 3.5, y: 4, am: true, junk: 1 })).toEqual({
+      t: 'move', ids: [1, 2], x: 3.5, y: 4, am: true,
+    });
+    expect(validateCommand({ t: 'train', ids: [7], unit: 'villager' })).toEqual({ t: 'train', ids: [7], unit: 'villager' });
+    expect(validateCommand({ t: 'build', ids: [7], type: 'house', tx: 10, ty: 12, q: true })).toEqual({
+      t: 'build', ids: [7], type: 'house', tx: 10, ty: 12, q: true,
+    });
+    expect(validateCommand({ t: 'resign', extra: true })).toEqual({ t: 'resign' });
+  });
+
+  it('rejects malformed and hostile commands', () => {
+    const bad: unknown[] = [
+      null, undefined, 1, 'move', [], {},
+      { t: 'move' },
+      { t: 'move', ids: [], x: 1, y: 1 },
+      { t: 'move', ids: [1], x: NaN, y: 1 },
+      { t: 'move', ids: [1], x: Infinity, y: 1 },
+      { t: 'move', ids: [1.5], x: 1, y: 1 },
+      { t: 'move', ids: ['1'], x: 1, y: 1 },
+      { t: 'move', ids: { length: 1, 0: 1 }, x: 1, y: 1 },
+      { t: 'move', ids: new Array(401).fill(1), x: 1, y: 1 },
+      { t: 'build', ids: [1], type: '__proto__', tx: 1, ty: 1 },
+      { t: 'build', ids: [1], type: 'constructor', tx: 1, ty: 1 },
+      { t: 'build', ids: [1], type: ['house'], tx: 1, ty: 1 },
+      { t: 'build', ids: [1], type: 'house', tx: -1, ty: 1 },
+      { t: 'train', ids: [1], unit: 'toString' },
+      { t: 'train', ids: [1], unit: 'hasOwnProperty' },
+      { t: 'research', id: 1, tech: 'valueOf' },
+      { t: 'cancel', id: 1, idx: -1 },
+      { t: 'cancel', id: 1, idx: 1e9 },
+      { t: 'rally', ids: [1], x: 1, y: 1, tile: -5 },
+      { t: 'attack', ids: [1], id: 0 },
+      { t: '__proto__' },
+      { t: 'constructor' },
+      { t: 'toString' },
+    ];
+    for (const c of bad) expect(validateCommand(c)).toBeNull();
+  });
+
+  it('rejects malformed frames without throwing', () => {
+    const bad = [
+      '', 'x', 'null', '[]', '1', '"hi"', '{}', '{"t":1}', '{"t":"nope"}', '{"t":"__proto__"}',
+      '{"t":"create"}',
+      '{"t":"create","v":1,"name":""}',
+      '{"t":"create","v":1,"name":"\\u200b\\u200b"}',
+      '{"t":"join","v":1,"name":"A","room":"AAAAA"}',
+      '{"t":"join","v":1,"name":"A","room":"BCDFG","token":"<script>"}',
+      '{"t":"set","seat":0,"k":"__proto__","v":1}',
+      '{"t":"set","seat":8,"k":"team","v":1}',
+      '{"t":"set","seat":0,"k":"team","v":99}',
+      '{"t":"set","seat":0,"k":"faction","v":"constructor"}',
+      '{"t":"cfg","k":"constructor","v":1}',
+      '{"t":"cfg","k":"map","v":"__proto__"}',
+      '{"t":"cfg","k":"popCap","v":100000}',
+      '{"t":"sit","seat":99}',
+      '{"t":"kick","id":"x"}',
+      '{"t":"cmd","c":null}',
+      '{"t":"cmd"}',
+      '{"t":"hash","n":-1,"h":1}',
+      '{"t":"chat","text":"   "}',
+      '{"t":"chat","text":5}',
+      '{"t":"pause","on":"yes"}',
+    ];
+    for (const raw of bad) expect(parseClientMsg(raw)).toBeNull();
+    expect(parseClientMsg('{"t":"chat","text":"  hi\\u0000 there  "}')).toEqual({ t: 'chat', text: 'hi there' });
+    expect(parseClientMsg(`{"t":"create","v":${PROTOCOL_VERSION},"name":"  Dana\\n\\u202e  "}`)).toMatchObject({ name: 'Dana' });
+    expect(parseClientMsg('{"t":"join","v":1,"name":"A","room":" bc-dfg "}')).toMatchObject({ room: 'BCDFG' });
+  });
+});
+
+describe('rooms and matches', () => {
+  let server: GameServer;
+  let a: Peer;
+  let b: Peer;
+  let code = '';
+
+  beforeAll(async () => {
+    server = await startServer({ port: 0, quiet: true, tuning: FAST });
+  });
+
+  afterAll(async () => {
+    await shutdown(server);
+  });
+
+  it('creates a room, joins it by code and sets up seats, bots and settings', async () => {
+    a = peer(server);
+    a.client.create('Avery');
+    await until(() => a.client.state === 'open', 'A to be welcomed');
+    code = a.room.code;
+    expect(code).toMatch(/^[BCDFGHJKLMNPQRSTVWXZ]{5}$/);
+    expect(a.client.isHost()).toBe(true);
+    expect(a.room.phase).toBe('lobby');
+    expect(a.room.seats).toHaveLength(8);
+    // Default layout is two teams of four.
+    expect(a.room.seats.map((s) => s.team)).toEqual([1, 1, 1, 1, 2, 2, 2, 2]);
+    expect(a.room.seats[0]).toMatchObject({ kind: 'human', name: 'Avery' });
+
+    b = peer(server);
+    b.client.join(code.toLowerCase().toUpperCase(), 'Blake');
+    await until(() => b.client.state === 'open', 'B to be welcomed');
+    // Newcomers are seated on the smaller team: the second player faces the first.
+    await until(() => a.room.seats[4].kind === 'human', 'A to see B');
+    expect(b.client.isHost()).toBe(false);
+    expect(b.client.seat()).toMatchObject({ name: 'Blake', team: 2 });
+
+    // A third player evens the teams out again; the same name gets a distinct one.
+    const c = peer(server);
+    c.client.join(code, 'Blake');
+    await until(() => c.client.state === 'open', 'C to be welcomed');
+    expect(c.client.seat()).toMatchObject({ name: 'Blake 2', team: 1 });
+    await until(() => a.room.seats[1].id === c.client.me, 'A to see C');
+    c.client.leave();
+    await until(() => a.room.seats[1].kind === 'open', 'C to be gone');
+
+    // B moves to another seat and back, then picks a faction and colour.
+    b.client.send({ t: 'sit', seat: 6 });
+    await until(() => a.room.seats[6].id === b.client.me, 'B to move');
+    expect(a.room.seats[4].kind).toBe('open');
+    b.client.send({ t: 'sit', seat: 4 });
+    await until(() => a.room.seats[4].id === b.client.me, 'B to move back');
+    b.client.send({ t: 'set', seat: 4, k: 'faction', v: 'thornwood' });
+    b.client.send({ t: 'set', seat: 4, k: 'color', v: 6 });
+    await until(() => a.room.seats[4].faction === 'thornwood' && a.room.seats[4].color === 6, "B's choices");
+    // Colours stay unique: the seat that had colour 6 took B's old one.
+    expect(new Set(a.room.seats.map((s) => s.color)).size).toBe(8);
+
+    // Only the host changes settings and bots.
+    b.client.send({ t: 'cfg', k: 'popCap', v: 100 });
+    b.client.send({ t: 'seat', seat: 2, kind: 'bot', level: 4 });
+    b.client.send({ t: 'start' });
+    await until(() => b.notices.length >= 3, 'B to be refused');
+    const truth = server.rooms.get(code)!;
+    expect(truth.cfg.popCap).toBe(200);
+    expect(truth.seats[2].kind).toBe('open');
+    expect(truth.phase).toBe('lobby');
+    // B cannot sit on A.
+    b.client.send({ t: 'sit', seat: 0 });
+    await until(() => b.notices.length >= 4, 'B to be refused a taken seat');
+    expect(truth.view().seats[0].id).toBe(a.client.me);
+    expect(truth.view().seats[4].id).toBe(b.client.me);
+
+    a.client.send({ t: 'fill', level: 2 });
+    await until(() => a.room.seats.every((s) => s.kind !== 'open'), 'bots everywhere');
+    expect(a.room.seats.filter((s) => s.kind === 'bot')).toHaveLength(6);
+    a.client.send({ t: 'fill', level: 0 });
+    await until(() => a.room.seats.filter((s) => s.kind === 'bot').length === 0, 'bots removed');
+    a.client.send({ t: 'seat', seat: 5, kind: 'bot', level: 3 });
+    a.client.send({ t: 'seat', seat: 7, kind: 'closed' });
+    a.client.send({ t: 'cfg', k: 'map', v: 'gloamwood' });
+    a.client.send({ t: 'cfg', k: 'popCap', v: 150 });
+    a.client.send({ t: 'cfg', k: 'seed', v: 4242 });
+    await until(() => b.room.cfg.seed === 4242, 'settings to reach B');
+    expect(b.room.cfg).toMatchObject({ map: 'gloamwood', popCap: 150 });
+    expect(b.room.seats[5]).toMatchObject({ kind: 'bot', level: 3, team: 2 });
+    expect(b.room.seats[7].kind).toBe('closed');
+
+    // Lobby chat reaches everyone.
+    b.client.send({ t: 'chat', text: 'ready when you are' });
+    await until(() => a.chats.some((m) => m.text === 'ready when you are' && m.from === 'Blake'), 'chat');
+  });
+
+  it('starts only when every human is ready, and both peers get the match', async () => {
+    a.notices.length = 0;
+    a.client.send({ t: 'start' });
+    await until(() => a.notices.length > 0, 'start to be refused');
+    expect(a.notices[0]).toContain('Blake');
+    expect(a.room.phase).toBe('lobby');
+
+    b.client.send({ t: 'ready', on: true });
+    await until(() => a.room.seats[4].ready, 'B ready');
+    a.client.send({ t: 'start' });
+    await until(() => a.driver !== null && b.driver !== null, 'both peers to get the match');
+    expect(a.room.phase).toBe('playing');
+    expect(a.d.localPlayer).toBe(0);
+    expect(b.d.localPlayer).toBe(1);
+    expect(a.d.local).toBe(false);
+    const g = server.rooms.get(code)!.game!;
+    expect(g.state.players.map((p) => p.name)).toEqual(['Avery', 'Blake', 'Fenna']);
+    expect(g.state.players.map((p) => p.team)).toEqual([0, 1, 1]);
+    expect(g.state.players.map((p) => p.ai)).toEqual([0, 0, 3]);
+    expect(g.state.players[1].faction).toBe('thornwood');
+    expect(g.state.config.seed).toBe(4242);
+    expect(g.state.map.type).toBe('gloamwood');
+  });
+
+  it('keeps every peer identical to the server while real commands are played', async () => {
+    const g = server.rooms.get(code)!.game!;
+    for (const p of [a, b]) {
+      const s = p.d.state;
+      const me = p.d.localPlayer;
+      const vils = s.ents.filter((e) => e.owner === me && e.type === 'villager').map((e) => e.id);
+      const hall = s.ents.find((e) => e.owner === me && e.type === 'hall')!;
+      const scout = s.ents.find((e) => e.owner === me && e.type === 'scout')!;
+      expect(vils.length).toBeGreaterThanOrEqual(3);
+      p.d.send({ t: 'gather', ids: vils.slice(0, 3), tile: nearestTree(s, hall.x, hall.y) });
+      p.d.send({ t: 'train', ids: [hall.id], unit: 'villager' });
+      p.d.send({ t: 'train', ids: [hall.id], unit: 'villager' });
+      p.d.send({ t: 'move', ids: [scout.id], x: hall.x + 9, y: hall.y + 6 });
+      p.d.send({ t: 'rally', ids: [hall.id], x: hall.x + 4, y: hall.y + 5 });
+      // A house on the first free spot near the hall.
+      let placed = false;
+      for (let r = 5; r < 14 && !placed; r++) {
+        for (let dx = -r; dx <= r && !placed; dx++) {
+          const tx = Math.floor(hall.x) + dx;
+          const ty = Math.floor(hall.y) + r;
+          if (canPlace(s, 'house', tx, ty)) {
+            p.d.send({ t: 'build', ids: vils.slice(3), type: 'house', tx, ty });
+            placed = true;
+          }
+        }
+      }
+      expect(placed).toBe(true);
+    }
+    // Commands from someone else's units are relayed as that player and ignored by the simulation.
+    const theirs = b.d.state.ents.filter((e) => e.owner === 1 && e.type === 'villager').map((e) => e.id);
+    a.d.send({ t: 'delete', ids: theirs });
+
+    const s = g.state;
+    const played = (pid: number): boolean =>
+      s.players[pid].score.gathered[1] > 0 && // wood came in
+      s.ents.filter((e) => e.owner === pid && e.type === 'villager').length > 5 && // a villager was trained
+      s.ents.some((e) => e.owner === pid && e.type === 'house'); // the foundation was placed
+    await until(() => s.tick >= 400 && played(0) && played(1), 'both players to gather, train and build', 60000);
+    await expectInSync(server, code, a, [a, b]);
+    expect(s.ents.filter((e) => e.owner === 1 && e.type === 'villager').length).toBeGreaterThanOrEqual(theirs.length);
+    for (const m of server.rooms.get(code)!.members.values()) expect(m.desyncs).toBe(0);
+    expect(a.d.resyncs).toBe(0);
+    expect(b.d.resyncs).toBe(0);
+    await resume(server, code, a);
+  });
+
+  it('pauses and resumes for everyone', async () => {
+    const g = server.rooms.get(code)!.game!;
+    b.d.requestPause(true);
+    await until(() => g.paused && a.d.paused && b.d.paused, 'pause to reach everyone');
+    const n = g.state.tick;
+    await sleep(80);
+    expect(g.state.tick).toBe(n);
+    expect(a.gameChat.some((l) => l.includes('Blake paused'))).toBe(true);
+    // Commands sent during a pause are dropped, not queued.
+    const hall = g.state.ents.find((e) => e.owner === 0 && e.type === 'hall')!;
+    const queued = hall.q.length;
+    a.d.send({ t: 'train', ids: [hall.id], unit: 'villager' });
+    a.d.requestPause(false); // same socket, so the server sees the command first, while still paused
+    await until(() => !g.paused && !a.d.paused && !b.d.paused, 'resume to reach everyone');
+    await until(() => g.state.tick > n + 20, 'the clock to run again');
+    expect(hall.q.length).toBeLessThanOrEqual(queued);
+  });
+
+  it('repairs a forced desync with a snapshot', async () => {
+    const before = a.d.resyncs;
+    a.d.state.players[0].res[0] += 123; // this peer now disagrees with the server
+    await until(() => a.d.resyncs > before, 'A to be resynced');
+    expect(server.rooms.get(code)!.members.get(a.client.me)!.desyncs).toBeGreaterThan(0);
+    expect(a.d.repaired).toBe(1);
+    expect(a.d.status()).toBe(''); // a single repair is silent
+    await expectInSync(server, code, b, [a, b]);
+    expect(b.d.resyncs).toBe(0);
+    await resume(server, code, b);
+  });
+
+  it('tells a player whose game will not stay in sync', async () => {
+    for (let i = 1; i <= 3; i++) {
+      const before = b.d.resyncs;
+      b.d.state.players[1].res[1] += 7;
+      await until(() => b.d.resyncs > before, `repair ${i} of B`);
+      expect(b.d.repaired).toBe(i);
+      expect(b.d.status() !== '').toBe(i === 3);
+    }
+    expect(b.d.status()).toContain('out of step');
+    expect(a.d.status()).toBe('');
+    await expectInSync(server, code, a, [a, b]);
+    await resume(server, code, a);
+  });
+
+  it('gives a reconnecting player their seat back', async () => {
+    const room = server.rooms.get(code)!;
+    const member = room.members.get(b.client.me)!;
+    const before = b.d.resyncs;
+    const repaired = b.d.repaired;
+    const id = b.client.me;
+    // Cut the socket from the server side, as a network failure would.
+    (member.conn as unknown as { ws: RawSocket }).ws.terminate();
+    await until(() => b.client.state === 'reconnecting', 'B to notice');
+    expect(b.d.status()).toContain('Reconnecting');
+    await until(() => a.gameChat.some((l) => l.includes('Blake lost connection')), 'A to be told');
+    await until(() => b.client.state === 'open' && b.d.resyncs > before, 'B to be back in the match');
+    expect(b.client.me).toBe(id);
+    expect(b.d.localPlayer).toBe(1);
+    expect(b.d.repaired).toBe(repaired); // a reconnect is not a desync
+    expect(room.members.get(id)!.conn).not.toBeNull();
+    await until(() => a.room.seats[4].conn, 'A to see B back');
+    expect(a.room.seats[4]).toMatchObject({ kind: 'human', name: 'Blake', conn: true });
+    // And B can still play.
+    const hall = b.d.state.ents.find((e) => e.owner === 1 && e.type === 'hall')!;
+    b.d.send({ t: 'rally', ids: [hall.id], x: hall.x - 5, y: hall.y + 6 });
+    const g = room.game!;
+    await until(() => g.state.ents.find((e) => e.id === hall.id)!.rx === hall.x - 5, "B's command to be played");
+    await expectInSync(server, code, a, [a, b]);
+    await resume(server, code, a);
+  });
+
+  it('catches up with a snapshot after a spell in a background tab', async () => {
+    const room = server.rooms.get(code)!;
+    const member = room.members.get(a.client.me)!;
+    const before = a.d.resyncs;
+    const repaired = a.d.repaired;
+    a.frozen = true;
+    await until(() => a.d.status() === 'Catching up…', 'A to stop hoarding ticks');
+    await until(() => !member.inGame, 'the server to stop sending A ticks');
+    expect(a.d.backlog()).toBe(0);
+    const then = a.d.state.tick;
+    await sleep(100);
+    a.frozen = false; // the tab is in front again
+    await until(() => a.d.resyncs > before && a.d.status() === '', 'A to be handed the current state');
+    expect(a.d.repaired).toBe(repaired); // not a desync
+    expect(a.d.state.tick).toBeGreaterThan(then + 300);
+    expect(a.d.localPlayer).toBe(0);
+    await expectInSync(server, code, b, [a, b]);
+    await resume(server, code, b);
+  });
+
+  it('lets a late arrival watch, in sync, without a seat', async () => {
+    const c = peer(server);
+    c.client.join(code, 'Casey');
+    await until(() => c.driver !== null, 'C to get the match');
+    expect(c.d.localPlayer).toBe(-1);
+    expect(c.client.seat()).toBeNull();
+    await until(() => a.room.specs.some((s) => s.name === 'Casey'), 'A to see the spectator');
+    const g = server.rooms.get(code)!.game!;
+    const n = g.state.tick;
+    c.d.send({ t: 'resign' }); // spectators have no player: nothing is sent
+    c.client.send({ t: 'cmd', c: { t: 'resign' } }); // and the server ignores it anyway
+    c.client.send({ t: 'pause', on: true }); // spectators cannot pause
+    await until(() => g.state.tick > n + 40, 'the match to go on');
+    expect(g.paused).toBe(false);
+    expect(g.state.winner).toBe(-1);
+    await expectInSync(server, code, a, [a, b, c]);
+    await resume(server, code, a);
+
+    // Allied chat stays inside the team; normal chat reaches everyone.
+    a.gameChat.length = 0;
+    b.gameChat.length = 0;
+    c.gameChat.length = 0;
+    a.d.chat('for my team', true);
+    a.d.chat('for everyone');
+    await until(() => c.gameChat.some((l) => l.includes('for everyone')), 'chat to reach C');
+    await until(() => b.gameChat.some((l) => l.includes('for everyone')), 'chat to reach B');
+    await until(() => a.gameChat.some((l) => l.includes('for my team') && l.includes('(allies)')), 'the allied line to come back to A');
+    // On each socket the allied line would have arrived before the public one.
+    expect(b.gameChat.some((l) => l.includes('for my team'))).toBe(false);
+    expect(c.gameChat.some((l) => l.includes('for my team'))).toBe(false);
+    c.client.leave();
+    await until(() => a.room.specs.length === 0, 'C to leave');
+  });
+
+  it('returns the room to its lobby after the match, ready for a rematch', async () => {
+    const room = server.rooms.get(code)!;
+    const g = room.game!;
+    // B and the bot share a team: take the bot out by resigning B is not enough,
+    // so A resigns instead and the other team wins.
+    a.d.send({ t: 'resign' });
+    await until(() => g.state.winner !== -1, 'a winner');
+    expect(g.state.winner).toBe(1);
+    await until(() => a.room.phase === 'lobby' && b.room.phase === 'lobby', 'the room to return to the lobby');
+    expect(room.game).toBeNull();
+    await until(() => a.d.state.winner === 1 && b.d.state.winner === 1, 'both peers to see the result');
+    expect(a.d.status()).toBe('');
+    // Seats and settings are kept; nobody is ready yet.
+    expect(a.room.seats[0]).toMatchObject({ kind: 'human', name: 'Avery' });
+    expect(a.room.seats[4]).toMatchObject({ kind: 'human', name: 'Blake', ready: false });
+    expect(a.room.seats[5]).toMatchObject({ kind: 'bot', level: 3 });
+    expect(a.room.cfg).toMatchObject({ map: 'gloamwood', popCap: 150, seed: 4242 });
+
+    // Leaving the end screen and starting again gives fresh drivers for match 2.
+    a.d.dispose();
+    b.d.dispose();
+    b.client.send({ t: 'ready', on: true });
+    await until(() => a.room.seats[4].ready, 'B ready again');
+    a.client.send({ t: 'start' });
+    await until(() => a.games === 2 && b.games === 2, 'the rematch');
+    expect(a.d.match).toBe(2);
+    await until(() => room.game !== null && room.game.state.tick > 60, 'the rematch to run');
+    await expectInSync(server, code, b, [a, b]);
+    await resume(server, code, b);
+  });
+
+  it('a player who exits the match keeps their seat and can walk back in', async () => {
+    const room = server.rooms.get(code)!;
+    b.d.dispose(); // what the game screen does on Exit
+    await until(() => room.members.get(b.client.me)!.inGame === false, 'B to stop receiving ticks');
+    expect(b.room.phase).toBe('playing');
+    expect(b.client.seat()?.name).toBe('Blake');
+    b.client.enterGame();
+    await until(() => b.games === 3, 'B to be let back in');
+    expect(b.d.localPlayer).toBe(1);
+    await expectInSync(server, code, a, [a, b]);
+    await resume(server, code, a);
+  });
+
+  it('forfeits a player who leaves, and survives everyone leaving', async () => {
+    const room = server.rooms.get(code)!;
+    const g = room.game!;
+    b.client.leave();
+    await until(() => g.state.players[1].defeated, 'B to be resigned by the server');
+    await until(() => a.room.seats[4].kind === 'open', 'the seat to open');
+    a.client.leave();
+    await until(() => !server.rooms.has(code), 'the empty room to be removed');
+    const info = await (await fetch(`http://127.0.0.1:${server.port}/api/info`)).json();
+    expect(info).toMatchObject({ name: 'hearthmarch', rooms: 0, protocol: PROTOCOL_VERSION });
+  });
+});
+
+describe('hostile and broken clients', () => {
+  let server: GameServer;
+  let a: Peer;
+  let code = '';
+
+  const raw = (): Promise<RawSocket> =>
+    new Promise((resolve, reject) => {
+      const ws = new RawSocket(`ws://127.0.0.1:${server.port}/ws`);
+      ws.once('open', () => resolve(ws));
+      ws.once('error', reject);
+    });
+
+  const closed = (ws: RawSocket): Promise<number> =>
+    new Promise((resolve) => {
+      if (ws.readyState === RawSocket.CLOSED) resolve(-1);
+      else ws.once('close', (c) => resolve(c));
+    });
+
+  beforeAll(async () => {
+    server = await startServer({ port: 0, quiet: true, tuning: { ...FAST, maxConnsPerIp: 6 } });
+    a = peer(server);
+    a.client.create('Avery');
+    await until(() => a.client.state === 'open', 'A to be welcomed');
+    code = a.room.code;
+    a.client.send({ t: 'seat', seat: 4, kind: 'bot', level: 1 });
+    await until(() => a.room.seats[4].kind === 'bot', 'a bot');
+    a.client.send({ t: 'start' });
+    await until(() => a.driver !== null, 'the match');
+  });
+
+  afterAll(async () => {
+    await shutdown(server);
+  });
+
+  const alive = async (): Promise<void> => {
+    const res = await fetch(`http://127.0.0.1:${server.port}/healthz`, { headers: { Host: 'evil.example' } });
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe('ok');
+    const g = server.rooms.get(code)!.game!;
+    const n = g.state.tick;
+    await until(() => g.state.tick > n + 10, 'the match to keep running');
+  };
+
+  it('ignores garbage before and after joining', async () => {
+    const ws = await raw();
+    const junk = [
+      'not json', 'null', '[]', '{}', '{"t":"__proto__"}', '{"t":"constructor"}', '{"t":"cmd","c":{"t":"resign"}}',
+      '{"t":"start"}', '{"t":"hash","n":20,"h":1}', '{"t":"view","on":true}', '{"t":"chat","text":"hi"}',
+      `{"t":"join","v":${PROTOCOL_VERSION},"name":"Mallory","room":"${code}","token":"not-a-real-token-123456"}`,
+    ];
+    for (const j of junk) ws.send(j);
+    const seen: string[] = [];
+    ws.on('message', (d) => seen.push(d.toString()));
+    await until(() => seen.some((s) => s.includes('"welcome"')), 'the bogus token to fall back to a fresh join');
+    // Now inside the room as a spectator: valid frames with hostile content.
+    const hostile = [
+      '{"t":"cmd","c":{"t":"build","ids":[1],"type":"__proto__","tx":1,"ty":1}}',
+      '{"t":"cmd","c":{"t":"build","ids":[1],"type":"constructor","tx":1,"ty":1}}',
+      '{"t":"cmd","c":{"t":"train","ids":[1],"unit":"toString"}}',
+      '{"t":"cmd","c":{"t":"move","ids":[1,2,3],"x":1e308,"y":-1e308}}',
+      '{"t":"cmd","c":{"t":"delete","ids":[1,2,3,4,5,6,7,8,9,10]}}',
+      '{"t":"cmd","c":{"t":"resign"}}',
+      '{"t":"cfg","k":"map","v":"__proto__"}',
+      '{"t":"cfg","k":"popCap","v":100}',
+      '{"t":"set","seat":0,"k":"team","v":3}',
+      '{"t":"kick","id":1}',
+      '{"t":"seat","seat":0,"kind":"closed"}',
+      '{"t":"fill","level":4}',
+      '{"t":"start"}',
+      '{"t":"pause","on":true}',
+      '{"t":"hash","n":20,"h":123}',
+    ];
+    for (const h of hostile) ws.send(h);
+    ws.send(Buffer.from([1, 2, 3, 4])); // binary frame
+    // Frames are handled in order: once this ping is answered, everything above has been dealt with.
+    ws.send('{"t":"ping","id":777}');
+    await until(() => seen.some((s) => s === '{"t":"pong","id":777}'), 'the server to work through the hostile frames');
+    const room = server.rooms.get(code)!;
+    const at = room.game!.state.tick;
+    await until(() => room.game!.state.tick > at + 3, 'a few more ticks');
+    expect(room.game!.state.winner).toBe(-1);
+    expect(room.game!.paused).toBe(false);
+    expect(room.cfg).toMatchObject({ map: 'steppe', popCap: 200 });
+    expect(room.seats[0]).toMatchObject({ kind: 'human', team: 1 });
+    expect(room.host).toBe(a.client.me);
+    await alive();
+    ws.close();
+  });
+
+  it('drops a connection that sends an oversized frame or floods', async () => {
+    const big = await raw();
+    big.send(JSON.stringify({ t: 'chat', text: 'x'.repeat(200000) }));
+    expect(await closed(big)).toBe(1009);
+
+    const flood = await raw();
+    flood.on('error', () => {});
+    const frame = JSON.stringify({ t: 'cmd', c: { t: 'stop', ids: [1] } });
+    for (let i = 0; i < 3000; i++) flood.send(frame);
+    expect(await closed(flood)).toBe(4000);
+    await alive();
+  });
+
+  it('rate-limits commands from a seated player instead of trusting them', async () => {
+    const g = server.rooms.get(code)!.game!;
+    const hall = a.d.state.ents.find((e) => e.owner === 0 && e.type === 'hall')!;
+    // A spectator's tick stream shows exactly which commands the server let through.
+    const watcher = await raw();
+    let watching = false;
+    let relayed = 0;
+    let lastTick = 0;
+    watcher.on('message', (d) => {
+      const m = JSON.parse(d.toString()) as { t: string; n?: number; c?: unknown[] };
+      if (m.t === 'game') watching = true;
+      else if (m.t === 'tick') {
+        lastTick = m.n ?? 0;
+        if (m.c) relayed += m.c.length;
+      }
+    });
+    watcher.send(JSON.stringify({ t: 'join', v: PROTOCOL_VERSION, name: 'Counter', room: code }));
+    await until(() => watching, 'the watcher to be in the match');
+    const t0 = Date.now();
+    for (let i = 0; i < 200; i++) a.d.send({ t: 'rally', ids: [hall.id], x: hall.x + 3, y: hall.y + 3 });
+    // A's frames are handled in order: when this line comes back, all 200 have been accepted or dropped.
+    a.client.send({ t: 'chat', text: 'that was 200' });
+    await until(() => a.chats.some((m) => m.text === 'that was 200'), "A's later message");
+    const n = g.state.tick;
+    await until(() => lastTick > n, 'the watcher to see the tick that carried them');
+    // The allowance is a burst of 60 plus 30 a second.
+    expect(relayed).toBeGreaterThanOrEqual(30);
+    expect(relayed).toBeLessThanOrEqual(60 + 30 * ((Date.now() - t0) / 1000) + 1);
+    expect(a.client.state).toBe('open');
+    await until(() => g.state.ents.find((e) => e.id === hall.id)!.rx === hall.x + 3, 'the accepted commands to be played');
+    watcher.close();
+    await alive();
+  });
+
+  it('caps connections per address', async () => {
+    await until(() => server.connections() === 1, 'earlier sockets to close');
+    const socks: RawSocket[] = [];
+    for (let i = 0; i < 5; i++) socks.push(await raw()); // A already holds one
+    await expect(raw()).rejects.toThrow();
+    for (const s of socks) s.close();
+    await until(() => server.connections() === 1, 'the extra sockets to close');
+    await alive();
+  });
+
+  it('refuses unknown rooms, full rooms and clients of another version', async () => {
+    const p = peer(server);
+    p.client.join('BCDFG', 'Nobody');
+    await until(() => p.client.state === 'closed', 'the join to fail');
+    expect(p.client.errorCode).toBe('notfound');
+
+    const ws = await raw();
+    const seen: string[] = [];
+    ws.on('message', (d) => seen.push(d.toString()));
+    ws.send(JSON.stringify({ t: 'create', v: PROTOCOL_VERSION + 1, name: 'Old' }));
+    expect(await closed(ws)).toBe(4000);
+    expect(seen.join('')).toContain('"version"');
+  });
+});
+
+describe('seats, grace periods and storage', () => {
+  let server: GameServer;
+
+  beforeAll(async () => {
+    server = await startServer({
+      port: 0,
+      quiet: true,
+      tuning: { ...FAST, lobbyGraceMs: 600, dropForfeitMs: 150 },
+    });
+  });
+
+  afterAll(async () => {
+    await shutdown(server);
+  });
+
+  it('hands the room to another player when the host goes away', async () => {
+    const a = peer(server);
+    a.client.create('Avery');
+    await until(() => a.client.state === 'open', 'A');
+    const b = peer(server);
+    b.client.join(a.room.code, 'Blake');
+    await until(() => b.client.state === 'open', 'B');
+    a.client.close(); // the tab is gone, no goodbye
+    await until(() => b.room.seats[0].kind === 'human' && !b.room.seats[0].conn, 'B to see A drop');
+    expect(b.client.isHost()).toBe(false); // the seat is held for a moment
+    await until(() => b.client.isHost(), 'B to become host', 10000);
+    expect(b.room.seats[0].kind).toBe('open');
+    b.client.leave();
+  });
+
+  it('forfeits a disconnected player who does not come back', async () => {
+    const a = peer(server);
+    a.client.create('Avery');
+    await until(() => a.client.state === 'open', 'A');
+    const b = peer(server);
+    b.client.join(a.room.code, 'Blake');
+    await until(() => b.client.state === 'open', 'B');
+    b.client.send({ t: 'ready', on: true });
+    await until(() => a.room.seats[4].ready, 'B ready');
+    a.client.send({ t: 'start' });
+    await until(() => a.driver !== null && b.driver !== null, 'the match');
+    const g = server.rooms.get(a.room.code)!.game!;
+    b.client.close();
+    await until(() => g.state.players[1].defeated, 'B to forfeit', 10000);
+    await until(() => g.state.winner === 0 && a.d.state.winner === 0, 'A to win');
+    await until(() => a.room.phase === 'lobby', 'the lobby');
+    a.client.leave();
+  });
+
+  it('quietly drops a spectator who was already gone when the match began', async () => {
+    const a = peer(server);
+    a.client.create('Avery');
+    await until(() => a.client.state === 'open', 'A');
+    const c = peer(server);
+    c.client.join(a.room.code, 'Casey');
+    await until(() => c.client.state === 'open', 'C');
+    c.client.send({ t: 'sit', seat: -1 });
+    await until(() => a.room.specs.length === 1, 'C to watch');
+    a.client.send({ t: 'seat', seat: 4, kind: 'bot', level: 1 });
+    await until(() => a.room.seats[4].kind === 'bot', 'a bot');
+    c.client.close();
+    await until(() => a.room.specs.length === 1 && !a.room.specs[0].conn, 'A to see C drop');
+    a.client.send({ t: 'start' });
+    await until(() => a.driver !== null, 'the match');
+    await until(() => a.room.specs.length === 0, 'C to be removed', 10000);
+    expect(a.room.phase).toBe('playing');
+    expect(a.chats.some((m) => /forfeit/.test(m.text))).toBe(false);
+    a.client.leave();
+  });
+
+  it('gets the seat back after a page refresh through stored tokens', async () => {
+    class FakeStorage {
+      private m = new Map<string, string>();
+      getItem(k: string): string | null {
+        return this.m.has(k) ? this.m.get(k)! : null;
+      }
+      setItem(k: string, v: string): void {
+        this.m.set(k, String(v));
+      }
+      removeItem(k: string): void {
+        this.m.delete(k);
+      }
+    }
+    const g = globalThis as unknown as { sessionStorage?: unknown; localStorage?: unknown };
+    const tab = new FakeStorage();
+    const shared = new FakeStorage();
+    g.sessionStorage = tab;
+    g.localStorage = shared;
+    // Its own server with the normal lobby grace: the short one of this block would race the last step.
+    const server = await startServer({ port: 0, quiet: true, tuning: FAST });
+    try {
+      const host = peer(server);
+      host.client.create('Avery');
+      await until(() => host.client.state === 'open', 'host');
+      const code = host.room.code;
+      const first = peer(server, true);
+      first.client.join(code, 'Blake');
+      await until(() => first.client.state === 'open', 'B');
+      const id = first.client.me;
+      expect(rememberedRoom()).toBe(code); // what the lobby offers as "your last room"
+      first.client.send({ t: 'sit', seat: 6 });
+      await until(() => host.room.seats[6].id === id, 'B to move');
+
+      // Refresh: same tab storage, new page. The old socket is still open when the new one arrives.
+      const again = peer(server, true);
+      again.client.join(code, 'Blake');
+      await until(() => again.client.state === 'open', 'B again');
+      expect(again.client.me).toBe(id);
+      expect(again.client.seat()?.name).toBe('Blake');
+      expect(host.room.seats[6].id).toBe(id);
+      await until(() => first.client.state === 'closed', 'the old page to be told');
+      expect(first.client.errorCode).toBe('replaced');
+
+      // Another tab of the same browser (shared localStorage, empty sessionStorage)
+      // must not steal a seat that is in use: it joins as a new player.
+      g.sessionStorage = new FakeStorage();
+      const other = peer(server, true);
+      other.client.join(code, 'Blake');
+      await until(() => other.client.state === 'open', 'the other tab');
+      expect(other.client.me).not.toBe(id);
+      expect(again.client.state).toBe('open');
+      expect(other.client.seat()?.name).toBe('Blake 2');
+      // It leaves again, which must not wipe the first tab's memory of its own seat.
+      g.sessionStorage = tab;
+      shared.setItem('hm.net.last', tab.getItem('hm.net.seat')!); // as if B's tab had reconnected since
+      other.client.leave();
+      expect(rememberedRoom()).toBe(code);
+      expect(shared.getItem('hm.net.last')).toBe(tab.getItem('hm.net.seat'));
+
+      // A reopened tab (the first one is gone) may use the browser-wide token.
+      g.localStorage = shared;
+      g.sessionStorage = tab;
+      again.client.close();
+      await until(() => !host.room.seats[6].conn, 'the seat to show as disconnected');
+      g.sessionStorage = new FakeStorage();
+      expect(rememberedRoom()).toBe(code); // a new tab has no memory of its own, but the browser has
+      const reopened = peer(server, true);
+      reopened.client.join(code, 'Blake');
+      await until(() => reopened.client.state === 'open', 'the reopened tab');
+      expect(reopened.client.me).toBe(id);
+      reopened.client.leave();
+      expect(rememberedRoom()).toBe(''); // leaving on purpose forgets the seat
+      host.client.leave();
+    } finally {
+      delete g.sessionStorage;
+      delete g.localStorage;
+      await server.close();
+    }
+  });
+});
+
+describe('http', () => {
+  let server: GameServer;
+  let dir = '';
+  const url = (p: string) => `http://127.0.0.1:${server.port}${p}`;
+
+  /** A plain HTTP GET without fetch's automatic decompression, to look at the real headers. */
+  const get = async (p: string, headers: Record<string, string> = {}) => {
+    const http = await import('node:http');
+    return new Promise<{ status: number; headers: Record<string, string | string[] | undefined>; body: Buffer }>((resolve, reject) => {
+      http
+        .get({ host: '127.0.0.1', port: server.port, path: p, headers }, (res) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (c: Buffer) => chunks.push(c));
+          res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks) }));
+        })
+        .on('error', reject);
+    });
+  };
+
+  beforeAll(async () => {
+    dir = mkdtempSync(path.join(tmpdir(), 'hm-static-'));
+    mkdirSync(path.join(dir, 'assets'));
+    writeFileSync(
+      path.join(dir, 'index.html'),
+      '<!doctype html><title>t</title><script type="module" src="/assets/index-abc123.js"></script>' + ' '.repeat(600),
+    );
+    writeFileSync(path.join(dir, 'assets', 'index-abc123.js'), 'console.log("hi");' + '/* pad */'.repeat(200));
+    writeFileSync(path.join(dir, '.secret'), 'no');
+    server = await startServer({ port: 0, quiet: true, staticDir: dir, version: '9.9.9', tuning: FAST });
+  });
+
+  afterAll(async () => {
+    await shutdown(server);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('serves the client with sensible caching and compression', async () => {
+    const index = await fetch(url('/'));
+    expect(index.status).toBe(200);
+    expect(index.headers.get('content-type')).toContain('text/html');
+    expect(index.headers.get('cache-control')).toBe('no-cache');
+    expect(await index.text()).toContain('index-abc123.js');
+
+    const zlib = await import('node:zlib');
+    const js = await get('/assets/index-abc123.js', { 'Accept-Encoding': 'gzip' });
+    expect(js.status).toBe(200);
+    expect(String(js.headers['content-type'])).toContain('javascript');
+    expect(String(js.headers['cache-control'])).toContain('immutable');
+    expect(js.headers['content-encoding']).toBe('gzip');
+    expect(zlib.gunzipSync(js.body).toString()).toContain('console.log');
+    const br = await get('/assets/index-abc123.js', { 'Accept-Encoding': 'gzip, br' });
+    expect(br.headers['content-encoding']).toBe('br');
+    expect(zlib.brotliDecompressSync(br.body).toString()).toContain('console.log');
+    const bare = await get('/assets/index-abc123.js');
+    expect(bare.headers['content-encoding']).toBeUndefined();
+    expect(bare.body.toString()).toContain('console.log');
+    // A browser revalidating the page gets a 304.
+    const etag = String((await get('/')).headers.etag);
+    expect((await get('/', { 'If-None-Match': etag })).status).toBe(304);
+
+    // Unknown page paths get the app shell; unknown files get a 404.
+    expect((await fetch(url('/some/page'))).status).toBe(200);
+    expect((await fetch(url('/assets/missing.js'))).status).toBe(404);
+    expect((await fetch(url('/'), { method: 'POST' })).status).toBe(405);
+    expect((await fetch(url('/ws'))).status).toBe(426);
+  });
+
+  it('never serves anything outside the client folder', async () => {
+    for (const p of ['/.secret', '/%2e%2e/%2e%2e/etc/passwd', '/..%2f..%2fetc/passwd', '/assets/..%5c..%5c.secret', '/%00', '/%zz']) {
+      const res = await fetch(url(p));
+      const body = await res.text();
+      expect(body).not.toContain('root:');
+      expect(body).not.toBe('no');
+      expect([200, 400, 404]).toContain(res.status);
+    }
+    // A raw request line that the fetch API would normalise away.
+    const net = await import('node:net');
+    const reply = await new Promise<string>((resolve) => {
+      const s = net.connect(server.port, '127.0.0.1', () => {
+        s.write('GET /../../../../etc/passwd HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n');
+      });
+      let out = '';
+      s.on('data', (d) => (out += d.toString()));
+      s.on('close', () => resolve(out));
+    });
+    expect(reply).not.toContain('root:');
+  });
+
+  it('reports status and refuses clients built from another version', async () => {
+    const info = await (await fetch(url('/api/info'))).json();
+    expect(info).toMatchObject({ name: 'hearthmarch', version: '9.9.9', rooms: 0, players: 0 });
+    expect((await fetch(url('/healthz'))).status).toBe(200);
+
+    const stale = new RawSocket(`ws://127.0.0.1:${server.port}/ws`);
+    const seen: string[] = [];
+    stale.on('message', (d) => seen.push(d.toString()));
+    await new Promise((r) => stale.once('open', r));
+    stale.send(JSON.stringify({ t: 'create', v: PROTOCOL_VERSION, name: 'Old tab', build: 'index-old999.js' }));
+    await new Promise((r) => stale.once('close', r));
+    expect(seen.join('')).toContain('"version"');
+
+    const fresh = new RawSocket(`ws://127.0.0.1:${server.port}/ws`);
+    const got: string[] = [];
+    fresh.on('message', (d) => got.push(d.toString()));
+    await new Promise((r) => fresh.once('open', r));
+    fresh.send(JSON.stringify({ t: 'create', v: PROTOCOL_VERSION, name: 'New tab', build: 'index-abc123.js' }));
+    await until(() => got.some((s) => s.includes('"welcome"')), 'the current build to be welcomed');
+    fresh.close();
+  });
+});
