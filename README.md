@@ -80,7 +80,13 @@ Teammates start side by side, and every player gets the same starting resources.
   </tr>
 </table>
 
-The team that did most of the damage is paid, whoever strikes the last blow: food and gold for every player, and Cairnblood, under which the team's soldiers mend by themselves between battles until the beast returns, tougher than before. Nothing about it is hidden or left to chance. Where it lies, when it wakes, how strong it is and what it pays are the same in every match, and every player is told when a team goes for it, so taking it is a plan, and so is striking the town of the team that went. A match can be set up without it.
+The team that did most of the damage is paid, whoever strikes the last blow: food and gold for every player, and Cairnblood, under which the team's soldiers mend by themselves between battles until the beast returns. It comes back ten minutes later, tougher and worth more every time, and it is as big as the teams of the match: a duel's beast has well under half the health of the one that the four armies of a 4v4 come for.
+
+Nothing about it is hidden or left to chance. Where it lies, when it wakes, how strong it is and what it pays are fixed, the top bar says them, and every player is told when a team goes for it, so taking it is a plan, and so is striking the town of the team that went. A match can be set up without it.
+
+<p align="center"><img src="docs/images/hunt.jpg" alt="Minute seventeen of a 4v4: the soldiers of four allied bots, in blue, red, green and yellow, crowd round the Cairnback inside its ring of standing stones. A bar under the top bar shows the beast's health and that all the damage so far is their team's" width="100%"></p>
+
+Bots go for it too, as a team, and only when the sum says they can: they add up what their armies deal and how long their soldiers stand, gather beside the ring, go in together, and walk away from a fight that is lost. Easy bots never go. Hard and Brutal bots go only when the enemy could not take the kill from them, and they come when an enemy team tries it with too few soldiers. Allied bots tell you when they gather.
 
 ### Keepfall, the battle mode
 
@@ -96,11 +102,11 @@ For a fight without an economy, choose **Keepfall** under Mode in the skirmish s
 - **Four factions** on one shared, readable unit roster: Valemark, Thornwood Clans, Solari League and Stormriders.
 - **Walls and gates:** palisades from the first age, stone walls and gates from the second. Drag to lay a line; your team walks through your gates and enemies do not; armies break in where a wall is in their way.
 - **Waystones:** standing stones that give gold and vision to whoever holds them.
-- **The great beast:** the Cairnback, asleep in its lair at the middle of the map until minute twelve. The team that slays it is paid in food and gold, and its soldiers mend between battles until the beast is back. Its state is on every player's screen, and a match can be set up without it.
+- **The great beast:** the Cairnback, asleep in its lair at the middle of the map until minute twelve. The team that slays it is paid in food and gold, and its soldiers mend between battles until the beast is back, tougher and worth more. It is as big as the teams of the match. Its state is on every player's screen, and a match can be set up without it.
 - **Market and tribute:** sell food, wood and stone for gold or buy them back on one price list the whole match shares and every trade moves; send resources to an ally for a fee.
 - **Ways to win:** conquest, and two endings a match can switch on: Concord (hold most Waystones through a countdown that everyone sees) and a time limit decided on score.
 - **Keepfall:** the battle mode above, a match of keeps and armies with no villagers at all. Bots play it at all four levels, and from Medium up they resign a match that is lost.
-- **Bots** at four levels (Easy, Medium, Hard, Brutal). They act only through the same commands a player has and get no free resources. From Medium up they pick one enemy as a team, come to an ally's aid, trade at the Market and resign a lost game. In a Concord match they march to break an enemy countdown (Easy wakes up in its last two minutes), and from Medium up they guard their own Waystones and claim the ones on their side of the map. They do not go for the great beast yet.
+- **Bots** at four levels (Easy, Medium, Hard, Brutal). They act only through the same commands a player has and get no free resources. From Medium up they pick one enemy as a team, come to an ally's aid, trade at the Market and resign a lost game. In a Concord match they march to break an enemy countdown (Easy wakes up in its last two minutes), and from Medium up they guard their own Waystones and claim the ones on their side of the map. From Medium up they also go for the great beast together when their armies are enough, and Hard and Brutal bots march on an enemy team that tries it.
 - **Multiplayer:** rooms, teams, chat, pause, reconnect, spectators. When a player's connection drops, a bot holds their seat within seconds and hands it back the moment they return, so nobody's team plays a town short. One deterministic simulation runs on every player's machine and on the server, which compares them and repairs a client that drifts.
 
 ## Play it
@@ -191,7 +197,7 @@ Handy URLs while developing (on the dev client):
 | `src/client/` | The browser game: the Three.js renderer (behind one interface, so that it can be replaced), the units' figures and animations, HUD, input, minimap, menus, lobby, sound. |
 | `src/net/` | The driver interface, the local (single-player) driver, the network driver and the wire protocol. |
 | `server/` | The game server: static files, rooms, authoritative simulation, WebSocket. |
-| `tests/` | Vitest suites: simulation, regressions, networking, balance, map generation, and one per feature (stances, endings, market, walls, Keepfall, the great beast, the units' figures). |
+| `tests/` | Vitest suites: simulation, regressions, networking, balance, map generation, and one per feature (stances, endings, market, walls, Keepfall, the great beast and the bots that hunt it, the units' figures). |
 | `scripts/` | Development tools (`dev.mjs`, `bench.ts`), balance tools, `screenshots.cjs`, which retakes the pictures on this page, and `renderstats.cjs`, which counts what the renderer draws. |
 | `docs/` | Architecture, game design, roadmap, contributing, hosting, balance and design research; `docs/images/` holds the pictures. |
 
@@ -217,4 +223,4 @@ The full set of rules, with reasons, is in [CLAUDE.md](CLAUDE.md#hard-rules) and
 
 ## What is next
 
-The great beast is the first of three ideas from the people who play it. Next the bots learn to go for it, and its strength and its reward are tuned on what their matches show. Then come small guarded camps with a modest, known prize, and heroes as an optional setting. The art is kept apart from the rules, so that the units' figures, or the whole renderer, can be swapped; whether model packs join the figures made in code is an open choice. After that, bots that wall their towns and use stances, campaigns and a map set in space, with more from [docs/DESIGN_RESEARCH.md](docs/DESIGN_RESEARCH.md). [docs/ROADMAP.md](docs/ROADMAP.md) has the full list with sizes and the files each item touches.
+The great beast is the first of three ideas from the people who play it: it is in, the bots go for it, and its strength and reward have had a first tuning on some six hundred and fifty bot matches. Next come small guarded camps with a modest, known prize, and heroes as an optional setting. The art is kept apart from the rules, so that the units' figures, or the whole renderer, can be swapped; whether model packs join the figures made in code is an open choice. After that, bots that wall their towns and use stances, campaigns and a map set in space, with more from [docs/DESIGN_RESEARCH.md](docs/DESIGN_RESEARCH.md). [docs/ROADMAP.md](docs/ROADMAP.md) has the full list with sizes and the files each item touches.
