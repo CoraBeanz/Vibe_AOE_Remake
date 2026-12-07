@@ -120,6 +120,7 @@ Behaviour a player or host will notice.
 - **Stone walls are close to proof against soldiers.** Until rams and catapults arrive in the Citadel Age a finished stone wall holds almost anything out. Whether that is right for the open map is a playtest question.
 - **Bots do not play for Concord or for score.** They take waystones for the gold, as before: they neither guard their team's countdown nor march to break an enemy's, and they do not change their play as a time limit nears. Both endings are off by default, and a conquest-only team game can still run long.
 - **Bots see the whole map.** Allied bots agree on one enemy, set out on a shared beat and walk to an ally whose town is attacked, but they do not answer signals or requests from a human ally.
+- **Long wars between even sides.** Rams cost no gold, so a war that outlasts the ore can still be finished, and bots resign a game that is clearly lost. An even 4v4 between bots can still run past an hour (figures in [BALANCE.md](BALANCE.md)). Concord or a time limit gives a match a certain end.
 - **Bots never change stance or patrol.** Their soldiers are always aggressive, so the defenders they leave at home can be baited.
 - **Late-game snapshots are large** (hundreds of kilobytes of JSON). Joining late, reconnecting or a desync repair may hitch on a slow machine.
 - **Repairing buildings is free.**

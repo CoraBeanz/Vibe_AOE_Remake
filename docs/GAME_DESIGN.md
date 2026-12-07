@@ -52,7 +52,7 @@ Design points:
 
 - **Walking time is the hidden cost.** A villager carries a limited load back to a drop-off, so placing a Lumberyard, Miner's Camp or Granary next to the resource is the first economic skill the game teaches.
 - **Farms never run out** and are worked by one villager each. Food is therefore safe in the late game and needs no upkeep.
-- **Gold is the contested resource.** Ore runs out; waystones keep paying. Spearmen, Skirmishers and Outriders cost no gold (as the costs stand), so a player short of gold can still field an army, but not the strongest one.
+- **Gold is the contested resource.** Ore runs out; waystones keep paying. Spearmen, Skirmishers, Outriders and Battering Rams cost no gold (as the costs stand), so a player short of gold can still field an army and still bring a town down, but cannot field the strongest army. The ram is on that list on purpose: when it cost gold, wars that outlasted the ore could not be finished ([BALANCE.md](BALANCE.md), "Wars that could not end").
 - **Population** is limited by housing (Houses and Great Halls) and by the match's population cap.
 
 ## Market and tribute
@@ -176,6 +176,7 @@ What bots do not do yet: they are not limited by fog of war (they read the whole
 | A foundation does not block movement until it is about a third built. | Placing foundations to trap units or wall instantly reads as an exploit. Blocking is earned by work. |
 | Soldiers attack a wall only when it is in their way. | An army walking past a town should not stop to chew on its fence, and an army sent into a walled town should break in without being told which segment to hit. |
 | Walls and gates do not keep a player in the game. | A match must not hang on a forgotten stretch of palisade in a corner of the map. |
+| Battering Rams cost food and wood, no gold. | The ore runs out. A side that has won the field must still be able to take the town. |
 | Farms are permanent and take one villager. | Removes a late-game chore without removing the decision of how many to build. |
 | Villagers at work pass through each other and through their own idle soldiers. | Resource lines never jam, and a parked army cannot shut down its own economy. |
 | Every attack has a wind-up; projectiles can miss a moving target; nothing is random. | Control is rewarded and outcomes are explainable. |

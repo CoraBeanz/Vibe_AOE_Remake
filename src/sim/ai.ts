@@ -88,8 +88,8 @@ export interface Level {
    * before the age, buildings and upgrades. Its villagers leave gold and
    * stone it has no use for, spare gold goes into soldiers that cost little
    * food (and the other way round), production buildings are added when all
-   * of them are busy, and rams get its gold first once its waves have come
-   * back twice.
+   * of them are busy, and rams come first once its waves have come back
+   * twice (if a ram costs gold, its gold waits for the next one).
    */
   thrift: boolean;
 }
@@ -797,8 +797,9 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
       if (enemyCls.infantry / enemyCls.total > 0.5) comp.archer = (comp.archer ?? 0) + 2;
     }
     // Rams bring buildings down. A thrifty level whose waves keep coming back
-    // builds more of them and buys them first: when gold is short its gold
-    // waits for the next ram (`ramGold`), or a won war drags on for want of siege.
+    // builds more of them and buys them first, or a won war drags on for want
+    // of siege. Should a ram cost gold (as the prices stand it does not), the
+    // bot's gold waits for the next one when gold is short (`ramGold`).
     const siege = thrift && ai.wave >= 2;
     let ramGold = 0;
     if (p.age >= 2 && army.length >= 8 && (myCount.ram ?? 0) < Math.min(siege ? 8 : 4, 2 + ai.wave)) {

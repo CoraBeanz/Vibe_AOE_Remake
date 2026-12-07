@@ -271,7 +271,8 @@ export const UNITS: Record<string, UnitDef> = {
     name: 'Battering Ram',
     desc: 'Siege engine that crushes buildings and shrugs off arrows.',
     classes: ['siege', 'ram'],
-    cost: [0, 160, 70, 0],
+    // No gold: a war that outlasts the gold on the map can still bring a town down (see docs/BALANCE.md).
+    cost: [80, 180, 0, 0],
     time: 32,
     pop: 2,
     hp: 190,

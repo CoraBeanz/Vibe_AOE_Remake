@@ -143,6 +143,28 @@ describe('buildings under attack', () => {
     expect(rush.destroyed).toBe(false);
     expect(army.destroyed).toBe(true);
   });
+  it('a town can be taken without gold: the ram costs none and four of them flatten a hall', () => {
+    // The ore runs out. When rams cost gold, even team games between bots never ended
+    // (docs/BALANCE.md, "Wars that could not end"): keep a way to break buildings that needs none.
+    expect(UNITS.ram.cost[GOLD]).toBe(0);
+    const rams = siege({ unit: 'ram', count: 4, age: CROWN, techs: 'none' }, 'hall', { age: CROWN, techs: 'all' });
+    note('4 rams vs a Crown Age hall', rams);
+    expect(rams.destroyed).toBe(true);
+    expect(rams.seconds).toBeLessThan(90);
+  });
+  it('a palisade falls to a few swords at once, a stone wall holds them and falls to rams', () => {
+    const stakes = siege({ unit: 'militia', count: 5, age: BANNER, techs: 'none' }, 'palisade', { age: BANNER });
+    const stone = siege({ unit: 'militia', count: 10, age: BANNER, techs: 'none' }, 'wall', { age: BANNER }, { maxSeconds: 90 });
+    const rams = siege({ unit: 'ram', count: 3, age: CITADEL, techs: 'none' }, 'wall', { age: CITADEL });
+    note('5 militia vs palisade', stakes);
+    note('10 militia vs stone wall, 90 s', stone);
+    note('3 rams vs stone wall', rams);
+    expect(stakes.destroyed).toBe(true);
+    expect(stakes.seconds).toBeLessThan(60);
+    expect(stone.destroyed).toBe(false);
+    expect(rams.destroyed).toBe(true);
+    expect(rams.seconds).toBeLessThan(60);
+  });
 });
 
 describe('veterancy', () => {
