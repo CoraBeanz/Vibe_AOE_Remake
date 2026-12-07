@@ -203,6 +203,10 @@ export function updateAI(state: GameState): void {
         next: 20 + p.id * 3, n: 0, style: pickStyle(state, p.faction), wave: 0, waveSize: 0, attacking: false, atkTick: 0,
         waveIds: [], scoutId: 0, kite: [], rallyX: -1, rallyY: -1, orph: {}, noRes: [0, 0, 0, 0], focus: -1, lost: 0,
       };
+      // A regent starts in the middle of a match: its patience with an army
+      // that is not yet a match for the enemy's (Level.patience) runs from now,
+      // not from the first tick, or it would send the player's soldiers out at once.
+      if (p.regent) s.atkTick = state.tick;
       p.aiState = s;
     }
     const ai = p.aiState as AIState;
@@ -339,7 +343,8 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
     }
   }
   // ---- A lost game: give up (see Level.concede).
-  if (lv.concede && state.tick >= CONCEDE_AFTER && ai.n % 10 === 0) {
+  // A regent never gives up: the seat is a person's, held only until they come back.
+  if (lv.concede && !p.regent && state.tick >= CONCEDE_AFTER && ai.n % 10 === 0) {
     const worthBy: number[] = []; // army value and population by team
     const popBy: number[] = [];
     const alive: boolean[] = [];
@@ -349,7 +354,8 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
       if (q.defeated) continue;
       alive[rt.teams[q.id]] = true;
       popBy[rt.teams[q.id]] += q.pop;
-      if (q.ai === 0 && rt.teams[q.id] === myTeam) human = true;
+      // A seat a regent holds counts as the person who will be back to play it.
+      if ((q.ai === 0 || q.regent) && rt.teams[q.id] === myTeam) human = true;
     }
     for (const e of state.ents) {
       if (!e.dead && e.k === K_UNIT && e.owner >= 0 && !UNITS[e.type].canGather) worthBy[rt.teams[e.owner]] += worthOf(e);

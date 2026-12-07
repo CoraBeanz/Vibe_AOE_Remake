@@ -27,6 +27,14 @@ export interface Tuning {
   lobbyGraceMs: number;
   /** In a match: unpaused time a disconnected player has before they forfeit. */
   dropForfeitMs: number;
+  /**
+   * In a match: unpaused time a disconnected player's seat stands idle before
+   * a regent (a bot) takes it over until they return. A seat held by a regent
+   * does not forfeit. 0 switches regents off, and dropForfeitMs alone decides.
+   */
+  regentAfterMs: number;
+  /** Bot level of a regent (1 Easy to 4 Brutal, as AI_NAMES). */
+  regentLevel: number;
   /** A room with a match but no connected sockets is closed after this long. */
   emptyRoomMs: number;
   pauseCooldownMs: number;
@@ -51,6 +59,8 @@ export const DEFAULT_TUNING: Tuning = {
   overGraceTicks: 100,
   lobbyGraceMs: 20000,
   dropForfeitMs: 5 * 60 * 1000,
+  regentAfterMs: 10000,
+  regentLevel: 2,
   emptyRoomMs: 10 * 60 * 1000,
   pauseCooldownMs: 1500,
   resyncMinMs: 2000,
@@ -98,6 +108,13 @@ export interface Member {
   dropAt: number;
   /** Unpaused milliseconds left before a disconnected player forfeits. */
   dropLeft: number;
+  /** Unpaused milliseconds left before a regent takes over a disconnected player's seat. */
+  regentLeft: number;
+  /**
+   * True once the server has queued a regent for this member's seat, until
+   * it queues the hand-back. The match state (Player.regent) follows a tick later.
+   */
+  regent: boolean;
   lastPause: number;
   /** When and at which tick the last snapshot was sent. */
   lastSnap: number;
@@ -265,6 +282,8 @@ export class Room {
       inGame: false,
       dropAt: 0,
       dropLeft: this.hub.tuning.dropForfeitMs,
+      regentLeft: this.hub.tuning.regentAfterMs,
+      regent: false,
       lastPause: 0,
       lastSnap: 0,
       snapTick: -1,
@@ -334,6 +353,7 @@ export class Room {
     m.conn = conn;
     m.dropAt = 0;
     m.dropLeft = this.hub.tuning.dropForfeitMs;
+    m.regentLeft = this.hub.tuning.regentAfterMs;
     conn.member = m;
     conn.room = this;
     this.emptySince = 0;
@@ -348,7 +368,9 @@ export class Room {
   entered(m: Member, wantView: boolean, resumed: boolean): void {
     this.broadcastRoom();
     if (this.phase === 'playing') {
-      if (resumed) this.notice(`${m.name} reconnected.`);
+      // The hand-back is queued before the snapshot below is sent, so it runs in
+      // the first tick the returning player receives after that snapshot.
+      if (resumed) this.notice(this.endRegent(m) ? `${m.name} reconnected and takes their seat back.` : `${m.name} reconnected.`);
       else this.notice(`${m.name} is watching.`);
       if (wantView) this.sendGame(m);
     } else if (!resumed) {
@@ -403,6 +425,40 @@ export class Room {
     if (!this.anyConnected() && this.emptySince === 0) this.emptySince = Date.now();
     if (notice) this.notice(notice);
     this.broadcastRoom();
+  }
+
+  /**
+   * Queue a regent for a disconnected player's seat: a bot of
+   * Tuning.regentLevel plays it from the next tick, on the server and on
+   * every client alike, because it travels as a command in that tick.
+   */
+  private startRegent(m: Member): void {
+    const g = this.game;
+    if (!g || g.overAt || m.regent) return;
+    const p = g.playerOf.get(m.id);
+    if (p === undefined) return;
+    const pl = g.state.players[p];
+    if (pl.defeated || pl.ai !== 0) return;
+    const level = this.hub.tuning.regentLevel;
+    // A level the simulation would refuse must not stop the forfeit clock for a seat nobody plays.
+    if (!Number.isInteger(level) || level < 1 || level >= AI_NAMES.length) return;
+    m.regent = true;
+    g.pending.push({ p, c: { t: 'regent', level } });
+    this.hub.log.info(`room ${this.code}: match ${this.match}, a regent (${AI_NAMES[level] ?? level}) holds the seat of ${m.name} (player ${p}) from tick ${g.state.tick + 1}`);
+    this.notice(`${m.name} is still away: a bot holds their seat until they return.`);
+  }
+
+  /** Queue the hand-back of a seat a regent holds. Returns true when one was queued. */
+  private endRegent(m: Member): boolean {
+    const g = this.game;
+    if (!m.regent) return false;
+    m.regent = false;
+    if (!g) return false;
+    const p = g.playerOf.get(m.id);
+    if (p === undefined) return false;
+    g.pending.push({ p, c: { t: 'regent', level: 0 } });
+    this.hub.log.info(`room ${this.code}: match ${this.match}, ${m.name} (player ${p}) takes their seat back from the regent at tick ${g.state.tick + 1}`);
+    return true;
   }
 
   private pickHost(): void {
@@ -788,6 +844,8 @@ export class Room {
     for (const m of this.members.values()) {
       m.snapTick = -1;
       m.desyncs = 0;
+      m.regent = false;
+      m.regentLeft = tuning.regentAfterMs;
       if (m.conn) this.sendGame(m);
     }
     this.nextAt = performance.now() + tuning.startDelayMs;
@@ -931,15 +989,22 @@ export class Room {
     const tuning = this.hub.tuning;
     const g = this.game;
     for (const m of [...this.members.values()]) {
-      if (m.conn) continue;
+      if (m.conn) {
+        // Back, but not through entered() (which hands the seat back): never leave a regent behind.
+        if (m.regent) this.endRegent(m);
+        continue;
+      }
       if (this.phase === 'lobby') {
         if (now - m.dropAt >= tuning.lobbyGraceMs) this.remove(m, `${m.name} left.`);
       } else if (g && !g.playerOf.has(m.id)) {
         // Was already disconnected when the match began and is not playing in it.
         this.remove(m, '');
-      } else if (g && !g.paused && !g.sleeping) {
+      } else if (g && !g.paused && !g.sleeping && !m.regent) {
+        // A seat a regent holds waits for its player as long as the match lasts.
         m.dropLeft -= dt;
+        m.regentLeft -= dt;
         if (m.dropLeft <= 0) this.remove(m, `${m.name} did not return and forfeits.`);
+        else if (tuning.regentAfterMs > 0 && m.regentLeft <= 0) this.startRegent(m);
       }
       if (this.closed) return;
     }

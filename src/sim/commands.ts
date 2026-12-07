@@ -2,6 +2,7 @@
 // simulation (a human's mouse, the network, a bot) changes game state.
 // They are small JSON objects, validated here before being applied.
 
+import { LEVELS } from './ai';
 import { K_BUILDING, K_UNIT, MAX_QUEUE, RES_NAMES, RT_NONE, RT_TO_RES } from './constants';
 import { killEntity, checkDefeat, defeatPlayer, canAttack, canWalkTo } from './combat';
 import { BUILDINGS, MARKET_MAX_LOTS, techCost, TECHS, TRIBUTE_MAX, TRIBUTE_STEP, UNITS } from './defs';
@@ -64,7 +65,14 @@ export type Command =
   | { t: 'raise'; tx: number; ty: number }
   /** Delete own units/buildings (an untouched foundation is refunded in full, a started one for its unbuilt share). */
   | { t: 'delete'; ids: number[] }
-  | { t: 'resign' };
+  | { t: 'resign' }
+  /**
+   * A regent takes over this seat as a bot of `level` (1 to 4), or hands it
+   * back to its player (`level` 0). Only the server issues it, when a
+   * player's connection drops and when they return; validateCommand() in
+   * src/net/protocol.ts refuses it from a client.
+   */
+  | { t: 'regent'; level: number };
 
 /** Longest id list a command may carry; anything beyond it is ignored. */
 export const MAX_IDS = 512;
@@ -270,11 +278,42 @@ function formationMove(
   for (const u of spill) give(state, u, order(x, y), queue);
 }
 
+/**
+ * The `regent` command: a bot of `level` takes over a seat a person plays,
+ * or (`level` 0) gives a seat it holds back. A regent starts with an empty
+ * memory, like a bot at the start of a match, and is cleared again on the way
+ * out so no bot memory lingers on a person's seat. A real bot's seat and a
+ * defeated player are never touched. The hand-back is allowed after the
+ * match is decided as well, so that a player who returns in its last seconds
+ * is shown as playing their own seat; a takeover then is pointless and refused.
+ */
+function setRegent(state: GameState, pid: number, level: unknown): void {
+  const p = state.players[pid];
+  if (!p || p.defeated) return;
+  if (typeof level !== 'number' || Math.floor(level) !== level) return;
+  if (level === 0) {
+    if (!p.regent) return;
+    p.ai = 0;
+    p.regent = false;
+  } else {
+    if (p.ai !== 0 || p.regent || state.winner !== -1) return;
+    if (level < 1 || level >= LEVELS.length || !LEVELS[level]) return;
+    p.ai = level;
+    p.regent = true;
+  }
+  p.aiState = null;
+  state.events.push({ t: 'regent', player: pid, on: p.regent });
+}
+
 /** Apply one command for player `pid`. Invalid commands are ignored. */
 export function applyCommand(state: GameState, pid: number, c: Command): void {
   if (c === null || typeof c !== 'object') return;
   if (typeof pid !== 'number' || Math.floor(pid) !== pid || pid < 0 || pid >= state.players.length) return;
   const p = state.players[pid];
+  if (c.t === 'regent') {
+    setRegent(state, pid, c.level);
+    return;
+  }
   if (!p || p.defeated || state.winner !== -1) return;
   const rt = state.rt;
   const { w, h } = state.map;

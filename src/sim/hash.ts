@@ -10,7 +10,8 @@
 // and every NaN hashes alike, because its bits differ between processors.
 //
 // Left out on purpose: what never changes after createGame (config, terrain,
-// player setup), what is rebuilt from the rest (state.rt), the one-tick event
+// player names, teams and factions; a player's bot level is hashed, because a
+// regent changes it in the middle of a match), what is rebuilt from the rest (state.rt), the one-tick event
 // list, and the waypoints of paths beyond their count and position (a unit on
 // a different path is at a different x/y a tick later).
 
@@ -122,6 +123,10 @@ export function hashState(state: GameState): number {
     mix(p.popCap);
     mix(p.age);
     mix(p.defeated ? 1 : 0);
+    // Who plays the seat: a person, a bot of some level, or a regent holding it for a person.
+    // A peer that missed a takeover would run a different player from then on.
+    mix(p.ai);
+    mix(p.regent ? 1 : 0);
     // Tech sets are folded order-independently (key order is not part of the state).
     let techs = 0;
     for (const k in p.techs) if (p.techs[k]) techs = (techs + strHash(k)) | 0;

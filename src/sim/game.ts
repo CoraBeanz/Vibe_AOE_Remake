@@ -112,6 +112,7 @@ export function createGame(cfg: GameConfig): GameState {
     color: s.color,
     faction: s.faction,
     ai: s.ai,
+    regent: false,
     res: START_RES[config.startRes].slice(),
     pop: 0,
     popCap: 0,
