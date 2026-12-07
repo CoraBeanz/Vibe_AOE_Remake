@@ -9,6 +9,7 @@ import {
 } from '../sim';
 import { buyCost, FOOD, MARKET_LOT, sellGain, STONE, TRIBUTE_FEE_PCT, TRIBUTE_STEP, WOOD } from '../sim';
 import { concordLeft, countHoldings, playerScore, TICK_RATE, timeLeft, WON_BY_CONCORD, WON_BY_TIME } from '../sim';
+import { isKeepfall, KEEPFALL_WAYSTONE_PCT, keepfallProgress, musterOf, musterPace, musterTime } from '../sim';
 import type { CmdButton, GameResult } from './cmd';
 import { SLOT_KEYS, STANCE_NAMES } from './cmd';
 import { clock, cssColor, el, esc, GLYPH, setClass, setText } from './dom';
@@ -53,6 +54,10 @@ export class Hud {
   private clockEl!: HTMLElement;
   private perfEl!: HTMLElement;
   private idleBtn!: HTMLButtonElement;
+  /** Keepfall's top bar (built only in that mode): keeps, kills toward the next age, the Waystone pace. */
+  private kf: {
+    keepsN: HTMLElement; killsChip: HTMLElement; killsN: HTMLElement; ageAt: HTMLElement; paceChip: HTMLElement; paceN: HTMLElement;
+  } | null = null;
   private idleN!: HTMLElement;
   private specRow!: HTMLElement;
   private prodStrip!: HTMLElement;
@@ -115,6 +120,19 @@ export class Hud {
   private buildTop(): void {
     const top = el('div', 'hud-top hud-panel');
     const group = el('div', 'res-group');
+    const keepfall = isKeepfall(this.s.state);
+    if (keepfall) {
+      // Keepfall has no economy: instead of four stockpiles and their gatherers, what decides the match.
+      const keepsN = el('span', 'res-n', '0');
+      group.appendChild(el('div', 'res-chip kf-chip', [el('span', 'ic ic-keep kf-ic'), keepsN], {
+        title: 'Your keeps. They muster soldiers by themselves; lose the last one and you are out.',
+      }));
+      const killsN = el('span', 'res-n', '0');
+      const ageAt = el('span', 'res-v', '');
+      const killsChip = el('div', 'res-chip kf-chip kf-kills', [this.glyph('sword'), killsN, ageAt]);
+      group.appendChild(killsChip);
+      this.kf = { keepsN, killsChip, killsN, ageAt, paceChip: el('div'), paceN: el('span', 'res-n', '') };
+    }
     for (let i = 0; i < 4; i++) {
       const n = el('span', 'res-n', '0');
       const v = el('b', null, '0');
@@ -125,11 +143,25 @@ export class Hud {
       ], { title: RES_NAMES[i] });
       this.resN.push(n);
       this.resV.push(v);
+      // In Keepfall only stone means anything (it raises keeps), and nobody gathers it.
+      if (keepfall) {
+        if (i !== STONE) continue;
+        chip.lastElementChild!.remove();
+        chip.title = 'Stone: razing an enemy keep pays for raising one of your own';
+        // Once it does, the chip lights up and a click takes a keep in hand: spoils must not go unnoticed.
+        chip.addEventListener('pointerdown', (e) => {
+          if (e.button === 0 && this.s.canRaise()) this.s.startRaise();
+        });
+      }
       group.appendChild(chip);
     }
     this.popN = el('span', 'res-n', '0/0');
     this.popChip = el('div', 'res-chip pop-chip', [this.glyph('pop'), this.popN], { title: 'Population / housing' });
     group.appendChild(this.popChip);
+    if (this.kf) {
+      this.kf.paceChip = el('div', 'res-chip kf-chip kf-pace', [el('span', 'ic ic-waystone kf-ic'), this.kf.paceN]);
+      group.appendChild(this.kf.paceChip);
+    }
     top.appendChild(group);
 
     this.ageNum = el('span', 'age-num', 'I');
@@ -153,6 +185,8 @@ export class Hud {
     const menuBtn = el('button', 'menu-btn', null, { title: 'Menu (F10)', type: 'button' });
     menuBtn.innerHTML = GLYPH.menu;
     menuBtn.addEventListener('click', () => this.toggleMenu());
+    // Nobody is a villager in Keepfall.
+    this.idleBtn.hidden = keepfall;
     top.appendChild(el('div', 'top-right', [this.idleBtn, this.clockEl, this.limitEl, this.perfEl, menuBtn]));
     this.root.appendChild(top);
 
@@ -212,7 +246,8 @@ export class Hud {
       for (const p of state.players) {
         if (p.team !== t) continue;
         // Skirmish bots already carry their level in the name.
-        const tag = p.id === s.localPlayer ? 'you' : p.ai > 0 ? (p.name.includes(`(${AI_NAMES[p.ai]})`) ? 'bot' : `${AI_NAMES[p.ai]} bot`) : '';
+        // A seat a regent holds is a person's: say that they are away, not that the seat is a bot's.
+        const tag = p.id === s.localPlayer ? 'you' : p.regent ? 'away, a bot plays' : p.ai > 0 ? (p.name.includes(`(${AI_NAMES[p.ai]})`) ? 'bot' : `${AI_NAMES[p.ai]} bot`) : '';
         html += `<div class="players-row${p.defeated ? ' out' : ''}${p.id === s.localPlayer ? ' me' : ''}">`
           + `<i class="swatch" style="background:${cssColor(PLAYER_COLORS[p.color])}"></i>`
           + `<span class="players-name">${esc(p.name)}${tag ? ` <span class="muted">${tag}</span>` : ''}</span>`
@@ -353,17 +388,32 @@ export class Hud {
     }
     if (!p) return;
 
-    const counts = s.gathererCounts(p.id);
-    for (let i = 0; i < 4; i++) {
-      setText(this.resN[i], String(Math.floor(p.res[i])));
-      setText(this.resV[i], String(counts[i]));
+    const kf = this.kf;
+    if (kf) {
+      setText(this.resN[STONE], String(Math.floor(p.res[STONE])));
+      const chip = this.resN[STONE].parentElement!;
+      const can = s.canRaise();
+      setClass(chip, 'kf-raise', can);
+      const tip = can ? 'You can raise a keep: click here, then click where it should stand' : 'Stone: razing an enemy keep pays for raising one of your own';
+      if (chip.title !== tip) chip.title = tip;
+    }
+    else {
+      const counts = s.gathererCounts(p.id);
+      for (let i = 0; i < 4; i++) {
+        setText(this.resN[i], String(Math.floor(p.res[i])));
+        setText(this.resV[i], String(counts[i]));
+      }
     }
     const cap = Math.min(p.popCap, state.config.popCap);
     setText(this.popN, `${p.pop}/${cap}`);
     const housed = p.pop >= cap && cap < state.config.popCap && !p.defeated;
     setClass(this.popChip, 'housed', housed);
     setClass(this.popChip, 'maxed', p.pop >= cap && cap >= state.config.popCap);
-    this.popChip.title = housed ? 'Population limit reached: build more houses' : 'Population / housing';
+    const fullTip = kf ? 'Your keeps are full: they muster again when soldiers fall, or raise another keep' : 'Population limit reached: build more houses';
+    const popTip = housed ? fullTip : kf ? 'Soldiers / room in your keeps' : 'Population / housing';
+    if (this.popChip.title !== popTip) this.popChip.title = popTip;
+    let killFrac = -1;
+    if (kf) killFrac = this.updateKeepfallTop(p, kf);
 
     // One pass over this player's buildings: age-up progress and the production strip.
     let ageFrac = -1;
@@ -376,10 +426,11 @@ export class Hud {
       let key = '';
       let label = '';
       let total = 1;
+      const muster = kf !== null && BUILDINGS[e.type].muster === true;
       if (it.u) {
         key = it.u;
-        label = stats.types[it.u].name;
-        total = stats.types[it.u].time;
+        label = muster ? `mustering ${stats.types[it.u].name}` : stats.types[it.u].name;
+        total = muster ? musterTime(state, p.id, it.u) : stats.types[it.u].time;
       } else if (it.tech) {
         const t = TECHS[it.tech];
         key = it.tech;
@@ -391,7 +442,7 @@ export class Hud {
       shown++;
       const pct = Math.round(Math.min(1, it.p / total) * 100);
       const more = e.q.length > 1 ? `<b>${e.q.length}</b>` : '';
-      const title = `${stats.types[e.type].name}: ${label}${e.q.length > 1 ? ` (+${e.q.length - 1} queued)` : ''}${e.stall ? ' · waiting for housing' : ''}`;
+      const title = `${stats.types[e.type].name}: ${label}${e.q.length > 1 ? ` (+${e.q.length - 1} queued)` : ''}${e.stall ? (muster ? ' · your keeps are full' : ' · waiting for housing') : ''}`;
       html += `<button type="button" class="prod-chip${e.stall ? ' stall' : ''}" data-id="${e.id}" title="${esc(title)}"><span class="ic ic-${key}${this.pc(p.id)}"></span><i class="prod-bar"><i style="width:${pct}%"></i></i>${more}</button>`;
     }
     if (html !== this.prodSig) {
@@ -400,7 +451,12 @@ export class Hud {
     }
 
     setText(this.ageNum, ROMAN[p.age] ?? '');
-    if (ageFrac >= 0) {
+    if (killFrac >= 0) {
+      // Keepfall: the bar under the age fills with kills toward the next one.
+      setText(this.ageName, AGE_NAMES[p.age] ?? '');
+      setClass(this.ageBar, 'on', true);
+      this.ageFill.style.width = `${Math.round(killFrac * 100)}%`;
+    } else if (ageFrac >= 0) {
       setText(this.ageName, `Advancing to the ${AGE_NAMES[p.age + 1] ?? ''}`);
       setClass(this.ageBar, 'on', true);
       this.ageFill.style.width = `${Math.round(ageFrac * 100)}%`;
@@ -409,13 +465,48 @@ export class Hud {
       setClass(this.ageBar, 'on', false);
     }
 
-    if (s.localPlayer >= 0) {
+    if (kf) {
+      // (No villagers: the idle button stays hidden.)
+    } else if (s.localPlayer >= 0) {
       const idle = s.idleVillagers().length;
       setText(this.idleN, String(idle));
       setClass(this.idleBtn, 'on', idle > 0);
     } else if (!this.idleBtn.hidden) {
       this.idleBtn.hidden = true;
     }
+  }
+
+  /**
+   * Keepfall's chips: keeps, kills toward the next age (and the time the clock
+   * brings it anyway), the Waystone pace. Returns how far the kills are toward
+   * the next age (0..1), or -1 in the last age.
+   */
+  private updateKeepfallTop(p: Player, kf: NonNullable<Hud['kf']>): number {
+    const state = this.s.state;
+    let keeps = 0;
+    let stones = 0;
+    for (const e of state.ents) {
+      if (e.owner !== p.id || e.k !== K_BUILDING || e.dead) continue;
+      if (BUILDINGS[e.type].muster) keeps++;
+      else if (e.type === 'waystone') stones++;
+    }
+    setText(kf.keepsN, String(keeps));
+    const pr = keepfallProgress(state, p.id);
+    const top = pr.need <= 0;
+    setText(kf.killsN, top ? String(pr.kills) : `${pr.kills}/${pr.need}`);
+    // The clock brings the next age to whoever is still behind; once that time has passed it no longer matters.
+    const atSecs = top || pr.atTick <= state.tick ? -1 : Math.ceil(pr.atTick / TICK_RATE);
+    setText(kf.ageAt, atSecs >= 0 ? `by ${clock(atSecs)}` : '');
+    const next = AGE_NAMES[p.age + 1] ?? '';
+    const tip = top ? `Kills: ${pr.kills}. The ${AGE_NAMES[p.age]} is the last age.`
+      : `Kills toward the ${next}: ${pr.kills} of ${pr.need}.${atSecs >= 0 ? ` If you are still behind at ${clock(atSecs)}, it comes anyway.` : ''}`;
+    if (kf.killsChip.title !== tip) kf.killsChip.title = tip;
+    const pace = musterPace(state, p.id);
+    setText(kf.paceN, `+${Math.round((pace - 1) * 100)}%`);
+    setClass(kf.paceChip, 'on', stones > 0);
+    const paceTip = `Waystones held: ${stones}. Each makes your keeps muster ${KEEPFALL_WAYSTONE_PCT}% faster.`;
+    if (kf.paceChip.title !== paceTip) kf.paceChip.title = paceTip;
+    return top ? -1 : Math.min(1, pr.kills / pr.need);
   }
 
   // ---- selection panel ----------------------------------------------------
@@ -503,6 +594,30 @@ export class Hud {
       + `<div class="q-prog${b.stall ? ' stall' : ''}"><i style="width:${pct}%"></i></div><div class="q-items">${items}</div></div>`;
   }
 
+  /** Keepfall: what a keep of the local player musters, how far the next one is, and why it waits if it does. */
+  private musterHtml(b: Entity): string {
+    const u = musterOf(b);
+    if (!u) return '<div class="sel-task muted">Choose a soldier to muster.</div>';
+    const state = this.s.state;
+    const total = musterTime(state, b.owner, u);
+    const pace = musterPace(state, b.owner);
+    const done = b.q[0].p;
+    const pct = Math.round(Math.min(1, done / total) * 100);
+    const name = state.rt.stats[b.owner].types[u].name;
+    const left = b.stall ? 'Waiting for room' : `${Math.max(0, Math.ceil((total - done) / pace))}s`;
+    let note = `One every ${Math.round(total / pace)}s`;
+    if (pace > 1) note += ` · Waystones +${Math.round((pace - 1) * 100)}%`;
+    if (b.stall) note = 'Your keeps are full: it waits until soldiers fall';
+    else {
+      // Full already: say so before the soldier is done, not only once it waits.
+      const p = state.players[b.owner];
+      if (p.pop + UNITS[u].pop > Math.min(p.popCap, state.config.popCap)) note = 'Your keeps are full: the next one will wait for room';
+    }
+    return `<div class="queue"><div class="q-head"><span>Mustering ${esc(name)}</span><span class="muted">${left}</span></div>`
+      + `<div class="q-prog${b.stall ? ' stall' : ''}"><i style="width:${pct}%"></i></div></div>`
+      + `<div class="sel-task${b.stall ? ' bad' : ' muted'}">${esc(note)}</div>`;
+  }
+
   private singleBuilding(e: Entity): string {
     const state = this.s.state;
     const st = statsOf(state, e);
@@ -532,7 +647,8 @@ export class Hud {
         if (def.pop > 0) stats += this.stat('pop', `+${def.pop}`, 'Housing provided');
         body += `<div class="sel-stats">${stats}</div>`;
         if (e.type === 'market') body += this.marketHtml();
-        if (mine) {
+        if (mine && def.muster && this.kf) body += this.musterHtml(e);
+        else if (mine) {
           body += this.queueHtml(e);
           if (e.q.length === 0 && e.type === 'farm') {
             const w = e.wk ? state.rt.byId.get(e.wk) : undefined;
@@ -557,7 +673,8 @@ export class Hud {
         const max = e.k === K_UNIT ? maxHpOf(state, e) : statsOf(state, e).hp;
         const f = Math.max(0, Math.min(1, e.hp / max));
         const cls = f > 0.5 ? 'hp-good' : f > 0.25 ? 'hp-mid' : 'hp-low';
-        const badge = e.k === K_BUILDING && e.q.length > 0 ? `<b>${e.q.length}</b>` : '';
+        // (A keep's queue always holds its one muster: no count to show.)
+        const badge = e.k === K_BUILDING && e.q.length > 0 && !(this.kf && BUILDINGS[e.type].muster) ? `<b>${e.q.length}</b>` : '';
         html += `<button type="button" class="sel-tile" data-id="${e.id}" title="${esc(statsOf(state, e).name)}"><span class="ic ic-${e.type}"></span><i class="pip"><i class="${cls}" style="width:${Math.round(f * 10) * 10}%"></i></i>${badge}</button>`;
       }
     } else {
@@ -988,7 +1105,7 @@ export class Hud {
     } else if (view === 'resign') {
       panel.append(
         el('h2', 'title', 'Resign?'),
-        el('p', 'muted', 'Your settlement falls and you are out of the match. You can keep watching.'),
+        el('p', 'muted', `${this.kf ? 'Your keeps fall' : 'Your settlement falls'} and you are out of the match. You can keep watching.`),
         el('div', 'row panel-foot', [btn('Keep fighting', '', () => this.renderMenu('main')), btn('Resign', 'danger', () => { this.toggleMenu(false); s.resign(); })]),
       );
     } else {
@@ -1026,17 +1143,18 @@ export class Hud {
         : state.wonBy === WON_BY_TIME ? 'on score as the time runs out' : 'the match';
       sub = `${names.join(', ')} ${names.length > 1 ? 'win' : 'wins'} ${how}.`;
     } else if (state.winner === -2) sub = state.wonBy === WON_BY_TIME ? 'The time ran out with the best teams level on score.' : 'Nobody is left standing.';
-    else if (res === 'lose') sub = s.resigned ? 'You resigned. Your team fights on without you.' : 'Your last building has fallen.';
+    else if (res === 'lose') sub = s.resigned ? 'You resigned. Your team fights on without you.' : this.kf ? 'Your last keep has fallen.' : 'Your last building has fallen.';
     const holdings = countHoldings(state);
     const rows = state.players.map((p) => {
       const won = state.winner >= 0 && p.team === state.winner;
-      const gathered = Math.round(p.score.gathered.reduce((a, b) => a + b, 0));
+      // Keepfall gathers nothing: the column counts the soldiers each player's keeps mustered instead.
+      const gathered = this.kf ? p.score.trained : Math.round(p.score.gathered.reduce((a, b) => a + b, 0));
       return `<tr class="${won ? 'won' : ''}${p.id === s.localPlayer ? ' me' : ''}"><td><i class="swatch" style="background:${cssColor(PLAYER_COLORS[p.color])}"></i>${esc(p.name)}</td>`
         + `<td>${p.team + 1}</td><td>${ROMAN[p.age]}</td><td>${p.score.kills}</td><td>${p.score.lost}</td><td>${p.score.razed}</td><td>${gathered}</td><td>${playerScore(state, p, holdings)}</td></tr>`;
     }).join('');
     const panel = el('div', `panel end-panel ${res}`);
     panel.innerHTML = `<h1 class="title end-title">${title}</h1><p class="muted end-sub">${esc(sub)} Game time ${clock(s.gameSeconds())}.</p>`
-      + `<table class="score"><thead><tr><th>Player</th><th>Team</th><th>Age</th><th>Kills</th><th>Losses</th><th>Razed</th><th>Gathered</th><th>Score</th></tr></thead><tbody>${rows}</tbody></table>`;
+      + `<table class="score"><thead><tr><th>Player</th><th>Team</th><th>Age</th><th>Kills</th><th>Losses</th><th>Razed</th><th>${this.kf ? 'Mustered' : 'Gathered'}</th><th>Score</th></tr></thead><tbody>${rows}</tbody></table>`;
     const foot = el('div', 'row panel-foot');
     const watch = el('button', 'btn', state.winner === -1 ? 'Keep watching' : 'Look around', { type: 'button' });
     watch.addEventListener('click', () => { this.endOverlay?.remove(); this.endOverlay = null; this.updateBanner(); });

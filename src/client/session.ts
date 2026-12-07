@@ -15,10 +15,15 @@ import { Input } from './input';
 import { Minimap } from './minimap';
 import { buildingVisible, FrameInput, Ghost, PickResult, WallPreview, WorldRenderer } from './render/world';
 import { WALL_MAX, wallLine } from '../sim';
+import { isKeepfall, musterChoices, musterOf, musterPace, musterTime } from '../sim';
 import { onSettings, QUALITY, settings } from './settings';
 
 export type { CmdButton, GameResult } from './cmd';
 export { SLOT_KEYS } from './cmd';
+import { SLOT_KEYS } from './cmd';
+
+/** Keepfall: the keep's card slot for Raise a Keep (bottom left, key Z); the soldiers it musters fill the slots before it. */
+const RAISE_SLOT = 10;
 
 export interface SessionOptions {
   onExit: () => void;
@@ -277,19 +282,29 @@ export class GameSession {
       case 'death':
         this.selection.delete(ev.id);
         if (this.vision.isVisible(ev.x, ev.y)) this.audio.play(ev.k === K_BUILDING ? 'crash' : 'death', this.volumeAt(ev.x, ev.y));
+        // Keepfall: a lost keep is the one loss that can put a player out.
+        if (ev.k === K_BUILDING && ev.owner === me && me >= 0 && BUILDINGS[ev.type].muster && this.keepfall) {
+          const left = this.ownKeeps().length;
+          this.lastAlert = { x: ev.x, y: ev.y };
+          this.minimap.ping(ev.x, ev.y);
+          this.hud.alert(left > 0 ? `You lost a keep! ${left} ${left === 1 ? 'keep stands' : 'keeps stand'}.` : 'You lost your last keep!', 'bad');
+          this.audio.play('alarm', 0.6);
+        }
         break;
       case 'attacked':
         if (ev.owner === me && state.tick - this.lastAttackAlert > 20 * 8) {
           this.lastAttackAlert = state.tick;
           this.lastAlert = { x: ev.x, y: ev.y };
-          this.hud.alert(ev.k === K_BUILDING ? 'Your settlement is under attack!' : 'Your units are under attack!', 'bad');
+          const what = ev.k !== K_BUILDING ? 'Your units are' : this.keepfall ? 'Your keep is' : 'Your settlement is';
+          this.hud.alert(`${what} under attack!`, 'bad');
           this.minimap.ping(ev.x, ev.y);
           this.audio.play('alarm', 0.5);
         }
         break;
       case 'age':
         if (ev.owner === me) {
-          this.hud.alert(`You have reached the ${AGE_NAMES[ev.age]}!`, 'good');
+          // In Keepfall an age comes with everything in it: say what that means for the keeps.
+          this.hud.alert(this.keepfall ? `You have reached the ${AGE_NAMES[ev.age]}: new soldiers and upgrades!` : `You have reached the ${AGE_NAMES[ev.age]}!`, 'good');
           this.audio.play('fanfare', 0.6);
         } else {
           this.hud.alert(`${state.players[ev.owner].name} reached the ${AGE_NAMES[ev.age]}.`, 'info');
@@ -302,7 +317,21 @@ export class GameSession {
         }
         break;
       case 'built':
-        if (ev.owner === me) this.audio.play('done', 0.3);
+        if (ev.owner === me) {
+          this.audio.play('done', 0.3);
+          if (BUILDINGS[ev.type].muster && this.keepfall) this.hud.alert('Your new keep stands and musters soldiers.', 'good');
+        }
+        break;
+      case 'spoils':
+        // Razing a keep pays for one of your own: the player must not miss that they can raise it now.
+        if (ev.player === me && state.winner === -1) {
+          this.hud.alert(`Spoils: +${ev.stone} stone. Raise a keep of your own: click the stone in the top bar, or select a keep and press ${SLOT_KEYS[RAISE_SLOT]}.`, 'good');
+          this.audio.play('coin', 0.6);
+        }
+        break;
+      case 'regent':
+        // The others read it in the chat, where the server says who dropped and who is back.
+        if (ev.player === me && !ev.on) this.hud.alert('Welcome back. A bot held your seat while you were away: your town and army are yours again.', 'good');
         break;
       case 'trained':
         if (ev.owner === me) this.audio.play('pop', 0.25);
@@ -635,8 +664,19 @@ export class GameSession {
     if (army.length) this.select(army);
   }
 
+  /** True in a Keepfall match (the mode cannot change during a match). */
+  get keepfall(): boolean {
+    return isKeepfall(this.state);
+  }
+
+  /** The local player's living keeps, finished or rising. */
+  ownKeeps(): Entity[] {
+    return this.state.ents.filter((e) => e.owner === this.localPlayer && e.k === K_BUILDING && !e.dead && BUILDINGS[e.type].muster === true);
+  }
+
+  /** H or Home: the next Great Hall, or in Keepfall the next keep, which plays the hall's part there. */
   selectHall(): void {
-    const halls = this.state.ents.filter((e) => e.owner === this.localPlayer && e.type === 'hall' && !e.dead);
+    const halls = this.keepfall ? this.ownKeeps() : this.state.ents.filter((e) => e.owner === this.localPlayer && e.type === 'hall' && !e.dead);
     if (halls.length === 0) return;
     const already = halls.findIndex((h) => this.selection.has(h.id));
     const h = halls[(already + 1) % halls.length];
@@ -691,7 +731,8 @@ export class GameSession {
     const p = this.state.players[pid];
     if (!p) return;
     this.watching = pid;
-    const hall = this.state.ents.find((e) => e.owner === pid && e.type === 'hall' && !e.dead);
+    const home = this.keepfall ? 'keep' : 'hall';
+    const hall = this.state.ents.find((e) => e.owner === pid && e.type === home && !e.dead);
     const at = hall ?? this.state.map.starts[pid];
     if (at) {
       this.renderer.rig.tx = at.x;
@@ -811,8 +852,35 @@ export class GameSession {
       }
     }
     const p = this.player;
-    if (ok && p && !canAfford(p, this.state.rt.stats[p.id].types[this.placing].cost)) { ok = false; why = 'Not enough resources'; }
+    if (ok && p && !canAfford(p, this.state.rt.stats[p.id].types[this.placing].cost)) {
+      ok = false;
+      why = this.raising() ? 'Not enough stone: raze an enemy keep first' : 'Not enough resources';
+    }
     this.placeTile = { tx, ty, ok, why };
+  }
+
+  /** Keepfall: whether the local player's stone pays for a keep now. */
+  canRaise(): boolean {
+    const p = this.player;
+    return p !== null && !p.defeated && !this.result && this.keepfall && canAfford(p, this.state.rt.stats[p.id].types.keep.cost);
+  }
+
+  /** Keepfall: take a keep in hand to raise (the Raise a Keep button, or a click on the stone in the top bar). */
+  startRaise(): void {
+    if (this.result) return;
+    if (!this.canRaise()) {
+      this.hud.alert('Not enough stone: raze an enemy keep to raise one', 'bad');
+      this.audio.play('deny', 0.4);
+      return;
+    }
+    this.placing = 'keep';
+    this.targeting = null;
+    this.audio.play('click', 0.3);
+  }
+
+  /** Keepfall: the building in hand is a keep to raise from spoils, which needs no builder. */
+  private raising(): boolean {
+    return this.placing !== null && BUILDINGS[this.placing].muster === true && this.keepfall;
   }
 
   /** Left click while placing a building. */
@@ -821,6 +889,12 @@ export class GameSession {
     if (!this.placeTile.ok) {
       this.hud.alert(this.placeTile.why || 'Cannot build there', 'bad');
       this.audio.play('deny', 0.4);
+      return;
+    }
+    if (this.raising()) {
+      this.send({ t: 'raise', tx: this.placeTile.tx, ty: this.placeTile.ty });
+      this.audio.play('place', 0.4);
+      if (!shift) this.cancelModes();
       return;
     }
     const ids = this.ownUnits().filter((u) => UNITS[u.type].canBuild).map((u) => u.id);
@@ -1024,6 +1098,7 @@ export class GameSession {
       if (!same.some((b) => b.built)) return out;
       const ids = same.filter((b) => b.built).map((b) => b.id);
       if (type === 'market') return this.marketCard(out, p, ids[0]);
+      if (def.muster && this.keepfall) return this.keepCard(out, p, same.filter((b) => b.built));
       let slot = 0;
       for (const u of def.trains ?? []) {
         const ud = UNITS[u];
@@ -1064,6 +1139,52 @@ export class GameSession {
         });
       }
     }
+    return out;
+  }
+
+  /**
+   * Keepfall: the card of one or more finished keeps. Every soldier of the
+   * roster keeps its own slot, in roster order, so a key always means the same
+   * soldier; the ones the age does not allow yet are shown disabled. The kind
+   * the keeps muster is lit. Raise a Keep sits apart on RAISE_SLOT.
+   */
+  private keepCard(out: CmdButton[], p: Player, keeps: Entity[]): CmdButton[] {
+    const state = this.state;
+    const stats = state.rt.stats[p.id];
+    const can = musterChoices(state, p.id);
+    const pace = musterPace(state, p.id);
+    const ids = keeps.map((b) => b.id);
+    let slot = 0;
+    for (const u in UNITS) {
+      const ud = UNITS[u];
+      if (ud.canGather || ud.canBuild) continue;
+      if (slot >= RAISE_SLOT) break;
+      const st = stats.types[u];
+      const ok = can.indexOf(u) >= 0;
+      const why = ok ? undefined : ud.age > p.age ? `Requires the ${AGE_NAMES[ud.age]}` : 'Cannot be mustered';
+      let on = 0;
+      for (const b of keeps) if (musterOf(b) === u) on++;
+      const secs = musterTime(state, p.id, u) / pace;
+      out.push({
+        slot: slot++, icon: u, title: `Muster ${st.name}`,
+        desc: `${ud.desc} Free: one arrives every ${Math.round(secs)} seconds${pace > 1 ? ', sped up by your Waystones' : ''}. Changing what a keep musters loses the work on the soldier in hand.`,
+        cost: [0, 0, 0, 0], time: secs, enabled: ok, why,
+        active: on > 0 && on === keeps.length,
+        badge: keeps.length > 1 && on > 0 ? on : undefined,
+        action: () => {
+          this.send({ t: 'muster', ids, unit: u });
+          this.audio.play('click', 0.3);
+        },
+      });
+    }
+    const cost = stats.types.keep.cost;
+    const short = canAfford(p, cost) ? undefined : 'Not enough stone: raze an enemy keep to earn it';
+    out.push({
+      slot: RAISE_SLOT, icon: 'keep', title: `Raise a ${stats.types.keep.name}`,
+      desc: 'Click where it should stand. Nobody needs to build it: it rises by itself, musters what your first keep musters and houses soldiers of its own. Spoils from a razed enemy keep pay for it.',
+      cost, time: stats.types.keep.time, enabled: !short, why: short, active: this.raising(),
+      action: () => this.startRaise(),
+    });
     return out;
   }
 

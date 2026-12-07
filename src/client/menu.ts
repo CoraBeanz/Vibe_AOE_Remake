@@ -6,7 +6,7 @@ import {
   AGE_NAMES, AI_NAMES, CONCORD_CHOICES, FACTIONS, FACTION_KEYS, GameConfig, MAP_TYPES, MAX_PLAYERS, PLAYER_COLORS,
   PLAYER_COLOR_NAMES, PlayerSetup, RES_NAMES, START_RES, TIME_LIMIT_CHOICES,
 } from '../sim';
-import { BUILDINGS, MARKET_LOT, MARKET_MAX_LOTS, MODE_KEYS, TRIBUTE_FEE_PCT } from '../sim';
+import { BUILDINGS, MARKET_LOT, MARKET_MAX_LOTS, MODE_KEYS, MODES, TRIBUTE_FEE_PCT, UNITS } from '../sim';
 import { cssColor, el } from './dom';
 import { loadJson, onSettings, Quality, QUALITY_NAMES, saveJson, settings, updateSettings } from './settings';
 import { getAudio } from './audio';
@@ -150,6 +150,15 @@ export function loadSetup(): SkirmishSetup {
   return out;
 }
 
+/**
+ * Whether a match in `mode` ignores the starting resources. A Keepfall match
+ * empties every stockpile at the start, so the setup screens hide the choice.
+ * The population cap, the Concord and the time limit all still apply there.
+ */
+export function modeIgnoresStartRes(mode: string): boolean {
+  return mode === 'keepfall';
+}
+
 export function saveSetup(s: SkirmishSetup): void {
   saveJson(SETUP_KEY, s);
   saveJson(NAME_KEY, s.name);
@@ -285,6 +294,20 @@ export function showSkirmishSetup(root: HTMLElement, actions: SkirmishActions): 
         render();
       }));
     }
+    // The game mode, on the same row, and what it means on one line under it, so the screen stays about as tall as it was.
+    presetRow.appendChild(el('span', 'grow'));
+    presetRow.appendChild(el('span', 'muted', 'Mode'));
+    for (const k of MODE_KEYS) {
+      const b = button(MODES[k].name, `small setup-mode${setup.mode === k ? ' primary' : ''}`, () => {
+        setup.mode = k;
+        getAudio().play('click', 0.3);
+        render();
+      });
+      b.dataset.mode = k;
+      b.title = MODES[k].desc;
+      presetRow.appendChild(b);
+    }
+    presetRow.appendChild(el('div', 'setup-mode-desc muted', MODES[setup.mode]?.desc ?? ''));
     panel.appendChild(presetRow);
 
     const cols = el('div', 'setup-cols');
@@ -416,7 +439,8 @@ export function showSkirmishSetup(root: HTMLElement, actions: SkirmishActions): 
     showRes();
     const resField = field('Starting resources', select('', START_RES.map((_, i) => [String(i), START_RES_NAMES[i] ?? `Level ${i + 1}`] as [string, string]), String(setup.startRes), (v) => { setup.startRes = Number(v); showRes(); }));
     resField.appendChild(resHint);
-    rules.appendChild(resField);
+    // Keepfall has no stockpiles: every player starts with nothing (keepfallStart()), so the choice would mean nothing.
+    if (!modeIgnoresStartRes(setup.mode)) rules.appendChild(resField);
     const caps = POP_CAPS.indexOf(setup.popCap) >= 0 ? POP_CAPS : [...POP_CAPS, setup.popCap].sort((a, b) => a - b);
     rules.appendChild(field('Population cap', select('', caps.map((c) => [String(c), String(c)] as [string, string]), String(setup.popCap), (v) => { setup.popCap = Number(v); })));
     rules.appendChild(field('Map size', select('', MAP_SIZES.map(([v, l]) => [String(v), l] as [string, string]), String(setup.mapSize), (v) => { setup.mapSize = Number(v); })));
@@ -548,7 +572,7 @@ const HOTKEYS: [string, string][] = [
   ['1…9', 'Recall a group (press twice to jump to it)'],
   ['.', 'Next idle villager (Shift+. selects all idle villagers)'],
   [',', 'Select all military units'],
-  ['H or Home', 'Jump to your Great Hall'],
+  ['H or Home', 'Jump to your Great Hall (in Keepfall: select your keeps, press again for the next)'],
   ['Space', 'Jump to the last alert'],
   ['Tab (hold)', 'Show the players: teams, colours, factions and ages'],
   ['Alt + click, or N', 'Signal the spot under the pointer (on the map or the minimap) to your allies'],
@@ -641,6 +665,32 @@ export function howToContent(): HTMLElement {
     'Market and tribute',
     `From the ${AGE_NAMES[BUILDINGS.market.age]} villagers can build a Market. Select it to sell food, wood or stone for gold (Q, W, E) or to buy them with gold (A, S, D), ${MARKET_LOT} at a time; hold Shift to trade ${MARKET_MAX_LOTS} lots. The whole match shares one set of prices: every sale lowers a price, every purchase raises it, and the market keeps a cut both ways, so it is a way out of a shortage, not an income.`,
     `With a Market you can also send resources to an ally: press Z at the Market and click the amount under their name. ${TRIBUTE_FEE_PCT}% is lost on the road.`,
+  );
+
+  // Keepfall gets a page of its own: it changes the goal and leaves out the whole economy.
+  const kf = page(MODES.keepfall.name);
+  kf.appendChild(el('p', 'muted', MODES.keepfall.desc));
+  section(
+    kf,
+    'Keeps muster by themselves',
+    `Nobody gathers and nobody trains. You start with one ${BUILDINGS.keep.name} and an outrider. The keep turns out soldiers for nothing, one after another, for as long as it stands: select it and choose which kind on its command card. A costly soldier takes longer to arrive than a cheap one, so the counters of the standard game hold here too. Changing the kind loses the work on the soldier in hand.`,
+    'Each keep houses a fixed number of soldiers. When your army fills them the keep waits until someone falls, so sitting at home does not make you stronger.',
+  );
+  section(
+    kf,
+    'Kills bring the ages',
+    `Every enemy soldier you kill counts toward the next age; the top bar shows how many you have and how many you need. Whoever is still behind when the clock reaches the time shown there advances anyway. With an age come all its soldiers and upgrades at once, and from the ${AGE_NAMES[UNITS.ram.age]} the ${UNITS.ram.name.toLowerCase()}.`,
+  );
+  section(
+    kf,
+    'Waystones',
+    'Every Waystone you hold makes all your keeps muster faster. Claim them as in the standard game, by standing beside them with no enemy near. They are what to fight over before anyone can hurt a keep.',
+  );
+  section(
+    kf,
+    'Rams, spoils and new keeps',
+    'A keep shrugs off swords and arrows: only rams bring one down in good time. Raze an enemy keep and you are paid its stone, the price of a keep of your own. The stone in the top bar lights up: click it (or select a keep and press Raise a Keep), then click where the new keep should stand. It builds itself and musters what your first keep musters.',
+    'A player with no keep left is out, however big their army. The last team with a keep wins.',
   );
 
   const controls = page('Controls');
