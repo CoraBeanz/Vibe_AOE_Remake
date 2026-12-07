@@ -16,9 +16,10 @@ services:
     # a free instance sleeps after 15 idle minutes and can restart at any time.
     plan: 0.5c-512mb
 
-    # One of: oregon, ohio, virginia, frankfurt, singapore.
+    # One of: oregon, ohio, virginia, frankfurt, singapore. Virginia (the US
+    # east coast) is the repository owner's choice.
     # The region cannot be changed after the service has been created.
-    region: ohio
+    region: virginia
 
     # Game rooms live in the memory of one process: never more than one.
     numInstances: 1
