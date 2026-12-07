@@ -48,7 +48,7 @@ Hearthmarch is made in the spirit of the classic medieval "ages" strategy games,
 
 <p align="center"><sub>Villager, Militia, Spearman, Archer, Skirmisher · Outrider, Lancer, Battering Ram, Catapult. Drawn by the game's figure lab, a page that shows the units without a match.</sub></p>
 
-Every unit is a figure with joints. Soldiers walk without sliding and strike on the very tick the blow lands, so what you see is what the simulation does. Villagers swing an axe at a tree, a pick at ore, a hoe on the farm and a hammer on a building site, and carry home what they gathered. The fallen topple where they stood. A whole army of one kind is still drawn in one go, which keeps a 4v4 at the population cap playable on a laptop.
+Every unit is a figure with joints, and so is the great beast. Soldiers walk without sliding and strike on the very tick the blow lands, so what you see is what the simulation does. Villagers swing an axe at a tree, a pick at ore, a hoe on the farm and a hammer on a building site, and carry home what they gathered. The fallen topple where they stood. A whole army of one kind is still drawn in one go, which keeps a 4v4 at the population cap playable on a laptop.
 
 ### Three maps
 
@@ -67,6 +67,21 @@ Every unit is a figure with joints. Soldiers walk without sliding and strike on 
 
 Teammates start side by side, and every player gets the same starting resources.
 
+### The great beast
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/lair.jpg" alt="The Cairnback, a great horned beast with standing stones on its back, asleep inside a ring of standing stones beside the Waystone at the middle of the map"></td>
+    <td width="50%"><img src="docs/images/beast.jpg" alt="The Cairnback awake and selected in its ring of stones. Its panel says to fight it from inside the ring and what the team that hurts it most is paid; the top bar says Awake, and the minimap marks the lair at the middle of the map"></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>It sleeps at the middle of every map.</b> The Cairnback lies in a ring of standing stones round the central Waystone and wakes twelve minutes in. The top bar counts down to it for everyone.</td>
+    <td valign="top"><b>Slaying it takes a team that means to.</b> It is fought from inside the ring, archers too. It goes for whoever is nearest, and it mends as soon as the ring is empty, so it falls to an army that stays, not to a raid.</td>
+  </tr>
+</table>
+
+The team that did most of the damage is paid, whoever strikes the last blow: food and gold for every player, and Cairnblood, under which the team's soldiers mend by themselves between battles until the beast returns, tougher than before. Nothing about it is hidden or left to chance. Where it lies, when it wakes, how strong it is and what it pays are the same in every match, and every player is told when a team goes for it, so taking it is a plan, and so is striking the town of the team that went. A match can be set up without it.
+
 ### Keepfall, the battle mode
 
 <p align="center"><img src="docs/images/keepfall.jpg" alt="Keepfall: the player's team storms two enemy keeps with battering rams. The top bar counts keeps, kills, spoils and soldiers, and the command card picks which soldier the keep musters" width="100%"></p>
@@ -81,10 +96,11 @@ For a fight without an economy, choose **Keepfall** under Mode in the skirmish s
 - **Four factions** on one shared, readable unit roster: Valemark, Thornwood Clans, Solari League and Stormriders.
 - **Walls and gates:** palisades from the first age, stone walls and gates from the second. Drag to lay a line; your team walks through your gates and enemies do not; armies break in where a wall is in their way.
 - **Waystones:** standing stones that give gold and vision to whoever holds them.
+- **The great beast:** the Cairnback, asleep in its lair at the middle of the map until minute twelve. The team that slays it is paid in food and gold, and its soldiers mend between battles until the beast is back. Its state is on every player's screen, and a match can be set up without it.
 - **Market and tribute:** sell food, wood and stone for gold or buy them back on one price list the whole match shares and every trade moves; send resources to an ally for a fee.
 - **Ways to win:** conquest, and two endings a match can switch on: Concord (hold most Waystones through a countdown that everyone sees) and a time limit decided on score.
 - **Keepfall:** the battle mode above, a match of keeps and armies with no villagers at all. Bots play it at all four levels, and from Medium up they resign a match that is lost.
-- **Bots** at four levels (Easy, Medium, Hard, Brutal). They act only through the same commands a player has and get no free resources. From Medium up they pick one enemy as a team, come to an ally's aid, trade at the Market and resign a lost game. In a Concord match they march to break an enemy countdown (Easy wakes up in its last two minutes), and from Medium up they guard their own Waystones and claim the ones on their side of the map.
+- **Bots** at four levels (Easy, Medium, Hard, Brutal). They act only through the same commands a player has and get no free resources. From Medium up they pick one enemy as a team, come to an ally's aid, trade at the Market and resign a lost game. In a Concord match they march to break an enemy countdown (Easy wakes up in its last two minutes), and from Medium up they guard their own Waystones and claim the ones on their side of the map. They do not go for the great beast yet.
 - **Multiplayer:** rooms, teams, chat, pause, reconnect, spectators. When a player's connection drops, a bot holds their seat within seconds and hands it back the moment they return, so nobody's team plays a town short. One deterministic simulation runs on every player's machine and on the server, which compares them and repairs a client that drifts.
 
 ## Play it
@@ -137,6 +153,7 @@ Left click selects, right click gives the order that fits what is under the poin
 | Ctrl+1…9, then 1…9 | Save and recall control groups (Shift+1…9 adds the selection to a group; press a number twice to jump there) |
 | . and , | Next idle villager (Shift+. selects all idle villagers) / all military units |
 | H or Home, Space | Jump to your Great Hall (in Keepfall, your keep) / to the last alert |
+| Click the beast's chip in the top bar | Look at the great beast's lair (right click the beast to attack it, once it is awake) |
 | Tab (hold) | Show the players: teams, colours, factions and ages |
 | Arrow keys, screen edges, middle-drag, mouse wheel | Move and zoom the camera |
 | Delete | Destroy the selected unit or building |
@@ -162,7 +179,7 @@ Handy URLs while developing (on the dev client):
 
 - `/?quick=1&bots=3&teams=2v2&seed=7` starts a skirmish at once.
 - `/?quick=1&spectate=1&bots=8&reveal=1` watches an all-bot game.
-- `/?quick=1&bots=1&concord=6&limit=30` adds a Concord countdown and a time limit, both in minutes.
+- `/?quick=1&bots=1&concord=6&limit=30` adds a Concord countdown and a time limit, both in minutes; `&wilds=0` leaves the great beast out.
 - `/?lab=figures` opens the figure lab: every unit's figure and animations, without a match.
 - `window.__hm` in the browser console holds the running session and driver.
 
@@ -174,7 +191,7 @@ Handy URLs while developing (on the dev client):
 | `src/client/` | The browser game: the Three.js renderer (behind one interface, so that it can be replaced), the units' figures and animations, HUD, input, minimap, menus, lobby, sound. |
 | `src/net/` | The driver interface, the local (single-player) driver, the network driver and the wire protocol. |
 | `server/` | The game server: static files, rooms, authoritative simulation, WebSocket. |
-| `tests/` | Vitest suites: simulation, regressions, networking, balance, map generation, and one per feature (stances, endings, market, walls, Keepfall, the units' figures). |
+| `tests/` | Vitest suites: simulation, regressions, networking, balance, map generation, and one per feature (stances, endings, market, walls, Keepfall, the great beast, the units' figures). |
 | `scripts/` | Development tools (`dev.mjs`, `bench.ts`), balance tools, `screenshots.cjs`, which retakes the pictures on this page, and `renderstats.cjs`, which counts what the renderer draws. |
 | `docs/` | Architecture, game design, roadmap, contributing, hosting, balance and design research; `docs/images/` holds the pictures. |
 
@@ -200,4 +217,4 @@ The full set of rules, with reasons, is in [CLAUDE.md](CLAUDE.md#hard-rules) and
 
 ## What is next
 
-Three ideas from the people who play it: a great beast in its lair that a team has to set out to slay for a reward everyone can see coming, small guarded camps with a modest, known prize, and heroes as an optional setting. The art is kept apart from the rules, so that the units' figures, or the whole renderer, can be swapped; whether model packs join the figures made in code is an open choice. After that, bots that wall their towns and use stances, campaigns and a map set in space, with more from [docs/DESIGN_RESEARCH.md](docs/DESIGN_RESEARCH.md). [docs/ROADMAP.md](docs/ROADMAP.md) has the full list with sizes and the files each item touches.
+The great beast is the first of three ideas from the people who play it. Next the bots learn to go for it, and its strength and its reward are tuned on what their matches show. Then come small guarded camps with a modest, known prize, and heroes as an optional setting. The art is kept apart from the rules, so that the units' figures, or the whole renderer, can be swapped; whether model packs join the figures made in code is an open choice. After that, bots that wall their towns and use stances, campaigns and a map set in space, with more from [docs/DESIGN_RESEARCH.md](docs/DESIGN_RESEARCH.md). [docs/ROADMAP.md](docs/ROADMAP.md) has the full list with sizes and the files each item touches.

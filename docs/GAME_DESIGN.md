@@ -15,7 +15,7 @@ What Hearthmarch is as a game, and why it is that way. This document describes m
 
 The default is a 4v4: the skirmish screen opens on it and a multiplayer room has eight seats in two teams. It is meant to play like the genre's team games on three kinds of ground: open land, where early raids and map control decide things; dense forest, where economies grow behind chokepoints and large armies meet late; and a hybrid of the two. Smaller team games, one against one and free-for-all use the same rules.
 
-Settings a host can change: map and map size, starting resources, population cap, whether the map starts revealed, the seed, teams, factions (or random), and a bot level for any seat.
+Settings a host can change: map and map size, starting resources, population cap, whether the map starts revealed, whether the great beast is in the match, the seed, teams, factions (or random), and a bot level for any seat.
 
 ## A match from first villager to conquest
 
@@ -140,6 +140,28 @@ Standing stones are scattered over every map. Keep units beside one with no enem
 
 Why they exist: they give the scout something to do from the first minute, give teams a reason to leave their towns, and tie late-game gold to ground that must be held rather than to a safe corner. They are also what the optional Concord victory is fought over (see "Victory").
 
+## The great beast
+
+At the middle of the map, round the central waystone, stands a ring of standing stones, and inside it lies the Cairnback: a beast the size of a house, with a cairn grown onto its back. It belongs to nobody. Slaying it is the one thing in a match that a team has to set out to do together, and it pays the team that does. The rules are in `src/sim/wilds.ts`; the numbers are the `BEAST_*` constants there and the `cairnback` entry of `UNITS`. A host can leave the beast out ("The great beast" in the skirmish setup and in a room), Keepfall never has it, and a map made too small to keep the lair well away from every town has none.
+
+Every rule can be read off the screen by every player:
+
+- **It sleeps** until a fixed minute of the match (`BEAST_WAKE`). Asleep, it cannot be harmed. The top bar counts down to the minute.
+- **Awake, it waits.** It harms nobody who has not harmed it, and no soldier, tower or stray shot goes for it by itself: fighting it takes an order.
+- **It is fought from inside the ring.** Whoever is sent at it walks into the ring before striking or shooting, archers and catapults too, so it cannot be worn down from a safe distance. Rams, which only break buildings, cannot fight it at all, and nothing can be built inside the ring: no tower helps, and no wall pens it in.
+- **Wounded, it fights whoever stands inside the ring**, the nearest first, whichever team they belong to. It finishes a blow it has begun, it outruns a horse, and it never leaves the ring. Stepping out of the ring is the way out of the fight.
+- **While the ring is empty it walks back to its place and mends fast** (`BEAST_HEAL`). Once it is whole, what each team did to it is forgotten: it cannot be chipped away over a whole match, and a fight that was broken off starts from nothing.
+- **The reward goes to the team that did most of the damage** since the beast was last whole, whoever struck the last blow: food and gold for each of its players still in the match (`BEAST_BOUNTY`), and a boon, Cairnblood, under which the team's units mend by themselves once nothing has hit them for a while (`MEND_SHARE`, `MEND_AFTER`).
+- **It comes back.** A fixed time after it falls (`BEAST_RETURN`) the beast is in its lair again, awake, and tougher than the time before (`BEAST_GROWTH`). The boon ends the moment it returns.
+
+Everybody is told all of it: when the beast wakes, when a team wounds it, its health and each team's share of the damage for as long as the fight lasts, who slew it and holds the boon, and when it returns. The fog of war still hides the armies standing at the lair, so what is left to scout is who is there and with how much.
+
+Why it is built this way. The idea came from the people who play the game: a beast that it takes a deliberate effort to slay, in a game that stays predictable, so that the winner is whoever had the better plan and carried it out better. So nothing about the beast is rolled and nothing is hidden. Its place, its hour, its strength, its prize and the state of a fight are known to both teams, and what is left is decisions. Going for it takes an army away from the front for a minute or two and costs soldiers. The other team is told, and can strike the town that the army left, or come to the ring: arriving late does not steal the prize, because the prize follows the damage and not the last blow, but arriving in force breaks the fight up, and whoever stands nearest has the beast to deal with. The prize is worth having and does not decide a match: a handful of soldiers' worth of food and gold for each player, and an army that recovers between battles rather than one that hits harder. A unit that is being hit does not mend, so the boon shortens the wait between two battles more than it changes one.
+
+That the fight is shown to everyone, and not only to those whose scouts see it, is a choice that could go the other way. It is made this way because a prize that one team can take unseen is a gamble for the team that did not happen to look.
+
+What is not settled: the numbers are a first guess, checked in controlled fights only ([BALANCE.md](BALANCE.md#the-great-beast-first-numbers)); late in a match a full army kills the beast too cheaply; and the bots do not go for it yet ([ROADMAP.md](ROADMAP.md)).
+
 ## Maps
 
 Maps are generated from a seed, so every match is new and a seed can be replayed. The map types are the entries of `MAP_TYPES` in `src/sim/mapgen.ts`:
@@ -148,7 +170,7 @@ Maps are generated from a seed, so every match is new and a seed can be replayed
 - **Gloamwood:** dense forest with trails and chokepoints. Safer economies, later and larger fights.
 - **Marchwood:** homes hidden in deep forest around an open heartland rich in gold and waystones. Teams grow behind the trees and fight in the open.
 
-Start positions follow the teams: allies sit side by side on one arc, facing the other team, so a team of three or four has sheltered inner seats and exposed outer ones. Whatever the map, the generator's job is fairness: every player gets comparable resources near their Great Hall, and everything a player needs is reachable.
+Start positions follow the teams: allies sit side by side on one arc, facing the other team, so a team of three or four has sheltered inner seats and exposed outer ones. Whatever the map, the generator's job is fairness: every player gets comparable resources near their Great Hall, and everything a player needs is reachable. The great beast's lair is at the very middle, the one spot as far from every seat as from any other, on bare ground with open land all round it, and two teams of the same size see mirror images of it.
 
 ## Victory
 
@@ -189,7 +211,7 @@ Bots fill any seat, as allies or enemies, at four levels: Easy, Medium, Hard and
 
 **The regent: when a player's connection drops.** In a multiplayer match the town of a player who has lost their connection stands still for a few seconds while their game tries to reconnect, and everyone is told in the chat. If they are still away after that (`regentAfterMs` in `server/room.ts`), a bot takes over their seat and plays it from where it stands: it puts idle villagers to work, keeps the town growing and defends it, the way a Medium bot does by default (`regentLevel`). The team is told in the chat that a bot holds the seat, and the seat keeps its name and colour. A regent never resigns, and the seat does not forfeit while it holds it: it waits for its player as long as the match lasts. The moment the player is back, the seat is theirs again, with whatever the regent made of it. Leaving the room on purpose still resigns at once.
 
-What bots do not do yet: they are not limited by fog of war (they read the whole map), they do not answer signals or requests, they never change stance or patrol, they do not build walls, and they do not play for score as a time limit nears.
+What bots do not do yet: they are not limited by fog of war (they read the whole map), they do not answer signals or requests, they never change stance or patrol, they do not build walls, they do not play for score as a time limit nears, and they leave the great beast alone (their armies walk round or through its ring without touching it, and it does not touch them).
 
 ## Deliberate differences from the genre's classics
 
@@ -209,6 +231,7 @@ What bots do not do yet: they are not limited by fog of war (they read the whole
 | The top bar shows villagers per resource and idle villagers. | The information strong players track by habit is visible; acting on it stays manual. |
 | No automatic villager queue. | Keeping the Great Hall busy is the genre's core habit. Shift-click queues five at once to save clicks, not decisions. |
 | Waystones pay gold and give vision. | See "Waystones". |
+| One neutral beast, on a clock, fought in the open and announced to everyone. | See "The great beast". The genre's wild animals are food or a nuisance; this one is an objective, and it is built so that taking it is a plan the other team can read and answer. |
 | Reconnecting, pausing, spectating and bots in empty seats are built in. | Long team games among friends should not be lost to one dropped connection or one missing player. |
 | Simultaneous elimination is a draw. | The result is decided once per tick, by teams, so no side wins by update order. |
 

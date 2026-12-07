@@ -49,7 +49,7 @@ export interface SkirmishSetup {
 }
 
 /** What the setup screens say about the wilds. */
-export const WILDS_HINT = 'The Cairnback wakes in its lair at the middle of the map, twelve minutes in. The team that slays it is paid in food and gold, and its soldiers mend out of battle until the beast is back.';
+export const WILDS_HINT = `The ${UNITS[BEAST].name} wakes in its lair at the middle of the map, ${BEAST_WAKE / 60} minutes in. The team that slays it is paid in food and gold, and its soldiers mend out of battle until the beast is back. (A map set too small for the lair has no beast.)`;
 
 export type Preset = '1v1' | '2v2' | '3v3' | '4v4' | 'ffa';
 export const PRESETS: Preset[] = ['1v1', '2v2', '3v3', '4v4', 'ffa'];
@@ -593,6 +593,7 @@ const HOTKEYS: [string, string][] = [
   [',', 'Select all military units'],
   ['H or Home', 'Jump to your Great Hall (in Keepfall: select your keeps, press again for the next)'],
   ['Space', 'Jump to the last alert'],
+  ["Click the beast's chip in the top bar", "Look at the great beast's lair (right click the beast to attack it, once it is awake)"],
   ['Tab (hold)', 'Show the players: teams, colours, factions and ages'],
   ['Alt + click, or N', 'Signal the spot under the pointer (on the map or the minimap) to your allies'],
   ['Arrow keys, screen edges, middle-drag', 'Move the camera'],

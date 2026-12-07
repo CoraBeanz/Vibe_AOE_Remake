@@ -466,7 +466,12 @@ export function beastFight(army: BeastArmy, opts: BeastFightOptions = {}): Beast
     row += Math.ceil(n / perRow);
   }
   let bait: Entity | null = null;
-  if (micro === 'bait') bait = spawnUnit(s, 'scout', 0, b.hx + ux * 2.2, b.hy + uy * 2.2);
+  if (micro === 'bait') {
+    // The outrider that draws the beast off is one of the army: it is counted in what was sent and what it cost.
+    bait = spawnUnit(s, 'scout', 0, b.hx + ux * 2.2, b.hy + uy * 2.2);
+    sent.scout = (sent.scout ?? 0) + 1;
+    value += unitValue(statsOf(s, bait).cost, 1);
+  }
   const alive = (): number[] => all.filter((u) => !u.dead).map((u) => u.id);
   let cmds: PlayerCommand[] = [{ p: 0, c: { t: 'attack', ids: alive(), id: beast.id } }];
   let tick = 0;
