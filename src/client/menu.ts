@@ -6,7 +6,7 @@ import {
   AGE_NAMES, AI_NAMES, CONCORD_CHOICES, FACTIONS, FACTION_KEYS, GameConfig, MAP_TYPES, MAX_PLAYERS, PLAYER_COLORS,
   PLAYER_COLOR_NAMES, PlayerSetup, RES_NAMES, START_RES, TIME_LIMIT_CHOICES,
 } from '../sim';
-import { BUILDINGS, MARKET_LOT, MARKET_MAX_LOTS, TRIBUTE_FEE_PCT } from '../sim';
+import { BUILDINGS, MARKET_LOT, MARKET_MAX_LOTS, MODE_KEYS, TRIBUTE_FEE_PCT } from '../sim';
 import { cssColor, el } from './dom';
 import { loadJson, onSettings, Quality, QUALITY_NAMES, saveJson, settings, updateSettings } from './settings';
 import { getAudio } from './audio';
@@ -41,6 +41,8 @@ export interface SkirmishSetup {
   concord: number;
   /** Time limit in minutes; 0 = none. */
   timeLimit: number;
+  /** Game mode: a key of MODES. */
+  mode: string;
 }
 
 export type Preset = '1v1' | '2v2' | '3v3' | '4v4' | 'ffa';
@@ -104,6 +106,7 @@ export function defaultSetup(): SkirmishSetup {
     seed: '',
     concord: 0,
     timeLimit: 0,
+    mode: MODE_KEYS[0],
   };
 }
 
@@ -143,6 +146,7 @@ export function loadSetup(): SkirmishSetup {
   if (typeof j.seed === 'string' && /^\d{0,10}$/.test(j.seed)) out.seed = j.seed;
   if (typeof j.concord === 'number' && CONCORD_CHOICES.indexOf(j.concord) >= 0) out.concord = j.concord;
   if (typeof j.timeLimit === 'number' && TIME_LIMIT_CHOICES.indexOf(j.timeLimit) >= 0) out.timeLimit = j.timeLimit;
+  if (typeof j.mode === 'string' && MODE_KEYS.indexOf(j.mode) >= 0) out.mode = j.mode;
   return out;
 }
 
@@ -187,6 +191,7 @@ export function buildSkirmish(setup: SkirmishSetup, spectate = false, spectateLe
     reveal: setup.reveal,
     concord: setup.concord,
     timeLimit: setup.timeLimit,
+    mode: setup.mode,
   };
   return { config, localPlayer: spectate ? -1 : 0, seed };
 }

@@ -68,6 +68,8 @@ export function deserializeState(json: string): GameState {
   if (state.concord === null || typeof state.concord !== 'object') state.concord = { team: -1, since: 0 };
   if (typeof state.config.concord !== 'number') state.config.concord = 0;
   if (typeof state.config.timeLimit !== 'number') state.config.timeLimit = 0;
+  // A snapshot from before there were modes is a standard match.
+  if (typeof state.config.mode !== 'string') state.config.mode = 'standard';
   // A snapshot from before the market existed: prices start where a new match starts them.
   if (!Array.isArray(state.market) || state.market.length !== marketStart().length) state.market = marketStart();
   initRuntime(state);

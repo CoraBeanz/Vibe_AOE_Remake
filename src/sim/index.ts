@@ -7,6 +7,7 @@ export * from './step';
 export * from './game';
 export * from './hash';
 export * from './market';
+export * from './keepfall';
 export * from './serialize';
 export * from './vision';
 export * from './victory';

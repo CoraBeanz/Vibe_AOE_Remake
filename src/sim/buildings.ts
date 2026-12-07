@@ -4,6 +4,7 @@ import { DT, GOLD, K_UNIT, RT_NONE, RT_TO_RES, TICK_RATE } from './constants';
 import { findTarget, fireProjectile, targetDist } from './combat';
 import { BUILDINGS, TechDef, TECHS, techTime, UNITS } from './defs';
 import { dist } from './dmath';
+import { isKeepfall, musterPace, musterTime } from './keepfall';
 import { CELL, Entity, GameState, maxHpOf, Player, refreshStats, spawnUnit, statsOf, teamOf } from './state';
 import { setOrder } from './units';
 
@@ -22,8 +23,10 @@ function updateProduction(state: GameState, b: Entity): void {
   const p = state.players[b.owner];
   const ps = state.rt.stats[b.owner];
   if (item.u) {
-    const time = ps.types[item.u].time;
-    if (item.p < time) item.p += DT;
+    // Keepfall: a keep musters for nothing, at a pace set by the soldier's price, and never stops.
+    const muster = BUILDINGS[b.type].muster === true && isKeepfall(state);
+    const time = muster ? musterTime(state, b.owner, item.u) : ps.types[item.u].time;
+    if (item.p < time) item.p += muster ? DT * musterPace(state, b.owner) : DT;
     if (item.p >= time) {
       const cap = Math.min(p.popCap, state.config.popCap);
       if (p.pop + UNITS[item.u].pop > cap) {
@@ -32,6 +35,7 @@ function updateProduction(state: GameState, b: Entity): void {
       }
       b.stall = false;
       b.q.shift();
+      if (muster) b.q.push({ u: item.u, p: 0 });
       const u = spawnAtBuilding(state, b, item.u);
       p.score.trained++;
       state.events.push({ t: 'trained', id: u.id, owner: b.owner, type: item.u });

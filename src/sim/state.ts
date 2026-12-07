@@ -37,6 +37,8 @@ export interface GameConfig {
   concord: number;
   /** Sundown: the match ends after this many minutes and the best score wins (see victory.ts). 0 = no limit. */
   timeLimit: number;
+  /** Game mode: a key of MODES in keepfall.ts ('standard' or 'keepfall'). */
+  mode: string;
 }
 
 export interface GameMap {
@@ -261,6 +263,8 @@ export type SimEvent =
   | { t: 'concord'; team: number; what: 'start' | 'reset' | 'five' | 'one' }
   /** The time limit is five minutes or one minute away. */
   | { t: 'sundown'; what: 'five' | 'one' }
+  /** Keepfall: `player` razed a keep and was paid `stone` for it. */
+  | { t: 'spoils'; player: number; stone: number }
   /** Tribute: `sent` of resource `res` left player `from`, `got` (less the fee) reached ally `to`. */
   | { t: 'tribute'; from: number; to: number; res: number; sent: number; got: number }
   | { t: 'rank'; id: number; owner: number; rank: number }
@@ -289,6 +293,8 @@ export interface Runtime {
   tgates: number[];
   /** Solid wall, palisade and gate segments on the map. While it is 0 nothing below changes how units pick targets. */
   walls: number;
+  /** Keepfall: how fast each player's keeps muster this tick (1 = the plain pace). Worked out afresh at the start of every tick. */
+  kfPace: number[];
   pf: Pathfinder;
   /** Spatial hash of entities, cell = CELL x CELL tiles. Rebuilt every tick. */
   cells: Entity[][];
@@ -380,6 +386,7 @@ export function initRuntime(state: GameState): void {
     tregDirty: [],
     tgates: [],
     walls: 0,
+    kfPace: [],
     pf: new Pathfinder(w, h),
     cells,
     cw,

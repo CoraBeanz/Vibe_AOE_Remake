@@ -7,6 +7,7 @@ import { updateBuilding } from './buildings';
 import { decideWinner, updateProjectiles } from './combat';
 import { applyCommand, Command } from './commands';
 import { UNITS } from './defs';
+import { updateKeepfall } from './keepfall';
 import { updateMarket } from './market';
 import { PATH_BUDGET } from './move';
 import { blockedAt, CELL, Entity, GameState, viewTeam } from './state';
@@ -30,6 +31,8 @@ export function step(state: GameState, commands: PlayerCommand[]): void {
 
   buildSpatial(state);
   updateMarket(state);
+  // Keepfall matches only: ages by kills, keeps that build themselves, the pace of the muster.
+  updateKeepfall(state);
 
   // A command can come from a hostile client: whatever it contains, it must
   // never stop the tick. applyCommand validates; the try/catch is the backstop.
