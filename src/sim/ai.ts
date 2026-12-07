@@ -10,7 +10,7 @@ import { applyCommand } from './commands';
 import { BUILDINGS, techCost, TECHS, UNITS } from './defs';
 import { dist, randInt } from './dmath';
 import {
-  areEnemies, canAfford, canPlace, ensureRegions, Entity, GameState, Player,
+  areEnemies, canAfford, canPlace, ensureRegions, Entity, GameState, nearestFreeTile, Player,
 } from './state';
 import { findFreeFarm, findResourceNear } from './units';
 
@@ -41,8 +41,8 @@ interface Level {
 
 const LEVELS: (Level | null)[] = [
   null,
-  { think: 40, vils: 20, ageVils: [18, 26, 99], maxAge: 2, barracksAt: 14, armyFirst: 6, armyGrow: 2, armyMax: 22, firstAttack: 600, upgrades: false, prod: 1, bonus: 0, counters: false },
-  { think: 20, vils: 42, ageVils: [17, 28, 44], maxAge: 3, barracksAt: 12, armyFirst: 10, armyGrow: 5, armyMax: 50, firstAttack: 450, upgrades: true, prod: 2, bonus: 0, counters: false },
+  { think: 40, vils: 20, ageVils: [18, 20, 99], maxAge: 2, barracksAt: 14, armyFirst: 6, armyGrow: 2, armyMax: 22, firstAttack: 600, upgrades: false, prod: 1, bonus: 0, counters: false },
+  { think: 20, vils: 42, ageVils: [17, 28, 40], maxAge: 3, barracksAt: 12, armyFirst: 10, armyGrow: 5, armyMax: 50, firstAttack: 450, upgrades: true, prod: 2, bonus: 0, counters: false },
   { think: 10, vils: 68, ageVils: [16, 27, 42], maxAge: 3, barracksAt: 10, armyFirst: 12, armyGrow: 8, armyMax: 90, firstAttack: 360, upgrades: true, prod: 4, bonus: 0, counters: true },
   { think: 10, vils: 75, ageVils: [16, 26, 40], maxAge: 3, barracksAt: 10, armyFirst: 14, armyGrow: 10, armyMax: 110, firstAttack: 300, upgrades: true, prod: 5, bonus: 0.4, counters: true },
 ];
@@ -51,14 +51,31 @@ interface AIState {
   next: number;
   n: number; // decisions made
   style: number; // 0 archers, 1 cavalry, 2 infantry
+  /** Attack waves launched or escalated so far; army size targets grow with it. */
   wave: number;
+  /** Size of the current wave when it set out. */
   waveSize: number;
   attacking: boolean;
+  /** Tick the current attack started or was last escalated. */
+  atkTick: number;
+  /** Units committed to the current attack; everyone else is the reserve at home. */
+  waveIds: number[];
   scoutId: number;
   lastGathered: number[];
   rallyX: number;
   rallyY: number;
+  /** Foundations found with no builder, id -> checks in a row (see "Foundations nobody is working on"). */
+  orph: Record<string, number>;
+  /** Per resource: tick until which "nothing left to gather around home" is taken as known. */
+  noRes: number[];
 }
+
+/** An attack that has dragged on this long (ticks) commits more: the army target grows as after a lost wave. */
+const ESCALATE_TICKS = 2400;
+/** A foundation found abandoned this many checks in a row is given up (deleted; the unbuilt share is refunded). */
+const ORPHAN_LIMIT = 4;
+/** How long (ticks) a failed search for a resource is trusted before looking again. */
+const NO_RES_TICKS = 300;
 
 /** Composition weights by style and age: unit -> weight. */
 const COMPOSITION: Record<string, number>[][] = [
@@ -88,8 +105,8 @@ export function updateAI(state: GameState): void {
     if (!lv) continue;
     if (!p.aiState) {
       const s: AIState = {
-        next: 20 + p.id * 3, n: 0, style: randInt(state, 3), wave: 0, waveSize: 0, attacking: false, scoutId: 0,
-        lastGathered: [0, 0, 0, 0], rallyX: -1, rallyY: -1,
+        next: 20 + p.id * 3, n: 0, style: randInt(state, 3), wave: 0, waveSize: 0, attacking: false, atkTick: 0,
+        waveIds: [], scoutId: 0, lastGathered: [0, 0, 0, 0], rallyX: -1, rallyY: -1, orph: {}, noRes: [0, 0, 0, 0],
       };
       p.aiState = s;
     }
@@ -97,7 +114,14 @@ export function updateAI(state: GameState): void {
     if (state.tick < ai.next) continue;
     ai.next = state.tick + lv.think;
     ai.n++;
-    think(state, p, ai, lv);
+    // A bug in a bot must not take the match down with it: the bot skips this
+    // decision (identically on every peer) and the game goes on.
+    try {
+      think(state, p, ai, lv);
+    } catch (err) {
+      state.rt.errors++;
+      state.rt.lastError = `bot ${p.id}: ${String(err)}`;
+    }
   }
 }
 
@@ -133,8 +157,11 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
   const myCount: Record<string, number> = {};
   const enemyCls = { cavalry: 0, archer: 0, infantry: 0, total: 0 };
   let scout: Entity | null = null;
+  const myTeam = rt.teams[pid];
+  const allyHalls: Entity[] = [];
   for (const e of state.ents) {
     if (e.dead) continue;
+    if (e.owner !== pid && e.owner >= 0 && e.type === 'hall' && rt.teams[e.owner] === myTeam) allyHalls.push(e);
     if (e.owner === pid) {
       if (e.k === K_UNIT) {
         if (e.type === 'villager') {
@@ -187,9 +214,16 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
     }
   }
 
-  const regions = ensureRegions(state);
-  const regOf = (e: Entity) => regions[Math.floor(e.y) * w + Math.floor(e.x)];
-  const homeReg = vils.length > 0 ? regOf(vils[0]) : 0;
+  /**
+   * Walkable region around home, for placing buildings where villagers can
+   * reach them. Looked up afresh every time: placing a building renumbers
+   * the regions, so an id remembered from earlier in this decision is stale.
+   */
+  const homeRegion = (): number => {
+    const regions = ensureRegions(state);
+    const t = nearestFreeTile(state, Math.floor(homeX), Math.floor(homeY), 8);
+    return t >= 0 ? regions[t] : 0;
+  };
 
   // ---- Helpers.
   const pickBuilder = (x: number, y: number): Entity | null => {
@@ -207,7 +241,7 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
   };
   const tryBuild = (type: string, cx: number, cy: number, minR: number, maxR: number, margin: number, builder?: Entity | null): boolean => {
     if (!canAfford(p, costOf(type))) return false;
-    const spot = findBuildSpot(state, type, cx, cy, minR, maxR, margin, homeReg);
+    const spot = findBuildSpot(state, type, cx, cy, minR, maxR, margin, homeRegion());
     if (!spot) return false;
     const b = builder ?? pickBuilder(spot.tx, spot.ty);
     if (!b) return false;
@@ -230,6 +264,38 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
     return best;
   };
 
+  // ---- Foundations nobody is working on (the builder died or gave up): send
+  // someone. One that keeps being abandoned cannot be reached: delete it (the
+  // unbuilt share of its cost comes back) so it stops holding up housing and
+  // production.
+  if (ai.n % 4 === 1) {
+    const orph: Record<string, number> = {};
+    for (const key in bl) {
+      for (const b of bl[key]) {
+        if (b.built) continue;
+        let staffed = false;
+        for (const v of vils) {
+          if (v.order && v.order.t === 'build' && v.order.id === b.id) { staffed = true; break; }
+        }
+        if (staffed) continue;
+        const k = (ai.orph[b.id] ?? 0) + 1;
+        if (k > ORPHAN_LIMIT) {
+          cmd({ t: 'delete', ids: [b.id] });
+          unbuilt--;
+          continue;
+        }
+        orph[b.id] = k;
+        const v = pickBuilder(b.x, b.y);
+        if (v) {
+          cmd({ t: 'assist', ids: [v.id], id: b.id });
+          const i = idleVils.indexOf(v);
+          if (i >= 0) idleVils.splice(i, 1);
+        }
+      }
+    }
+    ai.orph = orph;
+  }
+
   // ---- Lost the hall: rebuild it.
   if (has('hall') === 0 && vils.length > 0) {
     tryBuild('hall', homeX, homeY, 0, 14, 1);
@@ -237,7 +303,8 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
 
   // ---- Age-up intent.
   const ageKey = ['age2', 'age3', 'age4'][p.age];
-  const wantAge = p.age < lv.maxAge && !!ageKey && !p.researching[ageKey] && vils.length >= lv.ageVils[p.age] && has('barracks') > 0;
+  const ageNeed = Math.min(lv.ageVils[p.age] ?? 99, lv.vils); // never more villagers than the bot will ever train
+  const wantAge = p.age < lv.maxAge && !!ageKey && !p.researching[ageKey] && vils.length >= ageNeed && has('barracks') > 0;
   const ageCost = wantAge ? TECHS[ageKey].cost : [0, 0, 0, 0];
   if (wantAge && hall && canAfford(p, ageCost) && hall.q.length <= 1) {
     cmd({ t: 'research', id: hall.id, tech: ageKey });
@@ -248,7 +315,7 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
 
   // ---- Villagers.
   // While saving for the next age, pause villagers only once the money is nearly there.
-  const pauseVils = saving && p.res[FOOD] < ageCost[FOOD] + 50 && (p.res[FOOD] >= ageCost[FOOD] * 0.5 || vils.length >= lv.ageVils[p.age] + 5);
+  const pauseVils = saving && p.res[FOOD] < ageCost[FOOD] + 50 && (p.res[FOOD] >= ageCost[FOOD] * 0.5 || vils.length >= ageNeed + 5);
   if (hall && vils.length < lv.vils && hall.q.length < 2 && !pauseVils) {
     let queued = 0;
     for (const hl of halls) for (const it of hl.q) if (it.u === 'villager') queued++;
@@ -277,9 +344,34 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
   for (let r = 0; r < 4; r++) want[r] /= wsum0;
   const hallTile = Math.floor(homeY) * w + Math.floor(homeX);
   let pendingDrop = false;
+  /**
+   * A tile of `res` for villager `v` to work: around home first, then around
+   * the drop sites already built (they may be far from the hall), then
+   * anywhere within a long walk. A miss is remembered for a while, so a
+   * crowd of idle villagers does not rescan the map every decision.
+   */
+  const findWork = (v: Entity, res: number): number => {
+    if (state.tick < ai.noRes[res]) return -1;
+    let tile = findResourceNear(state, hallTile, res, res === FOOD ? 22 : 45, v);
+    if (tile < 0 && res !== FOOD) {
+      for (const key in bl) {
+        if (key === 'hall' || tile >= 0) continue;
+        const drop = BUILDINGS[key].dropoff;
+        if (!drop || drop.indexOf(res) < 0) continue;
+        for (const b of bl[key]) {
+          if (!b.built) continue;
+          tile = findResourceNear(state, Math.floor(b.y) * w + Math.floor(b.x), res, 14, v);
+          if (tile >= 0) break;
+        }
+      }
+      if (tile < 0) tile = findResourceNear(state, hallTile, res, 90, v);
+    }
+    if (tile < 0) ai.noRes[res] = state.tick + NO_RES_TICKS;
+    return tile;
+  };
   const assign = (v: Entity, res: number): boolean => {
     if (res === FOOD) {
-      const berry = findResourceNear(state, hallTile, FOOD, 22, v);
+      const berry = findWork(v, FOOD);
       if (berry >= 0) {
         const bx = (berry % w) + 0.5;
         const by = Math.floor(berry / w) + 0.5;
@@ -307,7 +399,7 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
       }
       return false;
     }
-    const tile = findResourceNear(state, hallTile, res, 45, v);
+    const tile = findWork(v, res);
     if (tile < 0) return false;
     const tx = (tile % w) + 0.5;
     const ty = Math.floor(tile / w) + 0.5;
@@ -416,6 +508,12 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
       if (enemyCls.infantry / enemyCls.total > 0.5) comp.archer = (comp.archer ?? 0) + 2;
     }
     if (p.age >= 2 && army.length >= 8 && (myCount.ram ?? 0) < Math.min(4, 2 + ai.wave)) comp.ram = 1.2;
+    // No gold and none coming in (the mines are spent): fall back on the units that cost none.
+    if (p.res[GOLD] < 45 && gath[GOLD] === 0) {
+      comp.spearman = (comp.spearman ?? 0) + 2;
+      comp.skirmisher = (comp.skirmisher ?? 0) + 2;
+      comp.scout = (comp.scout ?? 0) + 1.5;
+    }
     // Train the unit type furthest below its target share.
     let total = 0;
     let wsum = 0;
@@ -439,19 +537,32 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
   }
 
   // ---- Army control.
-  // Threats near home?
+  // During an attack the army is split in two: the wave (units committed to
+  // the attack) and the reserve (everything trained since, waiting at the
+  // rally point). Reserves join in groups, never one at a time, and a spent
+  // wave is called off so the next one sets out together and larger.
+  const wave: Entity[] = [];
+  const reserve: Entity[] = [];
+  if (ai.attacking) {
+    const inWave = new Set<number>(ai.waveIds);
+    for (const u of army) (inWave.has(u.id) ? wave : reserve).push(u);
+    ai.waveIds = wave.map((u) => u.id);
+  }
+  // Threats near home, or near an ally's hall?
   let threat: Entity | null = null;
   let threatD = 18;
+  let allyThreat: Entity | null = null;
+  let allyThreatD = 64;
   let nearestEnemyB: Entity | null = null;
   let nearestEnemyBD = 1e18;
   let ax = homeX;
   let ay = homeY;
-  if (ai.attacking && army.length > 0) {
+  if (ai.attacking && wave.length > 0) {
     ax = 0;
     ay = 0;
-    for (const u of army) { ax += u.x; ay += u.y; }
-    ax /= army.length;
-    ay /= army.length;
+    for (const u of wave) { ax += u.x; ay += u.y; }
+    ax /= wave.length;
+    ay /= wave.length;
   }
   for (const e of state.ents) {
     if (e.dead || !areEnemies(state, pid, e.owner)) continue;
@@ -459,44 +570,81 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
       if (UNITS[e.type].classes.indexOf('villager') >= 0) continue;
       const d = dist(e.x, e.y, homeX, homeY);
       if (d < threatD) { threatD = d; threat = e; }
+      if (d < allyThreatD) {
+        for (const ah of allyHalls) {
+          if (dist(e.x, e.y, ah.x, ah.y) < 14) { allyThreatD = d; allyThreat = e; break; }
+        }
+      }
     } else if (!BUILDINGS[e.type].invulnerable) {
       const d = dist(e.x, e.y, ax, ay);
       if (d < nearestEnemyBD) { nearestEnemyBD = d; nearestEnemyB = e; }
     }
   }
   const free = (u: Entity) => !u.order || (u.order.t === 'move' && !u.order.am);
+  const idle = (u: Entity) => !u.order && u.queue.length === 0;
+  const ids = (list: Entity[]) => list.map((u) => u.id);
+  const launchSize = () => Math.min(lv.armyMax - 4, lv.armyFirst + ai.wave * lv.armyGrow);
+  const launch = (target: Entity) => {
+    ai.attacking = true;
+    ai.atkTick = state.tick;
+    ai.waveSize = army.length;
+    ai.waveIds = ids(army);
+    cmd({ t: 'move', ids: ai.waveIds, x: target.x, y: target.y, am: true });
+  };
+  const standDown = () => {
+    ai.attacking = false;
+    ai.waveIds = [];
+    if (army.length > 0) cmd({ t: 'move', ids: ids(army), x: ai.rallyX, y: ai.rallyY });
+  };
+  /** Idle soldiers of `list` that strayed from the rally point walk back to it. */
+  const gather = (list: Entity[]) => {
+    const back: number[] = [];
+    for (const u of list) if (idle(u) && dist(u.x, u.y, ai.rallyX, ai.rallyY) > 7) back.push(u.id);
+    if (back.length > 0) cmd({ t: 'move', ids: back, x: ai.rallyX, y: ai.rallyY, am: true });
+  };
   if (threat) {
-    const ids: number[] = [];
-    for (const u of army) if (free(u) && dist(u.x, u.y, homeX, homeY) < 50 && !UNITS[u.type].onlyBuildings) ids.push(u.id);
-    if (ids.length > 0) cmd({ t: 'move', ids, x: threat.x, y: threat.y, am: true });
+    const def: number[] = [];
+    for (const u of army) if (free(u) && dist(u.x, u.y, homeX, homeY) < 50 && !UNITS[u.type].onlyBuildings) def.push(u.id);
+    if (def.length > 0) cmd({ t: 'move', ids: def, x: threat.x, y: threat.y, am: true });
   } else if (ai.attacking) {
-    if (army.length < Math.max(3, ai.waveSize * 0.3) || !nearestEnemyB) {
-      ai.attacking = false;
+    // A siege that drags on commits more, like a lost wave would: the army target grows.
+    if (state.tick - ai.atkTick > ESCALATE_TICKS) {
       ai.wave++;
-      if (army.length > 0) cmd({ t: 'move', ids: army.map((u) => u.id), x: ai.rallyX, y: ai.rallyY });
-    } else {
-      const ids: number[] = [];
-      for (const u of army) if (!u.order && u.queue.length === 0) ids.push(u.id);
-      if (ids.length > 0) cmd({ t: 'move', ids, x: nearestEnemyB.x, y: nearestEnemyB.y, am: true });
+      ai.atkTick = state.tick;
     }
+    if (!nearestEnemyB) {
+      standDown();
+    } else if (wave.length < Math.max(3, ai.waveSize * 0.3)) {
+      // The wave is spent. Go again at once if the reserve is already a wave by itself, else regroup.
+      ai.wave++;
+      if (reserve.length >= launchSize() && state.tick >= lv.firstAttack * 20) launch(nearestEnemyB);
+      else standDown();
+    } else {
+      if (reserve.length >= Math.max(4, Math.ceil(ai.waveSize * 0.25))) {
+        for (const u of reserve) ai.waveIds.push(u.id);
+        cmd({ t: 'move', ids: ids(reserve), x: nearestEnemyB.x, y: nearestEnemyB.y, am: true });
+      } else {
+        gather(reserve);
+      }
+      const on: number[] = [];
+      for (const u of wave) if (idle(u)) on.push(u.id);
+      if (on.length > 0) cmd({ t: 'move', ids: on, x: nearestEnemyB.x, y: nearestEnemyB.y, am: true });
+    }
+  } else if (army.length >= launchSize() && state.tick >= lv.firstAttack * 20 && nearestEnemyB) {
+    launch(nearestEnemyB);
+  } else if (allyThreat && army.length >= 5) {
+    // An ally's base is under attack and ours is not: go and help.
+    const help: number[] = [];
+    for (const u of army) if (free(u) && !UNITS[u.type].onlyBuildings) help.push(u.id);
+    if (help.length > 0) cmd({ t: 'move', ids: help, x: allyThreat.x, y: allyThreat.y, am: true });
   } else {
-    const threshold = Math.min(lv.armyMax - 4, lv.armyFirst + ai.wave * lv.armyGrow);
-    if (army.length >= threshold && state.tick >= lv.firstAttack * 20 && nearestEnemyB) {
-      ai.attacking = true;
-      ai.waveSize = army.length;
-      cmd({ t: 'move', ids: army.map((u) => u.id), x: nearestEnemyB.x, y: nearestEnemyB.y, am: true });
-    } else {
-      const ids: number[] = [];
-      for (const u of army) if (!u.order && u.queue.length === 0 && dist(u.x, u.y, ai.rallyX, ai.rallyY) > 7) ids.push(u.id);
-      if (ids.length > 0) cmd({ t: 'move', ids, x: ai.rallyX, y: ai.rallyY, am: true });
-    }
+    gather(army);
   }
 
   // ---- Scout: claim waystones, then wander.
   if (scout && !scout.order && scout.queue.length === 0 && ai.n % 2 === 0) {
     let best: Entity | null = null;
     let bestD = 1e18;
-    const myTeam = rt.teams[pid];
     for (const e of state.ents) {
       if (e.type !== 'waystone') continue;
       if (e.owner >= 0 && rt.teams[e.owner] === myTeam) continue;

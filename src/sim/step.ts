@@ -4,7 +4,7 @@
 import { K_BUILDING, K_UNIT } from './constants';
 import { updateAI } from './ai';
 import { updateBuilding } from './buildings';
-import { updateProjectiles } from './combat';
+import { decideWinner, updateProjectiles } from './combat';
 import { applyCommand, Command } from './commands';
 import { UNITS } from './defs';
 import { PATH_BUDGET } from './move';
@@ -23,30 +23,73 @@ export function step(state: GameState, commands: PlayerCommand[]): void {
   state.events.length = 0;
   state.tick++;
   rt.pathBudget = PATH_BUDGET;
+  rt.defeats = 0;
+  if (rt.shared.length > 0) rt.shared.length = 0;
 
   buildSpatial(state);
 
-  for (let i = 0; i < commands.length; i++) applyCommand(state, commands[i].p, commands[i].c);
+  // A command can come from a hostile client: whatever it contains, it must
+  // never stop the tick. applyCommand validates; the try/catch is the backstop.
+  if (Array.isArray(commands)) {
+    for (let i = 0; i < commands.length; i++) {
+      const pc = commands[i];
+      if (pc === null || typeof pc !== 'object') continue;
+      try {
+        applyCommand(state, pc.p, pc.c);
+      } catch (err) {
+        rt.errors++;
+        rt.lastError = `command: ${String(err)}`;
+      }
+    }
+  }
   if (state.winner === -1) updateAI(state);
 
   const ents = state.ents;
   const n = ents.length; // entities spawned this tick start acting next tick
+  // Remember where every unit was and how far it really moved last tick
+  // (own step plus separation), before anything acts.
+  for (let i = 0; i < n; i++) {
+    const e = ents[i];
+    if (e.k !== K_UNIT) continue;
+    e.vx = e.x - e.px;
+    e.vy = e.y - e.py;
+    e.px = e.x;
+    e.py = e.y;
+  }
   for (let i = 0; i < n; i++) {
     const e = ents[i];
     if (e.dead) continue;
     if (e.k === K_BUILDING) updateBuilding(state, e);
   }
+  // Units queueing for a path go first, longest wait first, so the per-tick
+  // search budget is shared fairly instead of always going to the lowest ids.
+  let served: Set<number> | null = null;
+  let waiting: Entity[] | null = null;
   for (let i = 0; i < n; i++) {
     const e = ents[i];
-    if (e.dead) continue;
-    if (e.k === K_UNIT) {
-      e.px = e.x;
-      e.py = e.y;
+    if (e.k === K_UNIT && e.pw && !e.dead) (waiting ??= []).push(e);
+  }
+  if (waiting) {
+    waiting.sort((a, b) => a.pwT - b.pwT || a.id - b.id);
+    for (let i = 0; i < waiting.length && rt.pathBudget > 0; i++) {
+      const e = waiting[i];
+      if (e.dead) continue;
+      (served ??= new Set()).add(e.id);
       updateUnit(state, e);
     }
   }
+  for (let i = 0; i < n; i++) {
+    const e = ents[i];
+    if (e.dead || e.k !== K_UNIT) continue;
+    if (served !== null && served.has(e.id)) continue;
+    updateUnit(state, e);
+  }
   separate(state);
   updateProjectiles(state);
+
+  // Everyone who fell this tick is out before the result is decided, so two
+  // sides losing their last building in the same tick draw.
+  if (rt.defeats > 0) decideWinner(state);
 
   if (rt.anyDead) {
     rt.anyDead = false;
@@ -77,6 +120,9 @@ function buildSpatial(state: GameState): void {
   }
 }
 
+/** Sideways share of the push between two units walking into each other head-on. */
+const SIDESTEP = 0.12;
+
 function phased(e: Entity): boolean {
   const o = e.order;
   return !!o && (o.t === 'gather' || o.t === 'farm' || o.t === 'build');
@@ -84,7 +130,8 @@ function phased(e: Entity): boolean {
 
 /**
  * Soft unit-unit collision: overlapping units push each other apart.
- * Working villagers pass through each other so woodlines never jam.
+ * Working villagers pass through each other so woodlines never jam, and
+ * through idle units of their own player.
  */
 function separate(state: GameState): void {
   const rt = state.rt;
@@ -122,7 +169,13 @@ function separate(state: GameState): void {
         for (let j = 0; j < cell.length; j++) {
           const b = cell[j];
           if (b.id <= a.id || b.k !== K_UNIT || b.dead) continue;
-          if (aPh && phased(b) && a.owner === b.owner) continue;
+          if (a.owner === b.owner) {
+            // Workers pass through each other, and through their own side's
+            // units standing idle (an army parked in front of a drop site
+            // must not shut the economy down).
+            const bPh = phased(b);
+            if (aPh ? bPh || b.order === null : bPh && a.order === null) continue;
+          }
           const rb = UNITS[b.type].radius;
           const dx = b.x - a.x;
           const dy = b.y - a.y;
@@ -152,6 +205,16 @@ function separate(state: GameState): void {
           sy[i] -= ny * push * wa * 2 * 0.6;
           sx[bi] += nx * push * (1 - wa) * 2 * 0.6;
           sy[bi] += ny * push * (1 - wa) * 2 * 0.6;
+          // Two walkers meeting head-on would push straight back at each other
+          // and stall (for good in a narrow passage): each also steps to its
+          // own right, so they slide past.
+          if (a.path !== null && b.path !== null && !aFix && !bFix && a.dx * b.dx + a.dy * b.dy < -0.5) {
+            const side = push * SIDESTEP;
+            sx[i] -= a.dy * side;
+            sy[i] += a.dx * side;
+            sx[bi] -= b.dy * side;
+            sy[bi] += b.dx * side;
+          }
         }
       }
     }

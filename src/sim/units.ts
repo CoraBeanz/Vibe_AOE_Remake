@@ -10,11 +10,14 @@ import { BASE_CARRY, BUILDINGS, FARM_RATE, GATHER_RATE, Stats, UnitDef, UNITS } 
 import { dist, distToRect } from './dmath';
 import { face, PATH_FAIL, PATH_OK, PATH_WAIT, pathToPoint, pathToRect, stepAlongPath } from './move';
 import {
-  blockedAt, ensureRegions, Entity, GameState, maxHpOf, nearestFreeTile, Order, removeResource, statsOf,
+  blockedAt, ensureRegions, Entity, GameState, maxHpOf, nearestFreeTile, Order, removeResource, SOLID_AT, solidify,
+  statsOf,
 } from './state';
 
 /** How close (edge distance) a unit must be to work on a tile or building. */
 const REACH = 0.8;
+/** How many times a move order re-plans (a partial path, or no progress) before the unit gives up. */
+const MOVE_RETRIES = 6;
 
 export function setOrder(state: GameState, e: Entity, o: Order | null): void {
   e.order = o;
@@ -25,6 +28,8 @@ export function setOrder(state: GameState, e: Entity, o: Order | null): void {
   e.fail = 0;
   e.stuck = 0;
   e.goalT = -1;
+  // A drop site remembered for an earlier trip may not accept what the new job yields.
+  e.drop = 0;
   if (!o) e.scan = state.tick;
 }
 
@@ -74,7 +79,8 @@ function idle(state: GameState, e: Entity, def: UnitDef, stats: Stats): void {
   }
   if (isMilitary(def) && state.tick >= e.scan) {
     e.scan = state.tick + 5;
-    const t = findTarget(state, e, stats.los);
+    // Enemies inside the weapon's minimum range cannot be shot: look past them.
+    const t = findTarget(state, e, stats.los, false, def.minRange);
     if (t) {
       setOrder(state, e, { t: 'attack', id: t.id, auto: true });
       e.ox = e.x;
@@ -83,16 +89,22 @@ function idle(state: GameState, e: Entity, def: UnitDef, stats: Stats): void {
   }
 }
 
+/**
+ * Count consecutive ticks without real progress. The measure is what the
+ * unit covered over the previous tick, shoves from other units included
+ * (e.vx/e.vy, set by step()): a unit marching in place against a crowd
+ * takes its own step every tick and is pushed straight back.
+ */
 function trackStuck(e: Entity, speed: number): void {
-  const moved = dist(e.x, e.y, e.px, e.py);
-  if (moved < speed * DT * 0.3) e.stuck++;
+  const lim = speed * DT * 0.3;
+  if (e.vx * e.vx + e.vy * e.vy < lim * lim) e.stuck++;
   else e.stuck = 0;
 }
 
 function orderMove(state: GameState, e: Entity, o: Extract<Order, { t: 'move' }>, def: UnitDef, stats: Stats): void {
   if (o.am && isMilitary(def) && state.tick >= e.scan) {
     e.scan = state.tick + 4;
-    const t = findTarget(state, e, stats.los);
+    const t = findTarget(state, e, stats.los, false, def.minRange);
     if (t) {
       e.queue.unshift(o);
       setOrder(state, e, { t: 'attack', id: t.id, auto: true });
@@ -108,12 +120,41 @@ function orderMove(state: GameState, e: Entity, o: Extract<Order, { t: 'move' }>
     if (r === PATH_WAIT) return;
   }
   e.act = ACT_MOVE;
-  if (stepAlongPath(state, e, stats.speed)) { finishOrder(state, e); return; }
+  if (stepAlongPath(state, e, stats.speed)) {
+    // A search that ran out of nodes returns a path that stops short of the goal: plan the next leg from here.
+    if (e.goalT >= 0 && e.fail < MOVE_RETRIES) {
+      const w = state.map.w;
+      if (dist(e.x, e.y, (e.goalT % w) + 0.5, Math.floor(e.goalT / w) + 0.5) > 1.5) {
+        e.fail++;
+        e.path = null;
+        return;
+      }
+    }
+    finishOrder(state, e);
+    return;
+  }
   trackStuck(e, stats.speed);
   if (e.stuck > 12 && e.path) {
-    // Crowded destination: close enough counts as arrived.
     const n = e.path.length;
-    if (dist(e.x, e.y, e.path[n - 2], e.path[n - 1]) < 1.6 || e.stuck > 60) finishOrder(state, e);
+    const ex = e.path[n - 2];
+    const ey = e.path[n - 1];
+    if (dist(e.x, e.y, ex, ey) < 1.6) {
+      const w = state.map.w;
+      if (e.goalT >= 0 && e.fail < MOVE_RETRIES && dist(ex, ey, (e.goalT % w) + 0.5, Math.floor(e.goalT / w) + 0.5) > 1.5) {
+        // Held up at the end of a path that stops short of the goal: plan the next leg.
+        e.fail++;
+        e.path = null;
+        e.stuck = 0;
+      } else {
+        // Crowded destination: close enough counts as arrived.
+        finishOrder(state, e);
+      }
+    } else if (e.stuck > 60) {
+      // Going nowhere: look for another way, and give up after a few tries.
+      e.path = null;
+      e.stuck = 0;
+      if (++e.fail > MOVE_RETRIES) finishOrder(state, e);
+    }
   }
 }
 
@@ -122,10 +163,13 @@ function orderAttack(state: GameState, e: Entity, o: Extract<Order, { t: 'attack
   if (!t || t.dead || !canAttack(state, e, t) || def.atk <= 0) { finishOrder(state, e); return; }
   const d = targetDist(e, t);
   const ranged = def.range > 0;
-  const reach = ranged ? stats.range : def.radius + 0.3;
+  // Walking up to a building ends on a tile next to it, possibly at a corner
+  // (0.71 from the footprint), so melee reach against buildings is at least REACH.
+  const reach = ranged ? stats.range : t.k === K_BUILDING ? Math.max(def.radius + 0.3, REACH) : def.radius + 0.3;
   const inRange = d <= reach || (e.wind > 0 && d <= reach + 1);
   if (inRange) {
     e.path = null;
+    e.pw = false;
     e.stuck = 0;
     face(e, t.x, t.y);
     e.act = ACT_ATTACK;
@@ -175,12 +219,18 @@ function orderAttack(state: GameState, e: Entity, o: Extract<Order, { t: 'attack
   }
 }
 
-/** Per-tick walk towards a tile rectangle. Returns true once within REACH. */
+/**
+ * Per-tick walk towards a tile rectangle. Returns true once within REACH.
+ * e.fail counts failures in a row (no path, a path that ends short, being
+ * held up for seconds on end); the callers end the order when it gets high.
+ */
 function approachRect(state: GameState, e: Entity, x0: number, y0: number, x1: number, y1: number, speed: number): boolean {
   const d = distToRect(e.x, e.y, x0, y0, x1 + 1, y1 + 1);
   if (d <= REACH) {
     e.path = null;
+    e.pw = false;
     e.stuck = 0;
+    e.fail = 0;
     return true;
   }
   if (!e.path) {
@@ -192,6 +242,14 @@ function approachRect(state: GameState, e: Entity, x0: number, y0: number, x1: n
   if (stepAlongPath(state, e, speed)) {
     e.path = null;
     if (distToRect(e.x, e.y, x0, y0, x1 + 1, y1 + 1) > REACH) e.fail++;
+    return false;
+  }
+  // Something is standing in the way and stays there: look for another way in.
+  trackStuck(e, speed);
+  if (e.stuck > 80) {
+    e.stuck = 0;
+    e.path = null;
+    e.fail++;
   }
   return false;
 }
@@ -268,7 +326,12 @@ function carryCap(state: GameState, e: Entity): number {
 function doReturn(state: GameState, e: Entity, stats: Stats): boolean {
   if (e.carry <= 0) return true;
   let b = e.drop ? state.rt.byId.get(e.drop) : undefined;
-  if (!b || b.dead || !b.built || b.owner !== e.owner) {
+  if (b) {
+    // The remembered site must still stand, be ours and take what we carry.
+    const drop = b.k === K_BUILDING ? BUILDINGS[b.type].dropoff : undefined;
+    if (b.dead || !b.built || b.owner !== e.owner || !drop || drop.indexOf(e.carryT) < 0) b = undefined;
+  }
+  if (!b) {
     b = findDropSite(state, e, e.carryT) ?? undefined;
     if (!b) { e.drop = 0; e.fail = 99; return false; }
     e.drop = b.id;
@@ -361,6 +424,7 @@ function orderFarm(state: GameState, e: Entity, o: Extract<Order, { t: 'farm' }>
   const d = dist(e.x, e.y, f.x, f.y);
   if (d <= 1.0) {
     e.path = null;
+    e.pw = false;
     e.act = ACT_GATHER;
     e.gacc += FARM_RATE * rt.stats[e.owner].mods.farm * DT;
     while (e.gacc >= 1 && e.carry < cap) {
@@ -375,7 +439,11 @@ function orderFarm(state: GameState, e: Entity, o: Extract<Order, { t: 'farm' }>
       if (r === PATH_WAIT) return;
     }
     e.act = ACT_MOVE;
-    if (stepAlongPath(state, e, stats.speed)) e.path = null;
+    if (stepAlongPath(state, e, stats.speed)) {
+      e.path = null;
+      // The path ended away from the farm (it is walled in): a few such arrivals end the order.
+      if (dist(e.x, e.y, f.x, f.y) > 1.0) e.fail += 4;
+    }
   }
 }
 
@@ -416,6 +484,7 @@ function orderBuild(state: GameState, e: Entity, o: Extract<Order, { t: 'build' 
       b.bp += DT * rate;
       b.hp = Math.min(maxHp, b.hp + (maxHp * DT * rate) / total);
       if (b.bp >= total) completeBuilding(state, b);
+      else if (!b.solid && b.bp >= total * SOLID_AT) solidify(state, b);
     } else {
       // Repair: free for now, at a third of construction speed.
       b.hp = Math.min(maxHp, b.hp + (maxHp * DT * rate) / (total * 3));
@@ -426,6 +495,7 @@ function orderBuild(state: GameState, e: Entity, o: Extract<Order, { t: 'build' 
 export function completeBuilding(state: GameState, b: Entity): void {
   if (b.built) return;
   const def = BUILDINGS[b.type];
+  solidify(state, b);
   b.built = true;
   b.bp = statsOf(state, b).time;
   if (b.owner >= 0) {

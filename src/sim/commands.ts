@@ -6,7 +6,8 @@ import { K_BUILDING, K_UNIT, MAX_QUEUE, RT_NONE, RT_TO_RES } from './constants';
 import { killEntity, checkDefeat, defeatPlayer, canAttack } from './combat';
 import { BUILDINGS, techCost, TECHS, UNITS } from './defs';
 import {
-  canAfford, canPlace, countBuildings, ensureRegions, Entity, GameState, Order, pay, refund, spawnBuilding,
+  canAfford, canPlace, countBuildings, ensureRegions, Entity, GameState, nearestFreeTile, Order, pay, refund,
+  spawnBuilding,
 } from './state';
 import { findResourceNear, setOrder } from './units';
 
@@ -27,17 +28,31 @@ export type Command =
   /** Cancel queue item idx of a building (refunds it). */
   | { t: 'cancel'; id: number; idx: number }
   | { t: 'rally'; ids: number[]; x: number; y: number; tile?: number; target?: number }
-  /** Delete own units/buildings (unfinished buildings are refunded). */
+  /** Delete own units/buildings (an untouched foundation is refunded in full, a started one for its unbuilt share). */
   | { t: 'delete'; ids: number[] }
   | { t: 'resign' };
 
-function ownUnits(state: GameState, pid: number, ids: number[]): Entity[] {
-  const out: Entity[] = [];
+/** Longest id list a command may carry; anything beyond it is ignored. */
+export const MAX_IDS = 512;
+
+/** The usable entries of a client-supplied id list: numbers only, no repeats, at most MAX_IDS. */
+function cleanIds(ids: unknown): number[] {
+  const out: number[] = [];
   if (!Array.isArray(ids)) return out;
+  const n = Math.min(ids.length, MAX_IDS);
   const seen = new Set<number>();
-  for (const id of ids) {
-    if (seen.has(id)) continue;
+  for (let i = 0; i < n; i++) {
+    const id = ids[i];
+    if (typeof id !== 'number' || seen.has(id)) continue;
     seen.add(id);
+    out.push(id);
+  }
+  return out;
+}
+
+function ownUnits(state: GameState, pid: number, ids: unknown): Entity[] {
+  const out: Entity[] = [];
+  for (const id of cleanIds(ids)) {
     const e = state.rt.byId.get(id);
     if (e && !e.dead && e.owner === pid && e.k === K_UNIT) out.push(e);
   }
@@ -62,8 +77,108 @@ function num(v: unknown): v is number {
   return typeof v === 'number' && v === v && v !== Infinity && v !== -Infinity;
 }
 
+/** How many rings of spare slots are tried around a formation for units whose slot is unusable. */
+const SPARE_RINGS = 8;
+
+/**
+ * Send a group to (x,y) in a box formation. Units keep their relative
+ * arrangement (rows by y, then by x) so they do not cross paths. A target on
+ * a tree, a building or an unreachable pocket is moved to the nearest free
+ * tile the group can reach, and slots that fall on blocked ground are
+ * replaced by free slots around the box, so the group never collapses onto
+ * one point.
+ */
+function formationMove(
+  state: GameState, units: Entity[], x: number, y: number, am: boolean, queue: boolean | undefined,
+): void {
+  const rt = state.rt;
+  const { w, h } = state.map;
+  const n = units.length;
+  const regions = ensureRegions(state);
+
+  // The region most of the group stands in decides which side of an obstacle the formation forms on.
+  const counts = new Map<number, number>();
+  for (const u of units) {
+    const r = regions[Math.floor(u.y) * w + Math.floor(u.x)];
+    if (r > 0) counts.set(r, (counts.get(r) ?? 0) + 1);
+  }
+  let groupReg = 0;
+  let groupN = 0;
+  for (const [r, cnt] of counts) {
+    if (cnt > groupN || (cnt === groupN && r < groupReg)) { groupReg = r; groupN = cnt; }
+  }
+
+  // The tile the formation is centred on: the target, or the nearest free tile the group can reach.
+  let anchor = Math.floor(y) * w + Math.floor(x);
+  if (rt.block[anchor] !== 0 || (groupReg > 0 && regions[anchor] !== groupReg)) {
+    let alt = nearestFreeTile(state, Math.floor(x), Math.floor(y), 40, groupReg);
+    if (alt < 0 && groupReg > 0 && rt.block[anchor] !== 0) alt = nearestFreeTile(state, Math.floor(x), Math.floor(y), 40, 0);
+    if (alt >= 0) {
+      anchor = alt;
+      x = (alt % w) + 0.5;
+      y = Math.floor(alt / w) + 0.5;
+    }
+  }
+  const baseReg = rt.block[anchor] === 0 ? regions[anchor] : -1;
+  const usable = (ux: number, uy: number): boolean => {
+    if (ux < 0.3 || uy < 0.3 || ux > w - 0.3 || uy > h - 0.3) return false;
+    const ti = Math.floor(uy) * w + Math.floor(ux);
+    return rt.block[ti] === 0 && regions[ti] === baseReg;
+  };
+
+  let rad = 0;
+  for (const u of units) rad = Math.max(rad, UNITS[u.type].radius);
+  const spacing = rad * 2 + 0.22;
+  const cols = Math.ceil(Math.sqrt(n));
+  const rows = Math.ceil(n / cols);
+  units.sort((a, b) => a.y - b.y || a.x - b.x || a.id - b.id);
+  const spill: Entity[] = [];
+  for (let r = 0; r < rows; r++) {
+    const row = units.slice(r * cols, Math.min(n, (r + 1) * cols));
+    row.sort((a, b) => a.x - b.x || a.id - b.id);
+    for (let i = 0; i < row.length; i++) {
+      const ux = x + (i - (row.length - 1) / 2) * spacing;
+      const uy = y + (r - (rows - 1) / 2) * spacing;
+      if (usable(ux, uy)) give(state, row[i], { t: 'move', x: ux, y: uy, am }, queue);
+      else spill.push(row[i]);
+    }
+  }
+  if (spill.length === 0) return;
+
+  // Spare slots: rings around the box, nearest to the target first.
+  for (let k = 1; k <= SPARE_RINGS && spill.length > 0; k++) {
+    const ring: { x: number; y: number; d: number }[] = [];
+    for (let gr = -k; gr <= rows - 1 + k; gr++) {
+      const edgeRow = gr === -k || gr === rows - 1 + k;
+      for (let gi = -k; gi <= cols - 1 + k; gi += edgeRow ? 1 : cols - 1 + 2 * k) {
+        const ux = x + (gi - (cols - 1) / 2) * spacing;
+        const uy = y + (gr - (rows - 1) / 2) * spacing;
+        if (usable(ux, uy)) ring.push({ x: ux, y: uy, d: (ux - x) * (ux - x) + (uy - y) * (uy - y) });
+      }
+    }
+    ring.sort((a, b) => a.d - b.d || a.y - b.y || a.x - b.x);
+    for (const slot of ring) {
+      if (spill.length === 0) break;
+      // The waiting unit closest to this slot takes it.
+      let bi = 0;
+      let bd = 1e18;
+      for (let i = 0; i < spill.length; i++) {
+        const u = spill[i];
+        const d = (u.x - slot.x) * (u.x - slot.x) + (u.y - slot.y) * (u.y - slot.y);
+        if (d < bd || (d === bd && u.id < spill[bi].id)) { bd = d; bi = i; }
+      }
+      give(state, spill[bi], { t: 'move', x: slot.x, y: slot.y, am }, queue);
+      spill.splice(bi, 1);
+    }
+  }
+  // Nowhere to stand nearby: head for the target itself and stop as close as possible.
+  for (const u of spill) give(state, u, { t: 'move', x, y, am }, queue);
+}
+
 /** Apply one command for player `pid`. Invalid commands are ignored. */
 export function applyCommand(state: GameState, pid: number, c: Command): void {
+  if (c === null || typeof c !== 'object') return;
+  if (typeof pid !== 'number' || Math.floor(pid) !== pid || pid < 0 || pid >= state.players.length) return;
   const p = state.players[pid];
   if (!p || p.defeated || state.winner !== -1) return;
   const rt = state.rt;
@@ -76,38 +191,12 @@ export function applyCommand(state: GameState, pid: number, c: Command): void {
       if (n === 0) return;
       const x = Math.min(w - 0.3, Math.max(0.3, c.x));
       const y = Math.min(h - 0.3, Math.max(0.3, c.y));
-      if (n === 1) {
-        give(state, units[0], { t: 'move', x, y, am: !!c.am }, c.q);
-        return;
-      }
-      // Box formation around the target. Units keep their relative
-      // arrangement (sorted into rows by y, then by x) to avoid crossing paths.
-      let rad = 0;
-      for (const u of units) rad = Math.max(rad, UNITS[u.type].radius);
-      const spacing = rad * 2 + 0.22;
-      const cols = Math.ceil(Math.sqrt(n));
-      const rows = Math.ceil(n / cols);
-      units.sort((a, b) => a.y - b.y || a.x - b.x || a.id - b.id);
-      const regions = ensureRegions(state);
-      const baseReg = regions[Math.floor(y) * w + Math.floor(x)];
-      for (let r = 0; r < rows; r++) {
-        const row = units.slice(r * cols, Math.min(n, (r + 1) * cols));
-        row.sort((a, b) => a.x - b.x || a.id - b.id);
-        for (let i = 0; i < row.length; i++) {
-          let ux = x + (i - (row.length - 1) / 2) * spacing;
-          let uy = y + (r - (rows - 1) / 2) * spacing;
-          const ti = Math.floor(uy) * w + Math.floor(ux);
-          if (ux < 0.3 || uy < 0.3 || ux > w - 0.3 || uy > h - 0.3 || rt.block[ti] !== 0 || regions[ti] !== baseReg) {
-            ux = x;
-            uy = y;
-          }
-          give(state, row[i], { t: 'move', x: ux, y: uy, am: !!c.am }, c.q);
-        }
-      }
+      if (n === 1) give(state, units[0], { t: 'move', x, y, am: !!c.am }, c.q);
+      else formationMove(state, units, x, y, !!c.am, c.q);
       return;
     }
     case 'attack': {
-      const t = rt.byId.get(c.id);
+      const t = num(c.id) ? rt.byId.get(c.id) : undefined;
       if (!t || t.dead) return;
       for (const u of ownUnits(state, pid, c.ids)) {
         if (UNITS[u.type].atk <= 0 || !canAttack(state, u, t)) continue;
@@ -156,13 +245,15 @@ export function applyCommand(state: GameState, pid: number, c: Command): void {
       return;
     }
     case 'farm': {
-      const f = ownBuilding(state, pid, c.id);
+      const f = num(c.id) ? ownBuilding(state, pid, c.id) : null;
       if (!f || f.type !== 'farm') return;
       const units = ownUnits(state, pid, c.ids).filter((u) => UNITS[u.type].canGather);
       for (const u of units) give(state, u, { t: 'farm', id: f.id }, c.q);
       return;
     }
     case 'build': {
+      // Own-property lookup only: 'constructor', '__proto__' and friends are not buildings.
+      if (typeof c.type !== 'string' || !Object.hasOwn(BUILDINGS, c.type)) return;
       const def = BUILDINGS[c.type];
       if (!def || def.menu < 0 || def.age > p.age) return;
       if (!num(c.tx) || !num(c.ty)) return;
@@ -183,7 +274,7 @@ export function applyCommand(state: GameState, pid: number, c: Command): void {
       return;
     }
     case 'assist': {
-      const b = ownBuilding(state, pid, c.id);
+      const b = num(c.id) ? ownBuilding(state, pid, c.id) : null;
       if (!b) return;
       for (const u of ownUnits(state, pid, c.ids)) {
         if (!UNITS[u.type].canBuild) continue;
@@ -199,10 +290,11 @@ export function applyCommand(state: GameState, pid: number, c: Command): void {
       return;
     }
     case 'train': {
+      if (typeof c.unit !== 'string' || !Object.hasOwn(UNITS, c.unit)) return;
       const udef = UNITS[c.unit];
-      if (!udef || udef.age > p.age || !Array.isArray(c.ids)) return;
+      if (!udef || udef.age > p.age) return;
       let best: Entity | null = null;
-      for (const id of c.ids) {
+      for (const id of cleanIds(c.ids)) {
         const b = ownBuilding(state, pid, id);
         if (!b || !b.built) continue;
         const trains = BUILDINGS[b.type].trains;
@@ -221,6 +313,7 @@ export function applyCommand(state: GameState, pid: number, c: Command): void {
       return;
     }
     case 'research': {
+      if (typeof c.tech !== 'string' || !Object.hasOwn(TECHS, c.tech) || !num(c.id)) return;
       const b = ownBuilding(state, pid, c.id);
       const t = TECHS[c.tech];
       if (!b || !b.built || !t) return;
@@ -240,8 +333,9 @@ export function applyCommand(state: GameState, pid: number, c: Command): void {
       return;
     }
     case 'cancel': {
+      if (!num(c.id) || !num(c.idx)) return;
       const b = ownBuilding(state, pid, c.id);
-      if (!b || !num(c.idx)) return;
+      if (!b) return;
       const idx = Math.floor(c.idx);
       const item = b.q[idx];
       if (!item) return;
@@ -255,24 +349,36 @@ export function applyCommand(state: GameState, pid: number, c: Command): void {
       return;
     }
     case 'rally': {
-      if (!num(c.x) || !num(c.y) || !Array.isArray(c.ids)) return;
-      for (const id of c.ids) {
+      if (!num(c.x) || !num(c.y)) return;
+      // A rally target must be one of the player's own living entities (a farm to work, a foundation to build).
+      let target = 0;
+      if (num(c.target)) {
+        const te = rt.byId.get(c.target);
+        if (te && !te.dead && te.owner === pid) target = te.id;
+      }
+      for (const id of cleanIds(c.ids)) {
         const b = ownBuilding(state, pid, id);
         if (!b || !BUILDINGS[b.type].trains) continue;
         b.rx = Math.min(w - 0.3, Math.max(0.3, c.x));
         b.ry = Math.min(h - 0.3, Math.max(0.3, c.y));
         b.rTile = num(c.tile) && c.tile >= 0 && c.tile < w * h ? Math.floor(c.tile) : -1;
-        b.rId = num(c.target) ? c.target : 0;
+        b.rId = target;
       }
       return;
     }
     case 'delete': {
-      if (!Array.isArray(c.ids)) return;
-      for (const id of c.ids) {
+      for (const id of cleanIds(c.ids)) {
         const e = rt.byId.get(id);
         if (!e || e.dead || e.owner !== pid || e.type === 'waystone') continue;
         if (e.k === K_BUILDING) {
-          if (!e.built) refund(p, rt.stats[pid].types[e.type].cost);
+          if (!e.built) {
+            // An untouched foundation is refunded in full; once work has gone
+            // into it, only the share that is still unbuilt comes back.
+            const st = rt.stats[pid].types[e.type];
+            const left = e.bp <= 0 ? 1 : st.time > 0 ? Math.max(0, 1 - e.bp / st.time) : 0;
+            const cost = st.cost;
+            for (let r = 0; r < cost.length; r++) p.res[r] += Math.floor(cost[r] * left);
+          }
           for (const item of e.q) {
             if (item.u) refund(p, rt.stats[pid].types[item.u].cost);
             else if (item.tech) refund(p, techCost(TECHS[item.tech], rt.stats[pid].mods));

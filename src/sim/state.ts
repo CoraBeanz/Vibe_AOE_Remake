@@ -108,6 +108,12 @@ export interface Entity {
   /** Position at the previous tick, for render interpolation. */
   px: number;
   py: number;
+  /**
+   * Units: net displacement during the previous tick (own step plus the
+   * separation shove). Used for stuck detection and for leading shots.
+   */
+  vx: number;
+  vy: number;
   hp: number;
   dead: boolean;
   /** Tick of the last "under attack" event for this entity (throttle). */
@@ -125,6 +131,8 @@ export interface Entity {
   pi: number;
   /** Waiting for pathfinding budget. */
   pw: boolean;
+  /** Tick at which the unit started waiting (the queue is served oldest first). */
+  pwT: number;
   /** Tile index the current chase path was aimed at. */
   goalT: number;
   /** Ticks until the unit/building may attack again. */
@@ -158,6 +166,11 @@ export interface Entity {
   ty: number;
   size: number;
   built: boolean;
+  /**
+   * The footprint blocks movement. Stored (not derived) so the blocking grid
+   * can always be rebuilt from the plain state alone.
+   */
+  solid: boolean;
   /** Construction progress in seconds of work. */
   bp: number;
   q: ProdItem[];
@@ -238,6 +251,31 @@ export interface Runtime {
   anyDead: boolean;
   sepX: Float64Array;
   sepY: Float64Array;
+  /** Players defeated during the current tick (the winner is decided once, at the end of step). */
+  defeats: number;
+  /** Searches made this tick that other units heading the same way may reuse (see move.ts). */
+  shared: SharedPath[];
+  /**
+   * Diagnostics only (never read by game logic): exceptions swallowed while
+   * applying a command or running a bot, and the last one's message.
+   */
+  errors: number;
+  lastError: string;
+}
+
+/** A path found this tick, kept so nearby units with the same destination can follow it. */
+export interface SharedPath {
+  /** Start tile of the search. */
+  si: number;
+  /** Goal tile (point searches), or -1. */
+  gi: number;
+  /** Goal rectangle (rect searches), or rx0 = -1. */
+  rx0: number;
+  ry0: number;
+  rx1: number;
+  ry1: number;
+  /** Tile indices from the first step to the goal. */
+  tiles: number[];
 }
 
 export interface GameState {
@@ -285,6 +323,10 @@ export function initRuntime(state: GameState): void {
     anyDead: false,
     sepX: new Float64Array(0),
     sepY: new Float64Array(0),
+    defeats: 0,
+    shared: [],
+    errors: 0,
+    lastError: '',
   };
   state.rt = rt;
   for (const p of state.players) rt.stats[p.id] = computePlayerStats(p.faction, p.age, p.techs);
@@ -318,7 +360,7 @@ export function rebuildBlock(state: GameState): void {
 
 export function setBuildingTiles(state: GameState, b: Entity, on: boolean): void {
   const { map, rt } = state;
-  const walkable = !!BUILDINGS[b.type].walkable;
+  const walkable = !b.solid;
   for (let y = b.ty; y < b.ty + b.size; y++) {
     for (let x = b.tx; x < b.tx + b.size; x++) {
       const i = y * map.w + x;
@@ -329,7 +371,11 @@ export function setBuildingTiles(state: GameState, b: Entity, on: boolean): void
       }
     }
   }
-  if (!walkable) rt.regionsDirty = true;
+  if (!walkable) {
+    rt.regionsDirty = true;
+    // Paths remembered this tick were found on the old grid.
+    if (rt.shared.length > 0) rt.shared.length = 0;
+  }
 }
 
 /** Flood-fill connected regions of free tiles (4-connectivity). */
@@ -410,10 +456,11 @@ export function nearestFreeTile(state: GameState, tx: number, ty: number, maxR: 
 
 function blankEntity(id: number, k: number, type: string, owner: number, x: number, y: number): Entity {
   return {
-    id, k, type, owner, x, y, px: x, py: y, hp: 1, dead: false, hitT: -1000,
-    dx: 0, dy: 1, order: null, queue: [], path: null, pi: 0, pw: false, goalT: -1, cd: 0, wind: 0,
+    id, k, type, owner, x, y, px: x, py: y, vx: 0, vy: 0, hp: 1, dead: false, hitT: -1000,
+    dx: 0, dy: 1, order: null, queue: [], path: null, pi: 0, pw: false, pwT: 0, goalT: -1, cd: 0, wind: 0,
     carry: 0, carryT: 0, gacc: 0, ph: 0, drop: 0, act: 0, kills: 0, rank: 0, stuck: 0, fail: 0, scan: 0, ox: 0, oy: 0,
-    tx: 0, ty: 0, size: 0, built: false, bp: 0, q: [], rx: -1, ry: -1, rTile: -1, rId: 0, nb: 0, nbp: 0, wk: 0,
+    tx: 0, ty: 0, size: 0, built: false, solid: false, bp: 0, q: [], rx: -1, ry: -1, rTile: -1, rId: 0, nb: 0, nbp: 0,
+    wk: 0,
     stall: false, tgt: 0, cap: 0, capBy: -1,
   };
 }
@@ -445,6 +492,8 @@ export function spawnBuilding(state: GameState, type: string, owner: number, tx:
   e.ty = ty;
   e.size = def.size;
   e.built = built;
+  // A foundation does not block until a good part of the work is done (see solidify()).
+  e.solid = built && !def.walkable;
   e.hp = built ? statsOf(state, e).hp : 1;
   if (built) e.bp = def.time;
   state.ents.push(e);
@@ -452,6 +501,57 @@ export function spawnBuilding(state: GameState, type: string, owner: number, tx:
   setBuildingTiles(state, e, true);
   if (built && owner >= 0) state.players[owner].popCap += def.pop;
   return e;
+}
+
+/**
+ * Share of the construction work after which a foundation starts to block
+ * movement. Until then units walk across it, so laying foundations (which is
+ * instant and can be undone for a full refund) cannot be used as a wall.
+ */
+export const SOLID_AT = 0.3;
+
+/**
+ * Make a building's footprint block movement. Units standing in it step out
+ * to the nearest free tile beside the building (in entity order, so every
+ * peer moves them alike).
+ */
+export function solidify(state: GameState, b: Entity): void {
+  if (b.solid || b.dead || BUILDINGS[b.type].walkable) return;
+  b.solid = true;
+  setBuildingTiles(state, b, true);
+  const { w, h } = state.map;
+  const block = state.rt.block;
+  const x1 = b.tx + b.size;
+  const y1 = b.ty + b.size;
+  for (const u of state.ents) {
+    if (u.k !== K_UNIT || u.dead) continue;
+    if (u.x < b.tx || u.x >= x1 || u.y < b.ty || u.y >= y1) continue;
+    // Nearest free tile on the ring around the footprint: getting there crosses nothing but the building itself.
+    let best = -1;
+    let bestD = 1e18;
+    for (let ty = b.ty - 1; ty <= y1; ty++) {
+      if (ty < 0 || ty >= h) continue;
+      for (let tx = b.tx - 1; tx <= x1; tx++) {
+        if (tx < 0 || tx >= w) continue;
+        if (tx >= b.tx && tx < x1 && ty >= b.ty && ty < y1) continue;
+        const i = ty * w + tx;
+        if (block[i] !== 0) continue;
+        const dx = tx + 0.5 - u.x;
+        const dy = ty + 0.5 - u.y;
+        const d = dx * dx + dy * dy;
+        if (d < bestD) { bestD = d; best = i; }
+      }
+    }
+    if (best < 0) best = nearestFreeTile(state, Math.floor(u.x), Math.floor(u.y), 12); // walled in on every side
+    if (best < 0) continue;
+    const bx = best % w;
+    u.x = bx + 0.5;
+    u.y = (best - bx) / w + 0.5;
+    // Being put aside is not movement: it must not read as speed next tick.
+    u.px = u.x;
+    u.py = u.y;
+    u.path = null;
+  }
 }
 
 export function teamOf(state: GameState, owner: number): number {
@@ -505,8 +605,11 @@ export function creditKill(state: GameState, killer: Entity): void {
 
 /** Can a building of `type` be placed with its top-left tile at (tx,ty)? */
 export function canPlace(state: GameState, type: string, tx: number, ty: number): boolean {
+  if (typeof type !== 'string' || !Object.hasOwn(BUILDINGS, type)) return false;
   const def = BUILDINGS[type];
-  if (!def) return false;
+  if (!def || !(def.size > 0)) return false;
+  // Whole tiles only (this also rejects NaN and infinities).
+  if (Math.floor(tx) !== tx || Math.floor(ty) !== ty) return false;
   const { w, h } = state.map;
   if (tx < 0 || ty < 0 || tx + def.size > w || ty + def.size > h) return false;
   const { block, bgrid } = state.rt;

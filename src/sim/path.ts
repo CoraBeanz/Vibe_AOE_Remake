@@ -3,18 +3,26 @@
 
 const STRAIGHT = 10;
 const DIAG = 14;
+/** Heap key = f * KEY_F + h (h is always far below KEY_F; the product stays an exact double). */
+const KEY_F = 65536;
 
 export class Pathfinder {
   readonly w: number;
   readonly h: number;
   private g: Int32Array;
-  private f: Int32Array;
   private par: Int32Array;
-  /** Generation stamps: stamp[i] === gen means g/f/par are valid; closed likewise. */
+  /** Generation stamps: stamp[i] === gen means g/par are valid; closed likewise. */
   private stamp: Uint32Array;
   private closed: Uint32Array;
   private gen = 0;
+  /**
+   * Open list: a binary heap of node indices, with the key each entry was
+   * pushed with kept beside it. A node whose cost is lowered is pushed again
+   * with its new key; the old entry keeps its old key (so the heap stays a
+   * heap) and is skipped when it surfaces.
+   */
   private heap: Int32Array;
+  private heapK: Float64Array;
   private heapN = 0;
   /** Nodes expanded by the last find() call. */
   nodes = 0;
@@ -24,46 +32,48 @@ export class Pathfinder {
     this.h = h;
     const n = w * h;
     this.g = new Int32Array(n);
-    this.f = new Int32Array(n);
     this.par = new Int32Array(n);
     this.stamp = new Uint32Array(n);
     this.closed = new Uint32Array(n);
     this.heap = new Int32Array(n * 2 + 16);
+    this.heapK = new Float64Array(n * 2 + 16);
   }
 
-  private push(node: number): void {
+  private push(node: number, key: number): void {
     const heap = this.heap;
-    const f = this.f;
+    const keys = this.heapK;
     if (this.heapN >= heap.length) return; // cannot happen in practice
     let i = this.heapN++;
-    const fn = f[node];
     while (i > 0) {
       const p = (i - 1) >> 1;
-      const pn = heap[p];
-      if (f[pn] <= fn) break;
-      heap[i] = pn;
+      if (keys[p] <= key) break;
+      heap[i] = heap[p];
+      keys[i] = keys[p];
       i = p;
     }
     heap[i] = node;
+    keys[i] = key;
   }
 
   private pop(): number {
     const heap = this.heap;
-    const f = this.f;
+    const keys = this.heapK;
     const top = heap[0];
-    const last = heap[--this.heapN];
-    const n = this.heapN;
-    const fl = f[last];
+    const n = --this.heapN;
+    const last = heap[n];
+    const kl = keys[n];
     let i = 0;
     for (;;) {
       let c = i * 2 + 1;
       if (c >= n) break;
-      if (c + 1 < n && f[heap[c + 1]] < f[heap[c]]) c++;
-      if (f[heap[c]] >= fl) break;
+      if (c + 1 < n && keys[c + 1] < keys[c]) c++;
+      if (keys[c] >= kl) break;
       heap[i] = heap[c];
+      keys[i] = keys[c];
       i = c;
     }
     heap[i] = last;
+    keys[i] = kl;
     return top;
   }
 
@@ -83,7 +93,6 @@ export class Pathfinder {
     const w = this.w;
     const h = this.h;
     const g = this.g;
-    const f = this.f;
     const par = this.par;
     const stamp = this.stamp;
     const closed = this.closed;
@@ -109,10 +118,9 @@ export class Pathfinder {
     const start = sy * w + sx;
     g[start] = 0;
     const h0 = hOf(sx, sy);
-    f[start] = h0;
     par[start] = -1;
     stamp[start] = gen;
-    this.push(start);
+    this.push(start, h0 * KEY_F + h0);
     let best = start;
     let bestH = h0;
     let found = -1;
@@ -145,11 +153,12 @@ export class Pathfinder {
         if (stamp[ni] === gen && g[ni] <= ng) continue;
         const hn = hOf(nx, ny);
         g[ni] = ng;
-        f[ni] = ng + hn;
         par[ni] = cur;
         stamp[ni] = gen;
         if (hn < bestH) { bestH = hn; best = ni; }
-        this.push(ni);
+        // Among equal totals prefer the node nearer the goal: on open ground
+        // this walks almost straight there instead of flooding every tie.
+        this.push(ni, (ng + hn) * KEY_F + hn);
       }
     }
 

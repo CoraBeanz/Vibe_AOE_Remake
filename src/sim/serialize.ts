@@ -19,6 +19,22 @@ function b64decode(s: string): Uint8Array {
   return out;
 }
 
+/** 16-bit values as bytes, low byte first, whatever the byte order of the machine. */
+function u16ToBytes(a: Uint16Array): Uint8Array {
+  const out = new Uint8Array(a.length * 2);
+  for (let i = 0; i < a.length; i++) {
+    out[i * 2] = a[i] & 255;
+    out[i * 2 + 1] = a[i] >> 8;
+  }
+  return out;
+}
+
+function bytesToU16(b: Uint8Array): Uint16Array {
+  const out = new Uint16Array(b.length >> 1);
+  for (let i = 0; i < out.length; i++) out[i] = b[i * 2] | (b[i * 2 + 1] << 8);
+  return out;
+}
+
 export function serializeState(state: GameState): string {
   const { rt, map, ...rest } = state;
   void rt;
@@ -28,21 +44,20 @@ export function serializeState(state: GameState): string {
       ...map,
       terrain: b64encode(map.terrain),
       resT: b64encode(map.resT),
-      resA: b64encode(new Uint8Array(map.resA.buffer, map.resA.byteOffset, map.resA.byteLength)),
+      resA: b64encode(u16ToBytes(map.resA)),
     },
   });
 }
 
 export function deserializeState(json: string): GameState {
   const raw = JSON.parse(json);
-  const resA8 = b64decode(raw.map.resA);
   const state: GameState = {
     ...raw,
     map: {
       ...raw.map,
       terrain: b64decode(raw.map.terrain),
       resT: b64decode(raw.map.resT),
-      resA: new Uint16Array(resA8.buffer, resA8.byteOffset, resA8.byteLength / 2),
+      resA: bytesToU16(b64decode(raw.map.resA)),
     },
     rt: null as any,
   };

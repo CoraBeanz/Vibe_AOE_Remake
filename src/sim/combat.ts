@@ -22,9 +22,10 @@ export function canAttack(state: GameState, e: Entity, t: Entity): boolean {
 
 /**
  * Nearest attackable enemy within `radius` of entity `e`. Units are
- * preferred over buildings; `unitsOnly` skips buildings entirely.
+ * preferred over buildings; `unitsOnly` skips buildings entirely. Targets
+ * closer than `minD` (a weapon's minimum range) are ignored.
  */
-export function findTarget(state: GameState, e: Entity, radius: number, unitsOnly = false): Entity | null {
+export function findTarget(state: GameState, e: Entity, radius: number, unitsOnly = false, minD = 0): Entity | null {
   const rt = state.rt;
   const r = radius + 3; // buildings are indexed by centre; widen the cell scan
   const cx0 = Math.max(0, Math.floor((e.x - r) / CELL));
@@ -43,7 +44,7 @@ export function findTarget(state: GameState, e: Entity, radius: number, unitsOnl
         if (t.dead || !areEnemies(state, e.owner, t.owner)) continue;
         if (!canAttack(state, e, t)) continue;
         const d = targetDist(e, t);
-        if (d > radius) continue;
+        if (d > radius || d < minD) continue;
         if (t.k === K_UNIT) {
           if (d < bestUD) { bestUD = d; bestU = t; }
         } else if (!unitsOnly) {
@@ -81,9 +82,11 @@ export function applyDamage(
     const td = UNITS[t.type];
     if (td.atk > 0 && !td.canGather) {
       const src = state.rt.byId.get(srcId);
-      if (src && !src.dead && canAttack(state, t, src)) {
+      // (An attacker inside our minimum range cannot be shot back at.)
+      if (src && !src.dead && canAttack(state, t, src) && !(td.range > 0 && targetDist(t, src) < td.minRange)) {
         t.order = { t: 'attack', id: srcId, auto: true };
         t.path = null;
+        t.pw = false;
         t.ox = t.x;
         t.oy = t.y;
       }
@@ -130,25 +133,40 @@ export function killEntity(state: GameState, t: Entity, byId: number): void {
 /** A player with no buildings left is out; the last team standing wins. */
 export function checkDefeat(state: GameState, pid: number): void {
   const p = state.players[pid];
-  if (p.defeated) return;
+  if (p.defeated || state.winner !== -1) return;
   if (countBuildings(state, pid) > 0) return;
   defeatPlayer(state, pid);
 }
 
+/**
+ * Take a player out of the game. The winner is NOT decided here: step()
+ * calls decideWinner() once at the end of the tick, after every defeat of
+ * that tick has been recorded, so the result never depends on the order in
+ * which commands and hits happen to be processed.
+ */
 export function defeatPlayer(state: GameState, pid: number): void {
   const p = state.players[pid];
   if (p.defeated) return;
   p.defeated = true;
+  state.rt.defeats++;
   state.events.push({ t: 'defeat', player: pid });
   // Everything the player still owns is removed.
   for (const e of state.ents) {
-    if (e.owner !== pid || e.dead) continue;
+    if (e.dead) continue;
     if (e.type === 'waystone') {
-      e.owner = -1;
-      e.cap = 0;
-      e.capBy = -1;
+      // Waystones outlive their holder: back to neutral, and a capture this player had under way is void.
+      if (e.owner === pid) {
+        e.owner = -1;
+        e.cap = 0;
+        e.capBy = -1;
+        state.events.push({ t: 'waystone', id: e.id, owner: -1, prev: pid });
+      } else if (e.capBy === pid) {
+        e.cap = 0;
+        e.capBy = -1;
+      }
       continue;
     }
+    if (e.owner !== pid) continue;
     e.dead = true;
     e.hp = 0;
     state.rt.anyDead = true;
@@ -156,15 +174,21 @@ export function defeatPlayer(state: GameState, pid: number): void {
     if (e.k === K_BUILDING) setBuildingTiles(state, e, false);
   }
   p.pop = 0;
-  if (state.winner === -1) {
-    const alive = new Set<number>();
-    for (const q of state.players) if (!q.defeated) alive.add(q.team);
-    if (alive.size <= 1) {
-      // -2 = nobody left (draw).
-      state.winner = alive.size === 1 ? [...alive][0] : -2;
-      state.events.push({ t: 'win', team: state.winner });
-    }
-  }
+  p.popCap = 0;
+  p.researching = {};
+}
+
+/**
+ * Decide the result once every defeat of the tick is known: one team left
+ * wins, nobody left is a draw (winner = -2). Called by step().
+ */
+export function decideWinner(state: GameState): void {
+  if (state.winner !== -1) return;
+  const alive: number[] = [];
+  for (const q of state.players) if (!q.defeated && alive.indexOf(q.team) < 0) alive.push(q.team);
+  if (alive.length > 1) return;
+  state.winner = alive.length === 1 ? alive[0] : -2;
+  state.events.push({ t: 'win', team: state.winner });
 }
 
 /** Fire a projectile from (sx,sy) at target `t`. */
@@ -176,9 +200,12 @@ export function fireProjectile(
   let ty = t.y;
   const lead = src.owner >= 0 && state.rt.stats[src.owner].mods.flags.leadingShots;
   if (lead && t.k === K_UNIT) {
-    // Aim where the target will be if it keeps its current velocity.
-    const vx = (t.x - t.px) * TICK_RATE;
-    const vy = (t.y - t.py) * TICK_RATE;
+    // Aim where the target will be if it keeps its current velocity. vx/vy
+    // is what the target really covered last tick (separation included), so
+    // a unit walking in place against a crowd is not led at all, and the
+    // lead does not depend on whether the target has acted yet this tick.
+    const vx = t.vx * TICK_RATE;
+    const vy = t.vy * TICK_RATE;
     const t0 = dist(sx, sy, tx, ty) / speed;
     let ax = t.x + vx * t0;
     let ay = t.y + vy * t0;
