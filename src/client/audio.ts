@@ -1,5 +1,7 @@
 // Tiny synthesised sound effects (WebAudio). No audio files.
 
+import { onSettings, settings, updateSettings } from './settings';
+
 type Voice = (ctx: AudioContext, out: AudioNode, t: number) => number; // returns duration
 
 function tone(ctx: AudioContext, out: AudioNode, t: number, freq: number, dur: number, type: OscillatorType, vol: number, slide = 0): void {
@@ -60,8 +62,12 @@ export class Audio {
   volume: number;
 
   constructor() {
-    const saved = Number(localStorage.getItem('hm.volume'));
-    this.volume = saved > 0 || localStorage.getItem('hm.volume') === '0' ? saved : 0.6;
+    this.volume = settings.volume;
+    onSettings((s) => {
+      this.volume = s.volume;
+      if (this.master) this.master.gain.value = s.volume;
+    });
+    // Browsers only allow sound after a user gesture.
     const unlock = () => {
       this.ensure();
       window.removeEventListener('pointerdown', unlock);
@@ -82,14 +88,12 @@ export class Audio {
         return null;
       }
     }
-    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => undefined);
     return this.ctx;
   }
 
   setVolume(v: number): void {
-    this.volume = v;
-    localStorage.setItem('hm.volume', String(v));
-    if (this.master) this.master.gain.value = v;
+    updateSettings({ volume: Math.min(1, Math.max(0, v)) });
   }
 
   play(name: string, vol = 1): void {
@@ -108,4 +112,12 @@ export class Audio {
     const dur = voice(ctx, g, now);
     setTimeout(() => g.disconnect(), (dur + 0.3) * 1000);
   }
+}
+
+let shared: Audio | null = null;
+
+/** The one audio engine of the page (browsers cap the number of AudioContexts). */
+export function getAudio(): Audio {
+  if (!shared) shared = new Audio();
+  return shared;
 }

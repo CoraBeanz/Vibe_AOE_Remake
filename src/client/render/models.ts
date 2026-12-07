@@ -41,6 +41,14 @@ const C = {
   crystal: 0xfff6d8,
 };
 
+/** A colour scaled toward black (k < 1); on team-coloured parts it darkens the owner's tint. */
+function shade(color: number, k: number): number {
+  const r = Math.round(((color >> 16) & 255) * k);
+  const g = Math.round(((color >> 8) & 255) * k);
+  const b = Math.round((color & 255) * k);
+  return (r << 16) | (g << 8) | b;
+}
+
 /** Accumulates coloured primitives and merges them into one flat-shaded geometry. */
 export class GeoBuilder {
   private parts: THREE.BufferGeometry[] = [];
@@ -73,13 +81,13 @@ export class GeoBuilder {
     return this.push(new THREE.BoxGeometry(w, h, d), color, x, y, z, rx, ry, rz);
   }
 
-  /** Vertical cylinder centred at (x, y, z). */
-  cyl(rTop: number, rBot: number, h: number, x: number, y: number, z: number, color: number, seg = 7, rx = 0, rz = 0): this {
-    return this.push(new THREE.CylinderGeometry(rTop, rBot, h, seg), color, x, y, z, rx, 0, rz);
+  /** Vertical cylinder centred at (x, y, z). `open` leaves off the end caps (for things only seen from above). */
+  cyl(rTop: number, rBot: number, h: number, x: number, y: number, z: number, color: number, seg = 7, rx = 0, rz = 0, open = false): this {
+    return this.push(new THREE.CylinderGeometry(rTop, rBot, h, seg, 1, open), color, x, y, z, rx, 0, rz);
   }
 
-  cone(r: number, h: number, x: number, y: number, z: number, color: number, seg = 7, ry = 0): this {
-    return this.push(new THREE.ConeGeometry(r, h, seg), color, x, y, z, 0, ry, 0);
+  cone(r: number, h: number, x: number, y: number, z: number, color: number, seg = 7, ry = 0, open = false): this {
+    return this.push(new THREE.ConeGeometry(r, h, seg, 1, open), color, x, y, z, 0, ry, 0);
   }
 
   ball(r: number, x: number, y: number, z: number, color: number, detail = 0, sy = 1): this {
@@ -95,27 +103,42 @@ export class GeoBuilder {
     return this.push(g, color, x, y, z);
   }
 
-  /** Gable roof: triangular prism with its ridge along Z (or X when ry = PI/2). Base centred at (x, y, z). */
+  /**
+   * Gable roof with its ridge along Z (or X when ry = PI/2). Base centred at (x, y, z).
+   * Each slope is laid in rows that alternate slightly in shade, with darker gable ends and
+   * a ridge cap, so a team-coloured roof still reads as a roof rather than a flat slab.
+   */
   roof(w: number, h: number, d: number, x: number, y: number, z: number, color: number, ry = 0): this {
     const hw = w / 2;
     const hd = d / 2;
-    const v = [
-      // left slope
-      -hw, 0, -hd, -hw, 0, hd, 0, h, hd,
-      -hw, 0, -hd, 0, h, hd, 0, h, -hd,
-      // right slope
-      hw, 0, hd, hw, 0, -hd, 0, h, -hd,
-      hw, 0, hd, 0, h, -hd, 0, h, hd,
-      // front gable
-      -hw, 0, hd, hw, 0, hd, 0, h, hd,
-      // back gable
-      hw, 0, -hd, -hw, 0, -hd, 0, h, -hd,
+    const rows = Math.max(3, Math.round(Math.hypot(hw, h) / 0.2));
+    const light: number[] = [];
+    const dark: number[] = [];
+    for (let i = 0; i < rows; i++) {
+      const x0 = hw * (1 - i / rows);
+      const y0 = (h * i) / rows;
+      const x1 = hw * (1 - (i + 1) / rows);
+      const y1 = (h * (i + 1)) / rows;
+      const v = i % 2 === 0 ? dark : light;
+      // left slope, then right slope
+      v.push(-x0, y0, -hd, -x0, y0, hd, -x1, y1, hd, -x0, y0, -hd, -x1, y1, hd, -x1, y1, -hd);
+      v.push(x0, y0, hd, x0, y0, -hd, x1, y1, -hd, x0, y0, hd, x1, y1, -hd, x1, y1, hd);
+    }
+    const gables = [
+      -hw, 0, hd, hw, 0, hd, 0, h, hd, // front
+      hw, 0, -hd, -hw, 0, -hd, 0, h, -hd, // back
     ];
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(v), 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(v.length), 3));
-    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array((v.length / 3) * 2), 2));
-    return this.push(g, color, x, y, z, 0, ry, 0);
+    const tris = (v: number[]): THREE.BufferGeometry => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(v), 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(v.length), 3));
+      g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array((v.length / 3) * 2), 2));
+      return g;
+    };
+    this.push(tris(light), color, x, y, z, 0, ry, 0);
+    this.push(tris(dark), shade(color, 0.9), x, y, z, 0, ry, 0);
+    this.push(tris(gables), shade(color, 0.74), x, y, z, 0, ry, 0);
+    return this.push(new THREE.BoxGeometry(0.09, 0.07, d + 0.05), shade(color, 0.6), x, y + h, z, 0, ry, 0);
   }
 
   /** Four-sided pyramid roof. */
@@ -573,19 +596,21 @@ function makeBuildings(): Record<string, BuildingModel> {
 
 function makeProps(): Record<string, THREE.BufferGeometry> {
   const out: Record<string, THREE.BufferGeometry> = {};
+  // Trees are by far the most numerous models on a map and are only ever seen from above,
+  // so they carry no faces that cannot be seen (no undersides, no trunk caps).
   // Conifer
   {
     const b = new GeoBuilder();
-    b.cyl(0.07, 0.1, 0.5, 0, 0.25, 0, C.trunk, 5);
-    b.cone(0.48, 0.75, 0, 0.78, 0, C.leafA, 6);
-    b.cone(0.38, 0.65, 0, 1.2, 0, C.leafB, 6);
-    b.cone(0.25, 0.55, 0, 1.6, 0, C.leafC, 6);
+    b.cyl(0.07, 0.1, 0.5, 0, 0.25, 0, C.trunk, 4, 0, 0, true);
+    b.cone(0.48, 0.75, 0, 0.78, 0, C.leafA, 6, 0, true);
+    b.cone(0.38, 0.65, 0, 1.2, 0, C.leafB, 6, 0, true);
+    b.cone(0.25, 0.55, 0, 1.6, 0, C.leafC, 6, 0, true);
     out.treeA = b.build();
   }
   // Broadleaf
   {
     const b = new GeoBuilder();
-    b.cyl(0.08, 0.12, 0.7, 0, 0.35, 0, C.trunk, 5);
+    b.cyl(0.08, 0.12, 0.7, 0, 0.35, 0, C.trunk, 4, 0, 0, true);
     b.ball(0.5, 0, 1.05, 0, C.leafB, 0, 0.85);
     b.ball(0.36, 0.25, 1.35, 0.1, C.leafC, 0, 0.85);
     b.ball(0.33, -0.22, 1.3, -0.12, C.leafA, 0, 0.85);
@@ -597,7 +622,7 @@ function makeProps(): Record<string, THREE.BufferGeometry> {
     b.ball(0.36, 0, 0.26, 0, C.berryLeaf, 0, 0.8);
     b.ball(0.26, 0.22, 0.24, 0.16, 0x4a8c42, 0, 0.8);
     for (const [x, y, z] of [[0.2, 0.45, 0.1], [-0.18, 0.4, 0.2], [0.05, 0.52, -0.15], [-0.25, 0.3, -0.15], [0.33, 0.3, 0.3], [0, 0.35, 0.34]]) {
-      b.ball(0.07, x, y, z, C.berry, 0);
+      b.gem(0.085, x, y, z, C.berry);
     }
     out.berry = b.build();
   }
@@ -654,6 +679,19 @@ function makeProps(): Record<string, THREE.BufferGeometry> {
     const b = new GeoBuilder();
     b.ball(0.09, 0, 0, 0, C.rock, 0);
     out.carryStone = b.build();
+  }
+  // Building site (1x1, scaled to the footprint): a staked-out plot of packed earth.
+  {
+    const b = new GeoBuilder();
+    b.box(0.95, 0.04, 0.95, 0, 0.02, 0, 0x7d6242);
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) b.box(0.035, 0.36, 0.035, sx * 0.46, 0.18, sz * 0.46, C.woodDark);
+      b.box(0.012, 0.02, 0.92, sx * 0.46, 0.27, 0, C.woodLight);
+      b.box(0.92, 0.02, 0.012, 0, 0.27, sx * 0.46, C.woodLight);
+    }
+    b.box(0.22, 0.03, 0.07, 0.2, 0.055, 0.3, C.woodLight, 0.3);
+    b.box(0.22, 0.03, 0.07, 0.24, 0.085, 0.31, C.wood, 0.15);
+    out.site = b.build();
   }
   return out;
 }

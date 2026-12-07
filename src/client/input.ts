@@ -1,0 +1,424 @@
+// Mouse and keyboard for a running game. Turns raw events into calls on the
+// GameSession (select, order, place, hotkeys) and drives the camera.
+//
+// Mouse:  left = select / confirm, right = context order / cancel,
+//         middle-drag = pan, wheel = zoom, drag = box select.
+// Keys:   see HOTKEYS in menu.ts (the How to play screen lists them all).
+
+import { SLOT_KEYS } from './cmd';
+import type { GameSession } from './session';
+import { settings } from './settings';
+
+const DRAG_PX = 5;
+const DOUBLE_MS = 380;
+
+export class Input {
+  /** Pointer position over the game view, in CSS pixels. */
+  mouseX = 0;
+  mouseY = 0;
+
+  private view: HTMLElement;
+  private s: GameSession;
+  private held = new Set<string>();
+  private box: HTMLDivElement;
+  /** Left-button press that may become a box selection. */
+  private drag: { x: number; y: number; active: boolean; id: number } | null = null;
+  /** Middle-button pan: the ground point that stays under the cursor. */
+  private pan: { gx: number; gy: number; id: number } | null = null;
+  private lastClick = { t: 0, type: '', owner: -2 };
+  private lastGroup = { n: -1, t: 0 };
+  /** Pointer position in the window, for edge scrolling; -1 = outside. */
+  private winX = -1;
+  private winY = -1;
+  private cursor = '';
+
+  constructor(view: HTMLElement, session: GameSession) {
+    this.view = view;
+    this.s = session;
+    this.box = document.createElement('div');
+    this.box.className = 'select-box';
+    this.box.hidden = true;
+    view.appendChild(this.box);
+    this.mouseX = view.clientWidth / 2;
+    this.mouseY = view.clientHeight / 2;
+
+    view.addEventListener('pointerdown', this.onDown);
+    view.addEventListener('pointermove', this.onMove);
+    view.addEventListener('pointerup', this.onUp);
+    view.addEventListener('pointercancel', this.onCancel);
+    view.addEventListener('wheel', this.onWheel, { passive: false });
+    view.addEventListener('contextmenu', this.prevent);
+    view.addEventListener('auxclick', this.prevent);
+    window.addEventListener('keydown', this.onKeyDown);
+    window.addEventListener('keyup', this.onKeyUp);
+    window.addEventListener('blur', this.onBlur);
+    window.addEventListener('pointermove', this.onWinMove);
+    document.documentElement.addEventListener('pointerleave', this.onLeave);
+  }
+
+  dispose(): void {
+    const view = this.view;
+    view.removeEventListener('pointerdown', this.onDown);
+    view.removeEventListener('pointermove', this.onMove);
+    view.removeEventListener('pointerup', this.onUp);
+    view.removeEventListener('pointercancel', this.onCancel);
+    view.removeEventListener('wheel', this.onWheel);
+    view.removeEventListener('contextmenu', this.prevent);
+    view.removeEventListener('auxclick', this.prevent);
+    window.removeEventListener('keydown', this.onKeyDown);
+    window.removeEventListener('keyup', this.onKeyUp);
+    window.removeEventListener('blur', this.onBlur);
+    window.removeEventListener('pointermove', this.onWinMove);
+    document.documentElement.removeEventListener('pointerleave', this.onLeave);
+    this.box.remove();
+  }
+
+  private prevent = (e: Event) => e.preventDefault();
+
+  private local(e: PointerEvent | WheelEvent): { x: number; y: number } {
+    const r = this.view.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+
+  // -------------------------------------------------------------------------
+  // Pointer
+  // -------------------------------------------------------------------------
+
+  private onDown = (e: PointerEvent) => {
+    const s = this.s;
+    const p = this.local(e);
+    this.mouseX = p.x;
+    this.mouseY = p.y;
+    if (s.hud.menuOpen) return;
+    if (e.button === 1) {
+      e.preventDefault(); // no browser auto-scroll
+      const g = s.renderer.groundAt(p.x, p.y);
+      if (g) {
+        this.pan = { gx: g.x, gy: g.y, id: e.pointerId };
+        this.capture(e.pointerId);
+      }
+      return;
+    }
+    if (e.button === 2) {
+      if (s.placing || s.targeting) {
+        s.cancelModes();
+        s.hud.update();
+        return;
+      }
+      if (s.localPlayer < 0) return;
+      const pick = s.renderer.pick(p.x, p.y, s.state, s.canSee);
+      if (pick) s.contextCommand(pick, e.shiftKey);
+      return;
+    }
+    if (e.button !== 0) return;
+    if (s.placing) {
+      s.confirmPlacement(e.shiftKey);
+      s.hud.update();
+      return;
+    }
+    if (s.targeting) {
+      const pick = s.renderer.pick(p.x, p.y, s.state, s.canSee);
+      if (pick) s.confirmTarget(pick, e.shiftKey);
+      s.hud.update();
+      return;
+    }
+    this.drag = { x: p.x, y: p.y, active: false, id: e.pointerId };
+    this.capture(e.pointerId);
+  };
+
+  private capture(id: number): void {
+    try {
+      this.view.setPointerCapture(id);
+    } catch {
+      // not fatal: the drag just ends if the pointer leaves the view
+    }
+  }
+
+  private release(id: number): void {
+    try {
+      if (this.view.hasPointerCapture(id)) this.view.releasePointerCapture(id);
+    } catch {
+      // ignore
+    }
+  }
+
+  private onMove = (e: PointerEvent) => {
+    const p = this.local(e);
+    this.mouseX = p.x;
+    this.mouseY = p.y;
+    const d = this.drag;
+    if (d && d.id === e.pointerId) {
+      if (!d.active && Math.hypot(p.x - d.x, p.y - d.y) > DRAG_PX) d.active = true;
+      if (d.active) this.drawBox(d.x, d.y, p.x, p.y);
+    }
+    const pan = this.pan;
+    if (pan && pan.id === e.pointerId) {
+      const g = this.s.renderer.groundAt(p.x, p.y);
+      if (g) this.s.renderer.rig.shift(pan.gx - g.x, pan.gy - g.y);
+    }
+  };
+
+  private onUp = (e: PointerEvent) => {
+    const p = this.local(e);
+    if (this.pan && this.pan.id === e.pointerId) {
+      this.pan = null;
+      this.release(e.pointerId);
+      return;
+    }
+    const d = this.drag;
+    if (!d || d.id !== e.pointerId || e.button !== 0) return;
+    this.drag = null;
+    this.box.hidden = true;
+    this.release(e.pointerId);
+    const s = this.s;
+    if (d.active) {
+      if (s.localPlayer >= 0) s.selectBox(d.x, d.y, p.x, p.y, e.shiftKey);
+      return;
+    }
+    this.click(p.x, p.y, e);
+  };
+
+  private onCancel = (e: PointerEvent) => {
+    if (this.drag && this.drag.id === e.pointerId) {
+      this.drag = null;
+      this.box.hidden = true;
+    }
+    if (this.pan && this.pan.id === e.pointerId) this.pan = null;
+  };
+
+  private drawBox(x0: number, y0: number, x1: number, y1: number): void {
+    const b = this.box;
+    b.hidden = false;
+    b.style.left = `${Math.min(x0, x1)}px`;
+    b.style.top = `${Math.min(y0, y1)}px`;
+    b.style.width = `${Math.abs(x1 - x0)}px`;
+    b.style.height = `${Math.abs(y1 - y0)}px`;
+  }
+
+  /** A plain left click on the world. */
+  private click(x: number, y: number, e: PointerEvent): void {
+    const s = this.s;
+    const pick = s.renderer.pick(x, y, s.state, s.canSee);
+    if (!pick) return;
+    const ent = pick.entity;
+    if (ent) {
+      // The event's own time, so a slow frame cannot stretch a double click apart.
+      const now = e.timeStamp;
+      const mine = ent.owner === s.localPlayer && s.localPlayer >= 0;
+      const dbl = now - this.lastClick.t < DOUBLE_MS && this.lastClick.type === ent.type && this.lastClick.owner === ent.owner;
+      this.lastClick = { t: now, type: ent.type, owner: ent.owner };
+      if (mine && (dbl || e.ctrlKey || e.metaKey)) s.selectSameTypeOnScreen(ent);
+      else if (e.shiftKey) {
+        // Only your own things can be mixed into a selection.
+        if (mine && s.selected().every((o) => o.owner === s.localPlayer)) s.toggle(ent);
+      } else s.select([ent]);
+      s.audio.play('select', 0.25);
+      return;
+    }
+    this.lastClick.t = 0;
+    if (pick.kind === 'res' && pick.tile !== undefined) s.inspect(pick.tile);
+    else if (!e.shiftKey) s.select([]);
+  }
+
+  private onWheel = (e: WheelEvent) => {
+    e.preventDefault();
+    const s = this.s;
+    if (s.hud.menuOpen) return;
+    const rig = s.renderer.rig;
+    const unit = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1; // lines / pages -> pixels
+    const factor = Math.min(1.35, Math.max(0.74, Math.exp(e.deltaY * unit * 0.0012)));
+    const before = rig.dist;
+    rig.zoom(factor);
+    const real = rig.dist / before;
+    // Zoom toward the cursor: the ground point under it stays (roughly) in place.
+    const p = this.local(e);
+    const g = s.renderer.groundAt(p.x, p.y);
+    if (g && real !== 1) {
+      rig.tx += (g.x - rig.tx) * (1 - real);
+      rig.tz += (g.y - rig.tz) * (1 - real);
+      rig.clamp();
+    }
+  };
+
+  private onWinMove = (e: PointerEvent) => {
+    this.winX = e.clientX;
+    this.winY = e.clientY;
+  };
+
+  private onLeave = () => {
+    this.winX = -1;
+    this.winY = -1;
+  };
+
+  private onBlur = () => {
+    this.held.clear();
+    this.winX = -1;
+    this.winY = -1;
+    this.drag = null;
+    this.pan = null;
+    this.box.hidden = true;
+  };
+
+  // -------------------------------------------------------------------------
+  // Keyboard
+  // -------------------------------------------------------------------------
+
+  private typingInto(t: EventTarget | null): boolean {
+    const n = t as HTMLElement | null;
+    if (!n || !n.tagName) return false;
+    const tag = n.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || n.isContentEditable;
+  }
+
+  private onKeyUp = (e: KeyboardEvent) => {
+    this.held.delete(e.code);
+  };
+
+  private onKeyDown = (e: KeyboardEvent) => {
+    const s = this.s;
+    const hud = s.hud;
+    const code = e.code;
+    if (hud.typing) return;
+    if (hud.menuOpen) {
+      if (code === 'Escape' || code === 'F10') {
+        e.preventDefault();
+        hud.toggleMenu(false);
+      }
+      return;
+    }
+    if (this.typingInto(e.target)) return;
+    const mod = e.ctrlKey || e.metaKey || e.altKey;
+
+    // Camera keys are tracked as held; everything else acts once per press.
+    if (code === 'ArrowLeft' || code === 'ArrowRight' || code === 'ArrowUp' || code === 'ArrowDown') {
+      this.held.add(code);
+      e.preventDefault();
+      return;
+    }
+    // Control groups: Ctrl/Alt+digit sets, Shift+digit adds, digit recalls.
+    const digit = /^(Digit|Numpad)([1-9])$/.exec(code);
+    if (digit) {
+      const n = Number(digit[2]);
+      e.preventDefault();
+      if (e.repeat || s.localPlayer < 0) return;
+      if (mod) {
+        if (s.selection.size > 0) {
+          s.setGroup(n);
+          hud.alert(`Group ${n} set`, 'info');
+          s.audio.play('click', 0.3);
+        }
+      } else if (e.shiftKey) {
+        s.addToGroup(n);
+      } else {
+        const now = e.timeStamp;
+        const twice = this.lastGroup.n === n && now - this.lastGroup.t < 400;
+        this.lastGroup = { n, t: now };
+        s.recallGroup(n, twice);
+      }
+      return;
+    }
+    if (mod) return; // leave browser shortcuts alone
+    if (e.repeat) {
+      if (code === 'Space' || code === 'Tab') e.preventDefault();
+      return;
+    }
+
+    switch (code) {
+      case 'Escape':
+        e.preventDefault();
+        if (s.placing || s.targeting || s.menu) {
+          s.cancelModes();
+          s.menu = '';
+          hud.update();
+        } else if (s.selection.size > 0 || s.inspectTile >= 0) s.select([]);
+        else hud.toggleMenu(true);
+        return;
+      case 'F10':
+        e.preventDefault();
+        hud.toggleMenu(true);
+        return;
+      case 'KeyP':
+      case 'Pause':
+        e.preventDefault();
+        s.togglePause();
+        return;
+      case 'Enter':
+      case 'NumpadEnter':
+        if (s.driver.chat) {
+          e.preventDefault();
+          hud.openChat(e.shiftKey);
+        }
+        return;
+      case 'Space':
+        e.preventDefault();
+        s.jumpToAlert();
+        return;
+      case 'Tab':
+        e.preventDefault();
+        return;
+      case 'KeyH':
+      case 'Home':
+        e.preventDefault();
+        s.selectHall();
+        return;
+      case 'Period':
+        e.preventDefault();
+        s.selectNextIdleVillager(e.shiftKey);
+        return;
+      case 'Comma':
+        e.preventDefault();
+        s.selectArmy();
+        return;
+      case 'Delete':
+        e.preventDefault();
+        s.deleteSelected();
+        return;
+      case 'Equal':
+      case 'NumpadAdd':
+        s.renderer.rig.zoom(0.85);
+        return;
+      case 'Minus':
+      case 'NumpadSubtract':
+        s.renderer.rig.zoom(1.18);
+        return;
+    }
+    // Command card grid.
+    if (code.startsWith('Key') && code.length === 4) {
+      const slot = SLOT_KEYS.indexOf(code[3]);
+      if (slot >= 0 && s.pressSlot(slot, e.shiftKey)) e.preventDefault();
+    }
+  };
+
+  // -------------------------------------------------------------------------
+  // Per-frame: camera movement and cursor
+  // -------------------------------------------------------------------------
+
+  update(dt: number): void {
+    const s = this.s;
+    const rig = s.renderer.rig;
+    let dx = 0;
+    let dy = 0;
+    if (this.held.has('ArrowLeft')) dx -= 1;
+    if (this.held.has('ArrowRight')) dx += 1;
+    if (this.held.has('ArrowUp')) dy += 1;
+    if (this.held.has('ArrowDown')) dy -= 1;
+    if (settings.edgeScroll && this.winX >= 0 && !this.pan && !s.hud.menuOpen && document.hasFocus()) {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      if (this.winX <= 2) dx -= 1;
+      else if (this.winX >= w - 3) dx += 1;
+      if (this.winY <= 2) dy += 1;
+      else if (this.winY >= h - 3) dy -= 1;
+    }
+    if (dx !== 0 || dy !== 0) {
+      const speed = rig.dist * 0.8 * settings.scrollSpeed * dt;
+      const len = Math.hypot(dx, dy);
+      rig.pan((dx / len) * speed, (dy / len) * speed);
+    }
+    const cursor = s.placing ? 'cell' : s.targeting ? 'crosshair' : this.pan ? 'grabbing' : '';
+    if (cursor !== this.cursor) {
+      this.cursor = cursor;
+      this.view.style.cursor = cursor;
+    }
+  }
+}

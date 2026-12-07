@@ -9,12 +9,16 @@ import {
   TICK_RATE, UNITS, Vision, FOOD, WOOD, GOLD,
 } from '../../sim';
 import { hash2, noise2 } from '../../sim/dmath';
+import type { QualityProfile } from '../settings';
 import { FogOfWar } from './fow';
-import { getModels, Models, UnitModel } from './models';
+import { getModels, Models } from './models';
 import { Pool } from './pool';
 
 /** Units are drawn a little larger than their collision size so they read well from above. */
 const UNIT_SCALE = 1.25;
+/** Upper bounds on queued effects, so a burst of events can never swamp a frame. */
+const MAX_DYING = 300;
+const MAX_PARTICLES = 1200;
 const CHUNK = 16;
 
 export interface Ghost {
@@ -43,6 +47,8 @@ export interface FrameInput {
   placing: { type: string; tx: number; ty: number; ok: boolean } | null;
   /** Local player's colour slot, for the placement ghost. */
   color: number;
+  /** Centre of a resource tile being inspected (drawn with a ring), or null. */
+  mark: { x: number; z: number } | null;
 }
 
 export interface PickResult {
@@ -119,6 +125,21 @@ export class CameraRig {
     this.tz = Math.min(this.mapH, Math.max(0, this.tz));
   }
 
+  /** Keep the target inside the map (after setting tx / tz directly). */
+  clamp(): void {
+    this.clampTarget();
+  }
+
+  /** Move the view immediately, with no easing (dragging the ground). */
+  shift(dx: number, dz: number): void {
+    const x = Math.min(this.mapW, Math.max(0, this.tx + dx));
+    const z = Math.min(this.mapH, Math.max(0, this.tz + dz));
+    this.cx += x - this.tx;
+    this.cz += z - this.tz;
+    this.tx = x;
+    this.tz = z;
+  }
+
   /** Pan in screen-relative directions (right, forward), in tiles. */
   pan(right: number, forward: number): void {
     const s = Math.sin(this.yaw);
@@ -178,8 +199,24 @@ export class WorldRenderer {
   private bPools: Record<string, { base: Pool; team: Pool }> = {};
   private propPools: Record<string, Pool> = {};
   private ringPool: Pool;
+  /** Thinner ring for buildings (a scaled-up unit ring would be a fat band). */
+  private bRingPool: Pool;
   private markerPool: Pool;
   private particlePool: Pool;
+  /** Cheap soft ground shadows (round for units, square for buildings), used when real shadow maps are off. */
+  private blobPool: Pool;
+  private blobSqPool: Pool;
+  private blobSqMat: THREE.MeshBasicMaterial;
+  private quality: QualityProfile;
+  private ground!: THREE.Mesh;
+  private apron!: THREE.Mesh;
+  private ringMat: THREE.MeshBasicMaterial;
+  private partMat: THREE.MeshLambertMaterial;
+  private blobMat: THREE.MeshBasicMaterial;
+  private ndc = new THREE.Vector2();
+  private va = new THREE.Vector3();
+  private vb = new THREE.Vector3();
+  private col2 = new THREE.Color();
   private rs = new Map<number, UnitRS>();
   private stamp = 0;
   private dying: Dying[] = [];
@@ -203,14 +240,20 @@ export class WorldRenderer {
   private col = new THREE.Color();
   private raycaster = new THREE.Raycaster();
   private state: GameState;
+  /** Ground rectangle the camera can see this frame (with a margin); nothing outside it is drawn. */
+  private cullMinX = -Infinity;
+  private cullMaxX = Infinity;
+  private cullMinZ = -Infinity;
+  private cullMaxZ = Infinity;
 
-  constructor(container: HTMLElement, state: GameState) {
+  constructor(container: HTMLElement, state: GameState, quality: QualityProfile) {
     this.state = state;
+    this.quality = quality;
     const { w, h } = state.map;
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer = new THREE.WebGLRenderer({ antialias: quality.antialias, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality.pixelRatio));
+    this.renderer.shadowMap.enabled = quality.shadows;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.setClearColor(0x06080c);
@@ -227,10 +270,11 @@ export class WorldRenderer {
     this.models = getModels();
     this.mat = this.fow.apply(new THREE.MeshLambertMaterial({ vertexColors: true }));
 
-    // Lights: warm sun with shadows + sky fill.
-    this.scene.add(new THREE.HemisphereLight(0xdbeaff, 0x7c6a4c, 1.25));
-    this.sun = new THREE.DirectionalLight(0xfff1d6, 2.6);
-    this.sun.castShadow = true;
+    // Lights: a warm sun from the front-left (so the faces turned to the camera are lit and
+    // roof slopes and side walls fall into shade) plus a soft sky fill.
+    this.scene.add(new THREE.HemisphereLight(0xdbeaff, 0x7c6a4c, 0.95));
+    this.sun = new THREE.DirectionalLight(0xfff1d6, 3.1);
+    this.sun.castShadow = quality.shadows;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.bias = -0.0005;
     this.sun.shadow.normalBias = 0.03;
@@ -254,21 +298,43 @@ export class WorldRenderer {
         team: new Pool(this.scene, model.team, this.mat, 16, true),
       };
     }
-    for (const key of ['arrow', 'boulder', 'carryWood', 'carryFood', 'carryGold', 'carryStone']) {
+    for (const key of ['arrow', 'boulder', 'carryWood', 'carryFood', 'carryGold', 'carryStone', 'site']) {
       this.propPools[key] = new Pool(this.scene, this.models.props[key], this.mat, 64, false, false);
     }
 
     const ringGeo = new THREE.RingGeometry(0.82, 1.0, 28);
     ringGeo.rotateX(-Math.PI / 2);
-    const ringMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.9, depthWrite: false, depthTest: false });
+    // Rings lie just above the ground and are hidden by whatever stands in front of them.
+    const ringMat = new THREE.MeshBasicMaterial({
+      transparent: true, opacity: 0.92, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    });
+    this.ringMat = ringMat;
     this.ringPool = new Pool(this.scene, ringGeo, ringMat, 128, true, false);
     this.ringPool.mesh.renderOrder = 5;
+    const bRingGeo = new THREE.RingGeometry(0.94, 1.0, 40);
+    bRingGeo.rotateX(-Math.PI / 2);
+    this.bRingPool = new Pool(this.scene, bRingGeo, ringMat, 16, true, false);
+    this.bRingPool.mesh.renderOrder = 5;
     const markGeo = new THREE.RingGeometry(0.7, 1.0, 20);
     markGeo.rotateX(-Math.PI / 2);
     this.markerPool = new Pool(this.scene, markGeo, ringMat, 16, true, false);
+    this.markerPool.mesh.renderOrder = 6;
     const partGeo = new THREE.BoxGeometry(1, 1, 1);
     const partMat = this.fow.apply(new THREE.MeshLambertMaterial());
+    this.partMat = partMat;
     this.particlePool = new Pool(this.scene, partGeo, partMat, 256, true, false);
+    const blobGeo = new THREE.PlaneGeometry(2, 2);
+    blobGeo.rotateX(-Math.PI / 2);
+    const blobMat = (square: boolean) => new THREE.MeshBasicMaterial({
+      map: blobTexture(square), color: 0x000000, transparent: true, opacity: square ? 0.42 : 0.45, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    });
+    this.blobMat = blobMat(false);
+    this.blobSqMat = blobMat(true);
+    this.blobPool = new Pool(this.scene, blobGeo, this.blobMat, 256, false, false);
+    this.blobPool.mesh.renderOrder = 2;
+    this.blobSqPool = new Pool(this.scene, blobGeo, this.blobSqMat, 64, false, false);
+    this.blobSqPool.mesh.renderOrder = 2;
 
     this.ghostMat = new THREE.MeshBasicMaterial({ color: 0x55ff77, transparent: true, opacity: 0.55, depthWrite: false });
     this.ghostBase = new THREE.Mesh(this.models.buildings.house.base, this.ghostMat);
@@ -280,8 +346,25 @@ export class WorldRenderer {
     this.resize();
   }
 
+  /** Apply a graphics quality level (antialiasing only takes effect for a new renderer). */
+  setQuality(q: QualityProfile): void {
+    const shadowsChanged = q.shadows !== this.quality.shadows;
+    this.quality = q;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pixelRatio));
+    if (shadowsChanged) {
+      this.renderer.shadowMap.enabled = q.shadows;
+      this.sun.castShadow = q.shadows;
+      // Shadow support is compiled into the shaders: rebuild them.
+      this.mat.needsUpdate = true;
+      this.partMat.needsUpdate = true;
+      if (this.water) (this.water.material as THREE.Material).needsUpdate = true;
+    }
+    this.resize();
+  }
+
   resize(): void {
-    const parent = this.canvas.parentElement!;
+    const parent = this.canvas.parentElement;
+    if (!parent) return;
     const w = Math.max(1, parent.clientWidth);
     const h = Math.max(1, parent.clientHeight);
     this.width = w;
@@ -312,6 +395,7 @@ export class WorldRenderer {
     const c = new THREE.Color();
     const acc = new THREE.Color();
     let anyWater = false;
+    const resT = this.state.map.resT;
     const tileColor = (tx: number, ty: number, out: THREE.Color): boolean => {
       const cx = Math.min(w - 1, Math.max(0, tx));
       const cy = Math.min(h - 1, Math.max(0, ty));
@@ -322,6 +406,8 @@ export class WorldRenderer {
       const k = t === T_GRASS ? 0.78 + n * 0.3 + (big - 0.5) * 0.3 : 0.88 + n * 0.2;
       out.multiplyScalar(k);
       if (t === T_GRASS && big > 0.6) out.lerp(c.setHex(0x7da83f), (big - 0.6) * 1.4);
+      // Forest floor: darker, mossy ground under the trees (reads as shade even without shadow maps).
+      if (resT[cy * w + cx] === RT_TREE) out.multiplyScalar(0.62);
       return t === T_WATER;
     };
     for (let vy = 0; vy < vh; vy++) {
@@ -368,6 +454,7 @@ export class WorldRenderer {
     geo.computeVertexNormals();
     const ground = new THREE.Mesh(geo, this.mat);
     ground.receiveShadow = true;
+    this.ground = ground;
     this.scene.add(ground);
 
     if (anyWater) {
@@ -383,6 +470,7 @@ export class WorldRenderer {
     const apron = new THREE.Mesh(new THREE.PlaneGeometry(w + 400, h + 400), new THREE.MeshBasicMaterial({ color: 0x06080c }));
     apron.rotation.x = -Math.PI / 2;
     apron.position.set(w / 2, -0.7, h / 2);
+    this.apron = apron;
     this.scene.add(apron);
   }
 
@@ -454,14 +542,20 @@ export class WorldRenderer {
   // Events -> effects
   // -------------------------------------------------------------------------
 
-  onEvents(events: SimEvent[], state: GameState, vision: Vision): void {
+  /**
+   * `fx` false keeps the world in step (resources) but queues no effects: used
+   * while the game is run ahead with nothing drawn in between.
+   */
+  onEvents(events: SimEvent[], state: GameState, vision: Vision, fx = true): void {
     for (const ev of events) {
+      if (ev.t === 'res') {
+        this.resourceChanged(ev.tile);
+        continue;
+      }
+      if (!fx) continue;
       switch (ev.t) {
-        case 'res':
-          this.resourceChanged(ev.tile);
-          break;
         case 'death': {
-          if (!vision.isVisible(ev.x, ev.y)) break;
+          if (this.dying.length >= MAX_DYING || !vision.isVisible(ev.x, ev.y)) break;
           const color = ev.owner >= 0 ? PLAYER_COLORS[state.players[ev.owner].color] : 0xdddddd;
           const r = this.rs.get(ev.id);
           this.dying.push({ k: ev.k, type: ev.type, color, x: ev.x, z: ev.y, angle: r ? r.angle : 0, t: 0 });
@@ -482,6 +576,8 @@ export class WorldRenderer {
   }
 
   private burst(x: number, y: number, z: number, n: number, color: number, spread: number, speed: number, size: number): void {
+    // Short-lived, so one that starts out of view is never seen.
+    if (this.particles.length >= MAX_PARTICLES || this.outOfView(x, z, 2)) return;
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2;
       const r = Math.random() * spread;
@@ -508,12 +604,17 @@ export class WorldRenderer {
     this.state = state;
     this.stamp++;
     this.rig.update(dt);
+    this.updateCull();
+    const minX = this.cullMinX;
+    const maxX = this.cullMaxX;
+    const minZ = this.cullMinZ;
+    const maxZ = this.cullMaxZ;
 
     // Sun follows the view so shadows stay sharp around the camera.
     const tx = this.rig.targetX;
     const tz = this.rig.targetZ;
     const span = Math.min(70, Math.max(22, this.rig.distance * 0.85));
-    this.sun.position.set(tx + 22, 42, tz + 14);
+    this.sun.position.set(tx - 19, 37, tz + 28);
     this.sun.target.position.set(tx, 0, tz);
     const sc = this.sun.shadow.camera as THREE.OrthographicCamera;
     if (sc.right !== span) {
@@ -544,9 +645,13 @@ export class WorldRenderer {
     }
     for (const key in this.propPools) this.propPools[key].begin();
     this.ringPool.begin();
+    this.bRingPool.begin();
     this.markerPool.begin();
     this.particlePool.begin();
+    this.blobPool.begin();
+    this.blobSqPool.begin();
     this.bars.length = 0;
+    const blobs = !this.quality.shadows;
 
     const teams = state.rt.teams;
     const players = state.players;
@@ -557,24 +662,40 @@ export class WorldRenderer {
       if (e.k === K_UNIT) {
         const x = e.px + (e.x - e.px) * alpha;
         const z = e.py + (e.y - e.py) * alpha;
+        if (x < minX || x > maxX || z < minZ || z > maxZ) continue;
         if (!mine && !vision.isVisible(x, z)) continue;
-        const color = PLAYER_COLORS[players[e.owner].color];
+        const color = e.owner >= 0 ? PLAYER_COLORS[players[e.owner].color] : 0xdddddd;
         this.drawUnit(e, x, z, color, alpha, dt, time);
         const model = this.models.units[e.type];
+        if (!model) continue;
+        if (blobs) this.blob(x + 0.05, z - 0.04, UNITS[e.type].radius * 1.4 + 0.1);
         const maxHp = maxHpOf(state, e);
         if (selected) this.ring(x, z, UNITS[e.type].radius * 1.7 + 0.12, e.owner === f.localPlayer ? 0x7dff8a : mine ? 0xffe066 : 0xff5a4d);
         if (selected || e.hp < maxHp) {
           this.bars.push({ x, y: model.height * UNIT_SCALE + 0.15, z, frac: e.hp / maxHp, w: 26, kind: mine ? 0 : 1, rank: e.rank });
         }
       } else {
+        if (e.x + e.size < minX || e.x - e.size > maxX || e.y + e.size < minZ || e.y - e.size > maxZ) continue;
         let visible = mine;
         if (!visible) visible = buildingVisible(vision, e.tx, e.ty, e.size);
         if (!visible) continue; // drawn from the ghost list instead, if remembered
         const st = statsOf(state, e);
         const frac = e.built ? 1 : Math.min(1, e.bp / st.time);
-        this.drawBuilding(e.type, e.x, e.y, this.buildingColor(e), e.built, frac);
+        this.drawBuilding(e.type, e.x, e.y, this.buildingColor(e), e.built, frac, e.size);
+        if (blobs && !BUILDINGS[e.type].walkable) this.blobSq(e.x + 0.1 * e.size, e.y - 0.08 * e.size, e.size * 0.78);
         const maxHp = st.hp;
-        if (selected) this.ring(e.x, e.y, e.size * 0.74, e.owner === f.localPlayer ? 0x7dff8a : mine || e.owner < 0 ? 0xffe066 : 0xff5a4d);
+        if (selected) {
+          this.m1.makeScale(e.size * 0.74, 1, e.size * 0.74);
+          this.m1.setPosition(e.x, 0.05, e.y);
+          this.bRingPool.add(this.m1, e.owner === f.localPlayer ? 0x7dff8a : mine || e.owner < 0 ? 0xffe066 : 0xff5a4d);
+          // Rally point of a selected production building.
+          if (e.owner === f.localPlayer && e.rx >= 0) {
+            const pulse = 0.34 + Math.sin(time * 5) * 0.05;
+            this.m1.makeScale(pulse, 1, pulse);
+            this.m1.setPosition(e.rx, 0.07, e.ry);
+            this.markerPool.add(this.m1, 0x66c8ff);
+          }
+        }
         const inv = BUILDINGS[e.type].invulnerable;
         if (!inv && (selected || e.hp < maxHp)) {
           this.bars.push({
@@ -586,16 +707,23 @@ export class WorldRenderer {
     }
     // Remembered enemy buildings that are currently under fog.
     for (const g of f.ghosts.values()) {
+      if (g.x + g.size < minX || g.x - g.size > maxX || g.y + g.size < minZ || g.y - g.size > maxZ) continue;
       const live = state.rt.byId.get(g.id);
       if (live && !live.dead && buildingVisible(vision, g.tx, g.ty, g.size)) continue;
       const color = g.owner >= 0 ? PLAYER_COLORS[players[g.owner].color] : 0xdddddd;
-      this.drawBuilding(g.type, g.x, g.y, color, g.built, g.frac);
+      this.drawBuilding(g.type, g.x, g.y, color, g.built, g.frac, g.size);
+      if (blobs && !BUILDINGS[g.type]?.walkable) this.blobSq(g.x + 0.1 * g.size, g.y - 0.08 * g.size, g.size * 0.78);
     }
 
     this.drawDying(dt);
     this.drawProjectiles(state, alpha, vision);
     this.drawParticles(dt);
     this.drawMarkers(dt);
+    if (f.mark) {
+      this.m1.makeScale(0.62, 1, 0.62);
+      this.m1.setPosition(f.mark.x, 0.05, f.mark.z);
+      this.bRingPool.add(this.m1, 0xffe066);
+    }
 
     // Placement ghost.
     if (f.placing) {
@@ -622,8 +750,11 @@ export class WorldRenderer {
     }
     for (const key in this.propPools) this.propPools[key].end();
     this.ringPool.end();
+    this.bRingPool.end();
     this.markerPool.end();
     this.particlePool.end();
+    this.blobPool.end();
+    this.blobSqPool.end();
 
     if (this.water) this.water.position.y = Math.sin(time * 0.8) * 0.02;
 
@@ -639,11 +770,12 @@ export class WorldRenderer {
   private buildingColor(e: Entity): number {
     const players = this.state.players;
     if (e.type === 'waystone') {
-      const neutral = this.col.setHex(0xe8e2d0);
       if (e.owner >= 0) return PLAYER_COLORS[players[e.owner].color];
-      if (e.capBy >= 0 && e.cap > 0) {
-        const c = new THREE.Color(PLAYER_COLORS[players[e.capBy].color]);
-        return neutral.lerp(c, e.cap / 100).getHex();
+      if (e.capBy >= 0 && e.cap > 0 && players[e.capBy]) {
+        // Being claimed: the crystal fills with the claimant's colour.
+        const neutral = this.col.setHex(0xe8e2d0);
+        const c = this.col2.setHex(PLAYER_COLORS[players[e.capBy].color]);
+        return neutral.lerp(c, Math.min(1, e.cap / 100)).getHex();
       }
       return 0xe8e2d0;
     }
@@ -656,14 +788,67 @@ export class WorldRenderer {
     this.ringPool.add(this.m1, color);
   }
 
-  private drawBuilding(type: string, x: number, z: number, color: number, built: boolean, frac: number): void {
+  private blob(x: number, z: number, r: number): void {
+    this.m1.makeScale(r, 1, r);
+    this.m1.setPosition(x, 0.03, z);
+    this.blobPool.add(this.m1);
+  }
+
+  private blobSq(x: number, z: number, r: number): void {
+    this.m1.makeScale(r, 1, r);
+    this.m1.setPosition(x, 0.03, z);
+    this.blobSqPool.add(this.m1);
+  }
+
+  private drawBuilding(type: string, x: number, z: number, color: number, built: boolean, frac: number, size: number): void {
     const pools = this.bPools[type];
     if (!pools) return;
-    const sy = built ? 1 : 0.1 + 0.9 * frac;
+    if (!built) {
+      // A building site: a staked-out plot from which the building rises as work goes on.
+      this.m1.makeScale(size, 1, size);
+      this.m1.setPosition(x, 0, z);
+      this.propPools.site.add(this.m1);
+    }
+    const sy = built ? 1 : 0.06 + 0.94 * frac;
     this.m1.makeScale(1, sy, 1);
     this.m1.setPosition(x, 0, z);
     pools.base.add(this.m1);
     pools.team.add(this.m1, color);
+  }
+
+  /** Work out which part of the ground the camera sees (allocation-free), for culling. */
+  /** True when a ground point lies outside what the camera shows (plus `pad` tiles). */
+  private outOfView(x: number, z: number, pad: number): boolean {
+    return x < this.cullMinX - pad || x > this.cullMaxX + pad || z < this.cullMinZ - pad || z > this.cullMaxZ + pad;
+  }
+
+  private updateCull(): void {
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minZ = Infinity;
+    let maxZ = -Infinity;
+    for (let i = 0; i < 4; i++) {
+      this.raycaster.setFromCamera(this.ndc.set(i === 0 || i === 3 ? -1 : 1, i < 2 ? 1 : -1), this.rig.camera);
+      const ray = this.raycaster.ray;
+      if (ray.direction.y >= -1e-4) {
+        // Looking at the horizon: no usable rectangle, draw everything.
+        this.cullMinX = this.cullMinZ = -Infinity;
+        this.cullMaxX = this.cullMaxZ = Infinity;
+        return;
+      }
+      const t = -ray.origin.y / ray.direction.y;
+      const x = ray.origin.x + ray.direction.x * t;
+      const z = ray.origin.z + ray.direction.z * t;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (z < minZ) minZ = z;
+      if (z > maxZ) maxZ = z;
+    }
+    // Tall things just below the bottom edge still reach into view, hence the larger margin there.
+    this.cullMinX = minX - 3;
+    this.cullMaxX = maxX + 3;
+    this.cullMinZ = minZ - 3;
+    this.cullMaxZ = maxZ + 6;
   }
 
   private drawUnit(e: Entity, x: number, z: number, color: number, alpha: number, dt: number, time: number): void {
@@ -767,6 +952,8 @@ export class WorldRenderer {
         const model = this.models.units[d.type];
         const pools = this.unitPools[d.type];
         if (!model) continue;
+        this.dying[keep++] = d;
+        if (this.outOfView(d.x, d.z, 1)) continue;
         const fall = Math.min(1, d.t / 0.35) * (Math.PI / 2);
         const sink = Math.max(0, d.t - 1.2) * 0.35;
         this.m1.makeRotationY(d.angle);
@@ -779,21 +966,22 @@ export class WorldRenderer {
         if (d.t > 0.7) continue;
         const pools = this.bPools[d.type];
         if (!pools) continue;
+        this.dying[keep++] = d;
+        if (this.outOfView(d.x, d.z, 3)) continue;
         const sy = Math.max(0.02, 1 - d.t / 0.7);
         this.m1.makeScale(1, sy, 1);
         this.m1.setPosition(d.x, 0, d.z);
         pools.base.add(this.m1);
         pools.team.add(this.m1, d.color);
       }
-      this.dying[keep++] = d;
     }
     this.dying.length = keep;
   }
 
   private drawProjectiles(state: GameState, alpha: number, vision: Vision): void {
     const up = this.v2.set(0, 1, 0);
-    const a = new THREE.Vector3();
-    const b = new THREE.Vector3();
+    const a = this.va;
+    const b = this.vb;
     for (const p of state.projs) {
       const f0 = Math.min(1, (p.t + alpha) / p.dur);
       const f1 = Math.min(1, f0 + 0.04);
@@ -802,6 +990,7 @@ export class WorldRenderer {
       const at = (f: number, out: THREE.Vector3) =>
         out.set(p.sx + (p.tx - p.sx) * f, 0.75 * (1 - f) + 0.3 * f + arc * 4 * f * (1 - f), p.sy + (p.ty - p.sy) * f);
       at(f0, a);
+      if (a.x < this.cullMinX || a.x > this.cullMaxX || a.z < this.cullMinZ || a.z > this.cullMaxZ) continue;
       if (!vision.isVisible(a.x, a.z)) continue;
       at(f1, b);
       this.m1.lookAt(b, a, up);
@@ -887,7 +1076,7 @@ export class WorldRenderer {
   }
 
   private setRay(sx: number, sy: number): THREE.Ray {
-    this.raycaster.setFromCamera(new THREE.Vector2((sx / this.width) * 2 - 1, -(sy / this.height) * 2 + 1), this.rig.camera);
+    this.raycaster.setFromCamera(this.ndc.set((sx / this.width) * 2 - 1, -(sy / this.height) * 2 + 1), this.rig.camera);
     return this.raycaster.ray;
   }
 
@@ -974,11 +1163,77 @@ export class WorldRenderer {
     return [this.groundAt(0, 0), this.groundAt(this.width, 0), this.groundAt(this.width, this.height), this.groundAt(0, this.height)];
   }
 
+  /** Draw calls and triangles of the last frame (for the performance read-out and tests). */
+  stats(): { calls: number; triangles: number } {
+    const r = this.renderer.info.render;
+    return { calls: r.calls, triangles: r.triangles };
+  }
+
+  /** Free every GPU resource this view created. Models are shared between games and stay. */
   dispose(): void {
+    for (const key in this.unitPools) for (const p of this.unitPools[key]) p.dispose();
+    for (const key in this.bPools) {
+      this.bPools[key].base.dispose();
+      this.bPools[key].team.dispose();
+    }
+    for (const key in this.propPools) this.propPools[key].dispose();
+    this.ringPool.mesh.geometry.dispose();
+    this.bRingPool.mesh.geometry.dispose();
+    this.bRingPool.dispose();
+    this.markerPool.mesh.geometry.dispose();
+    this.particlePool.mesh.geometry.dispose();
+    this.blobPool.mesh.geometry.dispose();
+    this.blobSqPool.dispose();
+    this.blobMat.map?.dispose();
+    this.blobSqMat.map?.dispose();
+    this.blobSqMat.dispose();
+    this.ringPool.dispose();
+    this.markerPool.dispose();
+    this.particlePool.dispose();
+    this.blobPool.dispose();
+    for (const meshes of this.chunkMeshes.values()) for (const m of meshes) m.dispose();
+    this.chunkMeshes.clear();
+    this.ground.geometry.dispose();
+    this.apron.geometry.dispose();
+    (this.apron.material as THREE.Material).dispose();
+    if (this.water) {
+      this.water.geometry.dispose();
+      (this.water.material as THREE.Material).dispose();
+    }
+    this.mat.dispose();
+    this.partMat.dispose();
+    this.ringMat.dispose();
+    this.blobMat.dispose();
+    this.ghostMat.dispose();
+    this.fow.tex.dispose();
+    this.scene.clear();
     this.renderer.dispose();
+    this.renderer.forceContextLoss();
     this.canvas.remove();
     this.overlay.remove();
   }
+}
+
+/** Soft shadow sprite: a radial falloff (units) or a blurred square (buildings). */
+function blobTexture(square: boolean): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d')!;
+  if (square) {
+    ctx.shadowColor = '#000';
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(14, 14, 36, 36);
+  } else {
+    const g = ctx.createRadialGradient(32, 32, 3, 32, 32, 31);
+    g.addColorStop(0, 'rgba(0,0,0,0.95)');
+    g.addColorStop(0.45, 'rgba(0,0,0,0.55)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 64);
+  }
+  return new THREE.CanvasTexture(c);
 }
 
 /** Is any part of a building's footprint currently visible? */

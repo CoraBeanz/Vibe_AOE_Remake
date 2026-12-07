@@ -3,32 +3,19 @@
 
 import {
   AGE_NAMES, BUILDINGS, canPlace, Command, Entity, FOOD, GameState, K_BUILDING, K_UNIT, PLAYER_COLORS, Player,
-  RT_NONE, SimEvent, statsOf, techCost, TECHS, TICK_RATE, UNITS, Vision, areEnemies, canAfford,
+  RT_NONE, SimEvent, statsOf, step, techCost, TECHS, TICK_RATE, UNITS, Vision, areEnemies, canAfford,
 } from '../sim';
 import type { Driver } from '../net/driver';
-import { Audio } from './audio';
+import { Audio, getAudio } from './audio';
+import type { CmdButton, GameResult } from './cmd';
 import { Hud } from './hud';
 import { Input } from './input';
 import { Minimap } from './minimap';
-import { buildingVisible, Ghost, PickResult, WorldRenderer } from './render/world';
+import { buildingVisible, FrameInput, Ghost, PickResult, WorldRenderer } from './render/world';
+import { onSettings, QUALITY, settings } from './settings';
 
-export interface CmdButton {
-  slot: number;
-  /** Icon key: unit/building/tech key or a symbol name. */
-  icon: string;
-  title: string;
-  desc: string;
-  cost?: number[];
-  time?: number;
-  enabled: boolean;
-  /** Why the button is disabled. */
-  why?: string;
-  /** Small number badge (queued count). */
-  badge?: number;
-  action: (shift: boolean) => void;
-}
-
-export const SLOT_KEYS = 'QWERTASDFGZXCVB';
+export type { CmdButton, GameResult } from './cmd';
+export { SLOT_KEYS } from './cmd';
 
 export interface SessionOptions {
   onExit: () => void;
@@ -48,11 +35,22 @@ export class GameSession {
   private groups: number[][] = [];
   /** Building type being placed, or null. */
   placing: string | null = null;
-  placeTile: { tx: number; ty: number; ok: boolean } | null = null;
+  placeTile: { tx: number; ty: number; ok: boolean; why: string } | null = null;
   /** Waiting for a target click for this command, or null. */
   targeting: 'attackMove' | null = null;
   /** Open build submenu: '' | 'eco' | 'mil'. */
   menu = '';
+  /** Resource tile shown in the selection panel (left-clicked), or -1. */
+  inspectTile = -1;
+  private inspectAt = { x: 0, z: 0 };
+  private frameIn: FrameInput;
+  private placeView = { type: '', tx: 0, ty: 0, ok: false };
+  /** How the match ended for this screen; null while playing. */
+  result: GameResult | null = null;
+  /** Spectators: the player whose economy the top bar shows. */
+  private watching = 0;
+  private stopped = false;
+  private offSettings: () => void;
   private raf = 0;
   private lastFrame = 0;
   private time = 0;
@@ -60,7 +58,6 @@ export class GameSession {
   private lastHud = 0;
   private lastMini = 0;
   private opts: SessionOptions;
-  private over = false;
   private lastAlert: { x: number; y: number } | null = null;
   private lastAttackAlert = -1000;
   private idleCycle = 0;
@@ -77,17 +74,26 @@ export class GameSession {
     view.className = 'game-view';
     root.appendChild(view);
     const state = driver.state;
-    this.renderer = new WorldRenderer(view, state);
+    this.renderer = new WorldRenderer(view, state, QUALITY[settings.quality]);
     this.vision = new Vision(state.map.w, state.map.h);
-    this.audio = new Audio();
+    this.frameIn = {
+      state, alpha: 0, dt: 0, time: 0, localPlayer: driver.localPlayer, team: -1, vision: this.vision,
+      selection: this.selection, ghosts: this.ghosts, placing: null, color: 0, mark: null,
+    };
+    this.audio = getAudio();
     this.hud = new Hud(root, this);
     this.minimap = new Minimap(this.hud.minimapCanvas, this);
     this.input = new Input(view, this);
     const start = this.localPlayer >= 0 ? state.map.starts[this.localPlayer] : { x: state.map.w / 2, y: state.map.h / 2 };
     this.renderer.rig.jump(start.x, start.y + 2);
+    if (this.localPlayer < 0) this.renderer.rig.dist = this.renderer.rig.maxDist;
     window.addEventListener('resize', this.onResize);
+    this.offSettings = onSettings((s) => this.renderer.setQuality(QUALITY[s.quality]));
+    if (driver.chat) driver.onChat = (from, text, color) => this.hud.chatLine(from, text, color);
     this.updateVision(true);
     this.renderer.fow.update(this.vision, 1);
+    // Joining a match that is already decided (late spectator, reconnect).
+    if (state.winner !== -1) this.showEnd(this.resultFor(state.winner));
   }
 
   get state(): GameState {
@@ -117,9 +123,14 @@ export class GameSession {
   }
 
   stop(): void {
+    if (this.stopped) return;
+    this.stopped = true;
     cancelAnimationFrame(this.raf);
     window.removeEventListener('resize', this.onResize);
+    this.offSettings();
+    if (this.driver.onChat) this.driver.onChat = undefined;
     this.input.dispose();
+    this.minimap.dispose();
     this.hud.dispose();
     this.renderer.dispose();
     this.driver.dispose();
@@ -135,6 +146,7 @@ export class GameSession {
   // ---------------------------------------------------------------------
 
   private frame = (now: number) => {
+    if (this.stopped) return;
     this.raf = requestAnimationFrame(this.frame);
     const dt = Math.min(0.1, (now - this.lastFrame) / 1000);
     this.lastFrame = now;
@@ -151,36 +163,73 @@ export class GameSession {
     const state = this.state;
     if (state.tick - this.lastVisionTick >= 3) this.updateVision(false);
     this.updatePlacement();
-    this.renderer.frame({
-      state,
-      alpha,
-      dt,
-      time: this.time,
-      localPlayer: this.localPlayer,
-      team: this.team,
-      vision: this.vision,
-      selection: this.selection,
-      ghosts: this.ghosts,
-      placing: this.placing && this.placeTile ? { type: this.placing, ...this.placeTile } : null,
-      color: this.player ? this.player.color : 0,
-    });
+    // One reused input object: nothing is allocated per frame on the way to the renderer.
+    const fi = this.frameIn;
+    fi.state = state;
+    fi.alpha = alpha;
+    fi.dt = dt;
+    fi.time = this.time;
+    fi.localPlayer = this.localPlayer;
+    fi.team = this.team;
+    if (this.placing && this.placeTile) {
+      const pv = this.placeView;
+      pv.type = this.placing;
+      pv.tx = this.placeTile.tx;
+      pv.ty = this.placeTile.ty;
+      pv.ok = this.placeTile.ok;
+      fi.placing = pv;
+    } else fi.placing = null;
+    fi.color = this.player ? this.player.color : 0;
+    fi.mark = this.inspectTile >= 0 ? this.inspectAt : null;
+    this.renderer.frame(fi);
     if (now - this.lastHud > 100) {
       this.lastHud = now;
       this.hud.update();
     }
-    if (now - this.lastMini > 120) {
+    if (now - this.lastMini > (this.minimap.animating ? 50 : 120)) {
       this.lastMini = now;
       this.minimap.draw();
     }
   };
 
+  /**
+   * Testing aid: run a local game ahead by `ticks` as fast as the machine
+   * allows (no rendering in between). Used by automated play to reach the
+   * late game quickly; it does nothing in a network game.
+   */
+  fastForward(ticks: number): void {
+    if (!this.driver.local || this.stopped) return;
+    this.quiet = true;
+    for (let i = 0; i < ticks && this.state.winner === -1; i++) {
+      step(this.state, []);
+      this.afterStep(this.state);
+    }
+    this.quiet = false;
+  }
+
+  /** Set while the game is run ahead unseen: no visual effects are queued for those ticks. */
+  private quiet = false;
+
   /** Called after every simulation tick. */
   private afterStep = (state: GameState) => {
     const events = state.events;
-    if (events.length === 0) return;
-    this.renderer.onEvents(events, state, this.vision);
-    for (const ev of events) this.handleEvent(ev, state);
+    if (events.length > 0) {
+      this.renderer.onEvents(events, state, this.vision, !this.quiet);
+      for (const ev of events) this.handleEvent(ev, state);
+      this.minimap.onEvents(events);
+    }
+    // Belt and braces: the match is decided even if the event was missed (snapshot resync).
+    if (state.winner !== -1 && !this.decided) this.showEnd(this.resultFor(state.winner));
   };
+
+  /** True once the final result (not just our own defeat) has been shown. */
+  private decided = false;
+
+  private resultFor(winner: number): GameResult {
+    if (winner === -2) return 'draw';
+    if (this.localPlayer < 0) return 'over';
+    return winner === this.team ? 'win' : 'lose';
+  }
 
   private handleEvent(ev: SimEvent, state: GameState): void {
     const me = this.localPlayer;
@@ -245,21 +294,25 @@ export class GameSession {
         break;
       case 'defeat':
         this.hud.alert(ev.player === me ? 'You have been defeated.' : `${state.players[ev.player].name} has been defeated.`, ev.player === me ? 'bad' : 'info');
-        if (ev.player === me) this.showEnd(false);
+        // Out of the match, but it may go on for the rest of the team.
+        if (ev.player === me && state.winner === -1) this.showEnd('lose');
         break;
       case 'win':
-        if (!this.over) this.showEnd(ev.team === this.team);
+        this.showEnd(this.resultFor(ev.team));
         break;
     }
   }
 
-  private showEnd(won: boolean): void {
-    if (this.over) return;
-    this.over = true;
+  private showEnd(result: GameResult): void {
+    const final = this.state.winner !== -1;
+    if (this.decided || (this.result && !final)) return;
+    this.decided = final;
+    this.result = result;
     this.selection.clear();
+    this.inspectTile = -1;
     this.cancelModes();
-    this.hud.showGameOver(won);
-    this.audio.play(won ? 'fanfare' : 'alarm', 0.6);
+    this.hud.showGameOver(result);
+    this.audio.play(result === 'win' ? 'fanfare' : 'alarm', 0.6);
   }
 
   /** Loudness of a world sound by distance from the camera target. */
@@ -273,7 +326,7 @@ export class GameSession {
     const state = this.state;
     this.lastVisionTick = state.tick;
     const p = this.player;
-    if (state.config.reveal || this.over || !p || p.defeated) {
+    if (state.config.reveal || this.result || !p || p.defeated) {
       this.vision.revealAll();
     } else {
       this.vision.update(state, this.team);
@@ -313,10 +366,17 @@ export class GameSession {
     const byId = this.state.rt.byId;
     for (const id of this.selection) {
       const e = byId.get(id);
-      if (e && !e.dead) out.push(e);
+      // Someone else's unit drops out of the selection once it walks into the fog.
+      if (e && !e.dead && (e.k !== K_UNIT || this.canSee(e))) out.push(e);
       else this.selection.delete(id);
     }
     return out;
+  }
+
+  /** Is this entity in view right now (not just remembered under the fog)? */
+  inView(e: Entity): boolean {
+    if (e.owner >= 0 && this.state.rt.teams[e.owner] === this.team) return true;
+    return e.k === K_UNIT ? this.vision.isVisible(e.x, e.y) : buildingVisible(this.vision, e.tx, e.ty, e.size);
   }
 
   /** Own units in the selection (the ones that can take orders). */
@@ -331,8 +391,21 @@ export class GameSession {
   select(ents: Entity[], add = false): void {
     if (!add) this.selection.clear();
     for (const e of ents) this.selection.add(e.id);
+    this.inspectTile = -1;
     this.menu = '';
     this.cancelModes();
+    this.hud.update();
+  }
+
+  /** Show a resource tile's details in the selection panel. */
+  inspect(tile: number): void {
+    this.selection.clear();
+    this.menu = '';
+    this.cancelModes();
+    this.inspectTile = tile;
+    const w = this.state.map.w;
+    this.inspectAt.x = (tile % w) + 0.5;
+    this.inspectAt.z = Math.floor(tile / w) + 0.5;
     this.hud.update();
   }
 
@@ -343,11 +416,23 @@ export class GameSession {
     this.hud.update();
   }
 
-  /** Box selection: prefers military over villagers only when both... no: takes all own units. */
+  /** Box selection: own units win; a box with no units in it takes own buildings instead. */
   selectBox(x0: number, y0: number, x1: number, y1: number, add: boolean): void {
     const units = this.renderer.unitsInRect(x0, y0, x1, y1, this.state, this.localPlayer);
     if (units.length === 0) {
-      if (!add) this.select([]);
+      const minX = Math.min(x0, x1);
+      const maxX = Math.max(x0, x1);
+      const minY = Math.min(y0, y1);
+      const maxY = Math.max(y0, y1);
+      const buildings = this.state.ents.filter((b) => {
+        if (b.k !== K_BUILDING || b.dead || b.owner !== this.localPlayer) return false;
+        const p = this.renderer.project(b.x, 0.3, b.y);
+        return !!p && p.x >= minX && p.x <= maxX && p.y >= minY && p.y <= maxY;
+      });
+      if (buildings.length > 0) {
+        this.select(buildings, add);
+        this.audio.play('select', 0.25);
+      } else if (!add) this.select([]);
       return;
     }
     // A mixed box of soldiers and villagers selects only the soldiers.
@@ -376,6 +461,13 @@ export class GameSession {
 
   setGroup(n: number): void {
     this.groups[n] = [...this.selection];
+  }
+
+  /** Shift+digit: add the selection to a control group. */
+  addToGroup(n: number): void {
+    const set = new Set(this.groups[n] ?? []);
+    for (const id of this.selection) set.add(id);
+    this.groups[n] = [...set];
   }
 
   recallGroup(n: number, center: boolean): void {
@@ -447,8 +539,40 @@ export class GameSession {
   // ---------------------------------------------------------------------
 
   send(c: Command): void {
-    if (this.over) return;
+    if (this.result || this.localPlayer < 0) return;
     this.driver.send(c);
+  }
+
+  /** Pause or resume: directly in a local game, by asking the server in a network game. */
+  togglePause(): void {
+    const d = this.driver;
+    if (this.decided) return;
+    if (d.local) d.paused = !d.paused;
+    else if (d.requestPause && this.localPlayer >= 0) d.requestPause(!d.paused);
+    this.hud.update();
+  }
+
+  resign(): void {
+    this.send({ t: 'resign' });
+  }
+
+  /** The player whose stockpile the top bar shows: you, or the one a spectator is watching. */
+  viewPlayer(): Player | null {
+    if (this.localPlayer >= 0) return this.state.players[this.localPlayer];
+    return this.state.players[this.watching] ?? this.state.players[0] ?? null;
+  }
+
+  /** Spectators: watch another player and jump to their settlement. */
+  watchPlayer(pid: number): void {
+    const p = this.state.players[pid];
+    if (!p) return;
+    this.watching = pid;
+    const hall = this.state.ents.find((e) => e.owner === pid && e.type === 'hall' && !e.dead);
+    const at = hall ?? this.state.map.starts[pid];
+    if (at) {
+      this.renderer.rig.tx = at.x;
+      this.renderer.rig.tz = at.y;
+    }
   }
 
   cancelModes(): void {
@@ -465,21 +589,23 @@ export class GameSession {
     const tx = Math.round(g.x - size / 2);
     const ty = Math.round(g.y - size / 2);
     let ok = canPlace(this.state, this.placing, tx, ty);
+    let why = ok ? '' : 'Cannot build there';
     // Must have seen the ground we are building on.
     if (ok) {
       for (let y = ty; y < ty + size && ok; y++) {
-        for (let x = tx; x < tx + size; x++) if (!this.vision.isExplored(x + 0.5, y + 0.5)) { ok = false; break; }
+        for (let x = tx; x < tx + size; x++) if (!this.vision.isExplored(x + 0.5, y + 0.5)) { ok = false; why = 'Explore that ground first'; break; }
       }
     }
     const p = this.player;
-    if (ok && p && !canAfford(p, this.state.rt.stats[p.id].types[this.placing].cost)) ok = false;
-    this.placeTile = { tx, ty, ok };
+    if (ok && p && !canAfford(p, this.state.rt.stats[p.id].types[this.placing].cost)) { ok = false; why = 'Not enough resources'; }
+    this.placeTile = { tx, ty, ok, why };
   }
 
   /** Left click while placing a building. */
   confirmPlacement(shift: boolean): void {
     if (!this.placing || !this.placeTile) return;
     if (!this.placeTile.ok) {
+      this.hud.alert(this.placeTile.why || 'Cannot build there', 'bad');
       this.audio.play('deny', 0.4);
       return;
     }
@@ -590,7 +716,7 @@ export class GameSession {
 
   commandCard(): CmdButton[] {
     const p = this.player;
-    if (!p || this.over) return [];
+    if (!p || this.result) return [];
     const state = this.state;
     const stats = state.rt.stats[p.id];
     const out: CmdButton[] = [];
@@ -612,7 +738,7 @@ export class GameSession {
           const why = need(def.age) ?? afford(cost);
           out.push({
             slot: slot++, icon: key, title: `Build ${def.name}`, desc: def.desc, cost, time: stats.types[key].time,
-            enabled: !why, why,
+            enabled: !why, why, active: this.placing === key,
             action: () => { this.placing = key; this.targeting = null; },
           });
         }
@@ -625,7 +751,8 @@ export class GameSession {
       }
       if (hasMil) {
         out.push({
-          slot: 5, icon: 'attackMove', title: 'Attack-move', desc: 'Move to a point, fighting any enemy met on the way.', enabled: true,
+          slot: 5, icon: 'attackMove', title: 'Attack-move', desc: 'Left-click a spot: the units go there and fight every enemy they meet on the way.', enabled: true,
+          active: this.targeting === 'attackMove',
           action: () => { this.targeting = 'attackMove'; this.placing = null; },
         });
       }
@@ -705,11 +832,11 @@ export class GameSession {
     return this.state.tick / TICK_RATE;
   }
 
-  /** Number of own villagers gathering each resource. */
-  gathererCounts(): number[] {
+  /** Number of a player's villagers gathering each resource (default: the local player). */
+  gathererCounts(pid = this.localPlayer): number[] {
     const out = [0, 0, 0, 0];
     for (const e of this.state.ents) {
-      if (e.owner !== this.localPlayer || e.type !== 'villager' || !e.order) continue;
+      if (e.owner !== pid || e.type !== 'villager' || !e.order || e.dead) continue;
       if (e.order.t === 'gather') out[e.order.res]++;
       else if (e.order.t === 'farm') out[FOOD]++;
     }

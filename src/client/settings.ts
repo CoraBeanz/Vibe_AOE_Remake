@@ -1,0 +1,100 @@
+// Player preferences that outlive a game: sound volume, graphics quality and
+// camera scrolling. Stored in localStorage; every screen reads the same object.
+
+export type Quality = 'low' | 'medium' | 'high';
+
+export interface Settings {
+  /** Master volume, 0..1. */
+  volume: number;
+  quality: Quality;
+  /** Move the camera when the pointer touches a window edge. */
+  edgeScroll: boolean;
+  /** Camera pan speed multiplier, 0.5..2. */
+  scrollSpeed: number;
+}
+
+/** What each quality level means for the renderer. */
+export interface QualityProfile {
+  /** Upper bound on devicePixelRatio. */
+  pixelRatio: number;
+  antialias: boolean;
+  /** Real shadow maps (heavier); otherwise cheap blob shadows are drawn. */
+  shadows: boolean;
+}
+
+export const QUALITY: Record<Quality, QualityProfile> = {
+  low: { pixelRatio: 1, antialias: false, shadows: false },
+  medium: { pixelRatio: 1.5, antialias: true, shadows: false },
+  high: { pixelRatio: 2, antialias: true, shadows: true },
+};
+
+export const QUALITY_NAMES: Record<Quality, string> = { low: 'Low', medium: 'Medium', high: 'High' };
+
+const KEY = 'hm.settings';
+
+const DEFAULTS: Settings = { volume: 0.6, quality: 'medium', edgeScroll: true, scrollSpeed: 1 };
+
+function store(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null; // storage can be blocked (private mode, embedded frames)
+  }
+}
+
+function load(): Settings {
+  const out: Settings = { ...DEFAULTS };
+  try {
+    const raw = store()?.getItem(KEY);
+    if (raw) {
+      const j = JSON.parse(raw) as Partial<Settings>;
+      if (typeof j.volume === 'number' && j.volume >= 0 && j.volume <= 1) out.volume = j.volume;
+      if (j.quality === 'low' || j.quality === 'medium' || j.quality === 'high') out.quality = j.quality;
+      if (typeof j.edgeScroll === 'boolean') out.edgeScroll = j.edgeScroll;
+      if (typeof j.scrollSpeed === 'number' && j.scrollSpeed >= 0.5 && j.scrollSpeed <= 2) out.scrollSpeed = j.scrollSpeed;
+    }
+  } catch {
+    // corrupt value: fall back to defaults
+  }
+  return out;
+}
+
+/** The live settings object. Change it through updateSettings(). */
+export const settings: Settings = load();
+
+type Listener = (s: Settings) => void;
+const listeners = new Set<Listener>();
+
+export function updateSettings(patch: Partial<Settings>): void {
+  Object.assign(settings, patch);
+  try {
+    store()?.setItem(KEY, JSON.stringify(settings));
+  } catch {
+    // ignore: preferences just will not persist
+  }
+  for (const l of [...listeners]) l(settings);
+}
+
+/** Subscribe to changes; returns the unsubscribe function. */
+export function onSettings(l: Listener): () => void {
+  listeners.add(l);
+  return () => listeners.delete(l);
+}
+
+/** Small JSON helpers for other remembered things (last skirmish setup etc.). */
+export function loadJson<T>(key: string): T | null {
+  try {
+    const raw = store()?.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveJson(key: string, value: unknown): void {
+  try {
+    store()?.setItem(key, JSON.stringify(value));
+  } catch {
+    // ignore
+  }
+}

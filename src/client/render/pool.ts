@@ -61,6 +61,8 @@ export class Pool {
     const old = this.mesh;
     const cap = this.cap * 2;
     const m = this.make(old.geometry, old.material as THREE.Material, cap, old.castShadow);
+    m.renderOrder = old.renderOrder;
+    m.count = old.count;
     (m.instanceMatrix.array as Float32Array).set(old.instanceMatrix.array as Float32Array);
     if (old.instanceColor && m.instanceColor) (m.instanceColor.array as Float32Array).set(old.instanceColor.array as Float32Array);
     this.parent.remove(old);

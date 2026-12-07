@@ -38,6 +38,7 @@ export class FogOfWar {
     const cur = this.cur;
     const data = this.data;
     const n = cur.length;
+    let changed = false;
     for (let i = 0; i < n; i++) {
       const target = visible[i] ? VISIBLE : explored[i] ? SEEN : UNSEEN;
       const c = cur[i];
@@ -46,8 +47,10 @@ export class FogOfWar {
       if (Math.abs(target - v) < 1.5) v = target;
       cur[i] = v;
       data[i] = v;
+      changed = true;
     }
-    this.tex.needsUpdate = true;
+    // Only re-upload the texture when something actually moved.
+    if (changed) this.tex.needsUpdate = true;
   }
 
   /** Patch a material so it is darkened by the fog texture. Call once per material. */
