@@ -1,0 +1,44 @@
+# Render Blueprint for Hearthmarch (the primary host in docs/HOSTING.md).
+# Reference: https://render.com/docs/blueprint-spec
+#
+# In the Render Dashboard: New > Blueprint, connect this repository, then
+# Deploy Blueprint. Render reads this file and creates the service below.
+
+services:
+  - type: web
+    name: hearthmarch
+
+    # Build the image from ./Dockerfile.
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+
+    # 0.5 CPU and 512 MB RAM, always on. Do not use "free" for real games:
+    # a free instance sleeps after 15 idle minutes and can restart at any time.
+    plan: 0.5c-512mb
+
+    # One of: oregon, ohio, virginia, frankfurt, singapore.
+    # The region cannot be changed after the service has been created.
+    region: ohio
+
+    # Game rooms live in the memory of one process: never more than one.
+    numInstances: 1
+
+    # Redeploy when main changes, but only after the GitHub checks (CI) pass.
+    branch: main
+    autoDeployTrigger: checksPass
+
+    healthCheckPath: /healthz
+
+    envVars:
+      - key: PORT
+        value: "8787"
+
+    # A deploy restarts the server and ends the games in progress, so changes
+    # that touch only these paths do not trigger one.
+    buildFilter:
+      ignoredPaths:
+        - docs/**
+        - tests/**
+        - .github/**
+        - README.md
+        - fly.toml

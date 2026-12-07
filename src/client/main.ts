@@ -1,0 +1,141 @@
+// Entry point: boots the page, routes between the menus and a running game.
+//
+// URL parameters (for quick tests and automated play):
+//   ?quick=1            start a skirmish at once, with:
+//     bots=N            enemy bots (default 1); with spectate=1, bots in total
+//     teams=4v4|3v3|2v2|1v1|ffa   team layout (overrides bots)
+//     level=1..4        bot level (Easy..Brutal), default 2
+//     map=<key>         map type key (see MAP_TYPES), default first
+//     seed=N            map seed, default random
+//     reveal=1          no fog of war
+//     spectate=1        every seat is a bot; you only watch
+//     speed=N           game speed multiplier
+//     pop=N res=0..2    population cap and starting resources
+//   ?room=CODE          open the multiplayer lobby for that room
+
+import './base.css';
+import './style.css';
+import { MAP_TYPES } from '../sim';
+import { LocalDriver } from '../net/driver';
+import type { Driver } from '../net/driver';
+import {
+  buildSkirmish, defaultSetup, isPreset, presetSeats, showHowTo, showMainMenu, showMessage, showSettings,
+  showSkirmishSetup, SkirmishSetup,
+} from './menu';
+import { GameSession } from './session';
+import { saveJson } from './settings';
+
+interface DebugHandle {
+  session: GameSession | null;
+  driver: Driver | null;
+}
+
+declare global {
+  interface Window {
+    /** Handle for automated play and debugging; replaced whenever a game starts. */
+    __hm: DebugHandle;
+  }
+}
+
+const root = document.getElementById('app') as HTMLElement;
+let session: GameSession | null = null;
+window.__hm = { session: null, driver: null };
+
+function endSession(): void {
+  if (session) session.stop();
+  session = null;
+  window.__hm = { session: null, driver: null };
+}
+
+function startGame(driver: Driver): void {
+  endSession();
+  let s: GameSession;
+  try {
+    s = new GameSession(root, driver, {
+      onExit: () => {
+        session = null;
+        window.__hm = { session: null, driver: null };
+        if (driver.local) mainMenu();
+        else multiplayer();
+      },
+    });
+  } catch (err) {
+    console.error(err);
+    driver.dispose();
+    showMessage(root, 'Could not start the game', webglHint(err), mainMenu);
+    return;
+  }
+  session = s;
+  window.__hm = { session: s, driver };
+  s.start();
+}
+
+function webglHint(err: unknown): string {
+  const msg = err instanceof Error ? err.message : String(err);
+  return /webgl|context/i.test(msg)
+    ? 'This browser could not create a 3D (WebGL) view. Try a current version of Chrome, Edge or Firefox, and make sure hardware acceleration is turned on.'
+    : `Something went wrong while starting: ${msg}`;
+}
+
+function startSkirmish(setup: SkirmishSetup, spectate = false, level = 2, speed = 1): void {
+  const { config, localPlayer, seed } = buildSkirmish(setup, spectate, level);
+  saveJson('hm.lastSeed', seed);
+  const driver = new LocalDriver(config, localPlayer);
+  driver.speed = speed;
+  startGame(driver);
+}
+
+function mainMenu(): void {
+  endSession();
+  showMainMenu(root, {
+    skirmish: () => showSkirmishSetup(root, { onStart: (setup) => startSkirmish(setup), onBack: mainMenu }),
+    multiplayer,
+    howTo: () => showHowTo(root, mainMenu),
+    settings: () => showSettings(root, mainMenu),
+  });
+}
+
+function multiplayer(): void {
+  endSession();
+  // Loaded on demand: single-player never pays for the lobby and network code.
+  import('./lobby')
+    .then((m) => m.showMultiplayer(root, { onGame: startGame, onBack: mainMenu }))
+    .catch((err) => {
+      console.error(err);
+      showMessage(root, 'Multiplayer is unavailable', 'The multiplayer screen could not be loaded. Check your connection and try again.', mainMenu);
+    });
+}
+
+function boot(): void {
+  const q = new URLSearchParams(location.search);
+  if (q.has('room')) {
+    multiplayer();
+    return;
+  }
+  if (q.get('quick')) {
+    const setup = defaultSetup();
+    const spectate = q.get('spectate') === '1';
+    const level = Math.max(1, Math.min(4, Number(q.get('level')) || 2));
+    const teams = q.get('teams');
+    if (isPreset(teams)) setup.seats = presetSeats(teams, level, Math.max(2, Number(q.get('bots')) || 4));
+    else {
+      const bots = Math.max(1, Math.min(spectate ? 8 : 7, Number(q.get('bots')) || 1));
+      setup.seats = presetSeats('ffa', level, spectate ? Math.max(2, bots) : bots + 1);
+    }
+    const map = q.get('map');
+    if (map && MAP_TYPES[map]) setup.map = map;
+    const seed = q.get('seed');
+    if (seed && /^\d{1,10}$/.test(seed)) setup.seed = seed;
+    setup.reveal = q.get('reveal') === '1';
+    const pop = Number(q.get('pop'));
+    if (pop >= 25 && pop <= 300) setup.popCap = pop;
+    const res = q.get('res');
+    if (res === '0' || res === '1' || res === '2') setup.startRes = Number(res);
+    const speed = Math.max(0.25, Math.min(16, Number(q.get('speed')) || 1));
+    startSkirmish(setup, spectate, level, speed);
+    return;
+  }
+  mainMenu();
+}
+
+boot();

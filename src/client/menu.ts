@@ -1,0 +1,631 @@
+// Out-of-game screens: main menu, skirmish setup, how to play, settings.
+// Everything is listed from the simulation's own tables (maps, factions,
+// bot levels), so new content shows up here without touching this file.
+
+import {
+  AGE_NAMES, AI_NAMES, FACTIONS, FACTION_KEYS, GameConfig, MAP_TYPES, MAX_PLAYERS, PLAYER_COLORS, PLAYER_COLOR_NAMES,
+  PlayerSetup, RES_NAMES, START_RES,
+} from '../sim';
+import { cssColor, el } from './dom';
+import { loadJson, onSettings, Quality, QUALITY_NAMES, saveJson, settings, updateSettings } from './settings';
+import { getAudio } from './audio';
+
+// ---------------------------------------------------------------------------
+// Skirmish setup model
+// ---------------------------------------------------------------------------
+
+export interface SeatSetup {
+  /** 0 = you, 1..4 = bot level (see AI_NAMES). */
+  ai: number;
+  team: number;
+  /** Faction key, or 'random'. */
+  faction: string;
+  /** Colour slot (unique per seat). */
+  color: number;
+}
+
+export interface SkirmishSetup {
+  name: string;
+  seats: SeatSetup[];
+  /** Map key, or 'random'. */
+  map: string;
+  /** Tiles per side; 0 = automatic from the player count. */
+  mapSize: number;
+  startRes: number;
+  popCap: number;
+  reveal: boolean;
+  /** Empty = a new random seed every game. */
+  seed: string;
+}
+
+export type Preset = '1v1' | '2v2' | '3v3' | '4v4' | 'ffa';
+export const PRESETS: Preset[] = ['1v1', '2v2', '3v3', '4v4', 'ffa'];
+const PRESET_NAMES: Record<Preset, string> = { '1v1': '1 v 1', '2v2': '2 v 2', '3v3': '3 v 3', '4v4': '4 v 4', ffa: 'Free-for-all' };
+
+const SETUP_KEY = 'hm.skirmish';
+const NAME_KEY = 'hm.name';
+const POP_CAPS = [100, 150, 200, 250];
+const START_RES_NAMES = ['Low', 'Standard', 'High'];
+const MAP_SIZES: [number, string][] = [[0, 'Automatic'], [96, 'Small (96)'], [120, 'Medium (120)'], [144, 'Large (144)'], [168, 'Huge (168)']];
+
+/** Bot display names (original; index wraps). */
+const BOT_NAMES = ['Aldrun', 'Brenna', 'Corwyn', 'Dagna', 'Eskil', 'Fenna', 'Garrick', 'Hesper', 'Ivo', 'Jorunn', 'Ketil', 'Liesel'];
+
+export function isPreset(v: string | null): v is Preset {
+  return v !== null && (PRESETS as string[]).indexOf(v) >= 0;
+}
+
+/** Seats for a preset. Seat 0 is the human; `count` only matters for free-for-all. */
+export function presetSeats(preset: Preset, level = 2, count = 4, old?: SeatSetup[]): SeatSetup[] {
+  const perTeam = preset === 'ffa' ? 1 : Number(preset[0]);
+  const n = preset === 'ffa' ? Math.max(2, Math.min(MAX_PLAYERS, count)) : perTeam * 2;
+  const seats: SeatSetup[] = [];
+  for (let i = 0; i < n; i++) {
+    const prev = old && old[i];
+    seats.push({
+      ai: i === 0 ? 0 : prev && prev.ai > 0 ? prev.ai : level,
+      team: preset === 'ffa' ? i : i < perTeam ? 0 : 1,
+      faction: prev ? prev.faction : i === 0 ? FACTION_KEYS[0] : 'random',
+      color: i,
+    });
+  }
+  // Keep the colours people already picked where they are still unique.
+  if (old) {
+    const used = new Set<number>();
+    for (let i = 0; i < n; i++) {
+      const c = old[i]?.color;
+      if (c !== undefined && c >= 0 && c < PLAYER_COLORS.length && !used.has(c)) { seats[i].color = c; used.add(c); } else seats[i].color = -1;
+    }
+    for (const s of seats) {
+      if (s.color >= 0) continue;
+      let c = 0;
+      while (used.has(c)) c++;
+      s.color = c;
+      used.add(c);
+    }
+  }
+  return seats;
+}
+
+export function defaultSetup(): SkirmishSetup {
+  return {
+    name: loadName(),
+    seats: presetSeats('4v4'),
+    map: Object.keys(MAP_TYPES)[0],
+    mapSize: 0,
+    startRes: 1,
+    popCap: 200,
+    reveal: false,
+    seed: '',
+  };
+}
+
+export function loadName(): string {
+  const n = loadJson<string>(NAME_KEY);
+  return typeof n === 'string' && n.trim() ? n.trim().slice(0, 20) : 'Player';
+}
+
+/** The last setup used, repaired against the current game data. */
+export function loadSetup(): SkirmishSetup {
+  const d = defaultSetup();
+  const j = loadJson<Partial<SkirmishSetup>>(SETUP_KEY);
+  if (!j || typeof j !== 'object') return d;
+  const out = d;
+  if (Array.isArray(j.seats) && j.seats.length >= 2 && j.seats.length <= MAX_PLAYERS) {
+    const used = new Set<number>();
+    const seats: SeatSetup[] = [];
+    j.seats.forEach((s, i) => {
+      if (!s || typeof s !== 'object') return;
+      let color = Number.isInteger(s.color) && s.color >= 0 && s.color < PLAYER_COLORS.length && !used.has(s.color) ? s.color : -1;
+      if (color < 0) { color = 0; while (used.has(color)) color++; }
+      used.add(color);
+      seats.push({
+        ai: i === 0 ? 0 : Math.max(1, Math.min(AI_NAMES.length - 1, Number(s.ai) | 0)),
+        team: Math.max(0, Math.min(MAX_PLAYERS - 1, Number(s.team) | 0)),
+        faction: typeof s.faction === 'string' && FACTIONS[s.faction] ? s.faction : 'random',
+        color,
+      });
+    });
+    if (seats.length >= 2) out.seats = seats;
+  }
+  if (typeof j.map === 'string' && (j.map === 'random' || MAP_TYPES[j.map])) out.map = j.map;
+  if (typeof j.mapSize === 'number' && MAP_SIZES.some((m) => m[0] === j.mapSize)) out.mapSize = j.mapSize;
+  if (typeof j.startRes === 'number' && START_RES[j.startRes]) out.startRes = j.startRes;
+  if (typeof j.popCap === 'number' && j.popCap >= 25 && j.popCap <= 300) out.popCap = j.popCap;
+  if (typeof j.reveal === 'boolean') out.reveal = j.reveal;
+  if (typeof j.seed === 'string' && /^\d{0,10}$/.test(j.seed)) out.seed = j.seed;
+  return out;
+}
+
+export function saveSetup(s: SkirmishSetup): void {
+  saveJson(SETUP_KEY, s);
+  saveJson(NAME_KEY, s.name);
+}
+
+export function randomSeed(): number {
+  return 1 + Math.floor(Math.random() * 2147483000);
+}
+
+function pick<T>(list: T[]): T {
+  return list[Math.floor(Math.random() * list.length)];
+}
+
+/**
+ * Turn a setup into a game config. With `spectate`, seat 0 is a bot too and
+ * nobody is controlled from this machine.
+ */
+export function buildSkirmish(setup: SkirmishSetup, spectate = false, spectateLevel = 2): { config: GameConfig; localPlayer: number; seed: number } {
+  const mapKeys = Object.keys(MAP_TYPES);
+  const seed = setup.seed !== '' && Number(setup.seed) > 0 ? Number(setup.seed) | 0 : randomSeed();
+  let bot = Math.floor(Math.random() * BOT_NAMES.length);
+  const players: PlayerSetup[] = setup.seats.slice(0, MAX_PLAYERS).map((s, i) => {
+    const ai = i === 0 && !spectate ? 0 : s.ai > 0 ? s.ai : spectateLevel;
+    return {
+      name: ai === 0 ? setup.name || 'Player' : `${BOT_NAMES[bot++ % BOT_NAMES.length]} (${AI_NAMES[ai]})`,
+      team: s.team,
+      color: s.color,
+      faction: FACTIONS[s.faction] ? s.faction : pick(FACTION_KEYS),
+      ai,
+    };
+  });
+  const config: GameConfig = {
+    seed,
+    mapType: MAP_TYPES[setup.map] ? setup.map : pick(mapKeys),
+    mapSize: setup.mapSize,
+    players,
+    startRes: setup.startRes,
+    popCap: setup.popCap,
+    reveal: setup.reveal,
+  };
+  return { config, localPlayer: spectate ? -1 : 0, seed };
+}
+
+// ---------------------------------------------------------------------------
+// Screens
+// ---------------------------------------------------------------------------
+
+function screen(root: HTMLElement, cls: string): HTMLDivElement {
+  root.innerHTML = '';
+  const s = el('div', `screen ${cls}`);
+  root.appendChild(s);
+  return s;
+}
+
+function button(label: string, cls: string, onClick: () => void): HTMLButtonElement {
+  const b = el('button', `btn ${cls}`, label);
+  b.type = 'button';
+  b.addEventListener('click', () => {
+    getAudio().play('click', 0.3);
+    onClick();
+  });
+  return b;
+}
+
+export interface MainMenuActions {
+  skirmish(): void;
+  multiplayer(): void;
+  howTo(): void;
+  settings(): void;
+}
+
+export function showMainMenu(root: HTMLElement, a: MainMenuActions): void {
+  const s = screen(root, 'menu-screen');
+  const hero = el('div', 'menu-hero', [
+    el('div', 'menu-crest', null),
+    el('h1', 'title', 'Hearthmarch'),
+    el('p', 'menu-tagline', 'Raise a hearth. Rally a banner. March.'),
+  ]);
+  const buttons = el('div', 'col menu-buttons', [
+    button('Skirmish', 'big primary', a.skirmish),
+    button('Multiplayer', 'big', a.multiplayer),
+    button('How to play', 'big', a.howTo),
+    button('Settings', 'big', a.settings),
+  ]);
+  const foot = el('div', 'menu-foot muted', 'An original real-time strategy game. Villagers, ages, armies and friends.');
+  s.append(hero, buttons, foot);
+  (buttons.firstElementChild as HTMLElement).focus();
+}
+
+function option(value: string, label: string, selected: boolean): HTMLOptionElement {
+  const o = el('option', null, label);
+  o.value = value;
+  o.selected = selected;
+  return o;
+}
+
+function select(cls: string, options: [string, string][], value: string, onChange: (v: string) => void): HTMLSelectElement {
+  const s = el('select', `input ${cls}`);
+  for (const [v, label] of options) s.appendChild(option(v, label, v === value));
+  s.addEventListener('change', () => onChange(s.value));
+  return s;
+}
+
+function field(label: string, control: HTMLElement): HTMLLabelElement {
+  return el('label', 'field', [el('span', null, label), control]);
+}
+
+export interface SkirmishActions {
+  onStart(setup: SkirmishSetup): void;
+  onBack(): void;
+}
+
+export function showSkirmishSetup(root: HTMLElement, actions: SkirmishActions): void {
+  const setup = loadSetup();
+  const s = screen(root, 'setup-screen');
+  const panel = el('div', 'panel setup-panel');
+  s.appendChild(panel);
+
+  const render = () => {
+    panel.innerHTML = '';
+    panel.appendChild(el('h2', 'title', 'Skirmish'));
+
+    // ---- presets ----
+    const presetRow = el('div', 'row setup-presets');
+    presetRow.appendChild(el('span', 'muted', 'Quick setup'));
+    for (const p of PRESETS) {
+      presetRow.appendChild(button(PRESET_NAMES[p], 'small', () => {
+        const level = setup.seats.find((x) => x.ai > 0)?.ai ?? 2;
+        setup.seats = presetSeats(p, level, Math.max(setup.seats.length, 4), setup.seats);
+        render();
+      }));
+    }
+    panel.appendChild(presetRow);
+
+    const cols = el('div', 'setup-cols');
+    panel.appendChild(cols);
+
+    // ---- seats ----
+    const left = el('div', 'col setup-left');
+    cols.appendChild(left);
+    const table = el('div', 'seat-table');
+    left.appendChild(table);
+    table.appendChild(el('div', 'seat-row seat-head muted', [
+      el('span', null, ''), el('span', null, 'Player'), el('span', null, 'Faction'), el('span', null, 'Team'), el('span', null, ''),
+    ]));
+    setup.seats.forEach((seat, i) => {
+      const row = el('div', 'seat-row');
+      // Colour: a swatch button that cycles through the free colours.
+      const sw = el('button', 'seat-color');
+      sw.type = 'button';
+      sw.title = `${PLAYER_COLOR_NAMES[seat.color]} (click to change)`;
+      sw.style.background = cssColor(PLAYER_COLORS[seat.color]);
+      sw.addEventListener('click', () => {
+        const used = new Set(setup.seats.map((x) => x.color));
+        let c = seat.color;
+        for (let k = 0; k < PLAYER_COLORS.length; k++) {
+          c = (c + 1) % PLAYER_COLORS.length;
+          if (!used.has(c)) break;
+        }
+        if (!used.has(c)) seat.color = c;
+        else {
+          // Every colour is taken: swap with the next seat's colour.
+          const other = setup.seats[(i + 1) % setup.seats.length];
+          const t = other.color;
+          other.color = seat.color;
+          seat.color = t;
+        }
+        render();
+      });
+      row.appendChild(sw);
+
+      if (i === 0) {
+        const name = el('input', 'input seat-name');
+        name.type = 'text';
+        name.maxLength = 20;
+        name.value = setup.name;
+        name.spellcheck = false;
+        name.setAttribute('aria-label', 'Your name');
+        name.addEventListener('input', () => { setup.name = name.value.trim().slice(0, 20) || 'Player'; });
+        row.appendChild(name);
+      } else {
+        const levels: [string, string][] = [];
+        for (let l = 1; l < AI_NAMES.length; l++) levels.push([String(l), `${AI_NAMES[l]} bot`]);
+        row.appendChild(select('seat-ai', levels, String(seat.ai), (v) => { seat.ai = Number(v); }));
+      }
+      const factions: [string, string][] = [['random', 'Random']];
+      for (const k of FACTION_KEYS) factions.push([k, FACTIONS[k].name]);
+      const fsel = select('seat-faction', factions, seat.faction, (v) => { seat.faction = v; renderFaction(); });
+      row.appendChild(fsel);
+      const teams: [string, string][] = [];
+      for (let t = 0; t < MAX_PLAYERS; t++) teams.push([String(t), `Team ${t + 1}`]);
+      row.appendChild(select('seat-team', teams, String(seat.team), (v) => { seat.team = Number(v); renderWarn(); }));
+      if (i > 0 && setup.seats.length > 2) {
+        const rm = el('button', 'btn small seat-remove', '✕');
+        rm.type = 'button';
+        rm.title = 'Remove this player';
+        rm.addEventListener('click', () => { setup.seats.splice(i, 1); render(); });
+        row.appendChild(rm);
+      } else row.appendChild(el('span'));
+      table.appendChild(row);
+    });
+    if (setup.seats.length < MAX_PLAYERS) {
+      left.appendChild(button('+ Add a bot', 'small seat-add', () => {
+        const used = new Set(setup.seats.map((x) => x.color));
+        let c = 0;
+        while (used.has(c)) c++;
+        const last = setup.seats[setup.seats.length - 1];
+        const counts = new Map<number, number>();
+        for (const x of setup.seats) counts.set(x.team, (counts.get(x.team) ?? 0) + 1);
+        // Join the smaller team in a two-team game, otherwise a new team.
+        let team = last.team;
+        if (counts.size === 2) {
+          const [a, b] = [...counts.entries()];
+          team = a[1] <= b[1] ? a[0] : b[0];
+        } else {
+          team = 0;
+          while (counts.has(team)) team++;
+        }
+        setup.seats.push({ ai: last.ai > 0 ? last.ai : 2, team: Math.min(MAX_PLAYERS - 1, team), faction: 'random', color: c });
+        render();
+      }));
+    }
+    const factionBox = el('div', 'faction-box');
+    left.appendChild(factionBox);
+    const renderFaction = () => {
+      factionBox.innerHTML = '';
+      const f = FACTIONS[setup.seats[0].faction];
+      if (!f) {
+        factionBox.append(el('div', 'faction-name', 'Random faction'), el('div', 'muted', 'You will be given one of the factions when the game starts.'));
+        return;
+      }
+      factionBox.append(
+        el('div', 'faction-name', [f.name, el('span', 'muted faction-motto', ` “${f.motto}”`)]),
+        el('div', 'muted', f.desc),
+        el('ul', 'faction-perks', f.perks.map((p) => el('li', null, p))),
+      );
+    };
+    renderFaction();
+
+    // ---- map and rules ----
+    const right = el('div', 'col setup-right');
+    cols.appendChild(right);
+    const maps = el('div', 'map-list');
+    const mapKeys = Object.keys(MAP_TYPES);
+    const mapCard = (key: string, name: string, desc: string) => {
+      const c = el('button', `map-card${setup.map === key ? ' on' : ''}`, [el('div', 'map-name', name), el('div', 'map-desc muted', desc)]);
+      c.type = 'button';
+      c.addEventListener('click', () => { setup.map = key; getAudio().play('click', 0.3); render(); });
+      return c;
+    };
+    for (const k of mapKeys) maps.appendChild(mapCard(k, MAP_TYPES[k].name, MAP_TYPES[k].desc));
+    maps.appendChild(mapCard('random', 'Random map', 'Let fate pick the battlefield.'));
+    right.appendChild(maps);
+
+    const rules = el('div', 'setup-rules');
+    const resHint = el('span', 'res-hint');
+    const showRes = () => {
+      const r = START_RES[setup.startRes] ?? START_RES[0];
+      resHint.textContent = r.map((n, i) => `${n} ${RES_NAMES[i].toLowerCase()}`).join(', ');
+    };
+    showRes();
+    const resField = field('Starting resources', select('', START_RES.map((_, i) => [String(i), START_RES_NAMES[i] ?? `Level ${i + 1}`] as [string, string]), String(setup.startRes), (v) => { setup.startRes = Number(v); showRes(); }));
+    resField.appendChild(resHint);
+    rules.appendChild(resField);
+    const caps = POP_CAPS.indexOf(setup.popCap) >= 0 ? POP_CAPS : [...POP_CAPS, setup.popCap].sort((a, b) => a - b);
+    rules.appendChild(field('Population cap', select('', caps.map((c) => [String(c), String(c)] as [string, string]), String(setup.popCap), (v) => { setup.popCap = Number(v); })));
+    rules.appendChild(field('Map size', select('', MAP_SIZES.map(([v, l]) => [String(v), l] as [string, string]), String(setup.mapSize), (v) => { setup.mapSize = Number(v); })));
+    const seed = el('input', 'input');
+    seed.type = 'text';
+    seed.inputMode = 'numeric';
+    seed.maxLength = 10;
+    seed.placeholder = 'Random';
+    seed.value = setup.seed;
+    seed.title = 'The same seed, map and players always give the same map. Leave empty for a new one every game.';
+    seed.addEventListener('input', () => {
+      seed.value = seed.value.replace(/\D/g, '').slice(0, 10);
+      setup.seed = seed.value;
+    });
+    rules.appendChild(field('Map seed', seed));
+    const rev = el('input');
+    rev.type = 'checkbox';
+    rev.checked = setup.reveal;
+    rev.addEventListener('change', () => { setup.reveal = rev.checked; });
+    rules.appendChild(el('label', 'check', [rev, el('span', null, 'Reveal the whole map')]));
+    right.appendChild(rules);
+    const last = loadJson<number>('hm.lastSeed');
+    if (typeof last === 'number' && last > 0) {
+      const again = el('button', 'btn small', `Use last game's seed (${last})`);
+      again.type = 'button';
+      again.addEventListener('click', () => { setup.seed = String(last); render(); });
+      right.appendChild(again);
+    }
+
+    // ---- footer ----
+    const warn = el('div', 'setup-warn bad');
+    const renderWarn = () => {
+      const teams = new Set(setup.seats.map((x) => x.team));
+      warn.textContent = teams.size < 2 ? 'Everyone is on the same team: put at least one player on another team.' : '';
+      start.disabled = teams.size < 2;
+    };
+    const start = button('Start game', 'primary big', () => {
+      saveSetup(setup);
+      actions.onStart(setup);
+    });
+    const foot = el('div', 'row setup-foot', [
+      button('Back', '', () => { saveSetup(setup); actions.onBack(); }),
+      el('div', 'grow', [warn]),
+      start,
+    ]);
+    panel.appendChild(foot);
+    renderWarn();
+  };
+  render();
+}
+
+// ---------------------------------------------------------------------------
+// Settings (also embedded in the in-game menu)
+// ---------------------------------------------------------------------------
+
+export function settingsForm(): HTMLElement {
+  const box = el('div', 'col settings-form');
+
+  const vol = el('input');
+  vol.type = 'range';
+  vol.min = '0';
+  vol.max = '100';
+  vol.value = String(Math.round(settings.volume * 100));
+  const volVal = el('span', 'muted range-val', `${vol.value}%`);
+  vol.addEventListener('input', () => {
+    updateSettings({ volume: Number(vol.value) / 100 });
+    volVal.textContent = `${vol.value}%`;
+  });
+  vol.addEventListener('change', () => getAudio().play('done', 0.5));
+  box.appendChild(el('label', 'field', [el('span', null, 'Sound volume'), el('div', 'row', [vol, volVal])]));
+
+  const q = select('', (Object.keys(QUALITY_NAMES) as Quality[]).map((k) => [k, QUALITY_NAMES[k]] as [string, string]), settings.quality, (v) => updateSettings({ quality: v as Quality }));
+  box.appendChild(field('Graphics quality', q));
+  box.appendChild(el('div', 'muted hint', 'Low is best for older laptops. High adds real shadows and sharper edges. Changes to smoothing apply to the next game.'));
+
+  const edge = el('input');
+  edge.type = 'checkbox';
+  edge.checked = settings.edgeScroll;
+  edge.addEventListener('change', () => updateSettings({ edgeScroll: edge.checked }));
+  box.appendChild(el('label', 'check', [edge, el('span', null, 'Scroll the camera at the screen edges')]));
+
+  const sp = el('input');
+  sp.type = 'range';
+  sp.min = '50';
+  sp.max = '200';
+  sp.step = '10';
+  sp.value = String(Math.round(settings.scrollSpeed * 100));
+  const spVal = el('span', 'muted range-val', `${sp.value}%`);
+  sp.addEventListener('input', () => {
+    updateSettings({ scrollSpeed: Number(sp.value) / 100 });
+    spVal.textContent = `${sp.value}%`;
+  });
+  box.appendChild(el('label', 'field', [el('span', null, 'Camera scroll speed'), el('div', 'row', [sp, spVal])]));
+  return box;
+}
+
+export function showSettings(root: HTMLElement, onBack: () => void): void {
+  const s = screen(root, 'settings-screen');
+  const panel = el('div', 'panel narrow-panel', [el('h2', 'title', 'Settings'), settingsForm(), el('div', 'row panel-foot', [button('Back', '', onBack)])]);
+  s.appendChild(panel);
+}
+
+// ---------------------------------------------------------------------------
+// How to play (also embedded in the in-game menu)
+// ---------------------------------------------------------------------------
+
+const HOTKEYS: [string, string][] = [
+  ['Left click / drag', 'Select a unit or building / box-select units'],
+  ['Double-click or Ctrl+click', 'Select everything of that type on screen'],
+  ['Shift+click', 'Add to or remove from the selection'],
+  ['Right click', 'Move, attack, gather, build, repair or set a rally point'],
+  ['Shift+right click', 'Queue the order after the current one'],
+  ['Q W E R T / A S D F G / Z X C V B', 'The command card buttons, laid out like the keyboard'],
+  ['A, then left click', 'Attack-move: fight everything on the way'],
+  ['S', 'Stop'],
+  ['Ctrl+1…9', 'Save the selection as a group (Shift+1…9 adds to it)'],
+  ['1…9', 'Recall a group (press twice to jump to it)'],
+  ['.', 'Next idle villager (Shift+. selects all idle villagers)'],
+  [',', 'Select all military units'],
+  ['H or Home', 'Jump to your Great Hall'],
+  ['Space', 'Jump to the last alert'],
+  ['Arrow keys, screen edges, middle-drag', 'Move the camera'],
+  ['Mouse wheel', 'Zoom'],
+  ['Delete', 'Destroy the selected unit or building'],
+  ['Esc', 'Cancel, then deselect, then open the menu'],
+  ['P or Pause', 'Pause'],
+  ['F10', 'Menu'],
+  ['Enter / Shift+Enter', 'Chat with everyone / with allies (multiplayer)'],
+];
+
+export function howToContent(): HTMLElement {
+  const box = el('div', 'howto');
+  // Three short pages instead of one long scroll: the basics, the controls, the factions.
+  const tabs = el('div', 'row howto-tabs');
+  const pages: HTMLElement[] = [];
+  const tabBtns: HTMLButtonElement[] = [];
+  const show = (i: number) => {
+    pages.forEach((p, j) => { p.hidden = j !== i; });
+    tabBtns.forEach((b, j) => b.classList.toggle('primary', j === i));
+    box.scrollTop = 0;
+  };
+  const page = (name: string): HTMLElement => {
+    const p = el('div', 'howto-page');
+    const i = pages.length;
+    pages.push(p);
+    const b = button(name, 'small', () => show(i));
+    tabBtns.push(b);
+    tabs.appendChild(b);
+    box.appendChild(p);
+    return p;
+  };
+  const section = (into: HTMLElement, title: string, ...children: (Node | string)[]) => {
+    const sec = el('section', 'howto-sec', [el('h3', null, title)]);
+    for (const c of children) sec.append(typeof c === 'string' ? el('p', null, c) : c);
+    into.appendChild(sec);
+  };
+  box.appendChild(tabs); // pages follow it, in the order they are made
+
+  const basics = page('The basics');
+  section(
+    basics,
+    'The goal',
+    'Grow a settlement, advance through the ages and destroy every enemy building. A player with no buildings left is out; the last team standing wins.',
+  );
+  section(
+    basics,
+    'Economy first',
+    'Villagers gather food, wood, gold and stone and carry them to a drop-off building: the Great Hall takes everything, the Lumberyard wood, the Miner\'s Camp gold and stone, the Granary food. Build drop-offs next to the resource and walking time disappears.',
+    'Keep the Great Hall training villagers the whole game and never sit on idle ones: the idle-villager button in the top bar (or the "." key) finds them. Houses raise your population limit. Farms are an endless food source for one villager each.',
+  );
+  section(
+    basics,
+    'Ages',
+    `You start in the ${AGE_NAMES[0]}. Advancing at the Great Hall (${AGE_NAMES.slice(1).join(', ')}) unlocks new buildings, units and upgrades. Getting there first with a working economy wins most games.`,
+  );
+  section(
+    basics,
+    'Combat and counters',
+    'Every unit has a wind-up before its hit lands and a reload after it, so moving archers between volleys (kiting) and pulling hurt units back are real skills. Arrows and catapult stones fly as projectiles and can be dodged.',
+    el('ul', null, [
+      el('li', null, 'Spearmen beat cavalry. Archers and swords beat spearmen.'),
+      el('li', null, 'Archers shred slow infantry. Skirmishers and cavalry beat archers.'),
+      el('li', null, 'Lancers ride down archers and siege, and fear spears.'),
+      el('li', null, 'Rams flatten buildings and shrug off arrows. Catapults hit an area: spread out.'),
+      el('li', null, 'Units that score kills earn ranks: each rank adds attack and health.'),
+    ]),
+  );
+  section(
+    basics,
+    'Waystones',
+    'Ancient standing stones dot the map. Keep units beside one, with no enemy near, and it becomes yours: it trickles gold and reveals the land around it. Enemies can take it back the same way.',
+  );
+
+  const controls = page('Controls');
+  const table = el('table', 'hotkeys');
+  for (const [k, d] of HOTKEYS) table.appendChild(el('tr', null, [el('td', 'hk-key', k), el('td', null, d)]));
+  controls.appendChild(table);
+
+  const factions = page('Factions');
+  factions.appendChild(el('p', null, 'Every faction shares the same units and buildings, with its own bonuses.'));
+  const facs = el('div', 'howto-factions');
+  for (const k of FACTION_KEYS) {
+    const f = FACTIONS[k];
+    facs.appendChild(el('div', 'howto-faction', [
+      el('div', 'faction-name', [f.name, el('span', 'muted faction-motto', ` “${f.motto}”`)]),
+      el('div', 'muted', f.desc),
+      el('ul', 'faction-perks', f.perks.map((p) => el('li', null, p))),
+    ]));
+  }
+  factions.appendChild(facs);
+  show(0);
+  return box;
+}
+
+export function showHowTo(root: HTMLElement, onBack: () => void): void {
+  const s = screen(root, 'howto-screen');
+  const panel = el('div', 'panel wide-panel', [el('h2', 'title', 'How to play'), howToContent(), el('div', 'row panel-foot', [button('Back', '', onBack)])]);
+  s.appendChild(panel);
+}
+
+/** A simple message screen with one button (used when a screen fails to load). */
+export function showMessage(root: HTMLElement, title: string, text: string, onBack: () => void): void {
+  const s = screen(root, 'message-screen');
+  s.appendChild(el('div', 'panel narrow-panel', [el('h2', 'title', title), el('p', 'muted', text), el('div', 'row panel-foot', [button('Back', '', onBack)])]));
+}
+
+// Re-exported so main.ts can keep the settings listener alive without importing settings itself.
+export { onSettings };

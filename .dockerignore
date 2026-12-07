@@ -1,0 +1,33 @@
+# Files the image build does not need. This keeps the build context small,
+# keeps local secrets and leftovers out of the image, and lets Docker reuse
+# cached layers when only docs, tests or host configuration change.
+
+# Recreated inside the image.
+**/node_modules
+dist
+
+# Git and CI metadata.
+.git
+.gitignore
+.github
+
+# Local tool output.
+.vite
+coverage
+test-results
+playwright-report
+**/*.log
+**/.DS_Store
+
+# Local environment files: never bake secrets into an image.
+.env
+.env.*
+
+# Not used by `npm run build`.
+docs
+tests
+README.md
+
+# Host configuration. The hosts read these from the repository, not the image.
+render.yaml
+fly.toml

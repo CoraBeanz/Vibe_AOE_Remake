@@ -1,0 +1,176 @@
+// Building behaviour: production queues, research, defensive fire, waystones.
+
+import { DT, GOLD, K_UNIT, RT_NONE, RT_TO_RES, TICK_RATE } from './constants';
+import { findTarget, fireProjectile, targetDist } from './combat';
+import { BUILDINGS, TechDef, TECHS, techTime, UNITS } from './defs';
+import { dist } from './dmath';
+import { CELL, Entity, GameState, maxHpOf, Player, refreshStats, spawnUnit, statsOf, teamOf } from './state';
+import { setOrder } from './units';
+
+export function updateBuilding(state: GameState, b: Entity): void {
+  b.nbp = b.nb;
+  b.nb = 0;
+  if (!b.built) return;
+  const def = BUILDINGS[b.type];
+  if (b.q.length > 0) updateProduction(state, b);
+  if (def.atk) updateDefense(state, b);
+  if (b.type === 'waystone') updateWaystone(state, b);
+}
+
+function updateProduction(state: GameState, b: Entity): void {
+  const item = b.q[0];
+  const p = state.players[b.owner];
+  const ps = state.rt.stats[b.owner];
+  if (item.u) {
+    const time = ps.types[item.u].time;
+    if (item.p < time) item.p += DT;
+    if (item.p >= time) {
+      const cap = Math.min(p.popCap, state.config.popCap);
+      if (p.pop + UNITS[item.u].pop > cap) {
+        b.stall = true;
+        return;
+      }
+      b.stall = false;
+      b.q.shift();
+      const u = spawnAtBuilding(state, b, item.u);
+      p.score.trained++;
+      state.events.push({ t: 'trained', id: u.id, owner: b.owner, type: item.u });
+    }
+  } else if (item.tech) {
+    const t = TECHS[item.tech];
+    item.p += DT;
+    if (item.p >= techTime(t, ps.mods)) {
+      b.q.shift();
+      completeTech(state, p, t);
+    }
+  }
+}
+
+/** Spawn a trained unit next to its building and send it to the rally point. */
+export function spawnAtBuilding(state: GameState, b: Entity, type: string): Entity {
+  const { w, h } = state.map;
+  const block = state.rt.block;
+  const hasRally = b.rx >= 0;
+  const aimX = hasRally ? b.rx : b.x;
+  const aimY = hasRally ? b.ry : b.y + b.size;
+  let best = -1;
+  let bestD = 1e18;
+  for (let ring = 1; ring <= 3 && best < 0; ring++) {
+    for (let ty = b.ty - ring; ty < b.ty + b.size + ring; ty++) {
+      for (let tx = b.tx - ring; tx < b.tx + b.size + ring; tx++) {
+        const onRing = tx === b.tx - ring || ty === b.ty - ring || tx === b.tx + b.size + ring - 1 || ty === b.ty + b.size + ring - 1;
+        if (!onRing || tx < 0 || ty < 0 || tx >= w || ty >= h) continue;
+        const i = ty * w + tx;
+        if (block[i] !== 0) continue;
+        const d = (tx + 0.5 - aimX) * (tx + 0.5 - aimX) + (ty + 0.5 - aimY) * (ty + 0.5 - aimY);
+        if (d < bestD) { bestD = d; best = i; }
+      }
+    }
+  }
+  const sx = best >= 0 ? (best % w) + 0.5 : b.x;
+  const sy = best >= 0 ? Math.floor(best / w) + 0.5 : b.y + b.size / 2 + 0.5;
+  const u = spawnUnit(state, type, b.owner, sx, sy);
+  const def = UNITS[type];
+  if (hasRally) {
+    if (def.canGather && b.rTile >= 0 && state.map.resT[b.rTile] !== RT_NONE) {
+      setOrder(state, u, { t: 'gather', tile: b.rTile, res: RT_TO_RES[state.map.resT[b.rTile]] });
+    } else if (def.canGather && b.rId) {
+      const t = state.rt.byId.get(b.rId);
+      if (t && !t.dead && t.owner === b.owner && t.type === 'farm') setOrder(state, u, { t: 'farm', id: t.id });
+      else if (t && !t.dead && t.owner === b.owner && !t.built) setOrder(state, u, { t: 'build', id: t.id });
+      else setOrder(state, u, { t: 'move', x: b.rx, y: b.ry });
+    } else {
+      setOrder(state, u, { t: 'move', x: b.rx, y: b.ry, am: false });
+    }
+  }
+  return u;
+}
+
+export function completeTech(state: GameState, p: Player, t: TechDef): void {
+  // Remember max HP before the upgrade so living things gain the difference.
+  const before = new Map<number, number>();
+  for (const e of state.ents) if (e.owner === p.id && !e.dead) before.set(e.id, maxHpOf(state, e));
+  p.techs[t.key] = true;
+  delete p.researching[t.key];
+  if (t.toAge !== undefined && t.toAge > p.age) p.age = t.toAge;
+  refreshStats(state, p.id);
+  for (const e of state.ents) {
+    if (e.owner !== p.id || e.dead) continue;
+    const diff = maxHpOf(state, e) - (before.get(e.id) ?? 0);
+    if (diff > 0 && (e.k === K_UNIT || e.built)) e.hp += diff;
+  }
+  if (t.toAge !== undefined) state.events.push({ t: 'age', owner: p.id, age: p.age });
+  else state.events.push({ t: 'tech', owner: p.id, key: t.key });
+}
+
+function updateDefense(state: GameState, b: Entity): void {
+  if (b.cd > 0) b.cd--;
+  const stats = statsOf(state, b);
+  let t = b.tgt ? state.rt.byId.get(b.tgt) : undefined;
+  if (t && (t.dead || targetDist(b, t) > stats.range + b.size / 2)) t = undefined;
+  if (!t && (state.tick + b.id) % 5 === 0) {
+    t = findTarget(state, b, stats.range + b.size / 2, true) ?? undefined;
+  }
+  b.tgt = t ? t.id : 0;
+  if (t && b.cd <= 0) {
+    const def = BUILDINGS[b.type];
+    fireProjectile(state, b, b.x, b.y, t, def.projSpeed ?? 10, 0, 0, stats.range + b.size / 2);
+    b.cd = Math.round(stats.reload * TICK_RATE);
+  }
+}
+
+const WAYSTONE_RADIUS = 4;
+
+function updateWaystone(state: GameState, b: Entity): void {
+  if (b.owner >= 0 && state.tick % 100 === 0) {
+    const p = state.players[b.owner];
+    p.res[GOLD] += 2;
+    p.score.gathered[GOLD] += 2;
+  }
+  if ((state.tick + b.id) % 10 !== 0) return;
+  const rt = state.rt;
+  const r = WAYSTONE_RADIUS;
+  const cx0 = Math.max(0, Math.floor((b.x - r) / CELL));
+  const cy0 = Math.max(0, Math.floor((b.y - r) / CELL));
+  const cx1 = Math.min(rt.cw - 1, Math.floor((b.x + r) / CELL));
+  const cy1 = Math.min(rt.ch - 1, Math.floor((b.y + r) / CELL));
+  let team = -1;
+  let rep = -1; // lowest player id of the single team present
+  let contested = false;
+  for (let cy = cy0; cy <= cy1; cy++) {
+    for (let cx = cx0; cx <= cx1; cx++) {
+      const cell = rt.cells[cy * rt.cw + cx];
+      for (let i = 0; i < cell.length; i++) {
+        const u = cell[i];
+        if (u.k !== K_UNIT || u.dead || u.owner < 0) continue;
+        if (dist(u.x, u.y, b.x, b.y) > r) continue;
+        const tm = teamOf(state, u.owner);
+        if (team < 0) { team = tm; rep = u.owner; } else if (tm !== team) contested = true;
+        else if (u.owner < rep) rep = u.owner;
+      }
+    }
+  }
+  if (team < 0 || contested) return;
+  const holderTeam = b.capBy >= 0 ? teamOf(state, b.capBy) : -1;
+  if (holderTeam === team) {
+    if (b.cap < 100) {
+      b.cap = Math.min(100, b.cap + 5);
+      if (b.cap >= 100 && b.owner !== b.capBy) {
+        const prev = b.owner;
+        b.owner = b.capBy;
+        state.events.push({ t: 'waystone', id: b.id, owner: b.owner, prev });
+      }
+    }
+  } else {
+    b.cap -= 10;
+    if (b.cap <= 0) {
+      b.cap = 0;
+      b.capBy = rep;
+      if (b.owner >= 0) {
+        const prev = b.owner;
+        b.owner = -1;
+        state.events.push({ t: 'waystone', id: b.id, owner: -1, prev });
+      }
+    }
+  }
+}

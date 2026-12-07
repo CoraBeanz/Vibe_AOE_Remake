@@ -1,0 +1,67 @@
+// Snapshot save/load. A snapshot is the complete plain game state as a JSON
+// string; it is used to bring a late-joining or desynced client back in
+// step, and can double as a save game. The runtime (state.rt) is never
+// serialised: it is rebuilt by initRuntime().
+
+import { GameState, initRuntime } from './state';
+
+function b64encode(bytes: Uint8Array): string {
+  let s = '';
+  const CH = 0x8000;
+  for (let i = 0; i < bytes.length; i += CH) s += String.fromCharCode.apply(null, bytes.subarray(i, i + CH) as any);
+  return btoa(s);
+}
+
+function b64decode(s: string): Uint8Array {
+  const bin = atob(s);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+/** 16-bit values as bytes, low byte first, whatever the byte order of the machine. */
+function u16ToBytes(a: Uint16Array): Uint8Array {
+  const out = new Uint8Array(a.length * 2);
+  for (let i = 0; i < a.length; i++) {
+    out[i * 2] = a[i] & 255;
+    out[i * 2 + 1] = a[i] >> 8;
+  }
+  return out;
+}
+
+function bytesToU16(b: Uint8Array): Uint16Array {
+  const out = new Uint16Array(b.length >> 1);
+  for (let i = 0; i < out.length; i++) out[i] = b[i * 2] | (b[i * 2 + 1] << 8);
+  return out;
+}
+
+export function serializeState(state: GameState): string {
+  const { rt, map, ...rest } = state;
+  void rt;
+  return JSON.stringify({
+    ...rest,
+    map: {
+      ...map,
+      terrain: b64encode(map.terrain),
+      resT: b64encode(map.resT),
+      resA: b64encode(u16ToBytes(map.resA)),
+    },
+  });
+}
+
+export function deserializeState(json: string): GameState {
+  const raw = JSON.parse(json);
+  const state: GameState = {
+    ...raw,
+    map: {
+      ...raw.map,
+      terrain: b64decode(raw.map.terrain),
+      resT: b64decode(raw.map.resT),
+      resA: bytesToU16(b64decode(raw.map.resA)),
+    },
+    rt: null as any,
+  };
+  state.events = [];
+  initRuntime(state);
+  return state;
+}

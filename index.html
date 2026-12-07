@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="description" content="Hearthmarch: an original 3D medieval real-time strategy game that runs in the browser. Build a settlement, race through the ages and conquer with friends or against bots." />
+    <title>Hearthmarch</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23141923'/%3E%3Cpath d='M32 8c2 9 12 13 12 25a12 12 0 0 1-24 0c0-5 3-8 5-12 1 4 3 6 5 6 1-6-1-12 2-19z' fill='%23e2b659'/%3E%3Cpath d='M32 30c1 4 5 6 5 10a5 5 0 0 1-10 0c0-4 4-6 5-10z' fill='%23fff3cf'/%3E%3Cpath d='M14 50h36v6H14z' fill='%238a623c'/%3E%3C/svg%3E"
+    />
+    <style>
+      /* Shown until the script has loaded; replaced by the main menu. */
+      html, body { margin: 0; height: 100%; background: #0b0e13; color: #ebe5d6; font-family: system-ui, sans-serif; }
+      .boot { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; letter-spacing: 0.08em; color: #9aa0ab; }
+    </style>
+  </head>
+  <body>
+    <div id="app"><div class="boot">Loading Hearthmarch…</div></div>
+    <noscript>Hearthmarch needs JavaScript and WebGL to run.</noscript>
+    <script type="module" src="/src/client/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,764 @@
+// Game data: units, buildings, technologies and factions.
+//
+// This file is pure data plus the function that folds a player's faction,
+// age and researched techs into concrete stats. To add content (a unit, a
+// building, a tech, a faction) you normally only need to edit this file and
+// give the new thing a model in src/client/render/models.ts.
+//
+// All names and numbers are original to Hearthmarch. Costs are
+// [food, wood, gold, stone]. Times are seconds. Distances are tiles.
+
+export type AtkType = 'melee' | 'pierce' | 'siege';
+
+export interface UnitDef {
+  key: string;
+  name: string;
+  desc: string;
+  /** Armour/bonus classes, e.g. 'infantry', 'archer', 'cavalry', 'siege', 'villager'. */
+  classes: string[];
+  cost: number[];
+  time: number;
+  pop: number;
+  hp: number;
+  speed: number; // tiles per second
+  radius: number;
+  los: number;
+  atk: number;
+  atkType: AtkType;
+  /** 0 = melee. */
+  range: number;
+  minRange: number;
+  reload: number; // seconds between attacks
+  windup: number; // seconds the unit must stand still before the hit lands / arrow leaves
+  projSpeed: number; // tiles per second, ranged only
+  splash: number; // splash radius in tiles, 0 = single target
+  /** Extra attack against targets having the class. */
+  bonus: Record<string, number>;
+  /** [melee armour, pierce armour] */
+  armor: [number, number];
+  age: number;
+  canGather?: boolean;
+  canBuild?: boolean;
+  /** Rams: may only target buildings and siege. */
+  onlyBuildings?: boolean;
+}
+
+export interface BuildingDef {
+  key: string;
+  name: string;
+  desc: string;
+  size: number; // footprint is size x size tiles
+  cost: number[];
+  time: number;
+  hp: number;
+  armor: [number, number];
+  los: number;
+  age: number;
+  /** Population capacity provided. */
+  pop: number;
+  /** Stockpile resources (indices) that can be dropped here. */
+  dropoff?: number[];
+  trains?: string[];
+  techs?: string[];
+  /** Defensive fire. */
+  atk?: number;
+  range?: number;
+  reload?: number;
+  projSpeed?: number;
+  /** Units can walk over it (farms). */
+  walkable?: boolean;
+  /** Villager build-menu tab: 0 economy, 1 military. -1 = not buildable by players. */
+  menu: number;
+  /** Cannot be attacked or destroyed (waystones). */
+  invulnerable?: boolean;
+  /** Max number a player may own (0 = unlimited). */
+  limit?: number;
+}
+
+/** A stat or player-level modifier granted by a tech or a faction. */
+export interface Effect {
+  /** Target unit/building keys. */
+  unit?: string[];
+  /** Or target classes ('building' and 'tower' are valid classes for buildings). */
+  cls?: string[];
+  /** hp | atk | armorM | armorP | range | speed | los | reload | cost | time | bonus:<class> */
+  stat?: string;
+  /** Player-level modifier: gather0..3 | farm | carry | build | techCost | vilSpeed */
+  p?: string;
+  add?: number;
+  mul?: number;
+  /** Boolean feature switch, e.g. 'leadingShots'. */
+  flag?: string;
+  /** Only active from this age on (faction bonuses). */
+  minAge?: number;
+  /** Display rename of a unit line (purely cosmetic). */
+  rename?: string;
+}
+
+export interface TechDef {
+  key: string;
+  name: string;
+  desc: string;
+  cost: number[];
+  time: number;
+  age: number;
+  requires?: string[];
+  effects: Effect[];
+  /** Age this tech advances the player to (age-up techs only). */
+  toAge?: number;
+}
+
+export interface FactionDef {
+  key: string;
+  name: string;
+  motto: string;
+  desc: string;
+  perks: string[];
+  effects: Effect[];
+}
+
+const U = (d: Partial<UnitDef> & { key: string; name: string }): UnitDef => ({
+  desc: '',
+  classes: [],
+  cost: [0, 0, 0, 0],
+  time: 20,
+  pop: 1,
+  hp: 40,
+  speed: 1.25,
+  radius: 0.27,
+  los: 5,
+  atk: 3,
+  atkType: 'melee',
+  range: 0,
+  minRange: 0,
+  reload: 2,
+  windup: 0.3,
+  projSpeed: 0,
+  splash: 0,
+  bonus: {},
+  armor: [0, 0],
+  age: 0,
+  ...d,
+});
+
+export const UNITS: Record<string, UnitDef> = {
+  villager: U({
+    key: 'villager',
+    name: 'Villager',
+    desc: 'Gathers resources, constructs and repairs buildings.',
+    classes: ['villager'],
+    cost: [50, 0, 0, 0],
+    time: 16,
+    hp: 30,
+    speed: 1.25,
+    radius: 0.24,
+    los: 5,
+    atk: 3,
+    reload: 2,
+    canGather: true,
+    canBuild: true,
+  }),
+  militia: U({
+    key: 'militia',
+    name: 'Militia',
+    desc: 'Cheap early infantry. Good against spearmen and buildings.',
+    classes: ['infantry'],
+    cost: [50, 0, 20, 0],
+    time: 16,
+    hp: 45,
+    speed: 1.3,
+    atk: 5,
+    reload: 1.8,
+    armor: [0, 1],
+    bonus: { building: 2 },
+  }),
+  spearman: U({
+    key: 'spearman',
+    name: 'Spearman',
+    desc: 'Anti-cavalry infantry. Weak against archers and swords.',
+    classes: ['infantry', 'spear'],
+    cost: [30, 25, 0, 0],
+    time: 15,
+    hp: 42,
+    speed: 1.35,
+    atk: 3,
+    reload: 2.4,
+    bonus: { cavalry: 14 },
+    age: 1,
+  }),
+  archer: U({
+    key: 'archer',
+    name: 'Archer',
+    desc: 'Ranged foot soldier. Shreds slow infantry; fragile up close.',
+    classes: ['archer'],
+    cost: [0, 30, 40, 0],
+    time: 20,
+    hp: 30,
+    speed: 1.3,
+    radius: 0.25,
+    los: 6,
+    atk: 4,
+    atkType: 'pierce',
+    range: 4.5,
+    reload: 1.9,
+    windup: 0.35,
+    projSpeed: 9,
+    bonus: { spear: 2 },
+    age: 1,
+  }),
+  skirmisher: U({
+    key: 'skirmisher',
+    name: 'Skirmisher',
+    desc: 'Javelin thrower with heavy pierce armour. Counters archers.',
+    classes: ['archer', 'skirmisher'],
+    cost: [30, 30, 0, 0],
+    time: 17,
+    hp: 32,
+    speed: 1.3,
+    radius: 0.25,
+    los: 6,
+    atk: 2,
+    atkType: 'pierce',
+    range: 4.2,
+    minRange: 1,
+    reload: 2.6,
+    windup: 0.35,
+    projSpeed: 8,
+    bonus: { archer: 4, spear: 2 },
+    armor: [0, 3],
+    age: 1,
+  }),
+  scout: U({
+    key: 'scout',
+    name: 'Outrider',
+    desc: 'Fast light cavalry for scouting and raiding villagers.',
+    classes: ['cavalry'],
+    cost: [80, 0, 0, 0],
+    time: 22,
+    hp: 55,
+    speed: 2.15,
+    radius: 0.36,
+    los: 7,
+    atk: 4,
+    reload: 1.9,
+    armor: [0, 2],
+    age: 1,
+  }),
+  knight: U({
+    key: 'knight',
+    name: 'Lancer',
+    desc: 'Heavy cavalry. Fast, tough and hits hard. Beware of spears.',
+    classes: ['cavalry'],
+    cost: [60, 0, 75, 0],
+    time: 26,
+    hp: 105,
+    speed: 1.9,
+    radius: 0.38,
+    los: 5,
+    atk: 10,
+    reload: 1.8,
+    armor: [2, 2],
+    age: 2,
+  }),
+  ram: U({
+    key: 'ram',
+    name: 'Battering Ram',
+    desc: 'Siege engine that crushes buildings and shrugs off arrows.',
+    classes: ['siege', 'ram'],
+    cost: [0, 160, 70, 0],
+    time: 32,
+    pop: 2,
+    hp: 190,
+    speed: 0.85,
+    radius: 0.52,
+    los: 4,
+    atk: 3,
+    atkType: 'siege',
+    reload: 4.5,
+    windup: 0.6,
+    bonus: { building: 110 },
+    armor: [-3, 60],
+    age: 2,
+    onlyBuildings: true,
+  }),
+  catapult: U({
+    key: 'catapult',
+    name: 'Catapult',
+    desc: 'Lobs stones that damage everything in an area. Slow shots can be dodged.',
+    classes: ['siege'],
+    cost: [0, 160, 130, 0],
+    time: 38,
+    pop: 2,
+    hp: 60,
+    speed: 0.85,
+    radius: 0.5,
+    los: 8,
+    atk: 38,
+    atkType: 'siege',
+    range: 7,
+    minRange: 2.5,
+    reload: 6,
+    windup: 0.9,
+    projSpeed: 5,
+    splash: 1.25,
+    bonus: { building: 25 },
+    armor: [0, 6],
+    age: 2,
+  }),
+};
+
+const B = (d: Partial<BuildingDef> & { key: string; name: string; size: number }): BuildingDef => ({
+  desc: '',
+  cost: [0, 0, 0, 0],
+  time: 30,
+  hp: 800,
+  armor: [1, 8],
+  los: 5,
+  age: 0,
+  pop: 0,
+  menu: 0,
+  ...d,
+});
+
+export const BUILDINGS: Record<string, BuildingDef> = {
+  hall: B({
+    key: 'hall',
+    name: 'Great Hall',
+    desc: 'Heart of your settlement. Trains villagers, advances ages, accepts all resources and shoots at raiders.',
+    size: 4,
+    cost: [0, 300, 0, 120],
+    time: 110,
+    hp: 2400,
+    armor: [3, 9],
+    los: 9,
+    pop: 5,
+    dropoff: [0, 1, 2, 3],
+    trains: ['villager'],
+    techs: ['age2', 'age3', 'age4', 'homespun', 'handcarts', 'wagons'],
+    atk: 5,
+    range: 6.5,
+    reload: 2,
+    projSpeed: 10,
+    menu: 0,
+    age: 0,
+  }),
+  house: B({
+    key: 'house',
+    name: 'House',
+    desc: 'Provides room for 5 population.',
+    size: 2,
+    cost: [0, 25, 0, 0],
+    time: 18,
+    hp: 550,
+    pop: 5,
+    los: 3,
+  }),
+  lumberyard: B({
+    key: 'lumberyard',
+    name: 'Lumberyard',
+    desc: 'Drop-off point for wood. Researches woodcutting upgrades.',
+    size: 2,
+    cost: [0, 100, 0, 0],
+    time: 22,
+    hp: 600,
+    dropoff: [1],
+    techs: ['axes1', 'axes2', 'axes3'],
+  }),
+  minecamp: B({
+    key: 'minecamp',
+    name: "Miner's Camp",
+    desc: 'Drop-off point for gold and stone. Researches mining upgrades.',
+    size: 2,
+    cost: [0, 100, 0, 0],
+    time: 22,
+    hp: 600,
+    dropoff: [2, 3],
+    techs: ['picks1', 'picks2', 'chisels1', 'chisels2'],
+  }),
+  granary: B({
+    key: 'granary',
+    name: 'Granary',
+    desc: 'Drop-off point for food. Researches farming upgrades.',
+    size: 2,
+    cost: [0, 100, 0, 0],
+    time: 22,
+    hp: 600,
+    dropoff: [0],
+    techs: ['plows1', 'plows2', 'plows3'],
+  }),
+  farm: B({
+    key: 'farm',
+    name: 'Farm',
+    desc: 'An endless, steady source of food for one villager. Build near a Granary or Great Hall.',
+    size: 3,
+    cost: [0, 60, 0, 0],
+    time: 10,
+    hp: 350,
+    armor: [0, 6],
+    los: 2,
+    walkable: true,
+  }),
+  barracks: B({
+    key: 'barracks',
+    name: 'Barracks',
+    desc: 'Trains infantry.',
+    size: 3,
+    cost: [0, 150, 0, 0],
+    time: 35,
+    hp: 1200,
+    trains: ['militia', 'spearman'],
+    techs: ['swordsman', 'longsword', 'champion', 'pikeman'],
+    menu: 1,
+  }),
+  range: B({
+    key: 'range',
+    name: 'Archery Yard',
+    desc: 'Trains archers and skirmishers.',
+    size: 3,
+    cost: [0, 150, 0, 0],
+    time: 35,
+    hp: 1200,
+    trains: ['archer', 'skirmisher'],
+    techs: ['crossbow', 'arbalest', 'eliteskirm'],
+    menu: 1,
+    age: 1,
+  }),
+  stable: B({
+    key: 'stable',
+    name: 'Stable',
+    desc: 'Trains cavalry.',
+    size: 3,
+    cost: [0, 150, 0, 0],
+    time: 35,
+    hp: 1200,
+    trains: ['scout', 'knight'],
+    techs: ['lightcav', 'cavalier'],
+    menu: 1,
+    age: 1,
+  }),
+  forge: B({
+    key: 'forge',
+    name: 'Forge',
+    desc: 'Researches weapon and armour upgrades.',
+    size: 3,
+    cost: [0, 150, 0, 0],
+    time: 30,
+    hp: 1200,
+    techs: [
+      'forging',
+      'ironcasting',
+      'blastfurnace',
+      'scalemail',
+      'chainmail',
+      'barding',
+      'platebarding',
+      'fletching',
+      'bodkin',
+      'paddedarmor',
+      'leadingshots',
+    ],
+    menu: 1,
+    age: 1,
+  }),
+  tower: B({
+    key: 'tower',
+    name: 'Watchtower',
+    desc: 'Shoots arrows at enemies. Great for guarding resources and chokepoints.',
+    size: 1,
+    cost: [0, 50, 0, 110],
+    time: 45,
+    hp: 950,
+    armor: [2, 9],
+    los: 9,
+    atk: 6,
+    range: 7.5,
+    reload: 2,
+    projSpeed: 10,
+    menu: 1,
+    age: 1,
+  }),
+  siegeyard: B({
+    key: 'siegeyard',
+    name: 'Siege Yard',
+    desc: 'Builds rams and catapults.',
+    size: 3,
+    cost: [0, 200, 0, 0],
+    time: 40,
+    hp: 1300,
+    trains: ['ram', 'catapult'],
+    techs: [],
+    menu: 1,
+    age: 2,
+  }),
+  waystone: B({
+    key: 'waystone',
+    name: 'Waystone',
+    desc: 'An ancient standing stone. Hold units beside it to claim it: it trickles gold and reveals the land around it.',
+    size: 2,
+    hp: 9999,
+    los: 7,
+    menu: -1,
+    invulnerable: true,
+  }),
+};
+
+const T = (d: Partial<TechDef> & { key: string; name: string }): TechDef => ({
+  desc: '',
+  cost: [0, 0, 0, 0],
+  time: 30,
+  age: 0,
+  effects: [],
+  ...d,
+});
+
+const MELEE = ['infantry', 'cavalry'];
+
+export const TECHS: Record<string, TechDef> = {
+  // --- Ages ---
+  age2: T({ key: 'age2', name: 'Advance to the Banner Age', desc: 'Unlocks archers, cavalry, the Forge and Watchtowers.', cost: [500, 0, 0, 0], time: 85, toAge: 1 }),
+  age3: T({ key: 'age3', name: 'Advance to the Citadel Age', desc: 'Unlocks Lancers, siege engines and stronger upgrades.', cost: [800, 0, 200, 0], time: 110, age: 1, toAge: 2 }),
+  age4: T({ key: 'age4', name: 'Advance to the Crown Age', desc: 'Unlocks the final tier of upgrades.', cost: [1000, 0, 800, 0], time: 140, age: 2, toAge: 3 }),
+
+  // --- Economy (Great Hall) ---
+  homespun: T({ key: 'homespun', name: 'Homespun', desc: 'Villagers +15 HP and +1/+1 armour.', cost: [0, 0, 50, 0], time: 18, effects: [{ unit: ['villager'], stat: 'hp', add: 15 }, { unit: ['villager'], stat: 'armorM', add: 1 }, { unit: ['villager'], stat: 'armorP', add: 1 }] }),
+  handcarts: T({ key: 'handcarts', name: 'Handcarts', desc: 'Villagers move 10% faster and carry +4.', cost: [150, 50, 0, 0], time: 45, age: 1, effects: [{ unit: ['villager'], stat: 'speed', mul: 1.1 }, { p: 'carry', add: 4 }] }),
+  wagons: T({ key: 'wagons', name: 'Wagons', desc: 'Villagers move another 10% faster and carry +6.', cost: [250, 150, 0, 0], time: 55, age: 2, requires: ['handcarts'], effects: [{ unit: ['villager'], stat: 'speed', mul: 1.1 }, { p: 'carry', add: 6 }] }),
+
+  // --- Lumberyard ---
+  axes1: T({ key: 'axes1', name: 'Twin Axes', desc: 'Wood gathering +20%.', cost: [100, 50, 0, 0], time: 25, age: 1, effects: [{ p: 'gather1', mul: 1.2 }] }),
+  axes2: T({ key: 'axes2', name: 'Bow Saws', desc: 'Wood gathering +20%.', cost: [150, 100, 0, 0], time: 45, age: 2, requires: ['axes1'], effects: [{ p: 'gather1', mul: 1.2 }] }),
+  axes3: T({ key: 'axes3', name: 'Timber Gangs', desc: 'Wood gathering +15%.', cost: [300, 200, 0, 0], time: 60, age: 3, requires: ['axes2'], effects: [{ p: 'gather1', mul: 1.15 }] }),
+
+  // --- Miner's Camp ---
+  picks1: T({ key: 'picks1', name: 'Iron Picks', desc: 'Gold mining +15%.', cost: [100, 75, 0, 0], time: 30, age: 1, effects: [{ p: 'gather2', mul: 1.15 }] }),
+  picks2: T({ key: 'picks2', name: 'Shaft Mining', desc: 'Gold mining +15%.', cost: [200, 150, 0, 0], time: 50, age: 2, requires: ['picks1'], effects: [{ p: 'gather2', mul: 1.15 }] }),
+  chisels1: T({ key: 'chisels1', name: 'Stone Chisels', desc: 'Stone mining +15%.', cost: [100, 75, 0, 0], time: 30, age: 1, effects: [{ p: 'gather3', mul: 1.15 }] }),
+  chisels2: T({ key: 'chisels2', name: 'Quarry Cranes', desc: 'Stone mining +15%.', cost: [200, 150, 0, 0], time: 50, age: 2, requires: ['chisels1'], effects: [{ p: 'gather3', mul: 1.15 }] }),
+
+  // --- Granary ---
+  plows1: T({ key: 'plows1', name: 'Ox Plows', desc: 'Farming +15%.', cost: [0, 75, 0, 0], time: 20, age: 1, effects: [{ p: 'farm', mul: 1.15 }] }),
+  plows2: T({ key: 'plows2', name: 'Crop Rotation', desc: 'Farming +15%.', cost: [0, 175, 0, 0], time: 40, age: 2, requires: ['plows1'], effects: [{ p: 'farm', mul: 1.15 }] }),
+  plows3: T({ key: 'plows3', name: 'Irrigation', desc: 'Farming +15%.', cost: [0, 300, 0, 0], time: 60, age: 3, requires: ['plows2'], effects: [{ p: 'farm', mul: 1.15 }] }),
+
+  // --- Barracks ---
+  swordsman: T({ key: 'swordsman', name: 'Swordsman Drill', desc: 'Militia become Swordsmen: +15 HP, +2 attack.', cost: [100, 0, 40, 0], time: 35, age: 1, effects: [{ unit: ['militia'], stat: 'hp', add: 15 }, { unit: ['militia'], stat: 'atk', add: 2 }, { unit: ['militia'], rename: 'Swordsman' }] }),
+  longsword: T({ key: 'longsword', name: 'Longsword Drill', desc: 'Swordsmen become Longswords: +15 HP, +3 attack, +1 armour.', cost: [200, 0, 65, 0], time: 45, age: 2, requires: ['swordsman'], effects: [{ unit: ['militia'], stat: 'hp', add: 15 }, { unit: ['militia'], stat: 'atk', add: 3 }, { unit: ['militia'], stat: 'armorM', add: 1 }, { unit: ['militia'], rename: 'Longsword' }] }),
+  champion: T({ key: 'champion', name: 'Champion Drill', desc: 'Longswords become Champions: +20 HP, +3 attack, +1 armour.', cost: [350, 0, 180, 0], time: 60, age: 3, requires: ['longsword'], effects: [{ unit: ['militia'], stat: 'hp', add: 20 }, { unit: ['militia'], stat: 'atk', add: 3 }, { unit: ['militia'], stat: 'armorM', add: 1 }, { unit: ['militia'], rename: 'Champion' }] }),
+  pikeman: T({ key: 'pikeman', name: 'Pike Drill', desc: 'Spearmen become Pikemen: +13 HP, +1 attack, +10 vs cavalry.', cost: [215, 0, 90, 0], time: 40, age: 2, effects: [{ unit: ['spearman'], stat: 'hp', add: 13 }, { unit: ['spearman'], stat: 'atk', add: 1 }, { unit: ['spearman'], stat: 'bonus:cavalry', add: 10 }, { unit: ['spearman'], rename: 'Pikeman' }] }),
+
+  // --- Archery Yard ---
+  crossbow: T({ key: 'crossbow', name: 'Crossbows', desc: 'Archers become Crossbowmen: +5 HP, +1 attack, +0.5 range.', cost: [125, 0, 75, 0], time: 35, age: 2, effects: [{ unit: ['archer'], stat: 'hp', add: 5 }, { unit: ['archer'], stat: 'atk', add: 1 }, { unit: ['archer'], stat: 'range', add: 0.5 }, { unit: ['archer'], rename: 'Crossbowman' }] }),
+  arbalest: T({ key: 'arbalest', name: 'Arbalests', desc: 'Crossbowmen become Arbalesters: +5 HP, +1 attack.', cost: [350, 0, 300, 0], time: 50, age: 3, requires: ['crossbow'], effects: [{ unit: ['archer'], stat: 'hp', add: 5 }, { unit: ['archer'], stat: 'atk', add: 1 }, { unit: ['archer'], rename: 'Arbalester' }] }),
+  eliteskirm: T({ key: 'eliteskirm', name: 'Veteran Skirmishers', desc: 'Skirmishers +5 HP, +1 attack, +1 pierce armour.', cost: [230, 130, 0, 0], time: 40, age: 2, effects: [{ unit: ['skirmisher'], stat: 'hp', add: 5 }, { unit: ['skirmisher'], stat: 'atk', add: 1 }, { unit: ['skirmisher'], stat: 'armorP', add: 1 }, { unit: ['skirmisher'], rename: 'Veteran Skirmisher' }] }),
+
+  // --- Stable ---
+  lightcav: T({ key: 'lightcav', name: 'Light Cavalry', desc: 'Outriders +18 HP, +3 attack.', cost: [150, 0, 50, 0], time: 40, age: 2, effects: [{ unit: ['scout'], stat: 'hp', add: 18 }, { unit: ['scout'], stat: 'atk', add: 3 }, { unit: ['scout'], rename: 'Light Cavalry' }] }),
+  cavalier: T({ key: 'cavalier', name: 'Heavy Lances', desc: 'Lancers +20 HP, +2 attack.', cost: [300, 0, 300, 0], time: 60, age: 3, effects: [{ unit: ['knight'], stat: 'hp', add: 20 }, { unit: ['knight'], stat: 'atk', add: 2 }, { unit: ['knight'], rename: 'Heavy Lancer' }] }),
+
+  // --- Forge ---
+  forging: T({ key: 'forging', name: 'Forging', desc: 'Infantry and cavalry +1 attack.', cost: [150, 0, 0, 0], time: 35, age: 1, effects: [{ cls: MELEE, stat: 'atk', add: 1 }] }),
+  ironcasting: T({ key: 'ironcasting', name: 'Iron Casting', desc: 'Infantry and cavalry +1 attack.', cost: [220, 0, 120, 0], time: 50, age: 2, requires: ['forging'], effects: [{ cls: MELEE, stat: 'atk', add: 1 }] }),
+  blastfurnace: T({ key: 'blastfurnace', name: 'Blast Furnace', desc: 'Infantry and cavalry +2 attack.', cost: [275, 0, 225, 0], time: 70, age: 3, requires: ['ironcasting'], effects: [{ cls: MELEE, stat: 'atk', add: 2 }] }),
+  scalemail: T({ key: 'scalemail', name: 'Scale Mail', desc: 'Infantry +1/+1 armour.', cost: [100, 0, 0, 0], time: 30, age: 1, effects: [{ cls: ['infantry'], stat: 'armorM', add: 1 }, { cls: ['infantry'], stat: 'armorP', add: 1 }] }),
+  chainmail: T({ key: 'chainmail', name: 'Chain Mail', desc: 'Infantry +1/+1 armour.', cost: [200, 0, 100, 0], time: 45, age: 2, requires: ['scalemail'], effects: [{ cls: ['infantry'], stat: 'armorM', add: 1 }, { cls: ['infantry'], stat: 'armorP', add: 1 }] }),
+  barding: T({ key: 'barding', name: 'Barding', desc: 'Cavalry +1/+1 armour.', cost: [150, 0, 0, 0], time: 35, age: 1, effects: [{ cls: ['cavalry'], stat: 'armorM', add: 1 }, { cls: ['cavalry'], stat: 'armorP', add: 1 }] }),
+  platebarding: T({ key: 'platebarding', name: 'Plate Barding', desc: 'Cavalry +1/+2 armour.', cost: [250, 0, 150, 0], time: 55, age: 2, requires: ['barding'], effects: [{ cls: ['cavalry'], stat: 'armorM', add: 1 }, { cls: ['cavalry'], stat: 'armorP', add: 2 }] }),
+  fletching: T({ key: 'fletching', name: 'Fletching', desc: 'Archers, towers and Great Halls +1 attack and +1 range.', cost: [100, 0, 50, 0], time: 30, age: 1, effects: [{ cls: ['archer', 'tower'], stat: 'atk', add: 1 }, { cls: ['archer', 'tower'], stat: 'range', add: 1 }] }),
+  bodkin: T({ key: 'bodkin', name: 'Bodkin Points', desc: 'Archers, towers and Great Halls +1 attack and +1 range.', cost: [200, 0, 100, 0], time: 45, age: 2, requires: ['fletching'], effects: [{ cls: ['archer', 'tower'], stat: 'atk', add: 1 }, { cls: ['archer', 'tower'], stat: 'range', add: 1 }] }),
+  paddedarmor: T({ key: 'paddedarmor', name: 'Padded Jacks', desc: 'Archers +1/+1 armour.', cost: [100, 0, 0, 0], time: 30, age: 1, effects: [{ cls: ['archer'], stat: 'armorM', add: 1 }, { cls: ['archer'], stat: 'armorP', add: 1 }] }),
+  leadingshots: T({ key: 'leadingshots', name: 'Leading Shots', desc: 'Archers and towers aim ahead of moving targets, so shots are much harder to dodge.', cost: [0, 300, 175, 0], time: 50, age: 2, effects: [{ flag: 'leadingShots' }] }),
+};
+
+export const FACTIONS: Record<string, FactionDef> = {
+  valemark: {
+    key: 'valemark',
+    name: 'Valemark',
+    motto: 'Hold the line.',
+    desc: 'A stubborn heartland kingdom of farmers and footmen.',
+    perks: ['Infantry +15% HP', 'Farms cost 30% less', 'Houses and Watchtowers build 40% faster'],
+    effects: [
+      { cls: ['infantry'], stat: 'hp', mul: 1.15 },
+      { unit: ['farm'], stat: 'cost', mul: 0.7 },
+      { unit: ['house', 'tower'], stat: 'time', mul: 0.6 },
+    ],
+  },
+  thornwood: {
+    key: 'thornwood',
+    name: 'Thornwood Clans',
+    motto: 'The forest remembers.',
+    desc: 'Woodland clans whose archers never seem to run out of arrows.',
+    perks: ['Wood gathering +15%', 'Archery Yard units train 20% faster', 'Archers +1 range from the Citadel Age'],
+    effects: [
+      { p: 'gather1', mul: 1.15 },
+      { unit: ['archer', 'skirmisher'], stat: 'time', mul: 0.8 },
+      { cls: ['archer'], stat: 'range', add: 1, minAge: 2 },
+    ],
+  },
+  solari: {
+    key: 'solari',
+    name: 'Solari League',
+    motto: 'Gold opens every gate.',
+    desc: 'Rich merchant cities with the best smiths money can buy.',
+    perks: ['Gold mining +15%', 'Technologies cost 15% less', 'Advancing an age is 15% faster'],
+    effects: [
+      { p: 'gather2', mul: 1.15 },
+      { p: 'techCost', mul: 0.85 },
+      { p: 'ageTime', mul: 0.85 },
+    ],
+  },
+  stormriders: {
+    key: 'stormriders',
+    name: 'Stormriders',
+    motto: 'Outrun the thunder.',
+    desc: 'Horse lords of the open steppe who strike before you are ready.',
+    perks: ['Cavalry +10% speed', 'Outriders cost 25% less', 'Stables build 40% faster'],
+    effects: [
+      { cls: ['cavalry'], stat: 'speed', mul: 1.1 },
+      { unit: ['scout'], stat: 'cost', mul: 0.75 },
+      { unit: ['stable'], stat: 'time', mul: 0.6 },
+    ],
+  },
+};
+export const FACTION_KEYS = Object.keys(FACTIONS);
+
+/** Base gather rates in resource units per second, by stockpile resource. */
+export const GATHER_RATE = [0.5, 0.58, 0.56, 0.52];
+export const FARM_RATE = 0.48;
+export const BASE_CARRY = 10;
+
+/** Veterancy: kills needed for each rank. Each rank gives +1 attack and +8% max HP. */
+export const VET_KILLS = [3, 7, 14];
+
+// ---------------------------------------------------------------------------
+// Stat resolution
+// ---------------------------------------------------------------------------
+
+/** Concrete stats of one unit or building type for one player. */
+export interface Stats {
+  name: string;
+  hp: number;
+  atk: number;
+  armorM: number;
+  armorP: number;
+  range: number;
+  speed: number;
+  los: number;
+  reload: number;
+  cost: number[];
+  time: number;
+  bonus: Record<string, number>;
+}
+
+export interface PlayerMods {
+  gather: number[];
+  farm: number;
+  carry: number;
+  build: number;
+  techCost: number;
+  ageTime: number;
+  flags: Record<string, boolean>;
+}
+
+export interface PlayerStats {
+  types: Record<string, Stats>;
+  mods: PlayerMods;
+}
+
+function classesOf(key: string): string[] {
+  const u = UNITS[key];
+  if (u) return u.classes;
+  const b = BUILDINGS[key];
+  if (!b) return [];
+  const cls = ['building'];
+  if (b.atk) cls.push('tower');
+  return cls;
+}
+
+function applies(e: Effect, key: string): boolean {
+  if (e.unit && e.unit.indexOf(key) >= 0) return true;
+  if (e.cls) {
+    const cls = classesOf(key);
+    for (let i = 0; i < e.cls.length; i++) if (cls.indexOf(e.cls[i]) >= 0) return true;
+  }
+  return false;
+}
+
+/**
+ * Fold faction + age + researched techs into concrete stats. Pure function
+ * of its inputs; the result is cached in the runtime and rebuilt whenever a
+ * tech completes.
+ */
+export function computePlayerStats(faction: string, age: number, techs: Record<string, boolean>): PlayerStats {
+  const effects: Effect[] = [];
+  const f = FACTIONS[faction];
+  if (f) for (const e of f.effects) if ((e.minAge ?? 0) <= age) effects.push(e);
+  // Iterate TECHS in definition order (not research order) so the result is
+  // independent of the order techs were researched in.
+  for (const key in TECHS) if (techs[key]) for (const e of TECHS[key].effects) effects.push(e);
+
+  const mods: PlayerMods = { gather: [1, 1, 1, 1], farm: 1, carry: 0, build: 1, techCost: 1, ageTime: 1, flags: {} };
+  for (const e of effects) {
+    if (e.flag) mods.flags[e.flag] = true;
+    if (!e.p) continue;
+    const add = e.add ?? 0;
+    const mul = e.mul ?? 1;
+    switch (e.p) {
+      case 'gather0': mods.gather[0] = mods.gather[0] * mul + add; break;
+      case 'gather1': mods.gather[1] = mods.gather[1] * mul + add; break;
+      case 'gather2': mods.gather[2] = mods.gather[2] * mul + add; break;
+      case 'gather3': mods.gather[3] = mods.gather[3] * mul + add; break;
+      case 'farm': mods.farm = mods.farm * mul + add; break;
+      case 'carry': mods.carry += add; break;
+      case 'build': mods.build = mods.build * mul + add; break;
+      case 'techCost': mods.techCost = mods.techCost * mul + add; break;
+      case 'ageTime': mods.ageTime = mods.ageTime * mul + add; break;
+    }
+  }
+
+  const types: Record<string, Stats> = {};
+  const fold = (key: string, s: Stats) => {
+    for (const e of effects) {
+      if (!applies(e, key)) continue;
+      if (e.rename) s.name = e.rename;
+      if (!e.stat) continue;
+      const add = e.add ?? 0;
+      const mul = e.mul ?? 1;
+      if (e.stat.startsWith('bonus:')) {
+        const c = e.stat.slice(6);
+        s.bonus[c] = (s.bonus[c] ?? 0) * mul + add;
+      } else if (e.stat === 'cost') {
+        s.cost = s.cost.map((c) => Math.round(c * mul + add));
+      } else {
+        const k = e.stat as 'hp' | 'atk' | 'armorM' | 'armorP' | 'range' | 'speed' | 'los' | 'reload' | 'time';
+        s[k] = s[k] * mul + add;
+      }
+    }
+    s.hp = Math.round(s.hp);
+    types[key] = s;
+  };
+  for (const key in UNITS) {
+    const u = UNITS[key];
+    fold(key, {
+      name: u.name, hp: u.hp, atk: u.atk, armorM: u.armor[0], armorP: u.armor[1], range: u.range, speed: u.speed,
+      los: u.los, reload: u.reload, cost: u.cost.slice(), time: u.time, bonus: { ...u.bonus },
+    });
+  }
+  for (const key in BUILDINGS) {
+    const b = BUILDINGS[key];
+    fold(key, {
+      name: b.name, hp: b.hp, atk: b.atk ?? 0, armorM: b.armor[0], armorP: b.armor[1], range: b.range ?? 0, speed: 0,
+      los: b.los, reload: b.reload ?? 2, cost: b.cost.slice(), time: b.time, bonus: {},
+    });
+  }
+  return { types, mods };
+}
+
+/** Cost of a tech for a player (applies the techCost modifier). */
+export function techCost(t: TechDef, mods: PlayerMods): number[] {
+  if (mods.techCost === 1 || t.toAge !== undefined) return t.cost;
+  return t.cost.map((c) => Math.round(c * mods.techCost));
+}
+
+export function techTime(t: TechDef, mods: PlayerMods): number {
+  return t.toAge !== undefined ? t.time * mods.ageTime : t.time;
+}

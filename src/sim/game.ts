@@ -1,0 +1,139 @@
+// Game creation: turns a GameConfig into the initial GameState.
+
+import { MAX_PLAYERS } from './constants';
+import { FACTION_KEYS } from './defs';
+import { autoMapSize, generateMap, MAP_TYPES } from './mapgen';
+import {
+  GameConfig, GameState, initRuntime, nearestFreeTile, Player, PlayerSetup, spawnBuilding, spawnUnit,
+} from './state';
+
+export const START_RES = [
+  [200, 200, 0, 100],
+  [300, 300, 100, 200],
+  [1000, 1000, 600, 500],
+];
+export const START_VILLAGERS = 5;
+
+export function defaultConfig(): GameConfig {
+  return {
+    seed: 12345,
+    mapType: 'steppe',
+    mapSize: 0,
+    players: [
+      { name: 'Player', team: 0, color: 0, faction: 'valemark', ai: 0 },
+      { name: 'Bot', team: 1, color: 1, faction: 'thornwood', ai: 2 },
+    ],
+    startRes: 1,
+    popCap: 200,
+    reveal: false,
+  };
+}
+
+/** Smallest explicit map size accepted for a player count (smaller maps cannot fit the bases). */
+export function minMapSize(players: number): number {
+  return Math.max(64, autoMapSize(players) - 40);
+}
+
+function intIn(v: unknown, lo: number, hi: number, dflt: number): number {
+  if (typeof v !== 'number' || v !== v) return dflt;
+  const n = v < lo ? lo : v > hi ? hi : v;
+  return Math.floor(n);
+}
+
+/**
+ * Clamp and sanitise a config coming from the lobby / network. Never
+ * throws, whatever it is given: missing or malformed parts fall back to
+ * defaults, so the result is always safe to hand to createGame().
+ */
+export function normalizeConfig(c: GameConfig): GameConfig {
+  const src: any = c !== null && typeof c === 'object' ? c : {};
+  const list: unknown[] = Array.isArray(src.players) ? src.players.slice(0, MAX_PLAYERS) : [];
+  const players: PlayerSetup[] = [];
+  for (let i = 0; i < list.length; i++) {
+    const raw: any = list[i];
+    if (raw === null || typeof raw !== 'object') continue; // not a player at all: drop the seat
+    players.push({
+      name: (typeof raw.name === 'string' && raw.name.length > 0 ? raw.name : `Player ${i + 1}`).slice(0, 24),
+      team: intIn(raw.team, 0, MAX_PLAYERS - 1, 0),
+      color: intIn(raw.color, 0, MAX_PLAYERS - 1, 0),
+      faction: typeof raw.faction === 'string' && FACTION_KEYS.indexOf(raw.faction) >= 0
+        ? raw.faction
+        : FACTION_KEYS[i % FACTION_KEYS.length],
+      ai: intIn(raw.ai, 0, 4, 0),
+    });
+  }
+  // A game needs somebody in it.
+  if (players.length === 0) for (const p of defaultConfig().players) players.push(p);
+  const mapSize = intIn(src.mapSize, 0, 256, 0);
+  return {
+    seed: typeof src.seed === 'number' && src.seed === src.seed ? src.seed | 0 : 0,
+    mapType: typeof src.mapType === 'string' && Object.hasOwn(MAP_TYPES, src.mapType) ? src.mapType : 'steppe',
+    // 0 = pick automatically; an explicit size must be big enough for the bases.
+    mapSize: mapSize === 0 ? 0 : Math.max(minMapSize(players.length), mapSize),
+    players,
+    startRes: intIn(src.startRes, 0, START_RES.length - 1, 1),
+    popCap: intIn(src.popCap, 25, 300, 200),
+    reveal: src.reveal === true,
+  };
+}
+
+/** A free tile close to (tx,ty) for a starting unit; widens the search rather than ever returning nothing. */
+function freeTileNear(state: GameState, tx: number, ty: number): number {
+  const { w, h } = state.map;
+  const cx = tx < 0 ? 0 : tx >= w ? w - 1 : tx;
+  const cy = ty < 0 ? 0 : ty >= h ? h - 1 : ty;
+  let t = nearestFreeTile(state, cx, cy, 6);
+  if (t < 0) t = nearestFreeTile(state, cx, cy, w + h);
+  return t < 0 ? cy * w + cx : t;
+}
+
+export function createGame(cfg: GameConfig): GameState {
+  const config = normalizeConfig(cfg);
+  const { map, waystones } = generateMap(config);
+  const players: Player[] = config.players.map((s, id) => ({
+    id,
+    name: s.name,
+    team: s.team,
+    color: s.color,
+    faction: s.faction,
+    ai: s.ai,
+    res: START_RES[config.startRes].slice(),
+    pop: 0,
+    popCap: 0,
+    age: 0,
+    techs: {},
+    researching: {},
+    defeated: false,
+    aiState: null,
+    score: { kills: 0, lost: 0, razed: 0, built: 0, trained: 0, gathered: [0, 0, 0, 0] },
+  }));
+  const state: GameState = {
+    tick: 0,
+    seed: (config.seed * 2654435761) | 0,
+    nextId: 1,
+    config,
+    map,
+    players,
+    ents: [],
+    projs: [],
+    events: [],
+    winner: -1,
+    rt: null as any,
+  };
+  initRuntime(state);
+  for (const ws of waystones) spawnBuilding(state, 'waystone', -1, ws.tx, ws.ty, true);
+  for (const p of players) {
+    const s = map.starts[p.id];
+    const hall = spawnBuilding(state, 'hall', p.id, s.x - 2, s.y - 2, true);
+    const w = map.w;
+    // Villagers in a row below the hall, the outrider beside them.
+    for (let i = 0; i < START_VILLAGERS; i++) {
+      const t = freeTileNear(state, s.x - 2 + i, s.y + 3);
+      spawnUnit(state, 'villager', p.id, (t % w) + 0.5, Math.floor(t / w) + 0.5);
+    }
+    const t = freeTileNear(state, s.x + 4, s.y + 3);
+    spawnUnit(state, 'scout', p.id, (t % w) + 0.5, Math.floor(t / w) + 0.5);
+    hall.rx = -1;
+  }
+  return state;
+}

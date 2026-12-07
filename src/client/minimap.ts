@@ -1,0 +1,275 @@
+// The minimap: terrain and resources (cached), fog, units and buildings in
+// their owner's colour, the camera's view box and alert pings. Left click or
+// drag moves the camera; right click orders the selection there.
+
+import {
+  K_BUILDING, K_UNIT, PLAYER_COLORS, RT_BERRY, RT_GOLD, RT_NONE, RT_STONE, RT_TREE, SimEvent, T_DIRT, T_GRASS, T_ROCK,
+  T_SAND, T_VOID, T_WATER,
+} from '../sim';
+import { buildingVisible } from './render/world';
+import type { GameSession } from './session';
+
+const TERRAIN_RGB: Record<number, [number, number, number]> = {
+  [T_GRASS]: [86, 138, 58],
+  [T_DIRT]: [136, 116, 72],
+  [T_SAND]: [200, 184, 126],
+  [T_WATER]: [58, 110, 150],
+  [T_ROCK]: [104, 104, 100],
+  [T_VOID]: [6, 8, 12],
+};
+const RES_RGB: Record<number, [number, number, number]> = {
+  [RT_TREE]: [38, 84, 42],
+  [RT_BERRY]: [214, 70, 110],
+  [RT_GOLD]: [246, 200, 50],
+  [RT_STONE]: [176, 180, 186],
+};
+
+interface Ping {
+  x: number;
+  y: number;
+  t: number;
+}
+
+export class Minimap {
+  private canvas: HTMLCanvasElement;
+  private ctx: CanvasRenderingContext2D;
+  private s: GameSession;
+  private terrain: HTMLCanvasElement;
+  private tctx: CanvasRenderingContext2D;
+  private timg: ImageData;
+  private fog: HTMLCanvasElement;
+  private fctx: CanvasRenderingContext2D;
+  private fimg: ImageData;
+  private dirty = true;
+  private lastTerrain = -1e9;
+  private pings: Ping[] = [];
+  private dragging = false;
+  private colors: string[];
+
+  constructor(canvas: HTMLCanvasElement, session: GameSession) {
+    this.canvas = canvas;
+    this.s = session;
+    this.ctx = canvas.getContext('2d')!;
+    const { w, h } = session.state.map;
+    this.terrain = document.createElement('canvas');
+    this.terrain.width = w;
+    this.terrain.height = h;
+    this.tctx = this.terrain.getContext('2d')!;
+    this.timg = this.tctx.createImageData(w, h);
+    this.fog = document.createElement('canvas');
+    this.fog.width = w;
+    this.fog.height = h;
+    this.fctx = this.fog.getContext('2d')!;
+    this.fimg = this.fctx.createImageData(w, h);
+    this.colors = PLAYER_COLORS.map((c) => `#${c.toString(16).padStart(6, '0')}`);
+    canvas.addEventListener('pointerdown', this.onDown);
+    canvas.addEventListener('pointermove', this.onMove);
+    canvas.addEventListener('pointerup', this.onUp);
+    canvas.addEventListener('pointercancel', this.onUp);
+    canvas.addEventListener('contextmenu', this.prevent);
+  }
+
+  dispose(): void {
+    const c = this.canvas;
+    c.removeEventListener('pointerdown', this.onDown);
+    c.removeEventListener('pointermove', this.onMove);
+    c.removeEventListener('pointerup', this.onUp);
+    c.removeEventListener('pointercancel', this.onUp);
+    c.removeEventListener('contextmenu', this.prevent);
+  }
+
+  private prevent = (e: Event) => e.preventDefault();
+
+  /** Map position (tiles) under a pointer event on the minimap. */
+  private at(e: PointerEvent): { x: number; y: number } {
+    const r = this.canvas.getBoundingClientRect();
+    const { w, h } = this.s.state.map;
+    return {
+      x: Math.min(w, Math.max(0, ((e.clientX - r.left) / r.width) * w)),
+      y: Math.min(h, Math.max(0, ((e.clientY - r.top) / r.height) * h)),
+    };
+  }
+
+  private onDown = (e: PointerEvent) => {
+    e.preventDefault();
+    const s = this.s;
+    const p = this.at(e);
+    if (e.button === 2) {
+      if (s.placing || s.targeting) {
+        s.cancelModes();
+        s.hud.update();
+      } else if (s.localPlayer >= 0) s.contextCommand({ kind: 'ground', x: p.x, y: p.y }, e.shiftKey);
+      return;
+    }
+    if (e.button !== 0) return;
+    if (s.targeting) {
+      s.confirmTarget({ kind: 'ground', x: p.x, y: p.y }, e.shiftKey);
+      s.hud.update();
+      return;
+    }
+    this.dragging = true;
+    try {
+      this.canvas.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    s.renderer.rig.jump(p.x, p.y);
+  };
+
+  private onMove = (e: PointerEvent) => {
+    if (!this.dragging) return;
+    const p = this.at(e);
+    this.s.renderer.rig.jump(p.x, p.y);
+  };
+
+  private onUp = (e: PointerEvent) => {
+    this.dragging = false;
+    try {
+      if (this.canvas.hasPointerCapture(e.pointerId)) this.canvas.releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+  };
+
+  /** Flash a ring at a map position (alerts). */
+  ping(x: number, y: number): void {
+    this.pings.push({ x, y, t: performance.now() });
+    if (this.pings.length > 8) this.pings.shift();
+  }
+
+  /** Resources changed: the cached terrain layer needs a refresh. */
+  onEvents(events: SimEvent[]): void {
+    for (const ev of events) {
+      if (ev.t === 'res') {
+        this.dirty = true;
+        return;
+      }
+    }
+  }
+
+  private rebuildTerrain(): void {
+    const { w, h, terrain, resT } = this.s.state.map;
+    const d = this.timg.data;
+    const n = w * h;
+    for (let i = 0; i < n; i++) {
+      const r = resT[i];
+      const c = r !== RT_NONE ? RES_RGB[r] ?? TERRAIN_RGB[T_GRASS] : TERRAIN_RGB[terrain[i]] ?? TERRAIN_RGB[T_GRASS];
+      const o = i * 4;
+      // A little per-tile variation so large fields do not look flat.
+      const k = r === RT_NONE ? 0.94 + (((i * 2654435761) >>> 24) & 15) / 128 : 1;
+      d[o] = c[0] * k;
+      d[o + 1] = c[1] * k;
+      d[o + 2] = c[2] * k;
+      d[o + 3] = 255;
+    }
+    this.tctx.putImageData(this.timg, 0, 0);
+  }
+
+  draw(): void {
+    const s = this.s;
+    const state = s.state;
+    const canvas = this.canvas;
+    const css = canvas.clientWidth;
+    if (css === 0) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const px = Math.round(css * dpr);
+    if (canvas.width !== px || canvas.height !== px) {
+      canvas.width = px;
+      canvas.height = px;
+    }
+    const now = performance.now();
+    if (this.dirty && now - this.lastTerrain > 600) {
+      this.dirty = false;
+      this.lastTerrain = now;
+      this.rebuildTerrain();
+    }
+    const ctx = this.ctx;
+    const { w, h } = state.map;
+    const sc = px / w;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(this.terrain, 0, 0, px, px);
+
+    // Fog layer: black where never seen, dimmed where seen before.
+    const vision = s.vision;
+    const vis = vision.visible;
+    const exp = vision.explored;
+    const fd = this.fimg.data;
+    const n = w * h;
+    for (let i = 0; i < n; i++) {
+      const o = i * 4 + 3;
+      fd[o - 3] = 14;
+      fd[o - 2] = 17;
+      fd[o - 1] = 24;
+      fd[o] = vis[i] ? 0 : exp[i] ? 120 : 255;
+    }
+    this.fctx.putImageData(this.fimg, 0, 0);
+    ctx.drawImage(this.fog, 0, 0, px, px);
+
+    // Buildings, then units on top.
+    const team = s.team;
+    const teams = state.rt.teams;
+    const players = state.players;
+    const colors = this.colors;
+    const neutral = '#e8e2d0';
+    for (const e of state.ents) {
+      if (e.k !== K_BUILDING || e.dead) continue;
+      const mine = e.owner >= 0 && teams[e.owner] === team;
+      if (!mine && !buildingVisible(vision, e.tx, e.ty, e.size)) continue;
+      ctx.fillStyle = e.owner >= 0 ? colors[players[e.owner].color] : neutral;
+      const size = Math.max(3, e.size * sc);
+      ctx.fillRect(e.x * sc - size / 2, e.y * sc - size / 2, size, size);
+    }
+    for (const g of s.ghosts.values()) {
+      if (buildingVisible(vision, g.tx, g.ty, g.size)) continue; // drawn live above
+      ctx.fillStyle = g.owner >= 0 ? colors[players[g.owner].color] : neutral;
+      ctx.globalAlpha = 0.7;
+      const size = Math.max(3, g.size * sc);
+      ctx.fillRect(g.x * sc - size / 2, g.y * sc - size / 2, size, size);
+      ctx.globalAlpha = 1;
+    }
+    const dot = Math.max(2, Math.round(1.3 * sc));
+    for (const e of state.ents) {
+      if (e.k !== K_UNIT || e.dead) continue;
+      const mine = e.owner >= 0 && teams[e.owner] === team;
+      if (!mine && !vision.isVisible(e.x, e.y)) continue;
+      ctx.fillStyle = e.owner >= 0 ? colors[players[e.owner].color] : neutral;
+      ctx.fillRect(Math.round(e.x * sc - dot / 2), Math.round(e.y * sc - dot / 2), dot, dot);
+    }
+
+    // The camera's view of the ground.
+    const corners = s.renderer.viewCorners();
+    if (corners.every((c) => c)) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+      ctx.lineWidth = Math.max(1, dpr);
+      ctx.beginPath();
+      corners.forEach((c, i) => {
+        if (i === 0) ctx.moveTo(c!.x * sc, c!.y * sc);
+        else ctx.lineTo(c!.x * sc, c!.y * sc);
+      });
+      ctx.closePath();
+      ctx.stroke();
+    }
+
+    // Alert pings: two expanding rings.
+    if (this.pings.length > 0) {
+      let keep = 0;
+      for (const p of this.pings) {
+        const age = (now - p.t) / 1000;
+        if (age > 3.2) continue;
+        this.pings[keep++] = p;
+        const phase = (age * 1.4) % 1;
+        ctx.strokeStyle = `rgba(255,90,70,${(1 - phase).toFixed(2)})`;
+        ctx.lineWidth = 2 * dpr;
+        ctx.beginPath();
+        ctx.arc(p.x * sc, p.y * sc, (3 + phase * 14) * dpr, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      this.pings.length = keep;
+    }
+  }
+
+  /** True while alert rings are animating (the session redraws faster then). */
+  get animating(): boolean {
+    return this.pings.length > 0;
+  }
+}
