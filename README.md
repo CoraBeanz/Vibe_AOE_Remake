@@ -11,13 +11,13 @@ armies with real counters and micro, and 4v4 team games with friends and bots.
 
 [![CI](https://github.com/CoraBeanz/Vibe_AOE_Remake/actions/workflows/ci.yml/badge.svg)](https://github.com/CoraBeanz/Vibe_AOE_Remake/actions/workflows/ci.yml)
 
-<img src="docs/images/hero.jpg" alt="Four armies meet outside a town: archers, spearmen, cavalry and siege engines of two teams in a 4v4" width="100%">
+<img src="docs/images/hero.jpg" alt="The armies of two teams meet outside a town in a 4v4: archers, spearmen, riders and battering rams" width="100%">
 
-<sub>A 4v4, half an hour in. Every picture on this page was taken from a real match played by the game's own bots.</sub>
+<sub>A 4v4, half an hour in. Every picture of a match on this page was taken from a real match played by the game's own bots.</sub>
 
 </div>
 
-Hearthmarch is made in the spirit of the classic medieval "ages" strategy games, and everything in it is its own: the name, the factions, the maps, the models and the sounds. It ships no art or audio files at all. Models are built in code, icons are rendered from the models and sound is synthesised, so the game is a small download that runs on an ordinary laptop.
+Hearthmarch is made in the spirit of the classic medieval "ages" strategy games, and everything in it is its own: the name, the factions, the maps, the models and the sounds. It ships no art or audio files at all. Models and the way they move are written in code, icons are rendered from the models and sound is synthesised, so the game is a small download that runs on an ordinary laptop.
 
 > **Status:** early and playable. Skirmish against bots and hosted multiplayer for up to eight players both work. *Hearthmarch* is a working title; the repository keeps the name `Vibe_AOE_Remake`.
 
@@ -26,14 +26,14 @@ Hearthmarch is made in the spirit of the classic medieval "ages" strategy games,
 <table>
   <tr>
     <td width="50%"><img src="docs/images/town.jpg" alt="A town in the Citadel Age with the Great Hall selected: houses, farms, villagers at work, the resource bar, the minimap and the command card"></td>
-    <td width="50%"><img src="docs/images/battle.jpg" alt="The player's army selected in the middle of a battle beside an allied town, with health bars, the selection panel and the command card"></td>
+    <td width="50%"><img src="docs/images/battle.jpg" alt="The player's army selected in the middle of a battle beside a town, with health bars, the selection panel and the command card"></td>
   </tr>
   <tr>
     <td valign="top"><b>Grow a town.</b> Villagers gather food, wood, gold and stone and carry them home. Houses raise the population limit, farms never run out, and four ages (Hearth, Banner, Citadel, Crown) unlock buildings, units and upgrades.</td>
     <td valign="top"><b>Fight with your hands.</b> Every attack has a wind-up and a reload, and arrows and stones are real projectiles that can be dodged. Spears beat cavalry, cavalry beats archers, archers beat slow infantry, siege beats buildings.</td>
   </tr>
   <tr>
-    <td><img src="docs/images/siege.jpg" alt="An army with rams storms the edge of an enemy town, past a Waystone"></td>
+    <td><img src="docs/images/siege.jpg" alt="An army with battering rams storms the edge of an enemy town while the defenders gather"></td>
     <td><img src="docs/images/lobby.jpg" alt="A multiplayer room: a five-letter code, eight seats in two teams, match settings and chat"></td>
   </tr>
   <tr>
@@ -41,6 +41,14 @@ Hearthmarch is made in the spirit of the classic medieval "ages" strategy games,
     <td valign="top"><b>Play with friends.</b> Open a room, share its five-letter code or link, and fill the empty seats with bots of four levels. Up to eight players in two teams, with chat, pause, reconnecting and spectators.</td>
   </tr>
 </table>
+
+### Nine units
+
+<p align="center"><img src="docs/images/units.jpg" alt="The nine units standing ready in blue: Villager, Militia, Spearman, Archer and Skirmisher on foot, then the Outrider and the Lancer on horseback, the Battering Ram and the Catapult" width="100%"></p>
+
+<p align="center"><sub>Villager, Militia, Spearman, Archer, Skirmisher · Outrider, Lancer, Battering Ram, Catapult. Drawn by the game's figure lab, a page that shows the units without a match.</sub></p>
+
+Every unit is a figure with joints. Soldiers walk without sliding and strike on the very tick the blow lands, so what you see is what the simulation does. Villagers swing an axe at a tree, a pick at ore, a hoe on the farm and a hammer on a building site, and carry home what they gathered. The fallen topple where they stood. A whole army of one kind is still drawn in one go, which keeps a 4v4 at the population cap playable on a laptop.
 
 ### Three maps
 
@@ -61,7 +69,7 @@ Teammates start side by side, and every player gets the same starting resources.
 
 ### Keepfall, the battle mode
 
-<p align="center"><img src="docs/images/keepfall.jpg" alt="Keepfall: two enemy armies storm the player's keep while an ally comes to its aid. The top bar counts keeps, kills, spoils and soldiers, and the command card picks which soldier the keep musters" width="100%"></p>
+<p align="center"><img src="docs/images/keepfall.jpg" alt="Keepfall: the player's team storms two enemy keeps with battering rams. The top bar counts keeps, kills, spoils and soldiers, and the command card picks which soldier the keep musters" width="100%"></p>
 
 For a fight without an economy, choose **Keepfall** under Mode in the skirmish setup or in a room. Every player starts with a keep that musters soldiers by itself, and you only pick which kind. Kills bring the ages, and being first is a head start, not the match: ninety seconds after the first player reaches an age, everyone has it. Waystones speed the muster, and keeps fall to rams. Razing a keep pays for raising one of your own; lose your last keep and you are out. A match between Hard bots takes about twenty minutes.
 
@@ -155,6 +163,7 @@ Handy URLs while developing (on the dev client):
 - `/?quick=1&bots=3&teams=2v2&seed=7` starts a skirmish at once.
 - `/?quick=1&spectate=1&bots=8&reveal=1` watches an all-bot game.
 - `/?quick=1&bots=1&concord=6&limit=30` adds a Concord countdown and a time limit, both in minutes.
+- `/?lab=figures` opens the figure lab: every unit's figure and animations, without a match.
 - `window.__hm` in the browser console holds the running session and driver.
 
 ### Layout
@@ -162,11 +171,11 @@ Handy URLs while developing (on the dev client):
 | Path | What lives there |
 |---|---|
 | `src/sim/` | The deterministic simulation: rules, units, economy, combat, pathfinding, map generation, bots. No DOM, no Three.js. Shared by client and server. |
-| `src/client/` | The browser game: Three.js renderer, HUD, input, minimap, menus, lobby, sound. |
+| `src/client/` | The browser game: the Three.js renderer (behind one interface, so that it can be replaced), the units' figures and animations, HUD, input, minimap, menus, lobby, sound. |
 | `src/net/` | The driver interface, the local (single-player) driver, the network driver and the wire protocol. |
 | `server/` | The game server: static files, rooms, authoritative simulation, WebSocket. |
-| `tests/` | Vitest suites: simulation, regressions, networking, balance, map generation, and one per feature (stances, endings, market, walls). |
-| `scripts/` | Development tools (`dev.mjs`, `bench.ts`), balance tools, and `screenshots.cjs`, which retakes the pictures on this page from bot games. |
+| `tests/` | Vitest suites: simulation, regressions, networking, balance, map generation, and one per feature (stances, endings, market, walls, Keepfall, the units' figures). |
+| `scripts/` | Development tools (`dev.mjs`, `bench.ts`), balance tools, `screenshots.cjs`, which retakes the pictures on this page, and `renderstats.cjs`, which counts what the renderer draws. |
 | `docs/` | Architecture, game design, roadmap, contributing, hosting, balance and design research; `docs/images/` holds the pictures. |
 
 ### Two rules that matter most
@@ -191,4 +200,4 @@ The full set of rules, with reasons, is in [CLAUDE.md](CLAUDE.md#hard-rules) and
 
 ## What is next
 
-Better-looking units, with the art kept apart from the rules so that models, or the whole renderer, can be swapped. Then three ideas from the people who play it: a great beast in its lair that a team has to set out to slay for a reward everyone can see coming, small guarded camps with a modest, known prize, and heroes as an optional setting. After that, bots that wall their towns and use stances, campaigns and a map set in space, with more from [docs/DESIGN_RESEARCH.md](docs/DESIGN_RESEARCH.md). [docs/ROADMAP.md](docs/ROADMAP.md) has the full list with sizes and the files each item touches.
+Three ideas from the people who play it: a great beast in its lair that a team has to set out to slay for a reward everyone can see coming, small guarded camps with a modest, known prize, and heroes as an optional setting. The art is kept apart from the rules, so that the units' figures, or the whole renderer, can be swapped; whether model packs join the figures made in code is an open choice. After that, bots that wall their towns and use stances, campaigns and a map set in space, with more from [docs/DESIGN_RESEARCH.md](docs/DESIGN_RESEARCH.md). [docs/ROADMAP.md](docs/ROADMAP.md) has the full list with sizes and the files each item touches.
