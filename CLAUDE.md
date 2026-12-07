@@ -20,6 +20,7 @@ Hearthmarch (working title) is an original 3D real-time strategy game that runs 
 | Run the build | `npm start`, then open <http://localhost:8787> |
 | Headless bot game | `npx tsx scripts/bench.ts 8 60 gloamwood 11 3,3,3,3,2,2,2,2 teams=4v4` (arguments: header of `scripts/bench.ts`) |
 | Balance and map tools | `npx tsx scripts/arena.ts matrix` (controlled fights), `scripts/ladder.ts` (many bot games, summarised), `scripts/mapview.ts` (draws maps to an image, prints fairness figures). Arguments are in each file's header. |
+| A long ladder, on GitHub | Write its arguments on a line of `scripts/ladder-request.txt`, push the branch, and read the `report` job of the `Ladder` workflow run (`.github/workflows/ladder.yml`). Use it for anything over ten minutes, such as a ladder of 4v4 games. |
 
 Use Node 22, as CI does. CI (`.github/workflows/ci.yml`) runs `npm ci`, type check, tests and build on every pull request and every push to `main`. The network tests use the WebSocket client built into Node 22.
 
@@ -42,7 +43,7 @@ Use Node 22, as CI does. CI (`.github/workflows/ci.yml`) runs `npm ci`, type che
 | `src/client/` | Browser game: `main.ts` (routing), `session.ts` (`GameSession`: frame loop, selection, command card), `hud.ts`, `input.ts`, `minimap.ts`, `menu.ts`, `lobby.ts`, `icons.ts`, `audio.ts`, `settings.ts`. |
 | `src/client/render/` | Three.js: `world.ts` (`WorldRenderer`), `models.ts` (procedural models, `GeoBuilder`), `fow.ts` (fog texture and the shader patch every world material shares), `pool.ts` (instancing). |
 | `tests/` | Vitest suites, one file per area (`tests/*.test.ts`): simulation basics, regressions (one group per fixed finding), networking, balance invariants, map generation, stances and patrol, the optional endings, the Market, walls and gates, Keepfall, and more as work lands. |
-| `scripts/` | `dev.mjs` (dev launcher), `bench.ts` (one headless bot game), balance tools `arena.ts`, `arena-lib.ts`, `ladder.ts`, the map viewer `mapview.ts`, and `screenshots.cjs` (retakes the README's pictures in `docs/images/` from bot games; needs Playwright). |
+| `scripts/` | `dev.mjs` (dev launcher), `bench.ts` (one headless bot game), balance tools `arena.ts`, `arena-lib.ts`, `ladder.ts` (and `ladder-ci.mjs` with `ladder-request.txt`, which play ladders on GitHub), the map viewer `mapview.ts`, and `screenshots.cjs` (retakes the README's pictures in `docs/images/` from bot games; needs Playwright). |
 | `docs/` | [ARCHITECTURE](docs/ARCHITECTURE.md) (how it works), [GAME_DESIGN](docs/GAME_DESIGN.md) (what the game is and why), [ROADMAP](docs/ROADMAP.md) (done, in progress, next, known weaknesses), [CONTRIBUTING](docs/CONTRIBUTING.md) (workflow for people), [HOSTING](docs/HOSTING.md), [BALANCE](docs/BALANCE.md) (balance method and findings), [DESIGN_RESEARCH](docs/DESIGN_RESEARCH.md) (sources behind the roadmap). |
 
 ## Hard rules

@@ -29,6 +29,7 @@ Arguments are documented at the top of each file. Reading a matrix cell: `+62` m
 Practical notes:
 
 - A ladder of 96 one-against-one games takes about three minutes on four cores when split with `shard=0/4` … `shard=3/4` and a shared `out=` file.
+- **Long ladders run on GitHub.** A ladder of twelve 4v4 games is a quarter of an hour of four cores. Write its arguments on a line of `scripts/ladder-request.txt` and push the branch (any branch but `main`): the `Ladder` workflow spreads each ladder over up to five machines that play four games at a time, and its `report` job lists every game and prints the summary, which also appears on the page of the run. `Run workflow` on the Actions page does the same from typed arguments. Every game is printed with the hash of its final state, so the same line played on your machine must show the same hash; a game with an error inside the simulation fails the run.
 - **Sample size matters.** With about 15 games per faction pairing, a 9 to 6 result means nothing. Look at a faction's total over 45 or more games, and repeat on new seeds (`seed=`) before believing a difference of less than 15 points.
 - To test a change without touching your working tree, copy the repository to a scratch folder, link `node_modules` into it, change the number there and run the ladder from that folder.
 

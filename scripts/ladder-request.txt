@@ -1,0 +1,10 @@
+# Ladders for GitHub to play: the "Ladder" workflow (.github/workflows/ladder.yml).
+#
+# One ladder per line: the arguments of scripts/ladder.ts (see the top of that file). Push a change to
+# this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
+# and prints each summary. Lines that start with # are ignored. What stands here is the last request.
+
+# The same four games on another machine must end the same way to the tick (compare with a local run).
+teams=1v1 a=3 b=2 games=4 seed=1 minutes=30
+# Hard against Hard in the default 4v4 with a ten-minute Concord: how often it decides the match, and who breaks a countdown.
+teams=4v4 a=3 b=3 games=12 seed=930 concord=10
