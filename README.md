@@ -39,6 +39,8 @@ Up to eight players per room, with bots filling empty seats. A dropped player ca
 | Q W E R T / A S D F G / Z X C V B | The command card buttons, laid out like the keyboard |
 | A, then left click | Attack-move |
 | S | Stop |
+| D, then left click | Patrol: to and fro between here and there, fighting what comes near, until the next order |
+| Z / X / C | Stance of the selected soldiers: aggressive (chase what they see) / defensive (a short way, then back to their post) / hold position (never leave the spot) |
 | Ctrl+1…9, then 1…9 | Save and recall control groups (Shift+1…9 adds the selection to a group; press a number twice to jump there) |
 | . and , | Next idle villager (Shift+. selects all idle villagers) / all military units |
 | H or Home, Space | Jump to your Great Hall / to the last alert |
@@ -114,4 +116,4 @@ The full set of rules, with reasons, is in [CLAUDE.md](CLAUDE.md#hard-rules) and
 
 ## What is next
 
-New mechanics from [docs/DESIGN_RESEARCH.md](docs/DESIGN_RESEARCH.md): stances and patrol, walls and gates, a market and tribute, an auto-spawn battle mode, campaigns and a map set in space. [docs/ROADMAP.md](docs/ROADMAP.md) has the full list with sizes and the files each item touches.
+New mechanics from [docs/DESIGN_RESEARCH.md](docs/DESIGN_RESEARCH.md): walls and gates, a market and tribute, an auto-spawn battle mode, campaigns and a map set in space. [docs/ROADMAP.md](docs/ROADMAP.md) has the full list with sizes and the files each item touches.

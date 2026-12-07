@@ -37,8 +37,8 @@ Use Node 22, as CI does. CI (`.github/workflows/ci.yml`) runs `npm ci`, type che
 | `src/net/` | `driver.ts` (`Driver`, `LocalDriver`), `netdriver.ts` (`NetClient`, `NetDriver`), `protocol.ts` (messages, limits, validators). |
 | `server/` | Node game server: `index.ts` (entry, environment), `server.ts` (HTTP, WebSocket, rate limits), `room.ts` (lobby and authoritative match), `static.ts`, `util.ts`. |
 | `src/client/` | Browser game: `main.ts` (routing), `session.ts` (`GameSession`: frame loop, selection, command card), `hud.ts`, `input.ts`, `minimap.ts`, `menu.ts`, `lobby.ts`, `icons.ts`, `audio.ts`, `settings.ts`. |
-| `src/client/render/` | Three.js: `world.ts` (`WorldRenderer`), `models.ts` (procedural models), `fow.ts` (fog texture), `pool.ts` (instancing). |
-| `tests/` | Vitest suites, one file per area (`tests/*.test.ts`): simulation basics, regressions (one group per fixed finding), networking, balance invariants, and more as work lands. |
+| `src/client/render/` | Three.js: `world.ts` (`WorldRenderer`), `models.ts` (procedural models, `GeoBuilder`), `fow.ts` (fog texture and the shader patch every world material shares), `pool.ts` (instancing). |
+| `tests/` | Vitest suites, one file per area (`tests/*.test.ts`): simulation basics, regressions (one group per fixed finding), networking, balance invariants, map generation, stances and patrol, and more as work lands. |
 | `scripts/` | `dev.mjs` (dev launcher), `bench.ts` (one headless bot game), balance tools `arena.ts`, `arena-lib.ts`, `ladder.ts`, and the map viewer `mapview.ts`. |
 | `docs/` | [ARCHITECTURE](docs/ARCHITECTURE.md) (how it works), [GAME_DESIGN](docs/GAME_DESIGN.md) (what the game is and why), [ROADMAP](docs/ROADMAP.md) (done, in progress, next, known weaknesses), [CONTRIBUTING](docs/CONTRIBUTING.md) (workflow for people), [HOSTING](docs/HOSTING.md), [BALANCE](docs/BALANCE.md) (balance method and findings), [DESIGN_RESEARCH](docs/DESIGN_RESEARCH.md) (sources behind the roadmap). |
 
@@ -52,7 +52,7 @@ Use Node 22, as CI does. CI (`.github/workflows/ci.yml`) runs `npm ci`, type che
 6. **The server trusts nothing a client sends.** Every frame goes through `parseClientMsg()` and a rate limit. A new message needs both.
 7. **Original content only.** Do not use the name, factions, units, maps, art, sounds, icons or interface look of any existing game. In code, documents and commit messages write "the classic medieval ages RTS genre", never a specific title.
 8. **No asset files.** Models are code (`src/client/render/models.ts`), icons are rendered from them (`src/client/icons.ts`), sound is synthesised (`src/client/audio.ts`). Do not add image, font, audio or model files.
-9. **Keep it light.** The game is played on ordinary laptops. Draw with the instanced `Pool`s, do not allocate per frame in the render path, and keep expensive effects behind the quality setting (`QUALITY` in `src/client/settings.ts`).
+9. **Keep it light.** The game is played on ordinary laptops. Draw with the instanced `Pool`s, do not allocate per frame in the render path, and keep expensive effects behind the quality setting (`QUALITY` in `src/client/settings.ts`: `detail` for ground detail, `fx` for moving effects and smoke, `shadows` for shadow maps). Low must stay as cheap as it is; compare `renderer.stats()` before and after a change to the renderer.
 10. **The default match is a 4v4** (`defaultSetup()` in `src/client/menu.ts`, eight seats in two teams in `server/room.ts`). Judge features and performance at that scale: eight players at the population cap.
 
 ## Recipes
@@ -63,7 +63,7 @@ Steps are in the order to make them. Numbers (stats, costs, rates) go in `src/si
 
 1. Add an entry to `UNITS` in `src/sim/defs.ts` (fields: `UnitDef`). `classes` decide which bonuses and technologies apply to it.
 2. Put its key in the `trains` list of a building in `BUILDINGS`. The train button, hotkey, cost and tooltip appear by themselves.
-3. Give it a model under the same key in `makeUnits()` in `src/client/render/models.ts`. This is not optional: without one the unit is simulated but not drawn, its icon is a two-letter placeholder, and `WorldRenderer.pick()` throws when the pointer is near it.
+3. Give it a model under the same key in `makeUnits()` in `src/client/render/models.ts`. This is not optional: without one the unit is simulated but not drawn, its icon is a two-letter placeholder, and `WorldRenderer.pick()` throws when the pointer is near it. Build the team-coloured pieces in a `new GeoBuilder(1)` and everything else in a plain `new GeoBuilder()`, and list them in `parts`; `makeUnits()` derives `rparts` (what the world draws) by itself.
 4. Teach the bots: `COMPOSITION` (and `LINE_TECHS` for an upgrade line) in `src/sim/ai.ts`, or they never train it.
 5. Add it to the counters text in `howToContent()` in `src/client/menu.ts`.
 6. Behaviour that is more than numbers goes in `src/sim/units.ts` or `combat.ts`. Check its match-ups with `scripts/arena.ts`.
@@ -71,7 +71,7 @@ Steps are in the order to make them. Numbers (stats, costs, rates) go in `src/si
 **Add a building**
 
 1. Add an entry to `BUILDINGS` in `defs.ts` (fields: `BuildingDef`). `menu` 0 puts it on the villagers' economy tab, 1 on the military tab, -1 makes it unbuildable. `dropoff`, `trains`, `techs`, `pop` and the attack fields switch on drop-off, production, research, housing and defensive fire.
-2. Give it a model under the same key in `makeBuildings()`.
+2. Give it a model under the same key in `makeBuildings()`: plain pieces in a `new GeoBuilder()`, team-coloured pieces (roofs, banners) in a `new GeoBuilder(1)`, then `done(key, b, t, height)`, which merges both into `BuildingModel.geo`. Pass a `chimney` point as the last argument if smoke should rise from it.
 3. Teach the bots: the "Buildings" section of `think()` in `ai.ts`.
 4. New behaviour goes in `updateBuilding()` in `src/sim/buildings.ts`. A tab holds at most 14 buildings (slot 14 is Back).
 

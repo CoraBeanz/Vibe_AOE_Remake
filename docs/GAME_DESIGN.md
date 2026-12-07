@@ -86,7 +86,8 @@ What makes fights more than arithmetic:
 - **Wind-up and reload.** A unit must stand still for a moment before its hit lands or its arrow leaves, then reload. Kiting works but costs damage; pulling a hurt unit back is worth doing.
 - **Real projectiles.** Arrows and stones fly to where the target was. A moving target can dodge. The Leading Shots technology makes archers and towers aim ahead, and is the researchable answer to dodging.
 - **Veterancy.** Units that kill earn ranks. Keeping veterans alive matters.
-- **Attack-move and queued orders** are the control verbs. Group moves keep a formation.
+- **Attack-move, patrol and queued orders** are the control verbs. Group moves keep a formation. A patrol is an attack-move to and fro between where the unit stood and a point, until the next order.
+- **Stances** decide how far a soldier goes after enemies it picks itself, and are the answer to being baited. *Aggressive*, the default, chases whatever comes into sight. *Defensive* fights what can be fought within a short leash of its post (or, on an attack-move or a patrol, of the spot where it left its route), lets the rest go and walks back. *Hold position* never takes a step: it hits what comes within reach or range. Attacked from beyond its leash, a defensive unit still answers, as far as the leash. A stance governs only what a unit does on its own: an order from the player always wins, and the stance is back in force when the order is done. Villagers have no stance. (`STANCE_*` in `src/sim/state.ts`; `acquire()`, `endAttack()` and `DEFENSIVE_LEASH` in `src/sim/units.ts`.)
 
 ## Factions
 
@@ -145,7 +146,7 @@ Two things bots do not do yet: they are not limited by fog of war (they read the
 | Reconnecting, pausing, spectating and bots in empty seats are built in. | Long team games among friends should not be lost to one dropped connection or one missing player. |
 | Simultaneous elimination is a draw. | The result is decided once per tick, by teams, so no side wins by update order. |
 
-Things that are missing rather than decided against (walls and gates, a market and tribute, stances and patrol, sheltering villagers in buildings, hunting, water units, faction-unique units, a cost for repairs) are listed in the roadmap.
+Things that are missing rather than decided against (walls and gates, a market and tribute, sheltering villagers in buildings, hunting, water units, faction-unique units, a cost for repairs) are listed in the roadmap.
 
 ## What the design avoids
 

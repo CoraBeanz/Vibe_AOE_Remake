@@ -14,11 +14,12 @@ Keep this file current. When work lands, move it to "Done" and delete whatever i
 | Economy | Four resources as map tiles, drop-off buildings, permanent farms, housing and a population cap, production queues, rally points. | `src/sim/units.ts`, `buildings.ts` |
 | Ages and content | Four ages, nine units, twelve buildings plus waystones, economy, unit-line and forge technologies, four factions on one roster. | `src/sim/defs.ts` |
 | Combat | Wind-up and reload, simulated projectiles, class bonuses and two armour types, splash, veterancy, attack-move, formation moves, queued orders. | `src/sim/combat.ts`, `units.ts`, `commands.ts` |
+| Unit control (R2) | Three stances per soldier (aggressive, defensive on a leash with a walk back to the post, hold position) and a patrol order, with command-card buttons that show the stance in force. | `STANCE_*` and `Entity.stance` in `src/sim/state.ts`, `acquire()`, `endAttack()` and `orderPatrol()` in `units.ts`, `stance` and `patrol` in `commands.ts`, `commandCard()` in `src/client/session.ts`, `tests/verbs.test.ts` |
 | Movement | Budgeted A*, shared group paths, path smoothing, unit separation, orders that always end. | `src/sim/path.ts`, `move.ts`, `step.ts` |
 | Maps | Three generated map types (open, dense forest, and a hybrid with wooded homes round an open centre), everything a player needs guaranteed reachable, team-aware start positions with sheltered and exposed seats, equal starting kits, waystones, automatic map size; property tests and a map viewer (R11). | `src/sim/mapgen.ts`, `tests/mapgen.test.ts`, `scripts/mapview.ts` |
 | Balance | Arena and ladder tools, a first pass over counters, pacing, factions and bot levels, and tests that pin the counter relations. | `scripts/arena.ts`, `scripts/ladder.ts`, `tests/balance.test.ts`, `docs/BALANCE.md` |
 | Bots | Four levels inside the simulation, acting only through commands. | `src/sim/ai.ts` |
-| Client | Procedural 3D models, instanced rendering, fog of war with remembered buildings, HUD with keyboard-grid command card, minimap, synthesised sound, quality settings, How to play. | `src/client` |
+| Client | Procedural 3D models, instanced rendering, fog of war with remembered buildings, HUD with keyboard-grid command card, minimap, synthesised sound, quality settings, How to play. A graphics pass inside the same frame budget: varied ground with tufts, flowers and stumps, water coloured by depth, cloud shadows, wind, chimney and battle smoke, scaffolds, rally flags, arrow trails and toppling deaths, with the moving effects compiled out on Low. | `src/client`, `src/client/render` |
 | Multiplayer | Rooms with codes, eight seats, teams, bots in seats, chat (all and allies), map signals to allies (Alt+click), pause, reconnect to the same seat, late spectators, hash checks with snapshot repair, input validation and rate limits. | `src/net`, `server`, `tests/net.test.ts` |
 | Hosting | Single-process server that also serves the client; a container image verified with the real game (also behind TLS); Render Blueprint, Fly.io config; hosting guide. | `server`, `Dockerfile`, `render.yaml`, `fly.toml`, `docs/HOSTING.md` |
 | Process | CI on pull requests and `main`: type check, tests, build, and an image check when image inputs change. Design research with sources. | `.github/workflows/ci.yml`, `.github/workflows/docker.yml`, `docs/DESIGN_RESEARCH.md` |
@@ -27,17 +28,17 @@ Parts of later recommendations that already exist: villagers per resource, the i
 
 ## In progress
 
-Nothing is in progress outside `main` as of 7 December 2026: pull requests 1 to 5 are merged. When you start an item from "Next", say so here so two people do not build it twice.
+As of 7 December 2026, pull requests 1 to 6 are merged. In progress: a second pass over the bots (`src/sim/ai.ts`: spending what they bank, clearer gaps between levels, allies that pick one target and help each other, conceding lost games), being checked in team games before it merges. When you start an item from "Next", say so here so two people do not build it twice.
 
 ## Next
 
 In rough order. Each is small enough to be one pull request or a short series.
 
-### 1. Stances, patrol and hold (R2), size S to M
+### 1. Stances and patrol, the rest (R2), size S
 
-- **What:** three stances per unit (aggressive, defensive on a leash, hold position) and a patrol order that attack-moves between points.
-- **Why:** they are the verbs for defending and for not being baited. Today an idle soldier always chases whatever comes into sight.
-- **Files:** a `stance` field on `Entity` (`state.ts`, `blankEntity()`, `hash.ts`); `stance` and `patrol` commands (`commands.ts`, `validateCommand()` in `protocol.ts`); a `patrol` order (`Order`, `updateUnit()`, `ORDER_CODE`); the scan and chase logic in `idle()` and `orderAttack()` in `units.ts`; buttons in `commandCard()` and symbols in `drawSymbols()`; `HOTKEYS`; bots should set stances on defenders (`ai.ts`).
+- **What:** bots that put the soldiers they leave at home on the defensive stance and patrol their own approaches; patrol routes with more than two points (Shift+click adds a waypoint); a line on the ground for the patrol route and a mark for the guard point of selected units; a stance for newly trained units, set on the building, so that reinforcements arrive the way the player wants them.
+- **Why:** the stances and the two-point patrol exist, but only people use them: bots never issue `stance` or `patrol`, so their defenders can still be baited. A patrol cannot follow a wall or go round a base, and nothing on the ground shows where a defensive unit will walk back to.
+- **Files:** the defence part of `think()` in `ai.ts`; the `patrol` variant of `Order` (`state.ts`), `orderPatrol()` in `units.ts` and `mixOrder` in `hash.ts` for waypoints; markers in `render/world.ts`; a default stance on production buildings (`buildings.ts`, a command, `commandCard()`).
 
 ### 2. Team kit: tribute, shouts, kinds of signal (R3), size S
 
@@ -113,6 +114,7 @@ Behaviour a player or host will notice.
 - **Fog of war is not secret.** Every client holds the full state, so a modified client, or a second tab watching as a spectator, sees everything.
 - **Conquest is the only victory condition,** so even team games can run long.
 - **Bots see the whole map.** Allied bots set out on a shared beat so their attacks arrive together, but they do not plan with each other or answer signals.
+- **Bots never change stance or patrol.** Their soldiers are always aggressive, so the defenders they leave at home can be baited.
 - **Late-game snapshots are large** (hundreds of kilobytes of JSON). Joining late, reconnecting or a desync repair may hitch on a slow machine.
 - **Repairing buildings is free.**
 - **No terrain blocks vision,** and nothing can hide in forest.
