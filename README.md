@@ -1,10 +1,76 @@
+<div align="center">
+
 # Hearthmarch
 
-*Working title. The repository name stays `Vibe_AOE_Remake`.*
+**An original 3D real-time strategy game that runs in the browser.**
 
-Hearthmarch is an original 3D real-time strategy game that runs in the browser. It is made in the spirit of the classic medieval "ages" strategy games: villagers and a four-resource economy, a race through four ages, armies with real counters and micro, and team games with friends. Everything in it (name, factions, maps, models, sounds) is its own. There are no art or audio files: models are built in code and sounds are synthesised.
+Villagers and a four-resource economy, a race through four ages,<br>
+armies with real counters and micro, and 4v4 team games with friends and bots.
 
-**Status:** early but playable. Single-player against bots and hosted multiplayer both work. See [What is in the game](#what-is-in-the-game) and [What is next](#what-is-next).
+[Play it](#play-it) · [The game](#the-game) · [Controls](#controls) · [Develop](#develop) · [Documentation](#documentation)
+
+[![CI](https://github.com/CoraBeanz/Vibe_AOE_Remake/actions/workflows/ci.yml/badge.svg)](https://github.com/CoraBeanz/Vibe_AOE_Remake/actions/workflows/ci.yml)
+
+<img src="docs/images/hero.jpg" alt="Four armies meet outside a town: archers, spearmen, cavalry and siege engines of two teams in a 4v4" width="100%">
+
+<sub>A 4v4, half an hour in. Every picture on this page was taken from a real match played by the game's own bots.</sub>
+
+</div>
+
+Hearthmarch is made in the spirit of the classic medieval "ages" strategy games, and everything in it is its own: the name, the factions, the maps, the models and the sounds. It ships no art or audio files at all. Models are built in code, icons are rendered from the models and sound is synthesised, so the game is a small download that runs on an ordinary laptop.
+
+> **Status:** early and playable. Skirmish against bots and hosted multiplayer for up to eight players both work. *Hearthmarch* is a working title; the repository keeps the name `Vibe_AOE_Remake`.
+
+## The game
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/town.jpg" alt="A town in the Citadel Age with the Great Hall selected: houses, farms, villagers at work, the resource bar, the minimap and the command card"></td>
+    <td width="50%"><img src="docs/images/battle.jpg" alt="The player's army selected in the middle of a battle beside an allied town, with health bars, the selection panel and the command card"></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>Grow a town.</b> Villagers gather food, wood, gold and stone and carry them home. Houses raise the population limit, farms never run out, and four ages (Hearth, Banner, Citadel, Crown) unlock buildings, units and upgrades.</td>
+    <td valign="top"><b>Fight with your hands.</b> Every attack has a wind-up and a reload, and arrows and stones are real projectiles that can be dodged. Spears beat cavalry, cavalry beats archers, archers beat slow infantry, siege beats buildings.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/siege.jpg" alt="An army with rams storms the edge of an enemy town, past a Waystone"></td>
+    <td><img src="docs/images/lobby.jpg" alt="A multiplayer room: a five-letter code, eight seats in two teams, match settings and chat"></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>Take a town, or hold one.</b> Rams and catapults bring buildings down. Palisades, stone walls and gates keep an army out until it breaks in. Waystones pay gold and give sight to whoever holds them.</td>
+    <td valign="top"><b>Play with friends.</b> Open a room, share its five-letter code or link, and fill the empty seats with bots of four levels. Up to eight players in two teams, with chat, pause, reconnecting and spectators.</td>
+  </tr>
+</table>
+
+### Three maps
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/images/map-steppe.jpg" alt="Highgrass Steppe: open grassland with scattered woods, ore, a pond and two Waystones in front of a town"></td>
+    <td width="33%"><img src="docs/images/map-gloamwood.jpg" alt="Gloamwood: narrow trails through dense forest in front of a town"></td>
+    <td width="33%"><img src="docs/images/map-marchwood.jpg" alt="Marchwood: a town behind a belt of forest, with open land rich in gold beyond it"></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>Highgrass Steppe.</b> Wide open grassland with scattered woods. Nowhere to hide: scout early, raid often.</td>
+    <td valign="top"><b>Gloamwood.</b> An ancient forest cut by narrow trails. Hold the chokepoints, or chop a new way through.</td>
+    <td valign="top"><b>Marchwood.</b> Homes hidden in deep forest around an open heartland rich in gold and Waystones.</td>
+  </tr>
+</table>
+
+Teammates start side by side, and every player gets the same starting resources.
+
+### What is in it
+
+- **Economy:** villagers gather food, wood, gold and stone and carry them to drop-off buildings; houses raise the population limit; farms never run out.
+- **Four ages:** Hearth, Banner, Citadel and Crown, each unlocking buildings, units and upgrades.
+- **Combat with micro:** every attack has a wind-up and a reload, arrows and stones are real projectiles that can be dodged, and units earn ranks for kills. Stances, patrol, attack-move and control groups are all there.
+- **Four factions** on one shared, readable unit roster: Valemark, Thornwood Clans, Solari League and Stormriders.
+- **Walls and gates:** palisades from the first age, stone walls and gates from the second. Drag to lay a line; your team walks through your gates and enemies do not; armies break in where a wall is in their way.
+- **Waystones:** standing stones that give gold and vision to whoever holds them.
+- **Market and tribute:** sell food, wood and stone for gold or buy them back on one price list the whole match shares and every trade moves; send resources to an ally for a fee.
+- **Ways to win:** conquest, and two endings a match can switch on: Concord (hold most Waystones through a countdown that everyone sees) and a time limit decided on score.
+- **Bots** at four levels (Easy, Medium, Hard, Brutal). They act only through the same commands a player has and get no free resources. From Medium up they pick one enemy as a team, come to an ally's aid, trade at the Market and resign a lost game.
+- **Multiplayer:** rooms, teams, chat, pause, reconnect, spectators. One deterministic simulation runs on every player's machine and on the server, which compares them and repairs a client that drifts.
 
 ## Play it
 
@@ -20,6 +86,8 @@ npm start
 
 Then open <http://localhost:8787>. **Skirmish** starts a game against bots (the default is a 4v4 with three allied bots). **Multiplayer** opens a room with a five-letter code.
 
+<p align="center"><img src="docs/images/skirmish.jpg" alt="The skirmish setup screen: eight seats with factions and teams, three maps, starting resources, population cap and the optional endings" width="80%"></p>
+
 ### Play with friends
 
 - **Same network (LAN):** one person runs the commands above; everyone else opens `http://<that computer's IP address>:8787` and joins the room by its code or link.
@@ -28,6 +96,13 @@ Then open <http://localhost:8787>. **Skirmish** starts a game against bots (the 
 Up to eight players per room, with bots filling empty seats. A dropped player can rejoin the same seat, and late arrivals can watch.
 
 ## Controls
+
+Left click selects, right click gives the order that fits what is under the pointer, and the command card is laid out like the left side of the keyboard. The full guide is in the game under **How to play**.
+
+<details>
+<summary><b>Every control</b></summary>
+
+<br>
 
 | Input | Action |
 |---|---|
@@ -54,21 +129,7 @@ Up to eight players per room, with bots filling empty seats. A dropped player ca
 | Enter, Shift+Enter | Chat with everyone / with allies (multiplayer) |
 | Alt+click, or N | Signal the spot under the pointer to your allies (multiplayer) |
 
-The full guide is in the game under **How to play**.
-
-## What is in the game
-
-- **Economy:** villagers gather food, wood, gold and stone and carry them to drop-off buildings; houses raise the population limit; farms never run out.
-- **Four ages:** Hearth, Banner, Citadel and Crown, each unlocking buildings, units and upgrades.
-- **Combat with micro:** every attack has a wind-up and a reload, arrows and stones are real projectiles that can be dodged, and units earn ranks for kills. Spears beat cavalry, cavalry beats archers, archers beat slow infantry, siege beats buildings.
-- **Four factions** on one shared, readable unit roster: Valemark, Thornwood Clans, Solari League and Stormriders.
-- **Maps:** Highgrass Steppe (open grassland), Gloamwood (dense forest with trails and chokepoints) and Marchwood (wooded homes round an open heartland). Teammates start side by side and every player gets the same starting resources.
-- **Walls and gates:** palisades from the first age, stone walls and gates from the second. Drag to lay a line; your team walks through your gates and enemies do not; armies break in where a wall is in their way.
-- **Waystones:** standing stones that give gold and vision to whoever holds them.
-- **Market and tribute:** sell food, wood and stone for gold or buy them back on one price list the whole match shares and every trade moves; send resources to an ally for a fee.
-- **Ways to win:** conquest, and two endings a match can switch on: Concord (hold most Waystones through a countdown that everyone sees) and a time limit decided on score.
-- **Bots** at four levels (Easy, Medium, Hard, Brutal). They act only through the same commands a player has and get no free resources. From Medium up they pick one enemy as a team, come to an ally's aid, trade at the Market and resign a lost game.
-- **Multiplayer:** rooms, teams, chat, pause, reconnect, spectators.
+</details>
 
 ## Develop
 
@@ -98,8 +159,8 @@ Handy URLs while developing (on the dev client):
 | `src/net/` | The driver interface, the local (single-player) driver, the network driver and the wire protocol. |
 | `server/` | The game server: static files, rooms, authoritative simulation, WebSocket. |
 | `tests/` | Vitest suites: simulation, regressions, networking, balance, map generation, and one per feature (stances, endings, market, walls). |
-| `scripts/` | Development tools (`dev.mjs`, `bench.ts`) and balance tools. |
-| `docs/` | Architecture, game design, roadmap, contributing, hosting, balance and design research. |
+| `scripts/` | Development tools (`dev.mjs`, `bench.ts`), balance tools, and `screenshots.cjs`, which retakes the pictures on this page from bot games. |
+| `docs/` | Architecture, game design, roadmap, contributing, hosting, balance and design research; `docs/images/` holds the pictures. |
 
 ### Two rules that matter most
 
@@ -123,4 +184,4 @@ The full set of rules, with reasons, is in [CLAUDE.md](CLAUDE.md#hard-rules) and
 
 ## What is next
 
-Bots that wall, hold a Concord countdown and use stances; an auto-spawn battle mode; then campaigns and a map set in space, with more new mechanics from [docs/DESIGN_RESEARCH.md](docs/DESIGN_RESEARCH.md). [docs/ROADMAP.md](docs/ROADMAP.md) has the full list with sizes and the files each item touches.
+Keepfall, a battle mode without an economy in which keeps muster soldiers by themselves (its rules are in, its bots and screens are being built); a bot that holds the seat of a player who drops out; bots that wall, fight over a Concord countdown and use stances; then campaigns and a map set in space, with more new mechanics from [docs/DESIGN_RESEARCH.md](docs/DESIGN_RESEARCH.md). [docs/ROADMAP.md](docs/ROADMAP.md) has the full list with sizes and the files each item touches.
