@@ -261,3 +261,16 @@ Both are off by default and no bot plays for either, so there is nothing to bala
 3. Re-run the same command line and the neighbouring cells of the matrix: fixing one match-up usually moves two others.
 4. Run `npx vitest run tests/balance.test.ts`. If a relation you meant to change is pinned there, change the test in the same commit and say why.
 5. Add a line to this document: what was wrong, the evidence, the change, the result.
+
+## Keepfall: first pass
+
+**Method.** Bot games only, with `mode=keepfall` on `scripts/bench.ts` and `scripts/ladder.ts` (the ladder then reports, per game, the minute the first keep fell and the first player was out, keeps razed and raised by side, and the most soldiers a side had at once). The bots are those of `src/sim/ai_keepfall.ts`; no `KEEPFALL_*` number and nothing of the keep was changed in this pass. Short runs only (four to twelve games); a ladder in which both sides have the same level and the same factions plays each map twice with the seats swapped, and those two games are the same game mirrored, so a six-game 4v4 ladder of Hard bots is three distinct games.
+
+**Findings.**
+
+- **Levels.** Hard beat Medium and Medium beat Easy in three or four games of four in 1v1 and 2v2, and Hard beat Medium in a 4v4 bench game. Brutal is not clearly better than Hard (one to three and three to three in small samples): its archers' hit-and-run and its recall matter little when soldiers cost nothing.
+- **Pacing in 4v4 between Hard bots.** Every game ended by conquest, in 22 to 35 minutes, longer than the 15 to 25 aimed at. Nobody was out before minute 13 and the first keep fell between minutes 13 and 19, well after rams arrive with the Citadel Age: a keep defended by its whole team, whose soldiers are mustered at its door, holds against anything but a clearly stronger force. In 1v1 and 2v2 games last 12 to 25 minutes.
+- **The snowball.** In all but one game one side razed every keep and the other none. Once a team wins the field, its kills bring the ages sooner, it takes the waystones (each one a faster muster), and the first keep it razes puts a player out for good while the razer gains a second keep and the room for as many soldiers again. Making the bots defend better (waiting under the keep instead of going out one by one into a stronger force, keeping to their own side while weaker, coming home for rams) turned many games around in the field but not after the first keep fell. This looks like a matter of the rules rather than of the bots. Worth trying, one at a time: a second keep for every player at the start, so that losing one is a setback and not the end; spoils that pay less than a keep; or fewer waystones' worth of pace (`KEEPFALL_WAYSTONE_PCT`).
+- **Factions.** A twelve-game 2v2 ladder of Hard bots with different factions on the two sides (`fa=cycle fb=cycle`) had Valemark win 9 of 12 and Stormriders 8 of 12, Thornwood 4 and Solari 3: too few games to judge, but the order is the one to watch in the full ladder (infantry and cavalry bonuses may count for more when soldiers cost nothing but time).
+
+**Next.** Run the full ladders on GitHub (`scripts/ladder-request.txt`): `teams=4v4 mode=keepfall games=12 minutes=50`, the same with `a=3 b=2` and with `a=2 b=1`, `teams=1v1 mode=keepfall a=3 b=2 games=12`, and `teams=2v2 mode=keepfall fa=cycle fb=cycle games=24`.

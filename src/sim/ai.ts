@@ -138,6 +138,20 @@ export interface AIState {
   focus: number;
   /** Tick since which the game has looked lost (0 = it does not); see Level.concede. */
   lost: number;
+  /** Keepfall only: the memory of thinkKeepfall() (ai_keepfall.ts), created there on its first decision. */
+  kf?: {
+    /** The enemy keep the current siege wave is going for (0 = none). */
+    tgt: number;
+    /** The waystone the army is going for (0 = none). */
+    ws: number;
+    /** No siege wave sets out before this tick (after a wave pulled back). */
+    back: number;
+    /** Where the army was last sent, so an order is repeated only when the point moves. */
+    px: number;
+    py: number;
+    /** Tick of the last decision at which the bot was ready to besiege a keep; its allies read it to set out together. */
+    rdy: number;
+  };
 }
 
 /** An attack that has dragged on this long (ticks) commits more: the army target grows as after a lost wave. */
@@ -162,9 +176,9 @@ const ORPHAN_LIMIT = 4;
 /** How long (ticks) a failed search for a resource is trusted before looking again. */
 const NO_RES_TICKS = 300;
 /** Bots with allies only set out on this beat (ticks), so a team's waves leave together instead of trickling in. */
-const TEAM_BEAT = 1800;
+export const TEAM_BEAT = 1800;
 /** The team's target is looked at again in the last ticks before each beat, so everyone sets out knowing it. */
-const FOCUS_WINDOW = 200;
+export const FOCUS_WINDOW = 200;
 /** A bot that concedes does so no earlier than this tick (25 minutes) ... */
 const CONCEDE_AFTER = 30000;
 /** ... and only after the game has looked lost for this long (8 minutes) without a break. */
