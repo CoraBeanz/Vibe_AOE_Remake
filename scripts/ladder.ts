@@ -27,6 +27,10 @@
 //   wilds=0            no great beast (the default is a match with one, as the menus have it). With the beast every
 //                      game also reports its fights: who began each, how long it took, what it cost, who was paid;
 //                      and the summary has the falls of a game one by one, since the beast comes back tougher
+//   beastpay=0         an experiment, not a way to play: a kill of the great beast pays nothing (the food and
+//                      gold are taken back in the tick they are paid, and the boon is not given), while the bots
+//                      go for it as before. Against the same line without it, this says what the reward does to
+//                      a match: the two play the same game up to the first fall
 //   quiet=1            print only the summary
 //
 // Example: is Hard clearly better than Medium?
@@ -35,7 +39,8 @@
 //   npx tsx scripts/ladder.ts teams=4v4 mode=keepfall games=4 shard=0/2
 import { appendFileSync, readFileSync } from 'node:fs';
 import {
-  AGE_NAMES, AI_NAMES, createGame, defaultConfig, FACTION_KEYS, hashState, K_UNIT, MAP_TYPES, step, teamScores, WILD, WON_BY_CONCORD, WON_BY_TIME,
+  AGE_NAMES, AI_NAMES, beastBounty, createGame, defaultConfig, FACTION_KEYS, FOOD, GOLD, hashState, K_UNIT, MAP_TYPES, step, teamScores, WILD, WON_BY_CONCORD,
+  WON_BY_TIME,
 } from '../src/sim';
 
 const opt: Record<string, string> = {};
@@ -58,6 +63,8 @@ const swap = (opt.swap ?? '1') === '1';
 const [shardI, shardN] = (opt.shard ?? '0/1').split('/').map(Number);
 const quiet = opt.quiet === '1';
 const keepfall = opt.mode === 'keepfall';
+/** beastpay=0: a kill of the great beast pays nothing (an experiment: what does the reward do to a match?). */
+const beastPay = opt.beastpay !== '0';
 
 interface SideStats {
   ages: (number | null)[]; // minutes at which the side's first player reached age 1, 2, 3
@@ -220,6 +227,18 @@ function play(g: number): GameResult {
           fight.end = ev.what === 'slain' ? 'slain' : 'left';
           if (ev.what === 'slain') fight.side = ev.team >= 0 ? order[ev.team] : '-';
           fight = null;
+        }
+        if (!beastPay && ev.what === 'slain' && ev.team >= 0) {
+          // The reward was paid in this tick, after the bots had their turn: take it back before anyone spends it.
+          const pay = beastBounty(s.beast.slain - 1);
+          for (const p of s.players) {
+            if (p.team !== ev.team || p.defeated) continue;
+            p.res[FOOD] = Math.max(0, p.res[FOOD] - pay);
+            p.res[GOLD] = Math.max(0, p.res[GOLD] - pay);
+            p.score.gathered[FOOD] -= pay;
+            p.score.gathered[GOLD] -= pay;
+          }
+          s.beast.boon = -1;
         }
       } else if (fight && ev.t === 'death' && ev.k === K_UNIT && ev.by === WILD && ev.owner >= 0) fight.killed[sideOf[ev.owner]]++;
       if (ev.t === 'waystone' && ev.owner < 0) loss = { tick: s.tick, id: ev.id, prev: ev.prev };
@@ -414,6 +433,7 @@ if (withBeast.length) {
       const b = r.beast!.filter((f) => f.end === 'slain' && f.side === 'B').length;
       return a === b ? '' : a > b ? 'A' : 'B';
     };
+    if (!beastPay) console.log('   beastpay=0: in these games a kill paid nothing, and the bots went for it as if it did');
     console.log(`   of the ${told.length} decided games in which it fell, the side that slew it first won ${told.filter((r) => firstTo(r) === r.winner).length}, and the side that slew it more often won ${told.filter((r) => more(r) === r.winner).length} of ${told.filter((r) => more(r) !== '').length}`);
   }
 }

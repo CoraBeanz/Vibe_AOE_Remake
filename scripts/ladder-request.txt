@@ -5,10 +5,14 @@
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
 # The great beast after its first balance pass (docs/BALANCE.md, "The great beast: bots, ladders and the first
-# balance pass"). The second round left one question: with the tougher beast that pays more every time, do matches
-# take longer or end less often inside the hour? The same games with the beast and without it, on seeds that no
-# earlier ladder used, in the size where the second round hinted at it and in the default one.
-teams=2v2 a=3 b=3 games=32 seed=1350 fa=cycle fb=cycle
-teams=2v2 a=3 b=3 games=32 seed=1350 fa=cycle fb=cycle wilds=0
-teams=4v4 a=3 b=3 games=24 seed=1250 fa=cycle fb=cycle
-teams=4v4 a=3 b=3 games=24 seed=1250 fa=cycle fb=cycle wilds=0
+# balance pass"). The third round answered one question (matches are not longer with the beast) and raised another:
+# in small matches the side that slays the beast first goes on to win far more often than not. Is that the reward
+# deciding the match, or does the beast only go to the side that was winning anyway? The same games again with a
+# kill that pays nothing (beastpay=0: the bots still go for it), which are the same games up to the first fall.
+teams=2v2 a=3 b=3 games=32 seed=1350 fa=cycle fb=cycle beastpay=0
+teams=4v4 a=3 b=3 games=24 seed=1250 fa=cycle fb=cycle beastpay=0
+# And the two sizes the third round did not play, each with the reward and without it.
+teams=1v1 a=3 b=3 games=32 seed=1450 fa=cycle fb=cycle
+teams=1v1 a=3 b=3 games=32 seed=1450 fa=cycle fb=cycle beastpay=0
+teams=3v3 a=3 b=3 games=24 seed=1750 fa=cycle fb=cycle
+teams=3v3 a=3 b=3 games=24 seed=1750 fa=cycle fb=cycle beastpay=0
