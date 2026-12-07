@@ -363,6 +363,19 @@ function makeBuildings(): Record<string, BuildingModel> {
     done('cairn', b, t, 2.4);
     out.cairn.turns = true;
   }
+  // PLACEHOLDERS: the den of a guarded camp (2x2) and a stone of its ring (1x1), until they have models of their own.
+  {
+    const b = new GeoBuilder();
+    const t = new GeoBuilder(1);
+    b.cyl(0.9, 1.0, 0.9, 0, 0.45, 0, C.stoneDark, 8);
+    done('den', b, t, 1.2);
+  }
+  {
+    const b = new GeoBuilder();
+    const t = new GeoBuilder(1);
+    b.box(0.5, 0.9, 0.4, 0, 0.45, 0, C.stone);
+    done('denstone', b, t, 1.1);
+  }
   return out;
 }
 

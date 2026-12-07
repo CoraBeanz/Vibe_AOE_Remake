@@ -1510,5 +1510,7 @@ export function makeFigures(): Record<string, Figure> {
     ram: ram(),
     catapult: catapult(),
     cairnback: cairnback(),
+    // PLACEHOLDER: a guard of a camp is drawn as the great beast until it has a figure of its own.
+    cairnling: cairnback(),
   };
 }
