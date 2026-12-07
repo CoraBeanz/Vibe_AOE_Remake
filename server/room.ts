@@ -748,6 +748,8 @@ export class Room {
       startRes: this.cfg.startRes,
       popCap: this.cfg.popCap,
       reveal: this.cfg.reveal,
+      concord: this.cfg.concord,
+      timeLimit: this.cfg.timeLimit,
     };
     let state: GameState;
     try {

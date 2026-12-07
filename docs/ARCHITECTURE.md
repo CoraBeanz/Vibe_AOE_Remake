@@ -81,18 +81,20 @@ Everything is in one `GameState` object (`src/sim/state.ts`):
 | Field | Contents |
 |---|---|
 | `tick`, `seed`, `nextId` | Tick counter, random number generator state, next entity id. |
-| `config` | The `GameConfig` the match was created from (seed, map type and size, player setups, starting resources, population cap, reveal). Never changes. |
+| `config` | The `GameConfig` the match was created from (seed, map type and size, player setups, starting resources, population cap, reveal, and the optional Concord countdown and time limit). Never changes. |
 | `map` | `GameMap`: size, `terrain` (a `T_*` per tile), `resT` (resource node kind per tile, `RT_*`), `resA` (amount left per tile), `starts`. Tile index is `ty * w + tx`. |
 | `players` | `Player[]`: stockpile `res`, `pop`, `popCap`, `age`, `techs`, `researching`, `defeated`, `score`, and `aiState` (a bot's memory). |
 | `ents` | `Entity[]`: every unit and building, in creation order. One interface for both; `k` is `K_UNIT` or `K_BUILDING`. |
 | `projs` | `Projectile[]` in flight. |
+| `market` | The match's one price list: the gold price of a lot of each resource, by resource index (0 for gold, which is not traded). Plain numbers, hashed and carried by snapshots; a snapshot from before the Market existed is given the starting prices. |
 | `events` | `SimEvent[]` produced by the last tick, for the client's effects, sounds and alerts. Cleared at the start of each tick; the simulation never reads it. |
 | `winner` | Winning team id; -1 while the match runs; -2 for a draw. |
+| `wonBy`, `concord` | How the match was won (`WON_BY_CONQUEST`, `WON_BY_CONCORD`, `WON_BY_TIME`), and the running Concord countdown: the team that holds most waystones (-1 for none) and the tick it began. |
 | `rt` | `Runtime`: everything derived. See below. |
 
 Useful `Entity` fields. Units: `order` (the current `Order`, or null) and `queue` (orders added with Shift); `path` (flat list of waypoints), `pi` (index into it), `pw` and `pwT` (waiting for path budget, and since when); `wind` and `cd` (wind-up and reload, in ticks); `carry` and `carryT` (amount and resource carried); `px`, `py`, `vx`, `vy` (position before this tick and real movement over the last one); `kills`, `rank`; `stance` (how far a soldier goes after enemies on its own) and `gx`, `gy` (the guard point a defensive unit walks back to, `gx` below 0 when it has none). Buildings: `tx`, `ty`, `size` (footprint), `built`, `bp` (build progress), `solid` (blocks movement), `q` (production and research queue), `rx`, `ry`, `rTile`, `rId` (rally point), `wk` (a farm's worker), `cap`, `capBy` (waystone capture). Read the comments on `Entity` before adding a field.
 
-`rt` (`Runtime`) holds what can be rebuilt from the rest: `byId` (id to entity), `block` (blocking bits per tile: `B_TERRAIN`, `B_RES`, `B_BUILDING`), `bgrid` (building id per tile, including walkable ones), `regions` (connected walkable regions), `pf` (the pathfinder), `cells` (spatial hash of entities, `CELL` tiles square, rebuilt every tick), `stats` (resolved stats per player), `teams`, and per-tick scratch (`pathBudget`, `shared`, `defeats`). `rt.errors` and `rt.lastError` are diagnostics. `initRuntime()` builds all of it; `serializeState()` leaves it out.
+`rt` (`Runtime`) holds what can be rebuilt from the rest: `byId` (id to entity), `block` (blocking bits per tile: `B_TERRAIN`, `B_RES`, `B_BUILDING`), `bgrid` (building id per tile, including walkable ones), `regions` (connected walkable regions), `tblock` and `tregions` (the same two as a team with gates of its own sees them, see "Walls, gates and the grid of a team"), `tgates` and `walls` (counts of solid gates per team and of solid wall segments), `pf` (the pathfinder), `cells` (spatial hash of entities, `CELL` tiles square, rebuilt every tick), `stats` (resolved stats per player), `teams`, and per-tick scratch (`pathBudget`, `shared`, `defeats`). `rt.errors` and `rt.lastError` are diagnostics. `initRuntime()` builds all of it; `serializeState()` leaves it out.
 
 A match is created by `createGame(config)` in `src/sim/game.ts`: `normalizeConfig()` (turns any input into a playable config and never throws), `generateMap()`, players, `initRuntime()`, neutral waystones, and for each player a finished Great Hall, `START_VILLAGERS` villagers and one Outrider.
 
@@ -101,7 +103,7 @@ A match is created by `createGame(config)` in `src/sim/game.ts`: `normalizeConfi
 `step(state, commands)` in `src/sim/step.ts` is the only function that advances the game. `TICK_RATE` (`src/sim/constants.ts`) is 20 ticks a second. In order:
 
 1. Clear `events`, increment `tick`, reset the per-tick scratch in `rt`.
-2. `buildSpatial()`: rebuild the spatial hash, in entity order.
+2. `buildSpatial()`: rebuild the spatial hash, in entity order. Then `updateMarket()` (`src/sim/market.ts`) lets the market prices drift a point towards their starting values, on its interval.
 3. Apply each command with `applyCommand()`, inside a try/catch that counts failures in `rt.errors`.
 4. `updateAI()` (`src/sim/ai.ts`), unless the match is decided.
 5. For every unit, record how far it really moved last tick (`vx`, `vy`) and its position before this tick (`px`, `py`).
@@ -111,7 +113,8 @@ A match is created by `createGame(config)` in `src/sim/game.ts`: `normalizeConfi
 9. `separate()`: soft collision between units.
 10. `updateProjectiles()` (`src/sim/combat.ts`).
 11. `decideWinner()`, if any player was defeated this tick. Deciding once, after everything has acted, is what makes two sides losing their last building in the same tick a draw.
-12. Remove dead entities from `ents` and `rt.byId`.
+12. `updateVictory()` (`src/sim/victory.ts`), unless the match is decided: the Concord countdown and the time limit, in matches that have them.
+13. Remove dead entities from `ents` and `rt.byId`.
 
 Entities spawned during a tick are not updated until the next one (the loops stop at the entity count taken before step 5).
 
@@ -126,6 +129,7 @@ Entities spawned during a tick are not updated until the next one (the loops sto
 | `gather` | Gather from a resource tile; a group spreads over nearby tiles of the same kind. |
 | `farm` | Work a farm. |
 | `build` | Pay for and place a foundation, and send the units to build it. |
+| `wall` | Lay a line of palisade or stone wall between two tiles: one foundation on every tile of `wallLine()` that can take one, `WALL_MAX` at most, paid for one by one while the player can afford them. The builders share the line out. A gate is not laid as a line: it is placed with `build`, where it may also replace a finished segment of the player's own. |
 | `assist` | Help build an existing foundation, or repair a building. |
 | `stop` | Drop all orders. |
 | `patrol` | Attack-move to and fro between where each unit stands and a point, until another order replaces it. Formation slots as for `move`; villagers are left out. |
@@ -134,6 +138,8 @@ Entities spawned during a tick are not updated until the next one (the loops sto
 | `research` | Queue a technology at a building. |
 | `cancel` | Remove one item from a building's queue, with a refund. |
 | `rally` | Set the rally point of buildings: a point, a resource tile or an own entity. |
+| `trade` | Sell lots of food, wood or stone for gold at one of the player's finished Markets, or buy them (`buy`); `n` is the number of lots, up to `MARKET_MAX_LOTS`. Each lot moves the shared price a step, and the lots stop at what the player can pay. |
+| `tribute` | Send a round amount of one resource to a living ally. Needs a finished Market; `TRIBUTE_FEE_PCT` of it is lost on the way. Emits a `tribute` event. |
 | `delete` | Destroy own units or buildings. An untouched foundation is refunded in full, a started one in proportion to what is unbuilt. |
 | `resign` | Give up: the player is defeated. |
 
@@ -166,7 +172,7 @@ What checks this:
 
 `serializeState()` (`src/sim/serialize.ts`) writes the state as JSON without `rt`; the three typed arrays in `map` are base64 strings (`resA` low byte first, on any machine). `deserializeState()` parses it and calls `initRuntime()`. The server sends this string at match start, to late joiners, on reconnect and to repair a desync, so a restored game must continue bit for bit like the original.
 
-`hashState()` (`src/sim/hash.ts`) is a cheap 32-bit hash that every peer computes every `HASH_EVERY` ticks. It covers the tick, seed, next id, winner, each player's resources, population, age, technologies, research in progress, score and bot memory, every entity field that affects behaviour (orders and queues included), projectiles, and the resource amounts left on the map. It leaves out what never changes after `createGame()` (config, terrain, player setup), `rt`, the event list, and path waypoints. The header of `hash.ts` explains each exclusion. When you add state, ask whether two peers could differ only in that field; if so, add it to the hash, and extend the test "the state hash sees every part of the state a divergence could hide in".
+`hashState()` (`src/sim/hash.ts`) is a cheap 32-bit hash that every peer computes every `HASH_EVERY` ticks. It covers the tick, seed, next id, winner, how the match was won, the Concord countdown, each player's resources, population, age, technologies, research in progress, score and bot memory, every entity field that affects behaviour (orders and queues included), projectiles, and the resource amounts left on the map. It leaves out what never changes after `createGame()` (config, terrain, player setup), `rt`, the event list, and path waypoints. The header of `hash.ts` explains each exclusion. When you add state, ask whether two peers could differ only in that field; if so, add it to the hash, and extend the test "the state hash sees every part of the state a divergence could hide in".
 
 ## Game data and stats
 
@@ -178,7 +184,7 @@ What checks this:
 
 Files: `src/sim/path.ts` (A*), `src/sim/move.ts` (requesting and following paths), `separate()` in `step.ts`, `formationMove()` in `commands.ts`, and the stuck handling in `units.ts`.
 
-- **Grid.** Paths are searched on the tile grid using `rt.block`. `Pathfinder.find()` is A* over eight directions with integer costs and no cutting of blocked corners. It accepts a goal rectangle, so a unit can path to "any free tile touching this building". At its node limit it returns the path to the closest node it reached.
+- **Grid.** Paths are searched on the tile grid: `rt.block`, or the grid of the unit's own team once that team has a gate (below). `Pathfinder.find()` is A* over eight directions with integer costs and no cutting of blocked corners. It accepts a goal rectangle, so a unit can path to "any free tile touching this building". At its node limit it returns the path to the closest node it reached.
 - **Smoothing.** `smoothPath()` removes waypoints that a unit can skip in a straight line (`lineClear()` checks a line with thickness).
 - **Unreachable goals.** `ensureRegions()` labels connected walkable regions (recomputed lazily when blocking changes). If a goal is blocked or in another region, `pathToPoint()` aims for the nearest reachable free tile (`nearestFreeTile()`), so orders onto trees or across water still end somewhere sensible.
 - **Budget.** All units share `PATH_BUDGET` search nodes per tick. A unit that finds the budget spent sets `pw` and waits; waiting units are served first on later ticks, oldest first. This bounds the worst tick when hundreds of units are ordered at once.
@@ -187,17 +193,29 @@ Files: `src/sim/path.ts` (A*), `src/sim/move.ts` (requesting and following paths
 - **Separation.** `separate()` pushes overlapping units apart, capped per tick. Units in a wind-up hold their ground. Two walkers meeting head-on each step to their own right. Working villagers (gathering, farming, building) pass through each other and through idle units of their own player, so resource lines and parked armies never jam the economy.
 - **Buildings.** `setBuildingTiles()` marks a footprint in `bgrid` at once (nothing else can be placed there) but in `block` only when the building becomes solid: `solidify()` runs when construction passes `SOLID_AT` and moves any unit standing inside to the edge. Farms are `walkable` and never block.
 
+### Walls, gates and the grid of a team
+
+Palisades, stone walls and gates are ordinary one-tile buildings with `wall: true` in their definition (`gate: true` as well for a gate). Everything above applies to them. What is new is that a gate blocks some players and not others, so "is this tile blocked?" depends on who asks.
+
+- **Two kinds of grid.** `rt.block` is the map as someone with no gates sees it: every gate is shut. A team that owns at least one solid gate also has a grid of its own, `rt.tblock[team]`, kept equal to `rt.block` except that the team's gates are open. `setBuildingTiles()` and `removeResource()` keep all grids in step. A team's grid is dropped again with its last gate, so whether a team has one depends only on the plain state: a peer that joins from a snapshot (`rebuildBlock()` makes the grids again in entity order) and a peer that has played from the start hold the same grids and share paths alike.
+- **Asking.** `viewTeam(state, owner)` returns the team to ask about, or -1 for the common grid; `blockFor(state, team)`, `blockedAt(state, x, y, team)`, `ensureRegions(state, team)` and `nearestFreeTile(..., team)` take it. Everything that moves a unit asks for the unit's own team: the path searches in `move.ts` (a shared path records the grid it was found on, `SharedPath.tv`, and is followed only by units of that grid), `stepAlongPath()`, `separate()`, `formationMove()`, the step out of a blocked tile in `idle()` and `findResourceNear()`. Region ids of two grids must never be compared with each other.
+- **What still uses the common grid.** Placement (`canPlace()`), where trained units appear (`spawnAtBuilding()`), and the bots' search for building sites. All gates shut is the safe reading there: nothing is placed or spawned on a gate.
+- **Cost.** A match without gates pays one null check per lookup. With gates, each team that has one keeps one more grid of a byte per tile and its own regions, filled on demand.
+- **Gates.** `solidify()` leaves units of the gate's own team where they stand and puts everyone else outside. A destroyed gate opens the tile for everybody.
+- **Laying a line.** `wallLine()` in `commands.ts` turns two tiles into the tiles of the line. Each tile shares an edge with the one before it, so a diagonal is a staircase: units cannot walk between two blocked tiles that touch only at a corner, but `separate()` could push them through. The client previews a line with the same function. After finishing a segment a builder goes on to the nearest unfinished one of its player (`nextWallSite()`), which is how a line longer than an order queue gets built.
+
 ## Combat
 
 Files: `src/sim/combat.ts`, the attack order in `src/sim/units.ts`, defensive fire in `src/sim/buildings.ts`.
 
 - **Targets.** `canAttack()` allows enemies only, never invulnerable buildings; units with `onlyBuildings` may hit only buildings and siege units. `findTarget()` searches the spatial hash and prefers units to buildings. Idle military units look for targets within their line of sight on a short interval, and retaliate when hit. Villagers do neither. Units on an attack-move or a patrol scan the same way and pick their order up again after the fight (`engageOnTheWay()`).
+- **Walls.** While any wall segment stands (`rt.walls > 0`), `acquire()` hands over to `acquireWalled()`: a unit picks only what it can get at (`canReach()` in `combat.ts`: within reach where it stands, in the part of the map it can walk to on its team's grid, or, for a shooter, within range after a straight walk), and it picks a wall, palisade or gate only when one is in its way: an enemy it would go for is out of reach behind it, or the unit is on an attack-move or a patrol to a place it cannot walk to (`canWalkTo()`). A unit that took on a wall by itself looks again every `WALL_RECHECK` ticks and turns to what it can now reach. `formationMove()` keeps the true goal for an attack-move that walls shut the group out of, where it would otherwise form up outside. A unit holding position never goes for a wall. With no walls on the map none of this runs, so such a match picks targets exactly as before.
 - **Stances.** What a unit picks by itself, and how far it follows, depends on `Entity.stance` (`acquire()` and `endAttack()` in `src/sim/units.ts`, the retaliation at the end of `applyDamage()`). Aggressive is the behaviour described above, with a long leash from where the chase began. Defensive takes only enemies it can fight within `DEFENSIVE_LEASH` of its guard point (`gx`, `gy`: where it came to rest, or where it left its route), drops a target that draws it further and walks back to the point before anything else. Hold position takes only what it can hit from where it stands and never paths towards a target. Orders given by the player ignore the stance.
 - **Attack cycle.** In range, a unit stands still for its wind-up (`wind`), then the hit lands or the projectile leaves, then it reloads (`cd`). Moving cancels a wind-up, which is what makes hit-and-run cost something.
 - **Damage.** `applyDamage()`: attack, plus the veterancy bonus, plus each class bonus the target qualifies for, minus the target's melee or pierce armour (siege attacks ignore armour), never less than 1. There is no randomness in combat.
 - **Projectiles.** `fireProjectile()` aims at where the target is, or ahead of it when the shooter's player has the `leadingShots` flag (using the target's measured movement `vx`, `vy`). `updateProjectiles()` resolves a shot when it lands: a single-target shot hits only if the target is still near the aim point (buildings are always hit), and a miss can strike another enemy unit standing there. Splash shots damage every enemy in their radius.
 - **Veterancy.** `creditKill()` raises `rank` at the kill counts in `VET_KILLS`; rank adds attack and maximum hit points (`maxHpOf()`).
-- **Death and defeat.** `killEntity()` marks the entity dead and calls `checkDefeat()`: a player with no buildings left is out (`defeatPlayer()` removes everything they own and turns their waystones neutral).
+- **Death and defeat.** `killEntity()` marks the entity dead and calls `checkDefeat()`: a player with no buildings left is out (`defeatPlayer()` removes everything they own and turns their waystones neutral). `countBuildings()` leaves out waystones and wall segments, so walls and gates alone do not keep a player in.
 
 ## Economy
 
@@ -208,12 +226,20 @@ Files: `src/sim/units.ts` (gather, farm, build orders), `src/sim/buildings.ts` (
 - **Farms** are buildings worked by one villager at a time (`wk`) and never run out.
 - **Building.** The `build` command pays on placement. Builders add progress to `bp`; extra builders help with diminishing returns. `completeBuilding()` finishes it and sends the builders on to sensible work (`autoTaskAfterBuild()`). Repair uses the same order on a damaged building.
 - **Production and research.** Each building has one queue `q` of `ProdItem`s, up to `MAX_QUEUE`. A unit that would exceed the population limit waits in the queue (`stall`). The limit is the lower of the player's housing and the match's `popCap`. New units go to the rally point; a rally on a resource, farm or foundation puts villagers straight to work (`spawnAtBuilding()`).
+- **Market and tribute.** `src/sim/market.ts`. `state.market` holds one gold price per resource for the whole match. `trade()` moves stock and gold lot by lot at `sellGain()` or `buyCost()` of the price at that moment (whole percentages and whole numbers, so every peer rounds alike), moves the price by `MARKET_STEP` inside `MARKET_MIN` to `MARKET_MAX`, and stops at what the player can afford. `updateMarket()` moves every price one point back towards `MARKET_START` every `MARKET_DRIFT_SECS`. `tribute()` takes whole steps of `TRIBUTE_STEP` from the sender, gives the receiver the amount less `TRIBUTE_FEE_PCT`, and emits the `tribute` event behind the receiver's alert. Both are reached only through the `trade` and `tribute` commands, which ask for a finished Market of the player's own. Every number is a `MARKET_*` or `TRIBUTE_*` constant in `defs.ts`.
 
 ## Waystones, defeat and victory
 
 Waystones are neutral, invulnerable buildings placed by `generateMap()`. `updateWaystone()` in `buildings.ts`: when units of exactly one team stand within `WAYSTONE_RADIUS`, capture progress `cap` moves toward that team's player (`capBy`); at the top the waystone changes owner, and a rival must first wear the progress down to zero. Nothing changes while two teams are present or nobody is. An owned waystone pays its owner gold on an interval and, being an entity of that player, gives vision.
 
-The only victory condition is conquest: `decideWinner()` sets `state.winner` to the last team with an undefeated player, or -2 if none is left. A player can also `resign`.
+Conquest is always on: `decideWinner()` sets `state.winner` to the last team with an undefeated player, or -2 if none is left. A player can also `resign`.
+
+Two more endings are optional and live in `src/sim/victory.ts`. `step()` calls `updateVictory()` once a tick, after `decideWinner()`, while the match is undecided. They are switched on by `GameConfig` (`concord` and `timeLimit`, in minutes, 0 for off; `normalizeConfig()` clamps them, and a config or snapshot from before they existed reads as off). With both off the function returns at once, so such a match plays exactly as it did before they existed.
+
+- **Concord.** Every `CONCORD_EVERY` ticks `updateConcord()` counts waystones by team. A defeated player holds none, because `defeatPlayer()` hands their waystones back. The team with strictly more than half of all waystones is the holder. `state.concord` is `{ team, since }`: when the holder changes, the old countdown is dropped and a new one begins at that tick; a holder that has kept it for `config.concord` minutes wins. It is plain data, hashed and carried by snapshots, so a restored game ends on the same tick.
+- **Time limit.** At `config.timeLimit` minutes `updateSundown()` compares `teamScores()`: the highest wins, equal best scores are a draw, and a team with no undefeated player cannot win. `playerScore()` is one integer per player, from `Player.score`, population, age, technologies and what `countHoldings()` finds on the map; the weights are the `SCORE_*` constants at the top of the file. The end screen shows the same number.
+
+`state.wonBy` records which way the match ended, and all three raise the same `win` event. When several fall on one tick the order is conquest, Concord, the clock. For the interface there are two more events, `concord` (`start`, `reset`, `five`, `one`) and `sundown` (`five`, `one`), and `concordLeft()` and `timeLeft()` return the ticks remaining. `CONCORD_CHOICES` and `TIME_LIMIT_CHOICES` are the values the menus offer and `parseClientMsg()` accepts for a room.
 
 ## Bots
 
@@ -223,6 +249,7 @@ The only victory condition is conquest: `decideWinner()` sets `state.winner` to 
 - Levels differ only through the `LEVELS` table; the `Level` interface documents each field (how often the bot thinks, economy and army sizes, whether it researches upgrades, builds counters, controls its archers, judges a fight before taking it and calls its army home to defend). As the table stands, no level gets free resources or any rule a player does not have.
 - Memory is an `AIState` object stored in `Player.aiState`: plain data, hashed and saved in snapshots.
 - A bot that throws skips that decision on every peer alike (the error is counted in `rt.errors`).
+- **The Market.** `src/sim/ai_market.ts` holds what a thrifty level does with it. `marketDue()` puts the Market on the building list from the Citadel Age once food and wood lie about beyond the bot's plans. `botMarket()`, called once per decision, sells one lot when gold is short and a pile has nowhere to go (never below `SELL_MIN_PRICE`), buys one lot when food or wood has run out and gold is plentiful, and sends an ally in need a share of a large pile at most once per `TRIBUTE_EVERY`. The thresholds are the constants at the top of that file, and its memory (`MarketMemory`) lives in `Player.aiState` with the rest.
 
 ## Vision and fog of war
 
@@ -336,7 +363,7 @@ There are no accounts. The room code is the only key: anyone who has it can join
 1. `input.update(dt)`: camera movement from keys and screen edges.
 2. `driver.update(now, afterStep)`: zero or more simulation ticks.
 3. `updateVision()` every few ticks.
-4. `updatePlacement()`: the building placement preview.
+4. `updatePlacement()`: the building placement preview, or the line of a palisade or stone wall that is being dragged out.
 5. `renderer.frame(frameInput)`. One `FrameInput` object is reused so nothing is allocated per frame on the way in.
 6. `hud.update()` about ten times a second, and `minimap.draw()` on its own timer.
 
@@ -361,6 +388,9 @@ Every unit and building type needs a model under its own key. Without one the ty
 ### HUD, input, icons and sound
 
 - `Hud` (`src/client/hud.ts`) is plain DOM, refreshed on a timer and diffed so an idle HUD costs nothing.
+- The Concord bar under the top bar and the time left beside the clock (`Hud.updateVictory()`) are read from the state on every refresh, so they are right after a snapshot too. Their alerts and the horn come from the `concord` and `sundown` events in `GameSession.handleEvent()`.
+- The Market's command card is `GameSession.marketCard()`: sell and buy buttons that carry the gold a lot pays or costs at that moment, and a Tribute button that sets `session.menu` to `'tribute'`. While it is set and a Market of the player's is selected, `Hud.updateTribute()` shows a panel with a row of send buttons per ally; Escape, the panel's close button or another selection clears it. `Hud.marketHtml()` puts the three prices in the selection panel of any Market in view.
+- A palisade or a stone wall is placed by dragging (`GameSession.lineType()`): `beginWall()` notes the tile where the button went down, `updateWallLine()` fills a `WallPreview` every frame with the tiles of `wallLine()`, which of them can take a segment and how many the stockpile pays for, and `endWall()` sends one `wall` command. The renderer draws the preview from a pool of its own, and `Input` shows the count and the price beside the pointer (`.wall-tip`). A gate uses the ordinary one-tile preview, which also accepts a finished segment of the player's own (`ownSegmentAt()`).
 - `Input` (`src/client/input.ts`) handles pointer and keyboard. Keys are read by physical position (`e.code`), so the command grid `SLOT_KEYS` is the same on every keyboard layout.
 - `Minimap` (`src/client/minimap.ts`) keeps a cached terrain image and redraws entities over it on a timer, using the same `Vision`.
 - Icons (`src/client/icons.ts`) are rendered from the 3D models in the local player's colour; a technology's icon is the unit or building it improves (`techBase()`) with a badge.
@@ -387,6 +417,8 @@ Recorded measurements. These come from the development sessions of 7 December 20
 | Network per client, eight humans, busy | 1,460 bytes/s down, 211 up |
 | Snapshot at match start | 182 KB of JSON, 11.6 KB compressed |
 | Snapshot after 20 minutes with eight Hard bots | 629 KB of JSON, about 60 KB compressed |
+| Simulation step in a 4v4, without walls and with 1,000 wall segments on the map | mean 1.14 ms and 1.76 ms |
+| Snapshot of that 4v4, without walls and with 1,000 wall segments | 530 KiB and 1,056 KiB of JSON: every segment is an entity |
 | Client, late game, 1,054 entities (first build) | 155 draw calls, 141,712 triangles |
 | Client, late 4v4, 1,030 entities, after the graphics pass | Medium: 58 draw calls, 109,800 triangles, 0.4 to 0.7 ms of preparation per frame. Low: 50 and 100,300. High (with shadow maps): 141 and 205,300 |
 | Server shutdown on SIGTERM | 6 ms idle, 130 ms with open sockets |
@@ -405,8 +437,12 @@ All tests are Vitest files in `tests/` and run with `npm test`. None needs a bro
 | `tests/regress.test.ts` | One `describe` group per finding of the independent review: junk commands and configs, group movement and orders that always end, melee reach, bots, Leading Shots, minimum range, unreachable farms, draws, waystones on defeat, drop sites, validation gaps, very large group orders, pathfinder, hash and snapshot coverage. | Small arenas built in the test file; tests marked "(guard)" passed before the fix and protect behaviour that was already right. |
 | `tests/net.test.ts` | Protocol validation, rooms and whole matches, hostile and broken clients, seats, grace periods and stored tokens, HTTP serving. | Starts a real server on a free port with a sped-up `Tuning` and connects real `NetClient` and `NetDriver` instances, plus raw sockets for the hostile cases. |
 | `tests/verbs.test.ts` | Stances and patrol: each stance against bait, the leash and the walk back, patrol legs and fights on the way, snapshot and hash coverage of the new state, hostile input. | Small arenas, with distances taken from the unit definitions so that balance changes do not break them. |
+| `tests/victory.test.ts` | Concord and the time limit: when a countdown starts, resets, passes to another team and wins; marks on the way; teams and defeated players; the score and its tie; config clamping; hash and snapshot coverage, old snapshots included. | Matches of idle players in which the test hands waystones and deeds to a player directly, then steps to the tick where the rule must act. |
+| `tests/market.test.ts` | The Market and tribute: prices, the cut, partial fills, the bounds and the drift, one price list for everybody, who may trade and send, junk input, hash and snapshot coverage with old snapshots, and bots that sell a pile and help an ally. | Two-a-side matches with markets placed directly; expected sums are worked out from the constants in `defs.ts`. |
+| `tests/walls.test.ts` | Walls and gates: the tiles of a line, paying segment by segment, the cap, builders that finish a long line; who may pass a gate, groups through it, a gate that falls, an enemy in a closing gateway; regions and paths as segments rise and fall; a gate in place of a segment; defeat with only walls left; armies that break in, soldiers that leave a wall alone, archers over a wall; snapshots that continue bit for bit and wall counters that match a recount; junk input. | Small arenas with segments placed directly, and whole fights stepped beside a restored snapshot. The wire shape of the `wall` command is in `tests/net.test.ts`. |
+| `tests/mapgen.test.ts` | Map generation: the map types, the same map from the same config, starts that are reachable, fair and seated by team at the automatic size, chokepoints on the forest maps and none on the open one, unusual sizes and player counts, matches that start and run on every type. | Generates maps and measures them, as `scripts/mapview.ts` does for a person. |
 | `tests/balance.test.ts` | Balance invariants: the counter relations the game teaches, siege rules, the direction of the bot ladder. | Small deterministic fights on a cleared field (`scripts/arena-lib.ts`) and short bot games, with wide margins: a failure means a relation flipped, not that a number moved a little. Method: [BALANCE.md](BALANCE.md). |
 
-A suite for map generation (fair starts, reachability) belongs here too and was being written with the map work when this document was. There are no automated tests of the browser client: check it by hand as described in [CLAUDE.md](../CLAUDE.md#verifying-a-change).
+There are no automated tests of the browser client: check it by hand as described in [CLAUDE.md](../CLAUDE.md#verifying-a-change).
 
 Tools that are not tests, each documented in its file header: `scripts/bench.ts` (one headless bot game with timings), `scripts/arena.ts` (controlled fights between unit groups), `scripts/ladder.ts` (many bot games, summarised) and `scripts/mapview.ts` (draws generated maps to an image and prints fairness figures).

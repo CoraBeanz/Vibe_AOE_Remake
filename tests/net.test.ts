@@ -268,6 +268,122 @@ describe('protocol validation', () => {
     ];
     for (const raw of bad) expect(parseClientMsg(raw)).toBeNull();
   });
+
+  it('takes a Concord countdown and a time limit only from the lists a lobby offers', () => {
+    for (const v of [0, 6, 10, 15]) expect(parseClientMsg(`{"t":"cfg","k":"concord","v":${v}}`)).toEqual({ t: 'cfg', k: 'concord', v });
+    for (const v of [0, 30, 45, 60, 90, 120]) expect(parseClientMsg(`{"t":"cfg","k":"timeLimit","v":${v}}`)).toEqual({ t: 'cfg', k: 'timeLimit', v });
+    expect(parseClientMsg('{"t":"cfg","k":"concord","v":10,"extra":"dropped"}')).toEqual({ t: 'cfg', k: 'concord', v: 10 });
+    const bad = [
+      '{"t":"cfg","k":"concord"}',
+      '{"t":"cfg","k":"concord","v":7}',
+      '{"t":"cfg","k":"concord","v":-6}',
+      '{"t":"cfg","k":"concord","v":6.5}',
+      '{"t":"cfg","k":"concord","v":"6"}',
+      '{"t":"cfg","k":"concord","v":true}',
+      '{"t":"cfg","k":"concord","v":null}',
+      '{"t":"cfg","k":"concord","v":[6]}',
+      '{"t":"cfg","k":"concord","v":1e9}',
+      '{"t":"cfg","k":"timeLimit"}',
+      '{"t":"cfg","k":"timeLimit","v":6}',
+      '{"t":"cfg","k":"timeLimit","v":31}',
+      '{"t":"cfg","k":"timeLimit","v":-30}',
+      '{"t":"cfg","k":"timeLimit","v":"30"}',
+      '{"t":"cfg","k":"timeLimit","v":false}',
+      '{"t":"cfg","k":"timeLimit","v":{"valueOf":30}}',
+      '{"t":"cfg","k":"timelimit","v":30}',
+      '{"t":"cfg","k":"wonBy","v":1}',
+    ];
+    for (const raw of bad) expect(parseClientMsg(raw)).toBeNull();
+  });
+
+  it('takes market trades and tribute only in the shapes the game offers', () => {
+    expect(validateCommand({ t: 'trade', id: 7, res: 0, buy: false, junk: 1 })).toEqual({ t: 'trade', id: 7, res: 0, buy: false });
+    expect(validateCommand({ t: 'trade', id: 7, res: 1, buy: true, n: 5 })).toEqual({ t: 'trade', id: 7, res: 1, buy: true, n: 5 });
+    expect(validateCommand({ t: 'trade', id: 7, res: 3, buy: true, n: 1 })).toEqual({ t: 'trade', id: 7, res: 3, buy: true, n: 1 });
+    expect(validateCommand({ t: 'tribute', to: 3, res: 2, amount: 500, junk: 1 })).toEqual({ t: 'tribute', to: 3, res: 2, amount: 500 });
+    expect(validateCommand({ t: 'tribute', to: 0, res: 0, amount: 100 })).toEqual({ t: 'tribute', to: 0, res: 0, amount: 100 });
+    expect(validateCommand({ t: 'tribute', to: 7, res: 3, amount: 1000 })).toEqual({ t: 'tribute', to: 7, res: 3, amount: 1000 });
+    const bad: unknown[] = [
+      { t: 'trade' },
+      { t: 'trade', id: 7, res: 0 },
+      { t: 'trade', id: 7, res: 0, buy: 1 },
+      { t: 'trade', id: 7, res: 0, buy: 'true' },
+      { t: 'trade', id: 0, res: 0, buy: true },
+      { t: 'trade', id: -1, res: 0, buy: true },
+      { t: 'trade', id: 1.5, res: 0, buy: true },
+      { t: 'trade', id: '7', res: 0, buy: true },
+      { t: 'trade', id: 7, res: 2, buy: true }, // gold is the money, not a ware
+      { t: 'trade', id: 7, res: 4, buy: true },
+      { t: 'trade', id: 7, res: -1, buy: true },
+      { t: 'trade', id: 7, res: 0.5, buy: true },
+      { t: 'trade', id: 7, res: '0', buy: true },
+      { t: 'trade', id: 7, res: NaN, buy: true },
+      { t: 'trade', id: 7, res: 'constructor', buy: true },
+      { t: 'trade', id: 7, res: 0, buy: true, n: 0 },
+      { t: 'trade', id: 7, res: 0, buy: true, n: 6 },
+      { t: 'trade', id: 7, res: 0, buy: true, n: 1.5 },
+      { t: 'trade', id: 7, res: 0, buy: true, n: '2' },
+      { t: 'trade', id: 7, res: 0, buy: true, n: null },
+      { t: 'trade', id: 7, res: 0, buy: true, n: 1e9 },
+      { t: 'tribute' },
+      { t: 'tribute', to: 1, res: 0 },
+      { t: 'tribute', to: 1, res: 0, amount: 0 },
+      { t: 'tribute', to: 1, res: 0, amount: 50 },
+      { t: 'tribute', to: 1, res: 0, amount: 150 },
+      { t: 'tribute', to: 1, res: 0, amount: 1100 },
+      { t: 'tribute', to: 1, res: 0, amount: -100 },
+      { t: 'tribute', to: 1, res: 0, amount: 1e9 },
+      { t: 'tribute', to: 1, res: 0, amount: '100' },
+      { t: 'tribute', to: 1, res: 0, amount: Infinity },
+      { t: 'tribute', to: -1, res: 0, amount: 100 },
+      { t: 'tribute', to: 8, res: 0, amount: 100 },
+      { t: 'tribute', to: 1.5, res: 0, amount: 100 },
+      { t: 'tribute', to: '1', res: 0, amount: 100 },
+      { t: 'tribute', to: 1, res: 4, amount: 100 },
+      { t: 'tribute', to: 1, res: -1, amount: 100 },
+      { t: 'tribute', to: 1, res: 'gold', amount: 100 },
+    ];
+    for (const c of bad) expect(validateCommand(c)).toBeNull();
+  });
+
+  it('takes a wall line only as a palisade or a stone wall between two whole tiles', () => {
+    const ok = { t: 'wall', ids: [1, 2], type: 'palisade', x0: 10, y0: 12, x1: 30, y1: 12 };
+    expect(validateCommand({ ...ok, junk: 1 })).toEqual(ok);
+    expect(validateCommand({ ...ok, type: 'wall', q: true })).toEqual({ ...ok, type: 'wall', q: true });
+    expect(validateCommand({ ...ok, q: 'yes' })).toEqual(ok);
+    expect(validateCommand({ ...ok, x0: 0, y0: 0, x1: 4096, y1: 4096 })).toEqual({ ...ok, x0: 0, y0: 0, x1: 4096, y1: 4096 });
+    // A gate goes down one at a time, as any building does.
+    expect(validateCommand({ t: 'build', ids: [1], type: 'gate', tx: 10, ty: 12 })).toEqual({ t: 'build', ids: [1], type: 'gate', tx: 10, ty: 12 });
+    const bad: unknown[] = [
+      { t: 'wall' },
+      { ...ok, ids: undefined },
+      { ...ok, ids: 'all' },
+      { ...ok, ids: [1, 'x'] },
+      { ...ok, ids: [1.5] },
+      { ...ok, type: 'gate' },
+      { ...ok, type: 'hall' },
+      { ...ok, type: 'house' },
+      { ...ok, type: 'villager' },
+      { ...ok, type: 'constructor' },
+      { ...ok, type: '__proto__' },
+      { ...ok, type: 3 },
+      { ...ok, type: null },
+      { ...ok, type: undefined },
+      { ...ok, x0: -1 },
+      { ...ok, y0: 4097 },
+      { ...ok, x1: 10.5 },
+      { ...ok, y1: '12' },
+      { ...ok, x0: NaN },
+      { ...ok, y0: Infinity },
+      { ...ok, x1: null },
+      { ...ok, y1: undefined },
+      { ...ok, x1: 1e12 },
+    ];
+    for (const c of bad) expect(validateCommand(c)).toBeNull();
+    // Through the frame parser too: a good line passes as a command, a bad one drops the whole frame.
+    expect(parseClientMsg(JSON.stringify({ t: 'cmd', c: ok }))).toEqual({ t: 'cmd', c: ok });
+    expect(parseClientMsg(JSON.stringify({ t: 'cmd', c: { ...ok, type: 'gate' } }))).toBeNull();
+  });
 });
 
 describe('rooms and matches', () => {
@@ -1149,5 +1265,56 @@ describe('map signals', () => {
     // Signals never touch the simulation.
     expect(g.state.rt.errors).toBe(0);
     await expectInSync(server, code, a, [a, b, c, d]);
+  });
+});
+
+describe('match options', () => {
+  let server: GameServer;
+
+  beforeAll(async () => {
+    server = await startServer({ port: 0, quiet: true, tuning: FAST });
+  });
+
+  afterAll(async () => {
+    await shutdown(server);
+  });
+
+  it('carries the Concord countdown and the time limit from the lobby into the match', async () => {
+    const a = peer(server);
+    a.client.create('Avery');
+    await until(() => a.client.state === 'open', 'A to be welcomed');
+    const code = a.room.code;
+    expect(a.room.cfg).toMatchObject({ concord: 0, timeLimit: 0 });
+    const b = peer(server);
+    b.client.join(code, 'Blake');
+    await until(() => b.client.state === 'open', 'B to be welcomed');
+
+    a.client.send({ t: 'cfg', k: 'concord', v: 10 });
+    a.client.send({ t: 'cfg', k: 'timeLimit', v: 60 });
+    await until(() => b.room.cfg.timeLimit === 60, 'the options to reach B');
+    expect(b.room.cfg.concord).toBe(10);
+    // Only the host sets them, and only to something on offer.
+    b.client.send({ t: 'cfg', k: 'concord', v: 6 });
+    a.client.send({ t: 'cfg', k: 'concord', v: 7 });
+    a.client.send({ t: 'cfg', k: 'timeLimit', v: 5 });
+    a.client.send({ t: 'cfg', k: 'seed', v: 77 });
+    await until(() => b.room.cfg.seed === 77, 'a later setting to reach B');
+    expect(b.room.cfg).toMatchObject({ concord: 10, timeLimit: 60 });
+
+    a.room.seats.forEach((x, i) => {
+      if (x.kind === 'open') a.client.send({ t: 'seat', seat: i, kind: 'closed' });
+    });
+    await until(() => a.room.seats.every((x) => x.kind !== 'open'), 'the empty seats to close');
+    const seatB = a.room.seats.findIndex((x) => x.name === 'Blake');
+    b.client.send({ t: 'ready', on: true });
+    await until(() => a.room.seats[seatB].ready, 'B ready');
+    a.client.send({ t: 'start' });
+    await until(() => a.driver !== null && b.driver !== null, 'both peers to get the match');
+    const g = server.rooms.get(code)!.game!;
+    for (const state of [g.state, a.d.state, b.d.state]) {
+      expect(state.config).toMatchObject({ concord: 10, timeLimit: 60 });
+      expect(state.concord).toEqual({ team: -1, since: 0 });
+      expect(state.wonBy).toBe(0);
+    }
   });
 });

@@ -7,10 +7,15 @@
 // order cheap, a search made this tick is remembered (rt.shared) and units
 // starting nearby and heading to almost the same place follow that path
 // instead of searching again.
+//
+// Gates: a unit walks on the grid of its own team (blockFor() in state.ts),
+// on which that team's gates are open. `tv` below is the team whose grid a
+// unit uses, or -1 for the common grid; a remembered search is only followed
+// by units that walk on the same grid.
 
 import { DT } from './constants';
 import { lineClear, smoothPath } from './path';
-import { blockedAt, ensureRegions, Entity, GameState, nearestFreeTile, SharedPath } from './state';
+import { blockedAt, blockFor, ensureRegions, Entity, GameState, nearestFreeTile, SharedPath, viewTeam } from './state';
 
 /** A* node expansions allowed per tick across all units (keeps ticks cheap and deterministic). */
 export const PATH_BUDGET = 30000;
@@ -66,9 +71,8 @@ function queueForBudget(state: GameState, e: Entity): number {
  * Index of the farthest early waypoint of `tiles` (up to `last`) that the
  * unit can walk to in a straight line, or -1.
  */
-function joinIndex(state: GameState, e: Entity, tiles: number[], last: number): number {
+function joinIndex(state: GameState, e: Entity, tiles: number[], last: number, block: Uint8Array): number {
   const { w, h } = state.map;
-  const block = state.rt.block;
   let prev = -1;
   for (let c = 0; c < JOIN_AT.length; c++) {
     const j = JOIN_AT[c] < last ? JOIN_AT[c] : last;
@@ -86,7 +90,7 @@ function joinIndex(state: GameState, e: Entity, tiles: number[], last: number): 
  * from its own tile to the nearest early waypoint. Appends the waypoints of
  * that walk to `pts` and returns the index in `tiles` to carry on from, or -1.
  */
-function joinBySearch(state: GameState, e: Entity, tiles: number[], last: number, pts: number[]): number {
+function joinBySearch(state: GameState, e: Entity, tiles: number[], last: number, pts: number[], block: Uint8Array): number {
   const rt = state.rt;
   const w = state.map.w;
   const end = JOIN_AT[0] < last ? JOIN_AT[0] : last;
@@ -103,7 +107,7 @@ function joinBySearch(state: GameState, e: Entity, tiles: number[], last: number
   const jt = tiles[jn];
   const jx = jt % w;
   const jy = (jt - jx) / w;
-  const head = rt.pf.find(rt.block, Math.floor(e.x), Math.floor(e.y), jx, jy, jx, jy, false, SIDE_NODES);
+  const head = rt.pf.find(block, Math.floor(e.x), Math.floor(e.y), jx, jy, jx, jy, false, SIDE_NODES);
   rt.pathBudget -= rt.pf.nodes;
   if (!head || (head.length > 0 && head[head.length - 1] !== jt)) return -1;
   pushTiles(w, pts, head, 0, head.length - 1);
@@ -125,9 +129,10 @@ function near(w: number, a: number, b: number, r: number): boolean {
  * it to where it passes closest to the follower's own goal, and covers the
  * rest with a short search of its own.
  */
-function followToPoint(state: GameState, e: Entity, si: number, gi: number, x: number, y: number): number[] | null {
+function followToPoint(state: GameState, e: Entity, si: number, gi: number, x: number, y: number, tv: number): number[] | null {
   const rt = state.rt;
   const w = state.map.w;
+  const block = blockFor(state, tv);
   const gx = gi % w;
   const gy = (gi - gx) / w;
   let searches = 0;
@@ -135,17 +140,17 @@ function followToPoint(state: GameState, e: Entity, si: number, gi: number, x: n
   for (let pass = 0; pass < 2; pass++) {
     for (let k = 0; k < rt.shared.length; k++) {
       const sp: SharedPath = rt.shared[k];
-      if (sp.gi < 0 || !near(w, sp.gi, gi, SHARE_GOAL_R) || !near(w, sp.si, si, SHARE_START_R)) continue;
+      if (sp.tv !== tv || sp.gi < 0 || !near(w, sp.gi, gi, SHARE_GOAL_R) || !near(w, sp.si, si, SHARE_START_R)) continue;
       const tiles = sp.tiles;
       const n = tiles.length;
       const pts: number[] = [];
       let j: number;
       if (pass === 0) {
-        j = joinIndex(state, e, tiles, n - 1);
+        j = joinIndex(state, e, tiles, n - 1, block);
       } else {
         if (searches >= SIDE_TRIES) return null;
         searches++;
-        j = joinBySearch(state, e, tiles, n - 1, pts);
+        j = joinBySearch(state, e, tiles, n - 1, pts, block);
       }
       if (j < 0) continue;
       if (sp.gi === gi) {
@@ -165,7 +170,7 @@ function followToPoint(state: GameState, e: Entity, si: number, gi: number, x: n
         const mt = tiles[m];
         const mx = mt % w;
         if (searches >= SIDE_TRIES + 1) return null;
-        const tail = rt.pf.find(rt.block, mx, (mt - mx) / w, gx, gy, gx, gy, false, SIDE_NODES);
+        const tail = rt.pf.find(block, mx, (mt - mx) / w, gx, gy, gx, gy, false, SIDE_NODES);
         rt.pathBudget -= rt.pf.nodes;
         if (!tail || (tail.length > 0 && tail[tail.length - 1] !== gi)) { // our goal is not just around the corner
           searches++;
@@ -188,24 +193,27 @@ function followToPoint(state: GameState, e: Entity, si: number, gi: number, x: n
 }
 
 /** Waypoints to a tile next to the rectangle, taken from a search another unit made this tick, or null. */
-function followToRect(state: GameState, e: Entity, si: number, x0: number, y0: number, x1: number, y1: number): number[] | null {
+function followToRect(
+  state: GameState, e: Entity, si: number, x0: number, y0: number, x1: number, y1: number, tv: number,
+): number[] | null {
   const rt = state.rt;
   const w = state.map.w;
+  const block = blockFor(state, tv);
   let searches = 0;
   for (let pass = 0; pass < 2; pass++) {
     for (let k = 0; k < rt.shared.length; k++) {
       const sp: SharedPath = rt.shared[k];
-      if (sp.rx0 !== x0 || sp.ry0 !== y0 || sp.rx1 !== x1 || sp.ry1 !== y1) continue;
+      if (sp.tv !== tv || sp.rx0 !== x0 || sp.ry0 !== y0 || sp.rx1 !== x1 || sp.ry1 !== y1) continue;
       if (!near(w, sp.si, si, SHARE_START_R)) continue;
       const tiles = sp.tiles;
       const pts: number[] = [];
       let j: number;
       if (pass === 0) {
-        j = joinIndex(state, e, tiles, tiles.length - 1);
+        j = joinIndex(state, e, tiles, tiles.length - 1, block);
       } else {
         if (searches >= SIDE_TRIES) return null;
         searches++;
-        j = joinBySearch(state, e, tiles, tiles.length - 1, pts);
+        j = joinBySearch(state, e, tiles, tiles.length - 1, pts, block);
       }
       if (j < 0) continue;
       pushTiles(w, pts, tiles, j, tiles.length - 1);
@@ -225,7 +233,8 @@ export function pathToPoint(state: GameState, e: Entity, x: number, y: number): 
   // Still queueing and still no budget: nothing can change this tick.
   if (e.pw && rt.pathBudget <= 0) return PATH_WAIT;
   const { w, h } = map;
-  const block = rt.block;
+  const tv = viewTeam(state, e.owner);
+  const block = blockFor(state, tv);
   x = x < 0.3 ? 0.3 : x > w - 0.3 ? w - 0.3 : x;
   y = y < 0.3 ? 0.3 : y > h - 0.3 ? h - 0.3 : y;
   const sx = Math.floor(e.x);
@@ -234,11 +243,11 @@ export function pathToPoint(state: GameState, e: Entity, x: number, y: number): 
   let gy = Math.floor(y);
   const si = sy * w + sx;
   const startFree = block[si] === 0;
-  const regions = ensureRegions(state);
+  const regions = ensureRegions(state, tv);
   const sreg = startFree ? regions[si] : 0;
   let gi = gy * w + gx;
   if (block[gi] !== 0 || (sreg > 0 && regions[gi] !== sreg)) {
-    const alt = nearestFreeTile(state, gx, gy, 40, sreg);
+    const alt = nearestFreeTile(state, gx, gy, 40, sreg, tv);
     if (alt < 0) {
       e.pw = false;
       return PATH_FAIL;
@@ -258,7 +267,7 @@ export function pathToPoint(state: GameState, e: Entity, x: number, y: number): 
   }
   if (rt.pathBudget <= 0) return queueForBudget(state, e);
   if (startFree && rt.shared.length > 0) {
-    const pts = followToPoint(state, e, si, gi, x, y);
+    const pts = followToPoint(state, e, si, gi, x, y, tv);
     if (pts) {
       rt.pathBudget -= SHARE_COST;
       e.path = smoothPath(block, w, h, e.x, e.y, pts);
@@ -273,7 +282,7 @@ export function pathToPoint(state: GameState, e: Entity, x: number, y: number): 
   if (!tiles) return PATH_FAIL;
   const reached = tiles.length > 0 && tiles[tiles.length - 1] === gi;
   if (reached && startFree && tiles.length >= SHARE_MIN_TILES && rt.shared.length < SHARE_KEEP) {
-    rt.shared.push({ si, gi, rx0: -1, ry0: -1, rx1: -1, ry1: -1, tiles });
+    rt.shared.push({ tv, si, gi, rx0: -1, ry0: -1, rx1: -1, ry1: -1, tiles });
   }
   const pts = tilesToWaypoints(w, tiles);
   if (reached) {
@@ -295,12 +304,13 @@ export function pathToRect(state: GameState, e: Entity, x0: number, y0: number, 
   const { map, rt } = state;
   if (e.pw && rt.pathBudget <= 0) return PATH_WAIT;
   const { w, h } = map;
-  const block = rt.block;
+  const tv = viewTeam(state, e.owner);
+  const block = blockFor(state, tv);
   const sx = Math.floor(e.x);
   const sy = Math.floor(e.y);
   const si = sy * w + sx;
   const startFree = block[si] === 0;
-  const regions = ensureRegions(state);
+  const regions = ensureRegions(state, tv);
   const sreg = startFree ? regions[si] : 0;
 
   // Nearest free perimeter tile in our region.
@@ -335,7 +345,7 @@ export function pathToRect(state: GameState, e: Entity, x0: number, y0: number, 
   }
   if (rt.pathBudget <= 0) return queueForBudget(state, e);
   if (startFree && rt.shared.length > 0) {
-    const pts = followToRect(state, e, si, x0, y0, x1, y1);
+    const pts = followToRect(state, e, si, x0, y0, x1, y1, tv);
     if (pts) {
       rt.pathBudget -= SHARE_COST;
       e.path = smoothPath(block, w, h, e.x, e.y, pts);
@@ -359,7 +369,7 @@ export function pathToRect(state: GameState, e: Entity, x0: number, y0: number, 
     const lx = last % w;
     const ly = (last - lx) / w;
     if (lx >= x0 - 1 && lx <= x1 + 1 && ly >= y0 - 1 && ly <= y1 + 1) {
-      rt.shared.push({ si, gi: -1, rx0: x0, ry0: y0, rx1: x1, ry1: y1, tiles });
+      rt.shared.push({ tv, si, gi: -1, rx0: x0, ry0: y0, rx1: x1, ry1: y1, tiles });
     }
   }
   const pts = tilesToWaypoints(w, tiles);
@@ -377,7 +387,8 @@ export function stepAlongPath(state: GameState, e: Entity, speed: number): boole
   const path = e.path;
   if (!path) return false;
   let remaining = speed * DT;
-  const wasBlocked = blockedAt(state, e.x, e.y);
+  const tv = viewTeam(state, e.owner);
+  const wasBlocked = blockedAt(state, e.x, e.y, tv);
   // Units sharing a waypoint (a tile centre next to a corner) push each other
   // away from it and would circle it forever. A unit that barely moved last
   // tick therefore counts an intermediate waypoint as passed once it is
@@ -405,7 +416,7 @@ export function stepAlongPath(state: GameState, e: Entity, speed: number): boole
       nx = e.x + (dx / d) * remaining;
       ny = e.y + (dy / d) * remaining;
     }
-    if (!wasBlocked && blockedAt(state, nx, ny)) {
+    if (!wasBlocked && blockedAt(state, nx, ny, tv)) {
       e.path = null;
       return false;
     }

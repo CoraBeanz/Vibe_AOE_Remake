@@ -29,16 +29,18 @@ Use Node 22, as CI does. CI (`.github/workflows/ci.yml`) runs `npm ci`, type che
 |---|---|
 | `src/sim/` | The deterministic simulation. No DOM, no Three.js, no Node APIs. `index.ts` is its public surface. |
 | `src/sim/defs.ts` | All game data (`UNITS`, `BUILDINGS`, `TECHS`, `FACTIONS`, gather rates) and `computePlayerStats()`. Every balance number lives here. |
-| `src/sim/state.ts` | `GameState`, `Entity`, `Player`, `Order`, `SimEvent`, `Runtime`, and helpers that spawn and place entities. |
+| `src/sim/state.ts` | `GameState`, `Entity`, `Player`, `Order`, `SimEvent`, `Runtime`, helpers that spawn and place entities, and the blocking grids (`blockFor`, `viewTeam`, `ensureRegions`). |
 | `src/sim/step.ts`, `commands.ts` | The tick (`step`) and the only way to change the game from outside (`applyCommand`). |
 | `src/sim/units.ts`, `buildings.ts`, `combat.ts`, `move.ts`, `path.ts` | Unit orders, production and research, damage and projectiles, movement, A*. |
 | `src/sim/ai.ts`, `mapgen.ts`, `game.ts` | Bots, map generation (`MAP_TYPES`, `generateMap`), match setup (`createGame`). |
+| `src/sim/victory.ts` | The optional endings: the Concord countdown, the time limit, and the score (`updateVictory`, `playerScore`). |
+| `src/sim/market.ts`, `ai_market.ts` | The Market: the match's shared price list (`state.market`), trades and tribute; and what bots do with it. |
 | `src/sim/hash.ts`, `serialize.ts`, `vision.ts`, `dmath.ts` | State hash, snapshots, fog of war (derived, not hashed), deterministic maths and random numbers. |
 | `src/net/` | `driver.ts` (`Driver`, `LocalDriver`), `netdriver.ts` (`NetClient`, `NetDriver`), `protocol.ts` (messages, limits, validators). |
 | `server/` | Node game server: `index.ts` (entry, environment), `server.ts` (HTTP, WebSocket, rate limits), `room.ts` (lobby and authoritative match), `static.ts`, `util.ts`. |
 | `src/client/` | Browser game: `main.ts` (routing), `session.ts` (`GameSession`: frame loop, selection, command card), `hud.ts`, `input.ts`, `minimap.ts`, `menu.ts`, `lobby.ts`, `icons.ts`, `audio.ts`, `settings.ts`. |
 | `src/client/render/` | Three.js: `world.ts` (`WorldRenderer`), `models.ts` (procedural models, `GeoBuilder`), `fow.ts` (fog texture and the shader patch every world material shares), `pool.ts` (instancing). |
-| `tests/` | Vitest suites, one file per area (`tests/*.test.ts`): simulation basics, regressions (one group per fixed finding), networking, balance invariants, map generation, stances and patrol, and more as work lands. |
+| `tests/` | Vitest suites, one file per area (`tests/*.test.ts`): simulation basics, regressions (one group per fixed finding), networking, balance invariants, map generation, stances and patrol, the optional endings, the Market, walls and gates, and more as work lands. |
 | `scripts/` | `dev.mjs` (dev launcher), `bench.ts` (one headless bot game), balance tools `arena.ts`, `arena-lib.ts`, `ladder.ts`, and the map viewer `mapview.ts`. |
 | `docs/` | [ARCHITECTURE](docs/ARCHITECTURE.md) (how it works), [GAME_DESIGN](docs/GAME_DESIGN.md) (what the game is and why), [ROADMAP](docs/ROADMAP.md) (done, in progress, next, known weaknesses), [CONTRIBUTING](docs/CONTRIBUTING.md) (workflow for people), [HOSTING](docs/HOSTING.md), [BALANCE](docs/BALANCE.md) (balance method and findings), [DESIGN_RESEARCH](docs/DESIGN_RESEARCH.md) (sources behind the roadmap). |
 
@@ -74,6 +76,7 @@ Steps are in the order to make them. Numbers (stats, costs, rates) go in `src/si
 2. Give it a model under the same key in `makeBuildings()`: plain pieces in a `new GeoBuilder()`, team-coloured pieces (roofs, banners) in a `new GeoBuilder(1)`, then `done(key, b, t, height)`, which merges both into `BuildingModel.geo`. Pass a `chimney` point as the last argument if smoke should rise from it.
 3. Teach the bots: the "Buildings" section of `think()` in `ai.ts`.
 4. New behaviour goes in `updateBuilding()` in `src/sim/buildings.ts`. A tab holds at most 14 buildings (slot 14 is Back).
+5. A one-tile barrier piece sets `wall: true`: it is laid as a dragged line with the `wall` command, soldiers attack it only when it is in their way, and it does not keep its owner in the game. `gate: true` as well makes it passable for the owner's team (see "Blocking depends on who asks" under Pitfalls).
 
 **Add a technology**
 
@@ -112,7 +115,7 @@ Steps are in the order to make them. Numbers (stats, costs, rates) go in `src/si
 
 **Change bot behaviour**
 
-1. Edit the matching section of `think()` in `src/sim/ai.ts` (sections are marked `// ----`). Differences between levels belong in `LEVELS`.
+1. Edit the matching section of `think()` in `src/sim/ai.ts` (sections are marked `// ----`). Differences between levels belong in `LEVELS`. What a bot sells, buys and sends an ally at the Market is in `src/sim/ai_market.ts`.
 2. Keep memory in `AIState`: plain data in `Player.aiState`, hashed and saved in snapshots.
 3. Act only through `cmd()`, which calls `applyCommand()`, and take random numbers only from `randInt(state, n)`.
 4. Check with `scripts/bench.ts`, `scripts/ladder.ts` and the `finding 4: bots` tests.
@@ -130,7 +133,7 @@ Steps are in the order to make them. Numbers (stats, costs, rates) go in `src/si
 - **Simulation:** run a bot game with `scripts/bench.ts`. It prints progress, timings and a final state hash. The same command line must print the same hash every time; if it does not, a determinism rule is broken.
 - **Client:** look at it. Start `npm run dev` and open a quick-start address (parameters are read in `boot()` in `src/client/main.ts`):
   - `/?quick=1&teams=4v4&level=3&seed=7` starts a skirmish at once. `teams` is `1v1`, `2v2`, `3v3`, `4v4` or `ffa`; `bots=N` sets the number of bots in a free-for-all; `level` is 1 to 4.
-  - `/?quick=1&spectate=1&teams=4v4&reveal=1&speed=4` watches bots play. Also: `map=<MAP_TYPES key>`, `seed=N`, `pop=N`, `res=0|1|2`.
+  - `/?quick=1&spectate=1&teams=4v4&reveal=1&speed=4` watches bots play. Also: `map=<MAP_TYPES key>`, `seed=N`, `pop=N`, `res=0|1|2`, and `concord=N`, `limit=N` (minutes) for a Concord countdown and a time limit, both off unless given.
   - `/?room=CODE` opens the multiplayer lobby on that room.
   - In the console, `window.__hm` is `{ session, driver }`. `__hm.session.fastForward(6000)` runs a local game five minutes ahead. `__hm.session.renderer.stats()` returns draw calls and triangles. `__hm.driver.state.rt.errors` counts exceptions swallowed inside the simulation and must stay 0.
 - **Headless browser:** Playwright is not a dependency of this repository; cloud agent environments usually provide it. WebGL needs two flags: `chromium.launch({ args: ['--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'] })`. Software rendering gives about 10 frames a second, so use it to check that things appear and that the console is clean, never to judge performance.
@@ -143,6 +146,7 @@ Steps are in the order to make them. Numbers (stats, costs, rates) go in `src/si
 - **Costs** are `[food, wood, gold, stone]` (indices `FOOD`, `WOOD`, `GOLD`, `STONE`).
 - **Teams** are 0-based in the simulation and 1-based in lobby seats. `state.winner` is a team id, -1 while the match runs and -2 for a draw.
 - **Ids, not references.** Entities spawned during a tick first act on the next tick, and dead entities are removed at the end of the tick. Keep ids across ticks and look them up in `state.rt.byId`.
+- **Blocking depends on who asks.** A gate is open to its owner's team and shut to everyone else, so there is no single answer to "is this tile blocked?". Code that moves a unit, or decides what it can reach, must ask for that unit's team: `const tv = viewTeam(state, e.owner)`, then `blockFor(state, tv)`, `blockedAt(state, x, y, tv)`, `ensureRegions(state, tv)`, `nearestFreeTile(..., tv)`. Reading `state.rt.block` directly answers for a player with no gates (every gate shut), which is right for placing and spawning things and wrong for walking. Never compare region ids that came from two different grids. Details: [Walls, gates and the grid of a team](docs/ARCHITECTURE.md#walls-gates-and-the-grid-of-a-team).
 - **Swallowed errors.** `step()` catches exceptions from commands and bots and counts them in `state.rt.errors` (`rt.lastError` has the message). A test that only checks "did not crash" can hide a bug: assert that `rt.errors` is 0.
 - **Desyncs.** Hashes are compared every `HASH_EVERY` ticks. A mismatch shows as `out of sync at tick N` in the server log and the client receives a fresh snapshot. The cause is almost always a broken determinism rule or state that a snapshot does not carry.
 - **Two `MAX_IDS`.** The wire limit in `src/net/protocol.ts` is deliberately smaller than the simulation's in `src/sim/commands.ts`.

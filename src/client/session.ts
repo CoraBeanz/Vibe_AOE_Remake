@@ -6,13 +6,15 @@ import {
   RT_NONE, SimEvent, STANCE_AGGRESSIVE, STANCE_DEFENSIVE, STANCE_HOLD, statsOf, step, techCost, TECHS, TICK_RATE,
   UNITS, Vision, areEnemies, canAfford,
 } from '../sim';
+import { buyCost, GOLD, MARKET_LOT, MARKET_MAX_LOTS, RES_NAMES, sellGain, STONE, TRIBUTE_FEE_PCT, WOOD } from '../sim';
 import type { Driver } from '../net/driver';
 import { Audio, getAudio } from './audio';
 import type { CmdButton, GameResult } from './cmd';
 import { Hud } from './hud';
 import { Input } from './input';
 import { Minimap } from './minimap';
-import { buildingVisible, FrameInput, Ghost, PickResult, WorldRenderer } from './render/world';
+import { buildingVisible, FrameInput, Ghost, PickResult, WallPreview, WorldRenderer } from './render/world';
+import { WALL_MAX, wallLine } from '../sim';
 import { onSettings, QUALITY, settings } from './settings';
 
 export type { CmdButton, GameResult } from './cmd';
@@ -55,13 +57,19 @@ export class GameSession {
   placeTile: { tx: number; ty: number; ok: boolean; why: string } | null = null;
   /** Waiting for a target click for this command, or null. */
   targeting: 'attackMove' | 'patrol' | null = null;
-  /** Open build submenu: '' | 'eco' | 'mil'. */
+  /** Open submenu: '' | 'eco' | 'mil' (villagers' build tabs) | 'tribute' (the Market's tribute panel). */
   menu = '';
   /** Resource tile shown in the selection panel (left-clicked), or -1. */
   inspectTile = -1;
   private inspectAt = { x: 0, z: 0 };
   private frameIn: FrameInput;
   private placeView = { type: '', tx: 0, ty: 0, ok: false };
+  /** Tile where the line of a palisade or a stone wall began (the button is held down), or null. */
+  wallFrom: { tx: number; ty: number } | null = null;
+  /** The line as it would be laid now: its tiles and which of them get a segment. Reused every frame. */
+  private wallView: WallPreview = { type: '', n: 0, tiles: new Int32Array(WALL_MAX * 2), ok: new Uint8Array(WALL_MAX) };
+  /** What the line costs, shown beside the pointer; '' when no line is being placed. */
+  wallText = '';
   /** How the match ended for this screen; null while playing. */
   result: GameResult | null = null;
   /** Spectators: the player whose economy the top bar shows. */
@@ -96,7 +104,7 @@ export class GameSession {
     this.vision = new Vision(state.map.w, state.map.h);
     this.frameIn = {
       state, alpha: 0, dt: 0, time: 0, localPlayer: driver.localPlayer, team: -1, vision: this.vision,
-      selection: this.selection, ghosts: this.ghosts, placing: null, color: 0, mark: null,
+      selection: this.selection, ghosts: this.ghosts, placing: null, wall: null, color: 0, mark: null,
     };
     this.audio = getAudio();
     this.hud = new Hud(root, this);
@@ -130,6 +138,13 @@ export class GameSession {
   get team(): number {
     const p = this.player;
     return p ? p.team : -1;
+  }
+
+  /** What this screen calls a team: "Your team" for the viewer's own, a lone player by name, otherwise "Team N". */
+  teamLabel(team: number): string {
+    if (this.localPlayer >= 0 && team === this.team) return 'Your team';
+    const members = this.state.players.filter((p) => p.team === team);
+    return members.length === 1 ? members[0].name : `Team ${team + 1}`;
   }
 
   private onResize = () => {
@@ -195,7 +210,8 @@ export class GameSession {
     fi.time = this.time;
     fi.localPlayer = this.localPlayer;
     fi.team = this.team;
-    if (this.placing && this.placeTile) {
+    fi.wall = this.placing && this.placeTile && this.lineType(this.placing) ? this.wallView : null;
+    if (this.placing && this.placeTile && !fi.wall) {
       const pv = this.placeView;
       pv.type = this.placing;
       pv.tx = this.placeTile.tx;
@@ -326,6 +342,39 @@ export class GameSession {
         }
         break;
       }
+      case 'tribute': {
+        const what = RES_NAMES[ev.res].toLowerCase();
+        if (ev.to === me) {
+          this.hud.alert(`${state.players[ev.from].name} sent you ${ev.got} ${what}.`, 'good');
+          this.audio.play('coin', 0.5);
+        } else if (ev.from === me) {
+          this.hud.alert(`${state.players[ev.to].name} received ${ev.got} ${what}.`, 'info');
+        }
+        break;
+      }
+      case 'concord': {
+        // A Concord countdown concerns everyone: it ends the match. Each side is told in its own terms.
+        const ours = me >= 0 && ev.team === this.team;
+        const who = this.teamLabel(ev.team);
+        const tone = ours ? 'good' : me >= 0 ? 'bad' : 'info';
+        if (ev.what === 'start') {
+          const mins = state.config.concord;
+          this.hud.alert(ours
+            ? `Your team holds most Waystones. Keep them for ${mins} minutes to win.`
+            : `${who} holds most Waystones and wins in ${mins} minutes${me >= 0 ? ' unless you take one back' : ''}.`, tone);
+        } else if (ev.what === 'reset') {
+          this.hud.alert(`${who} no longer holds most Waystones. The countdown is off.`, ours ? 'bad' : me >= 0 ? 'good' : 'info');
+        } else {
+          const time = ev.what === 'five' ? 'five minutes' : 'one minute';
+          this.hud.alert(ours ? `Your team wins by Concord in ${time}.` : `${who} wins by Concord in ${time}!`, tone);
+        }
+        this.audio.play('horn', ev.what === 'reset' ? 0.4 : 0.6);
+        break;
+      }
+      case 'sundown':
+        this.hud.alert(ev.what === 'five' ? 'Five minutes left. The best score wins.' : 'One minute left. The best score wins.', 'info');
+        this.audio.play('horn', 0.6);
+        break;
       case 'rank':
         break;
       case 'defeat':
@@ -654,16 +703,106 @@ export class GameSession {
     this.placing = null;
     this.placeTile = null;
     this.targeting = null;
+    this.wallFrom = null;
+    this.wallText = '';
+  }
+
+  /** Is `type` laid as a dragged line (a palisade or a stone wall) rather than placed one at a time? */
+  lineType(type: string): boolean {
+    const def = BUILDINGS[type];
+    return def.wall === true && !def.gate;
+  }
+
+  /** A finished wall or palisade segment of the local player on this tile: a gate may take its place. */
+  private ownSegmentAt(tx: number, ty: number): boolean {
+    const { w, h } = this.state.map;
+    if (tx < 0 || ty < 0 || tx >= w || ty >= h) return false;
+    const e = this.state.rt.byId.get(this.state.rt.bgrid[ty * w + tx]);
+    if (!e || e.dead || !e.built || e.owner !== this.localPlayer) return false;
+    return BUILDINGS[e.type].wall === true && !BUILDINGS[e.type].gate;
+  }
+
+  /**
+   * The line of a palisade or a stone wall from where the button went down
+   * (or just the tile under the pointer) to the pointer: which tiles get a
+   * segment, and what that costs. The simulation lays them in this order and
+   * stops when the player cannot pay, so the preview does the same.
+   */
+  private updateWallLine(type: string, tx: number, ty: number): void {
+    const v = this.wallView;
+    const from = this.wallFrom ?? { tx, ty };
+    const line = wallLine(from.tx, from.ty, tx, ty);
+    const p = this.player;
+    const cost = p ? this.state.rt.stats[p.id].types[type].cost : BUILDINGS[type].cost;
+    let can = WALL_MAX;
+    if (p) for (let r = 0; r < cost.length; r++) if (cost[r] > 0) can = Math.min(can, Math.floor(p.res[r] / cost[r]));
+    let free = 0;
+    let dark = false;
+    v.type = type;
+    v.n = line.length / 2;
+    for (let i = 0; i < v.n; i++) {
+      const x = line[i * 2];
+      const y = line[i * 2 + 1];
+      v.tiles[i * 2] = x;
+      v.tiles[i * 2 + 1] = y;
+      let ok = canPlace(this.state, type, x, y);
+      if (ok && !this.vision.isExplored(x + 0.5, y + 0.5)) { ok = false; dark = true; }
+      if (ok) free++;
+      v.ok[i] = ok && free <= can ? 1 : 0;
+    }
+    const n = Math.min(free, can);
+    const why = dark ? 'Explore that ground first' : free === 0 ? 'Cannot build there' : n === 0 ? 'Not enough resources' : '';
+    this.placeTile = { tx, ty, ok: !why, why };
+    let text = why;
+    if (!why) {
+      const parts: string[] = [];
+      for (let r = 0; r < cost.length; r++) if (cost[r] > 0) parts.push(`${cost[r] * n} ${RES_NAMES[r].toLowerCase()}`);
+      text = `${n} ${n === 1 ? 'segment' : 'segments'}: ${parts.join(', ')}`;
+      if (n < free) text += ` (not enough for ${free})`;
+    }
+    this.wallText = text;
+  }
+
+  /** The button went down while a palisade or a stone wall is being placed: the line starts on this tile. */
+  beginWall(): void {
+    this.updatePlacement();
+    if (this.placing && this.placeTile && this.lineType(this.placing)) this.wallFrom = { tx: this.placeTile.tx, ty: this.placeTile.ty };
+  }
+
+  /** The button came up: lay the line from where it went down to here (one segment for a plain click). */
+  endWall(shift: boolean): void {
+    const from = this.wallFrom;
+    if (!from || !this.placing || !this.lineType(this.placing)) { this.wallFrom = null; return; }
+    // The line as it stands at this moment, not as of the last frame.
+    this.updatePlacement();
+    this.wallFrom = null;
+    const to = this.placeTile;
+    if (!to) return;
+    if (!to.ok) {
+      this.hud.alert(to.why || 'Cannot build there', 'bad');
+      this.audio.play('deny', 0.4);
+      return;
+    }
+    const ids = this.ownUnits().filter((u) => UNITS[u.type].canBuild).map((u) => u.id);
+    if (ids.length === 0) { this.cancelModes(); return; }
+    this.send({ t: 'wall', ids, type: this.placing, x0: from.tx, y0: from.ty, x1: to.tx, y1: to.ty, q: shift });
+    this.audio.play('place', 0.4);
+    if (!shift) {
+      this.cancelModes();
+      this.menu = '';
+    }
   }
 
   private updatePlacement(): void {
     if (!this.placing) return;
     const g = this.renderer.groundAt(this.input.mouseX, this.input.mouseY);
-    if (!g) { this.placeTile = null; return; }
+    if (!g) { this.placeTile = null; this.wallText = ''; return; }
     const size = BUILDINGS[this.placing].size;
     const tx = Math.round(g.x - size / 2);
     const ty = Math.round(g.y - size / 2);
-    let ok = canPlace(this.state, this.placing, tx, ty);
+    if (this.lineType(this.placing)) { this.updateWallLine(this.placing, tx, ty); return; }
+    // A gate may also go where a finished wall or palisade segment of the player's own stands.
+    let ok = canPlace(this.state, this.placing, tx, ty) || (BUILDINGS[this.placing].gate === true && this.ownSegmentAt(tx, ty));
     let why = ok ? '' : 'Cannot build there';
     // Must have seen the ground we are building on.
     if (ok) {
@@ -884,6 +1023,7 @@ export class GameSession {
       const b0 = same[0];
       if (!same.some((b) => b.built)) return out;
       const ids = same.filter((b) => b.built).map((b) => b.id);
+      if (type === 'market') return this.marketCard(out, p, ids[0]);
       let slot = 0;
       for (const u of def.trains ?? []) {
         const ud = UNITS[u];
@@ -925,6 +1065,46 @@ export class GameSession {
       }
     }
     return out;
+  }
+
+  /** The Market's card: sell on Q W E, buy on A S D (Shift: five lots), the tribute panel on Z. */
+  private marketCard(out: CmdButton[], p: Player, id: number): CmdButton[] {
+    const prices = this.state.market;
+    const traded = [FOOD, WOOD, STONE];
+    for (let i = 0; i < traded.length; i++) {
+      const r = traded[i];
+      const name = RES_NAMES[r].toLowerCase();
+      const gain = sellGain(prices[r]);
+      const cost = buyCost(prices[r]);
+      const noStock = p.res[r] < MARKET_LOT ? `Not enough ${name}` : undefined;
+      out.push({
+        slot: i, icon: `sell${RES_NAMES[r]}`, title: `Sell ${MARKET_LOT} ${name}`,
+        desc: `Pays ${gain} gold now. Every sale in the match lowers the price a little. Shift: sell ${MARKET_MAX_LOTS} lots.`,
+        badge: gain, enabled: !noStock, why: noStock,
+        action: (shift) => this.tradeAt(id, r, false, shift),
+      });
+      const noGold = p.res[GOLD] < cost ? 'Not enough gold' : undefined;
+      out.push({
+        slot: 5 + i, icon: `buy${RES_NAMES[r]}`, title: `Buy ${MARKET_LOT} ${name}`,
+        desc: `Costs ${cost} gold now. Every purchase in the match raises the price a little. Shift: buy ${MARKET_MAX_LOTS} lots.`,
+        cost: [0, 0, cost, 0], badge: cost, enabled: !noGold, why: noGold,
+        action: (shift) => this.tradeAt(id, r, true, shift),
+      });
+    }
+    const teams = this.state.rt.teams;
+    const allies = this.state.players.some((q) => q.id !== p.id && teams[q.id] === teams[p.id] && !q.defeated);
+    out.push({
+      slot: 10, icon: 'tribute', title: 'Tribute',
+      desc: `Send resources to an ally. ${TRIBUTE_FEE_PCT}% is lost on the road.`,
+      enabled: allies, why: allies ? undefined : 'No ally to send to', active: this.menu === 'tribute',
+      action: () => { this.menu = this.menu === 'tribute' ? '' : 'tribute'; this.audio.play('click', 0.3); },
+    });
+    return out;
+  }
+
+  private tradeAt(id: number, res: number, buy: boolean, shift: boolean): void {
+    this.send({ t: 'trade', id, res, buy, n: shift ? MARKET_MAX_LOTS : 1 });
+    this.audio.play('coin', 0.35);
   }
 
   pressSlot(slot: number, shift: boolean): boolean {

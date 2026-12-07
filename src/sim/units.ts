@@ -5,13 +5,13 @@ import {
   ACT_ATTACK, ACT_BUILD, ACT_GATHER, ACT_IDLE, ACT_MOVE, DT, FOOD, K_BUILDING, K_UNIT, RT_BERRY, RT_GOLD, RT_NONE,
   RT_STONE, RT_TO_RES, RT_TREE, TICK_RATE,
 } from './constants';
-import { applyDamage, canAttack, findTarget, fireProjectile, REACH, reachOf, targetDist } from './combat';
+import { applyDamage, canAttack, canReach, canWalkTo, findTarget, fireProjectile, REACH, reachOf, targetDist } from './combat';
 import { BASE_CARRY, BUILDINGS, FARM_RATE, GATHER_RATE, Stats, UnitDef, UNITS } from './defs';
 import { dist, distToRect } from './dmath';
 import { face, PATH_FAIL, PATH_OK, PATH_WAIT, pathToPoint, pathToRect, stepAlongPath } from './move';
 import {
-  blockedAt, ensureRegions, Entity, GameState, maxHpOf, nearestFreeTile, Order, removeResource, SOLID_AT, solidify,
-  STANCE_AGGRESSIVE, STANCE_DEFENSIVE, STANCE_HOLD, statsOf,
+  blockedAt, blockFor, ensureRegions, Entity, GameState, maxHpOf, nearestFreeTile, Order, removeResource, SOLID_AT, solidify,
+  STANCE_AGGRESSIVE, STANCE_DEFENSIVE, STANCE_HOLD, statsOf, viewTeam,
 } from './state';
 
 /** How many times a move order re-plans (a partial path, or no progress) before the unit gives up. */
@@ -28,6 +28,9 @@ const GUARD_SLACK = 0.3;
 const PATROL_MIN = 1;
 /** A patrol leg that ends further than this from its end did not get there, and the patrol is over. */
 const PATROL_ARRIVE = 2.5;
+
+/** Ticks between the looks of a unit that is breaking a wall at whether the wall is still in its way. */
+const WALL_RECHECK = 10;
 
 /** What travel() reports: still on the way, there (or as near as it gets), or no way there. */
 const TRAVEL_GOING = 0;
@@ -91,7 +94,8 @@ function distFrom(x: number, y: number, t: Entity): number {
  * can hit from where it stands. An enemy that stays out of bounds is never
  * picked, so the unit does not set out after it again and again.
  */
-function acquire(state: GameState, e: Entity, def: UnitDef, stats: Stats, ax: number, ay: number): Entity | null {
+function acquire(state: GameState, e: Entity, def: UnitDef, stats: Stats, ax: number, ay: number, gx = -1, gy = -1): Entity | null {
+  if (state.rt.walls > 0) return acquireWalled(state, e, def, stats, ax, ay, gx, gy);
   // Enemies inside the weapon's minimum range cannot be shot: look past them.
   if (e.stance === STANCE_AGGRESSIVE) return findTarget(state, e, stats.los, false, def.minRange);
   if (e.stance === STANCE_HOLD) {
@@ -99,6 +103,35 @@ function acquire(state: GameState, e: Entity, def: UnitDef, stats: Stats, ax: nu
   }
   return findTarget(
     state, e, stats.los, false, def.minRange, (t) => distFrom(ax, ay, t) <= DEFENSIVE_LEASH + reachOf(def, stats, t),
+  );
+}
+
+/**
+ * acquire() once walls stand on the map. A unit goes only for what it can
+ * get at, and it leaves walls, palisades and gates alone unless they are in
+ * its way: an enemy it would go for is out of its reach behind them, or it is
+ * attack-moving to (gx, gy) and cannot get there. Then it takes on the
+ * nearest segment it can get at, which is how an army breaks in. A unit
+ * holding position never does.
+ */
+function acquireWalled(
+  state: GameState, e: Entity, def: UnitDef, stats: Stats, ax: number, ay: number, gx: number, gy: number,
+): Entity | null {
+  const stance = e.stance;
+  const within = (t: Entity): boolean => stance === STANCE_AGGRESSIVE
+    || (stance === STANCE_HOLD ? targetDist(e, t) <= reachOf(def, stats, t) : distFrom(ax, ay, t) <= DEFENSIVE_LEASH + reachOf(def, stats, t));
+  let barred = false;
+  const t = findTarget(state, e, stats.los, false, def.minRange, (c) => {
+    if ((c.k === K_BUILDING && BUILDINGS[c.type].wall) || !within(c)) return false;
+    if (canReach(state, e, def, stats, c)) return true;
+    barred = true;
+    return false;
+  });
+  if (t || stance === STANCE_HOLD) return t;
+  if (!barred && (gx < 0 || canWalkTo(state, e, gx, gy))) return null;
+  return findTarget(
+    state, e, stats.los, false, def.minRange,
+    (c) => c.k === K_BUILDING && BUILDINGS[c.type].wall === true && within(c) && canReach(state, e, def, stats, c),
   );
 }
 
@@ -131,8 +164,9 @@ function endAttack(state: GameState, e: Entity, o: Extract<Order, { t: 'attack' 
 
 function idle(state: GameState, e: Entity, def: UnitDef, stats: Stats): void {
   // Standing inside something solid (a building was placed on us): step out.
-  if (blockedAt(state, e.x, e.y)) {
-    const t = nearestFreeTile(state, Math.floor(e.x), Math.floor(e.y), 12);
+  const tv = viewTeam(state, e.owner);
+  if (blockedAt(state, e.x, e.y, tv)) {
+    const t = nearestFreeTile(state, Math.floor(e.x), Math.floor(e.y), 12, 0, tv);
     if (t >= 0) {
       const w = state.map.w;
       const tx = (t % w) + 0.5;
@@ -186,7 +220,9 @@ function engageOnTheWay(state: GameState, e: Entity, o: Order, def: UnitDef, sta
   const kept = e.gx >= 0;
   const ax = kept ? e.gx : e.x;
   const ay = kept ? e.gy : e.y;
-  const t = acquire(state, e, def, stats, ax, ay);
+  // Where the unit is going matters once walls stand: one that bars the way there is a target.
+  const to = o.t === 'move' || o.t === 'patrol' ? o : null;
+  const t = acquire(state, e, def, stats, ax, ay, to ? to.x : -1, to ? to.y : -1);
   if (!t) return false;
   e.queue.unshift(o);
   setOrder(state, e, { t: 'attack', id: t.id, auto: true });
@@ -274,6 +310,18 @@ function travel(state: GameState, e: Entity, x: number, y: number, stats: Stats)
 function orderAttack(state: GameState, e: Entity, o: Extract<Order, { t: 'attack' }>, def: UnitDef, stats: Stats): void {
   const t = state.rt.byId.get(o.id);
   if (!t || t.dead || !canAttack(state, e, t) || def.atk <= 0) { endAttack(state, e, o); return; }
+  if (o.auto && t.k === K_BUILDING && BUILDINGS[t.type].wall && (state.tick + e.id) % WALL_RECHECK === 0) {
+    // A wall the unit took on by itself is worth the effort only while it is in the way. It looks again
+    // now and then: with a hole made next to it, it turns to what it can get at, or goes on with its route.
+    const next = e.queue.length > 0 ? e.queue[0] : null;
+    const to = next && (next.t === 'move' || next.t === 'patrol') ? next : null;
+    const now = acquire(state, e, def, stats, e.ox, e.oy, to ? to.x : -1, to ? to.y : -1);
+    if (!now) { endAttack(state, e, o); return; }
+    if (now.k !== K_BUILDING || !BUILDINGS[now.type].wall) {
+      setOrder(state, e, { t: 'attack', id: now.id, auto: true });
+      return;
+    }
+  }
   const d = targetDist(e, t);
   const ranged = def.range > 0;
   const reach = reachOf(def, stats, t);
@@ -379,11 +427,14 @@ function approachRect(state: GameState, e: Entity, x0: number, y0: number, x1: n
 export function findResourceNear(state: GameState, origin: number, res: number, maxR: number, e: Entity | null): number {
   const { map, rt } = state;
   const { w, h } = map;
-  const regions = ensureRegions(state);
+  // As the unit's team sees the map: a villager reaches what lies beyond its own gates.
+  const tv = e ? viewTeam(state, e.owner) : -1;
+  const block = blockFor(state, tv);
+  const regions = ensureRegions(state, tv);
   let sreg = 0;
   if (e) {
     const si = Math.floor(e.y) * w + Math.floor(e.x);
-    if (rt.block[si] === 0) sreg = regions[si];
+    if (block[si] === 0) sreg = regions[si];
   }
   const ox = origin % w;
   const oy = Math.floor(origin / w);
@@ -408,7 +459,7 @@ export function findResourceNear(state: GameState, origin: number, res: number, 
           for (let nx = x - 1; nx <= x + 1; nx++) {
             if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
             const ni = ny * w + nx;
-            if (rt.block[ni] === 0 && (sreg === 0 || regions[ni] === sreg)) { ok = true; break; }
+            if (block[ni] === 0 && (sreg === 0 || regions[ni] === sreg)) { ok = true; break; }
           }
         }
         if (!ok) continue;
@@ -623,9 +674,39 @@ export function completeBuilding(state: GameState, b: Entity): void {
   state.events.push({ t: 'built', id: b.id, owner: b.owner, type: b.type });
 }
 
+/** How far (tiles, per axis) a builder looks for the next unfinished wall segment after finishing one. */
+const WALL_NEXT = 6;
+
+/** The unfinished wall, palisade or gate foundation of `owner` nearest to segment `b`, within WALL_NEXT tiles, or null. */
+function nextWallSite(state: GameState, owner: number, b: Entity): Entity | null {
+  const { w, h } = state.map;
+  const { bgrid, byId } = state.rt;
+  let best: Entity | null = null;
+  let bestD = 1e18;
+  for (let ty = b.ty - WALL_NEXT; ty <= b.ty + WALL_NEXT; ty++) {
+    if (ty < 0 || ty >= h) continue;
+    for (let tx = b.tx - WALL_NEXT; tx <= b.tx + WALL_NEXT; tx++) {
+      if (tx < 0 || tx >= w) continue;
+      const id = bgrid[ty * w + tx];
+      if (id === 0 || id === b.id) continue;
+      const t = byId.get(id);
+      if (!t || t.dead || t.built || t.owner !== owner || !BUILDINGS[t.type].wall) continue;
+      const d = (tx - b.tx) * (tx - b.tx) + (ty - b.ty) * (ty - b.ty);
+      if (d < bestD || (d === bestD && best !== null && t.id < best.id)) { bestD = d; best = t; }
+    }
+  }
+  return best;
+}
+
 /** What a villager does by itself after finishing a building. */
 function autoTaskAfterBuild(state: GameState, e: Entity, b: Entity): void {
   if (e.queue.length > 0) return;
+  if (BUILDINGS[b.type].wall) {
+    // A wall is built a segment at a time: on to the nearest one of the player's that is still unfinished.
+    const next = nextWallSite(state, e.owner, b);
+    if (next) setOrder(state, e, { t: 'build', id: next.id });
+    return;
+  }
   const w = state.map.w;
   const origin = Math.floor(b.y) * w + Math.floor(b.x);
   if (b.type === 'farm') {

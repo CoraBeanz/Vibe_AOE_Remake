@@ -82,10 +82,20 @@ export interface FrameInput {
   selection: Set<number>;
   ghosts: Map<number, Ghost>;
   placing: { type: string; tx: number; ty: number; ok: boolean } | null;
+  /** A line of wall being placed, drawn a segment per tile, or null. */
+  wall: WallPreview | null;
   /** Local player's colour slot, for the placement ghost. */
   color: number;
   /** Centre of a resource tile being inspected (drawn with a ring), or null. */
   mark: { x: number; z: number } | null;
+}
+
+/** A wall line being placed: `n` tiles as x,y pairs, and for each whether a segment would go up there. */
+export interface WallPreview {
+  type: string;
+  n: number;
+  tiles: Int32Array;
+  ok: Uint8Array;
 }
 
 export interface PickResult {
@@ -303,6 +313,9 @@ export class WorldRenderer {
   private hadTree: Uint8Array;
   private ghost: THREE.Mesh;
   private ghostMat: THREE.MeshBasicMaterial;
+  /** The segments of a wall line being placed: one instance per tile, green or red. */
+  private wallGhostPool: Pool;
+  private wallGhostMat: THREE.MeshBasicMaterial;
   private water: THREE.Mesh | null = null;
   private width = 1;
   private height = 1;
@@ -433,6 +446,8 @@ export class WorldRenderer {
     this.ghost = new THREE.Mesh(this.models.buildings.house.geo, this.ghostMat);
     this.ghost.visible = false;
     this.scene.add(this.ghost);
+    this.wallGhostMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.55, depthWrite: false });
+    this.wallGhostPool = new Pool(this.scene, this.models.buildings.palisade.geo, this.wallGhostMat, 64, true, false);
 
     this.resize();
   }
@@ -1277,6 +1292,17 @@ export class WorldRenderer {
     } else {
       this.ghost.visible = false;
     }
+    this.wallGhostPool.begin();
+    const wl = f.wall;
+    if (wl) {
+      const geo = this.models.buildings[wl.type].geo;
+      if (this.wallGhostPool.mesh.geometry !== geo) this.wallGhostPool.mesh.geometry = geo;
+      for (let i = 0; i < wl.n; i++) {
+        this.m1.makeTranslation(wl.tiles[i * 2] + 0.5, 0.02, wl.tiles[i * 2 + 1] + 0.5);
+        this.wallGhostPool.add(this.m1, wl.ok[i] ? 0x66ff88 : 0xff5544);
+      }
+    }
+    this.wallGhostPool.end();
 
     for (const key in this.unitPools) for (const p of this.unitPools[key]) p.end();
     for (const key in this.bPools) this.bPools[key].end();
@@ -1844,7 +1870,7 @@ export class WorldRenderer {
     }
     for (const m of [
       this.mat, this.groundMat, this.detailMat, this.partMat, this.smokeMat, this.glowMat, this.trailMat,
-      this.ringMat, this.blobMat, this.blobSqMat, this.ghostMat,
+      this.ringMat, this.blobMat, this.blobSqMat, this.ghostMat, this.wallGhostMat,
     ]) m.dispose();
     this.fow.dispose();
     this.scene.clear();

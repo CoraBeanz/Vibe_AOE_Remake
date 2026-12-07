@@ -41,6 +41,9 @@ Up to eight players per room, with bots filling empty seats. A dropped player ca
 | S | Stop |
 | D, then left click | Patrol: to and fro between here and there, fighting what comes near, until the next order |
 | Z / X / C | Stance of the selected soldiers: aggressive (chase what they see) / defensive (a short way, then back to their post) / hold position (never leave the spot) |
+| Palisade or Stone Wall chosen, then drag | Lay a line of segments from where you press to where you let go; the pointer shows how many and what they cost (Shift keeps the piece in hand, right click cancels) |
+| Gate chosen, then click | Place a gate in a gap, or on a finished wall segment of yours to replace it |
+| Q W E / A S D / Z, at a Market | Sell food, wood or stone for gold / buy them with gold (Shift: five lots) / open the tribute panel |
 | Ctrl+1…9, then 1…9 | Save and recall control groups (Shift+1…9 adds the selection to a group; press a number twice to jump there) |
 | . and , | Next idle villager (Shift+. selects all idle villagers) / all military units |
 | H or Home, Space | Jump to your Great Hall / to the last alert |
@@ -60,8 +63,11 @@ The full guide is in the game under **How to play**.
 - **Combat with micro:** every attack has a wind-up and a reload, arrows and stones are real projectiles that can be dodged, and units earn ranks for kills. Spears beat cavalry, cavalry beats archers, archers beat slow infantry, siege beats buildings.
 - **Four factions** on one shared, readable unit roster: Valemark, Thornwood Clans, Solari League and Stormriders.
 - **Maps:** Highgrass Steppe (open grassland), Gloamwood (dense forest with trails and chokepoints) and Marchwood (wooded homes round an open heartland). Teammates start side by side and every player gets the same starting resources.
+- **Walls and gates:** palisades from the first age, stone walls and gates from the second. Drag to lay a line; your team walks through your gates and enemies do not; armies break in where a wall is in their way.
 - **Waystones:** standing stones that give gold and vision to whoever holds them.
-- **Bots** at four levels (Easy, Medium, Hard, Brutal). They act only through the same commands a player has.
+- **Market and tribute:** sell food, wood and stone for gold or buy them back on one price list the whole match shares and every trade moves; send resources to an ally for a fee.
+- **Ways to win:** conquest, and two endings a match can switch on: Concord (hold most Waystones through a countdown that everyone sees) and a time limit decided on score.
+- **Bots** at four levels (Easy, Medium, Hard, Brutal). They act only through the same commands a player has and get no free resources. From Medium up they pick one enemy as a team, come to an ally's aid, trade at the Market and resign a lost game.
 - **Multiplayer:** rooms, teams, chat, pause, reconnect, spectators.
 
 ## Develop
@@ -80,6 +86,7 @@ Handy URLs while developing (on the dev client):
 
 - `/?quick=1&bots=3&teams=2v2&seed=7` starts a skirmish at once.
 - `/?quick=1&spectate=1&bots=8&reveal=1` watches an all-bot game.
+- `/?quick=1&bots=1&concord=6&limit=30` adds a Concord countdown and a time limit, both in minutes.
 - `window.__hm` in the browser console holds the running session and driver.
 
 ### Layout
@@ -90,7 +97,7 @@ Handy URLs while developing (on the dev client):
 | `src/client/` | The browser game: Three.js renderer, HUD, input, minimap, menus, lobby, sound. |
 | `src/net/` | The driver interface, the local (single-player) driver, the network driver and the wire protocol. |
 | `server/` | The game server: static files, rooms, authoritative simulation, WebSocket. |
-| `tests/` | Vitest suites for the simulation, regressions and networking. |
+| `tests/` | Vitest suites: simulation, regressions, networking, balance, map generation, and one per feature (stances, endings, market, walls). |
 | `scripts/` | Development tools (`dev.mjs`, `bench.ts`) and balance tools. |
 | `docs/` | Architecture, game design, roadmap, contributing, hosting, balance and design research. |
 
@@ -116,4 +123,4 @@ The full set of rules, with reasons, is in [CLAUDE.md](CLAUDE.md#hard-rules) and
 
 ## What is next
 
-New mechanics from [docs/DESIGN_RESEARCH.md](docs/DESIGN_RESEARCH.md): walls and gates, a market and tribute, an auto-spawn battle mode, campaigns and a map set in space. [docs/ROADMAP.md](docs/ROADMAP.md) has the full list with sizes and the files each item touches.
+Bots that wall, hold a Concord countdown and use stances; an auto-spawn battle mode; then campaigns and a map set in space, with more new mechanics from [docs/DESIGN_RESEARCH.md](docs/DESIGN_RESEARCH.md). [docs/ROADMAP.md](docs/ROADMAP.md) has the full list with sizes and the files each item touches.

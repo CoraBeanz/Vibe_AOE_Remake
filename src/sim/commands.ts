@@ -2,12 +2,13 @@
 // simulation (a human's mouse, the network, a bot) changes game state.
 // They are small JSON objects, validated here before being applied.
 
-import { K_BUILDING, K_UNIT, MAX_QUEUE, RT_NONE, RT_TO_RES } from './constants';
-import { killEntity, checkDefeat, defeatPlayer, canAttack } from './combat';
-import { BUILDINGS, techCost, TECHS, UNITS } from './defs';
+import { K_BUILDING, K_UNIT, MAX_QUEUE, RES_NAMES, RT_NONE, RT_TO_RES } from './constants';
+import { killEntity, checkDefeat, defeatPlayer, canAttack, canWalkTo } from './combat';
+import { BUILDINGS, MARKET_MAX_LOTS, techCost, TECHS, TRIBUTE_MAX, TRIBUTE_STEP, UNITS } from './defs';
+import { builtMarket, isTradable, trade, tribute } from './market';
 import {
-  canAfford, canPlace, countBuildings, ensureRegions, Entity, GameState, nearestFreeTile, Order, pay, refund,
-  spawnBuilding, STANCE_AGGRESSIVE, STANCE_DEFENSIVE, STANCE_HOLD,
+  blockFor, canAfford, canPlace, countBuildings, ensureRegions, Entity, GameState, nearestFreeTile, Order, pay, refund,
+  spawnBuilding, STANCE_AGGRESSIVE, STANCE_DEFENSIVE, STANCE_HOLD, viewTeam,
 } from './state';
 import { findResourceNear, isMilitary, isWalkBack, setOrder } from './units';
 
@@ -19,6 +20,14 @@ export type Command =
   | { t: 'farm'; ids: number[]; id: number; q?: boolean }
   /** Place a new foundation and send the builders to it. */
   | { t: 'build'; ids: number[]; type: string; tx: number; ty: number; q?: boolean }
+  /**
+   * Lay a line of palisade or stone wall from tile (x0,y0) to tile (x1,y1):
+   * one foundation on every tile of the line that can take one (trees, water
+   * and buildings in the way are left as part of the barrier), WALL_MAX tiles
+   * at most, paid for one by one while the player can afford them. The units
+   * build them along the line.
+   */
+  | { t: 'wall'; ids: number[]; type: string; x0: number; y0: number; x1: number; y1: number; q?: boolean }
   /** Help construct or repair an existing building. */
   | { t: 'assist'; ids: number[]; id: number; q?: boolean }
   | { t: 'stop'; ids: number[] }
@@ -35,12 +44,53 @@ export type Command =
   /** Cancel queue item idx of a building (refunds it). */
   | { t: 'cancel'; id: number; idx: number }
   | { t: 'rally'; ids: number[]; x: number; y: number; tile?: number; target?: number }
+  /**
+   * Market: sell (or, with `buy`, buy) `n` lots of food, wood or stone at the
+   * player's built market `id`, one lot at a time at the price of the moment
+   * (n: 1 to MARKET_MAX_LOTS, 1 when left out). Stops at the first lot the
+   * player cannot cover.
+   */
+  | { t: 'trade'; id: number; res: number; buy: boolean; n?: number }
+  /**
+   * Send `amount` (TRIBUTE_STEP to TRIBUTE_MAX, in whole steps) of resource
+   * `res` to the living ally `to`. Needs a built market; the ally receives it
+   * less the fee.
+   */
+  | { t: 'tribute'; to: number; res: number; amount: number }
   /** Delete own units/buildings (an untouched foundation is refunded in full, a started one for its unbuilt share). */
   | { t: 'delete'; ids: number[] }
   | { t: 'resign' };
 
 /** Longest id list a command may carry; anything beyond it is ignored. */
 export const MAX_IDS = 512;
+
+/** Most tiles one `wall` command covers; a longer line is cut off there. */
+export const WALL_MAX = 64;
+
+/**
+ * The tiles of a wall line from (x0,y0) to (x1,y1), WALL_MAX at most, as a
+ * flat [x, y, ...] list. Each tile shares an edge with the one before it (a
+ * diagonal becomes a staircase), because units cannot cross between two
+ * blocked tiles that only touch at a corner but can be shoved through there.
+ * The interface previews a line with the same function.
+ */
+export function wallLine(x0: number, y0: number, x1: number, y1: number): number[] {
+  const out = [x0, y0];
+  const dx = x1 > x0 ? x1 - x0 : x0 - x1;
+  const dy = y1 > y0 ? y1 - y0 : y0 - y1;
+  const sx = x1 > x0 ? 1 : -1;
+  const sy = y1 > y0 ? 1 : -1;
+  let x = x0;
+  let y = y0;
+  let ix = 0;
+  let iy = 0;
+  while ((ix < dx || iy < dy) && out.length < WALL_MAX * 2) {
+    // Step along whichever axis keeps the staircase closest to the straight line.
+    if ((1 + 2 * ix) * dy < (1 + 2 * iy) * dx) { x += sx; ix++; } else { y += sy; iy++; }
+    out.push(x, y);
+  }
+  return out;
+}
 
 /** The usable entries of a client-supplied id list: numbers only, no repeats, at most MAX_IDS. */
 function cleanIds(ids: unknown): number[] {
@@ -69,6 +119,17 @@ function ownUnits(state: GameState, pid: number, ids: unknown): Entity[] {
 function ownBuilding(state: GameState, pid: number, id: number): Entity | null {
   const e = state.rt.byId.get(id);
   return e && !e.dead && e.owner === pid && e.k === K_BUILDING ? e : null;
+}
+
+/** The finished wall or palisade segment (not a gate) of player `pid` on tile (tx,ty), or null. */
+function wallSegmentAt(state: GameState, pid: number, tx: number, ty: number): Entity | null {
+  const { w, h } = state.map;
+  if (Math.floor(tx) !== tx || Math.floor(ty) !== ty || tx < 0 || ty < 0 || tx >= w || ty >= h) return null;
+  const id = state.rt.bgrid[ty * w + tx];
+  const e = id ? state.rt.byId.get(id) : undefined;
+  if (!e || e.dead || e.owner !== pid || !e.built) return null;
+  const def = BUILDINGS[e.type];
+  return def.wall && !def.gate ? e : null;
 }
 
 function give(state: GameState, e: Entity, o: Order, queue: boolean | undefined): void {
@@ -106,7 +167,10 @@ function formationMove(
   const rt = state.rt;
   const { w, h } = state.map;
   const n = units.length;
-  const regions = ensureRegions(state);
+  // On the grid of the units' own team: its gates are open to them.
+  const tv = viewTeam(state, units[0].owner);
+  const block = blockFor(state, tv);
+  const regions = ensureRegions(state, tv);
 
   // The region most of the group stands in decides which side of an obstacle the formation forms on.
   const counts = new Map<number, number>();
@@ -120,22 +184,36 @@ function formationMove(
     if (cnt > groupN || (cnt === groupN && r < groupReg)) { groupReg = r; groupN = cnt; }
   }
 
+  // An attack-move or a patrol to a place that walls shut the group out of keeps the place itself as its
+  // goal: units that cannot get there take on the wall in their way and go on when it is down (acquire()
+  // in units.ts). A formation outside the wall would have nowhere further to go.
+  if ((am || patrol) && rt.walls > 0 && groupReg > 0) {
+    let lead: Entity | null = null;
+    for (const u of units) {
+      if (regions[Math.floor(u.y) * w + Math.floor(u.x)] === groupReg && (lead === null || u.id < lead.id)) lead = u;
+    }
+    if (lead && !canWalkTo(state, lead, x, y)) {
+      for (const u of units) give(state, u, order(x, y), queue);
+      return;
+    }
+  }
+
   // The tile the formation is centred on: the target, or the nearest free tile the group can reach.
   let anchor = Math.floor(y) * w + Math.floor(x);
-  if (rt.block[anchor] !== 0 || (groupReg > 0 && regions[anchor] !== groupReg)) {
-    let alt = nearestFreeTile(state, Math.floor(x), Math.floor(y), 40, groupReg);
-    if (alt < 0 && groupReg > 0 && rt.block[anchor] !== 0) alt = nearestFreeTile(state, Math.floor(x), Math.floor(y), 40, 0);
+  if (block[anchor] !== 0 || (groupReg > 0 && regions[anchor] !== groupReg)) {
+    let alt = nearestFreeTile(state, Math.floor(x), Math.floor(y), 40, groupReg, tv);
+    if (alt < 0 && groupReg > 0 && block[anchor] !== 0) alt = nearestFreeTile(state, Math.floor(x), Math.floor(y), 40, 0, tv);
     if (alt >= 0) {
       anchor = alt;
       x = (alt % w) + 0.5;
       y = Math.floor(alt / w) + 0.5;
     }
   }
-  const baseReg = rt.block[anchor] === 0 ? regions[anchor] : -1;
+  const baseReg = block[anchor] === 0 ? regions[anchor] : -1;
   const usable = (ux: number, uy: number): boolean => {
     if (ux < 0.3 || uy < 0.3 || ux > w - 0.3 || uy > h - 0.3) return false;
     const ti = Math.floor(uy) * w + Math.floor(ux);
-    return rt.block[ti] === 0 && regions[ti] === baseReg;
+    return block[ti] === 0 && regions[ti] === baseReg;
   };
 
   let rad = 0;
@@ -273,7 +351,9 @@ export function applyCommand(state: GameState, pid: number, c: Command): void {
       const ty = Math.floor(c.ty);
       const builders = ownUnits(state, pid, c.ids).filter((u) => UNITS[u.type].canBuild);
       if (builders.length === 0) return;
-      if (!canPlace(state, c.type, tx, ty)) return;
+      // A gate may go where a finished wall or palisade segment of the player's own stands: it takes its place.
+      const old = def.gate ? wallSegmentAt(state, pid, tx, ty) : null;
+      if (!old && !canPlace(state, c.type, tx, ty)) return;
       if (def.limit && countBuildings(state, pid, c.type) >= def.limit) return;
       const cost = rt.stats[pid].types[c.type].cost;
       if (!canAfford(p, cost)) {
@@ -281,8 +361,45 @@ export function applyCommand(state: GameState, pid: number, c: Command): void {
         return;
       }
       pay(p, cost);
+      if (old) killEntity(state, old, 0);
       const b = spawnBuilding(state, c.type, pid, tx, ty, false);
       for (const u of builders) give(state, u, { t: 'build', id: b.id }, c.q);
+      return;
+    }
+    case 'wall': {
+      if (typeof c.type !== 'string' || !Object.hasOwn(BUILDINGS, c.type)) return;
+      const def = BUILDINGS[c.type];
+      // Only segments that are laid as a line: a gate is placed one at a time with `build`.
+      if (!def || !def.wall || def.gate || def.menu < 0 || def.age > p.age) return;
+      if (!num(c.x0) || !num(c.y0) || !num(c.x1) || !num(c.y1)) return;
+      const x0 = Math.floor(c.x0);
+      const y0 = Math.floor(c.y0);
+      const x1 = Math.floor(c.x1);
+      const y1 = Math.floor(c.y1);
+      if (x0 < 0 || y0 < 0 || x1 < 0 || y1 < 0 || x0 >= w || y0 >= h || x1 >= w || y1 >= h) return;
+      const builders = ownUnits(state, pid, c.ids).filter((u) => UNITS[u.type].canBuild);
+      if (builders.length === 0) return;
+      const cost = rt.stats[pid].types[c.type].cost;
+      const line = wallLine(x0, y0, x1, y1);
+      const laid: number[] = [];
+      for (let i = 0; i < line.length; i += 2) {
+        if (!canPlace(state, c.type, line[i], line[i + 1])) continue;
+        if (!canAfford(p, cost)) {
+          state.events.push({ t: 'note', player: pid, msg: 'Not enough resources' });
+          break;
+        }
+        pay(p, cost);
+        laid.push(spawnBuilding(state, c.type, pid, line[i], line[i + 1], false).id);
+      }
+      const n = laid.length;
+      if (n === 0) return;
+      // Each builder starts at its own stretch of the line and works along it. What does not fit in
+      // an order queue is picked up afterwards, segment by segment (autoTaskAfterBuild in units.ts).
+      builders.sort((a, b) => a.id - b.id);
+      for (let j = 0; j < builders.length; j++) {
+        const from = Math.floor((j * n) / builders.length);
+        for (let m = 0; m < n; m++) give(state, builders[j], { t: 'build', id: laid[(from + m) % n] }, m === 0 ? c.q : true);
+      }
       return;
     }
     case 'assist': {
@@ -403,6 +520,33 @@ export function applyCommand(state: GameState, pid: number, c: Command): void {
         b.ry = Math.min(h - 0.3, Math.max(0.3, c.y));
         b.rTile = num(c.tile) && c.tile >= 0 && c.tile < w * h ? Math.floor(c.tile) : -1;
         b.rId = target;
+      }
+      return;
+    }
+    case 'trade': {
+      if (!num(c.id) || !isTradable(c.res)) return;
+      const b = ownBuilding(state, pid, c.id);
+      if (!b || !b.built || b.type !== 'market') return;
+      const n = c.n === undefined ? 1 : c.n;
+      if (!num(n) || Math.floor(n) !== n || n < 1 || n > MARKET_MAX_LOTS) return;
+      const buy = c.buy === true;
+      if (trade(state, pid, c.res, buy, n) === 0) {
+        state.events.push({ t: 'note', player: pid, msg: buy ? 'Not enough gold' : `Not enough ${RES_NAMES[c.res].toLowerCase()}` });
+      }
+      return;
+    }
+    case 'tribute': {
+      if (!num(c.to) || Math.floor(c.to) !== c.to || c.to < 0 || c.to >= state.players.length || c.to === pid) return;
+      if (!num(c.res) || Math.floor(c.res) !== c.res || c.res < 0 || c.res >= p.res.length) return;
+      if (!num(c.amount) || c.amount < TRIBUTE_STEP || c.amount > TRIBUTE_MAX || c.amount % TRIBUTE_STEP !== 0) return;
+      // Only to an ally who is still in the game.
+      if (state.players[c.to].defeated || rt.teams[c.to] !== rt.teams[pid]) return;
+      if (!builtMarket(state, pid)) {
+        state.events.push({ t: 'note', player: pid, msg: 'Tribute needs a Market' });
+        return;
+      }
+      if (tribute(state, pid, c.to, c.res, c.amount) === 0) {
+        state.events.push({ t: 'note', player: pid, msg: `Not enough ${RES_NAMES[c.res].toLowerCase()}` });
       }
       return;
     }

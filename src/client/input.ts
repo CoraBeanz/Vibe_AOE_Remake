@@ -31,6 +31,13 @@ export class Input {
   private winX = -1;
   private winY = -1;
   private cursor = '';
+  /** Pointer that is dragging out a wall line, or -1. */
+  private wall = -1;
+  /** What the wall line costs, beside the pointer. */
+  private tip: HTMLDivElement;
+  private tipText = '';
+  private tipX = -1;
+  private tipY = -1;
 
   constructor(view: HTMLElement, session: GameSession) {
     this.view = view;
@@ -39,6 +46,10 @@ export class Input {
     this.box.className = 'select-box';
     this.box.hidden = true;
     view.appendChild(this.box);
+    this.tip = document.createElement('div');
+    this.tip.className = 'wall-tip';
+    this.tip.hidden = true;
+    view.appendChild(this.tip);
     this.mouseX = view.clientWidth / 2;
     this.mouseY = view.clientHeight / 2;
 
@@ -71,6 +82,7 @@ export class Input {
     window.removeEventListener('pointermove', this.onWinMove);
     document.documentElement.removeEventListener('pointerleave', this.onLeave);
     this.box.remove();
+    this.tip.remove();
   }
 
   private prevent = (e: Event) => e.preventDefault();
@@ -101,6 +113,8 @@ export class Input {
     }
     if (e.button === 2) {
       if (s.placing || s.targeting) {
+        // Also drops a wall line that is being dragged out.
+        this.wall = -1;
         s.cancelModes();
         s.hud.update();
         return;
@@ -118,6 +132,13 @@ export class Input {
       return;
     }
     if (s.placing) {
+      if (s.lineType(s.placing)) {
+        // A palisade or a stone wall is dragged out: the line runs from here to where the button comes up.
+        s.beginWall();
+        this.wall = e.pointerId;
+        this.capture(e.pointerId);
+        return;
+      }
       s.confirmPlacement(e.shiftKey);
       s.hud.update();
       return;
@@ -171,6 +192,15 @@ export class Input {
       this.release(e.pointerId);
       return;
     }
+    if (this.wall === e.pointerId && e.button === 0) {
+      this.wall = -1;
+      this.release(e.pointerId);
+      this.mouseX = p.x;
+      this.mouseY = p.y;
+      this.s.endWall(e.shiftKey);
+      this.s.hud.update();
+      return;
+    }
     const d = this.drag;
     if (!d || d.id !== e.pointerId || e.button !== 0) return;
     this.drag = null;
@@ -190,6 +220,10 @@ export class Input {
       this.box.hidden = true;
     }
     if (this.pan && this.pan.id === e.pointerId) this.pan = null;
+    if (this.wall === e.pointerId) {
+      this.wall = -1;
+      this.s.wallFrom = null;
+    }
   };
 
   private drawBox(x0: number, y0: number, x1: number, y1: number): void {
@@ -435,6 +469,19 @@ export class Input {
       const speed = rig.dist * 0.8 * settings.scrollSpeed * dt;
       const len = Math.hypot(dx, dy);
       rig.pan((dx / len) * speed, (dy / len) * speed);
+    }
+    // The cost of the wall line being placed follows the pointer.
+    const text = s.placing ? s.wallText : '';
+    if (text !== this.tipText) {
+      this.tipText = text;
+      this.tip.textContent = text;
+      this.tip.hidden = text === '';
+      this.tip.classList.toggle('bad', s.placeTile !== null && !s.placeTile.ok);
+    }
+    if (text && (this.mouseX !== this.tipX || this.mouseY !== this.tipY)) {
+      this.tipX = this.mouseX;
+      this.tipY = this.mouseY;
+      this.tip.style.transform = `translate(${this.mouseX + 16}px, ${this.mouseY + 18}px)`;
     }
     const cursor = s.placing ? 'cell' : s.targeting ? 'crosshair' : this.pan ? 'grabbing' : '';
     if (cursor !== this.cursor) {

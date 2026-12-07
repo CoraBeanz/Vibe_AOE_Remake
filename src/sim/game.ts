@@ -3,6 +3,7 @@
 import { MAX_PLAYERS } from './constants';
 import { FACTION_KEYS } from './defs';
 import { autoMapSize, generateMap, MAP_TYPES } from './mapgen';
+import { marketStart } from './market';
 import {
   GameConfig, GameState, initRuntime, nearestFreeTile, Player, PlayerSetup, spawnBuilding, spawnUnit,
 } from './state';
@@ -26,6 +27,8 @@ export function defaultConfig(): GameConfig {
     startRes: 1,
     popCap: 200,
     reveal: false,
+    concord: 0,
+    timeLimit: 0,
   };
 }
 
@@ -38,6 +41,13 @@ function intIn(v: unknown, lo: number, hi: number, dflt: number): number {
   if (typeof v !== 'number' || v !== v) return dflt;
   const n = v < lo ? lo : v > hi ? hi : v;
   return Math.floor(n);
+}
+
+/** Minutes of an optional rule: 0 (off) for anything that is not a positive number, else a whole number in lo..hi. */
+function minutesIn(v: unknown, lo: number, hi: number): number {
+  if (typeof v !== 'number' || v !== v || v <= 0) return 0;
+  const n = Math.floor(v);
+  return n < lo ? lo : n > hi ? hi : n;
 }
 
 /**
@@ -74,6 +84,8 @@ export function normalizeConfig(c: GameConfig): GameConfig {
     startRes: intIn(src.startRes, 0, START_RES.length - 1, 1),
     popCap: intIn(src.popCap, 25, 300, 200),
     reveal: src.reveal === true,
+    concord: minutesIn(src.concord, 3, 30),
+    timeLimit: minutesIn(src.timeLimit, 10, 180),
   };
 }
 
@@ -116,8 +128,11 @@ export function createGame(cfg: GameConfig): GameState {
     players,
     ents: [],
     projs: [],
+    market: marketStart(),
     events: [],
     winner: -1,
+    wonBy: 0,
+    concord: { team: -1, since: 0 },
     rt: null as any,
   };
   initRuntime(state);

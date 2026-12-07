@@ -20,11 +20,12 @@
 // validateCommand() below does not know. When you add a variant to
 // `Command` in src/sim/commands.ts, add its case here too.
 
-import { BUILDINGS, FACTION_KEYS, MAP_TYPES, MAX_QUEUE, TECHS, UNITS } from '../sim';
+import { BUILDINGS, CONCORD_CHOICES, FACTION_KEYS, MAP_TYPES, MAX_QUEUE, TECHS, TIME_LIMIT_CHOICES, UNITS } from '../sim';
 import type { Command } from '../sim';
+import { isTradable, MARKET_MAX_LOTS, TRIBUTE_MAX, TRIBUTE_STEP } from '../sim';
 
 /** Bump when a message changes shape. Clients with another version are told to refresh. */
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 export const MAX_SEATS = 8;
 export const MAX_SPECTATORS = 8;
@@ -84,6 +85,10 @@ export interface RoomConfig {
   reveal: boolean;
   /** 0 = a new random seed every match. */
   seed: number;
+  /** Concord victory: minutes a team must hold most waystones, one of CONCORD_CHOICES (0 = off). */
+  concord: number;
+  /** Time limit in minutes, one of TIME_LIMIT_CHOICES (0 = none). */
+  timeLimit: number;
 }
 
 export interface SpectatorState {
@@ -105,7 +110,7 @@ export interface RoomState {
 }
 
 export function defaultRoomConfig(): RoomConfig {
-  return { map: 'steppe', mapSize: 0, startRes: 1, popCap: 200, reveal: false, seed: 0 };
+  return { map: 'steppe', mapSize: 0, startRes: 1, popCap: 200, reveal: false, seed: 0, concord: 0, timeLimit: 0 };
 }
 
 // ---------------------------------------------------------------------------
@@ -271,6 +276,15 @@ export function validateCommand(v: unknown): Command | null {
       if (v.q === true) c.q = true;
       return c;
     }
+    case 'wall': {
+      const ids = idList(v.ids);
+      // Only the segments that are laid as a line (the simulation checks the age and the rest).
+      if (!ids || !own(BUILDINGS, v.type) || !BUILDINGS[v.type].wall || BUILDINGS[v.type].gate) return null;
+      if (!isInt(v.x0, 0, 4096) || !isInt(v.y0, 0, 4096) || !isInt(v.x1, 0, 4096) || !isInt(v.y1, 0, 4096)) return null;
+      const c: Command = { t: 'wall', ids, type: v.type, x0: v.x0, y0: v.y0, x1: v.x1, y1: v.y1 };
+      if (v.q === true) c.q = true;
+      return c;
+    }
     case 'stop':
     case 'delete': {
       const ids = idList(v.ids);
@@ -314,6 +328,20 @@ export function validateCommand(v: unknown): Command | null {
       }
       return c;
     }
+    case 'trade': {
+      // Food, wood or stone at one of the sender's markets; the simulation checks the market itself.
+      if (!isInt(v.id, 1, MAX_ID) || !isTradable(v.res) || typeof v.buy !== 'boolean') return null;
+      const c: Command = { t: 'trade', id: v.id, res: v.res, buy: v.buy };
+      if (v.n !== undefined) {
+        if (!isInt(v.n, 1, MARKET_MAX_LOTS)) return null;
+        c.n = v.n;
+      }
+      return c;
+    }
+    case 'tribute':
+      if (!isInt(v.to, 0, MAX_SEATS - 1) || !isInt(v.res, 0, 3)) return null;
+      if (!isInt(v.amount, TRIBUTE_STEP, TRIBUTE_MAX) || v.amount % TRIBUTE_STEP !== 0) return null;
+      return { t: 'tribute', to: v.to, res: v.res, amount: v.amount };
     case 'resign':
       return { t: 'resign' };
     default:
@@ -462,6 +490,10 @@ export function parseClientMsg(raw: string): ClientMsg | null {
           return typeof v.v === 'boolean' ? { t: 'cfg', k: 'reveal', v: v.v } : null;
         case 'seed':
           return isInt(v.v, 0, 0x7fffffff) ? { t: 'cfg', k: 'seed', v: v.v } : null;
+        case 'concord':
+          return typeof v.v === 'number' && CONCORD_CHOICES.indexOf(v.v) >= 0 ? { t: 'cfg', k: 'concord', v: v.v } : null;
+        case 'timeLimit':
+          return typeof v.v === 'number' && TIME_LIMIT_CHOICES.indexOf(v.v) >= 0 ? { t: 'cfg', k: 'timeLimit', v: v.v } : null;
         default:
           return null;
       }

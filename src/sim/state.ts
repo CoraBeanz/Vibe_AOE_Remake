@@ -33,6 +33,10 @@ export interface GameConfig {
   popCap: number;
   /** Reveal the whole map (no fog) for everyone. */
   reveal: boolean;
+  /** Concord: minutes a team must hold most waystones to win (see victory.ts). 0 = off. */
+  concord: number;
+  /** Sundown: the match ends after this many minutes and the best score wins (see victory.ts). 0 = no limit. */
+  timeLimit: number;
 }
 
 export interface GameMap {
@@ -253,6 +257,12 @@ export type SimEvent =
   | { t: 'defeat'; player: number }
   | { t: 'win'; team: number }
   | { t: 'waystone'; id: number; owner: number; prev: number }
+  /** Concord countdown of `team`: it began, it was broken, or five minutes or one minute are left. */
+  | { t: 'concord'; team: number; what: 'start' | 'reset' | 'five' | 'one' }
+  /** The time limit is five minutes or one minute away. */
+  | { t: 'sundown'; what: 'five' | 'one' }
+  /** Tribute: `sent` of resource `res` left player `from`, `got` (less the fee) reached ally `to`. */
+  | { t: 'tribute'; from: number; to: number; res: number; sent: number; got: number }
   | { t: 'rank'; id: number; owner: number; rank: number }
   | { t: 'note'; player: number; msg: string };
 
@@ -265,6 +275,20 @@ export interface Runtime {
   /** Connected-region id of each free tile (0 for blocked). */
   regions: Int32Array;
   regionsDirty: boolean;
+  /**
+   * Gates. `block` is the grid as someone with no gates of their own sees
+   * it: every gate is shut. A team that owns a solid gate has its own copy
+   * here (index = team id), kept equal to `block` except that the team's
+   * gates are open; null while the team has never had one. Ask blockFor().
+   */
+  tblock: (Uint8Array | null)[];
+  /** Connected regions of each team's own grid (see ensureRegions), made on demand. */
+  tregions: (Int32Array | null)[];
+  tregDirty: boolean[];
+  /** Solid gates per team. A team keeps a grid of its own only while it has one, so the views depend on nothing but the plain state. */
+  tgates: number[];
+  /** Solid wall, palisade and gate segments on the map. While it is 0 nothing below changes how units pick targets. */
+  walls: number;
   pf: Pathfinder;
   /** Spatial hash of entities, cell = CELL x CELL tiles. Rebuilt every tick. */
   cells: Entity[][];
@@ -293,6 +317,8 @@ export interface Runtime {
 
 /** A path found this tick, kept so nearby units with the same destination can follow it. */
 export interface SharedPath {
+  /** Team whose own grid the search used (it walks through that team's gates), or -1 for the common grid. */
+  tv: number;
   /** Start tile of the search. */
   si: number;
   /** Goal tile (point searches), or -1. */
@@ -315,10 +341,19 @@ export interface GameState {
   players: Player[];
   ents: Entity[];
   projs: Projectile[];
+  /**
+   * Market prices: the gold one lot of each resource is worth, by resource
+   * index (the gold entry is unused). One set for the whole match; see market.ts.
+   */
+  market: number[];
   /** Events produced by the last step (cleared at the start of each step). */
   events: SimEvent[];
   /** Winning team, or -1 while the game is running. */
   winner: number;
+  /** How the match was won: WON_BY_* in victory.ts (0, conquest, while it runs). */
+  wonBy: number;
+  /** Concord countdown: the team that holds most waystones (-1 = nobody) and the tick since which it has. */
+  concord: { team: number; since: number };
   rt: Runtime;
 }
 
@@ -340,6 +375,11 @@ export function initRuntime(state: GameState): void {
     bgrid: new Int32Array(w * h),
     regions: new Int32Array(w * h),
     regionsDirty: true,
+    tblock: [],
+    tregions: [],
+    tregDirty: [],
+    tgates: [],
+    walls: 0,
     pf: new Pathfinder(w, h),
     cells,
     cw,
@@ -382,13 +422,60 @@ export function rebuildBlock(state: GameState): void {
     rt.block[i] = b;
     rt.bgrid[i] = 0;
   }
+  // The teams' own grids are made again as their gates are met, in entity order.
+  rt.tblock.length = 0;
+  rt.tregions.length = 0;
+  rt.tregDirty.length = 0;
+  rt.tgates.length = 0;
+  rt.walls = 0;
   for (const e of state.ents) if (e.k === K_BUILDING && !e.dead) setBuildingTiles(state, e, true);
+  regionsChanged(rt);
+}
+
+/** The blocking grid changed: every set of regions is stale. */
+function regionsChanged(rt: Runtime): void {
   rt.regionsDirty = true;
+  for (let t = 0; t < rt.tregDirty.length; t++) rt.tregDirty[t] = true;
+}
+
+/**
+ * The blocking grid as team `team` sees it: its own gates are open, everyone
+ * else's are shut. -1 (nobody's team) and teams without gates get the common grid.
+ */
+export function blockFor(state: GameState, team: number): Uint8Array {
+  const v = team >= 0 ? state.rt.tblock[team] : null;
+  return v ? v : state.rt.block;
+}
+
+/** The team to ask blockFor() and ensureRegions() about for entity `e`: its own if that has a grid of its own, else -1. */
+export function viewTeam(state: GameState, owner: number): number {
+  if (owner < 0) return -1;
+  const team = state.rt.teams[owner];
+  return state.rt.tblock[team] ? team : -1;
 }
 
 export function setBuildingTiles(state: GameState, b: Entity, on: boolean): void {
   const { map, rt } = state;
   const walkable = !b.solid;
+  const def = BUILDINGS[b.type];
+  // A solid gate stays open in the grid of its owner's team, which gets a grid of its own with its first gate.
+  const gateTeam = !walkable && def.gate && b.owner >= 0 ? rt.teams[b.owner] : -1;
+  if (gateTeam >= 0 && on && !rt.tblock[gateTeam]) {
+    while (rt.tblock.length <= gateTeam) { rt.tblock.push(null); rt.tregions.push(null); rt.tregDirty.push(true); rt.tgates.push(0); }
+    rt.tblock[gateTeam] = rt.block.slice();
+  }
+  let lastGate = false;
+  if (!walkable && def.wall) {
+    // Counted once per segment: this runs again for a segment that is already in the grid.
+    const had = (rt.block[b.ty * map.w + b.tx] & B_BUILDING) !== 0 && rt.bgrid[b.ty * map.w + b.tx] === b.id;
+    if (on && !had) {
+      rt.walls++;
+      if (gateTeam >= 0) rt.tgates[gateTeam]++;
+    } else if (!on && had) {
+      rt.walls--;
+      if (gateTeam >= 0 && rt.tgates[gateTeam] > 0) lastGate = --rt.tgates[gateTeam] === 0;
+    }
+  }
   for (let y = b.ty; y < b.ty + b.size; y++) {
     for (let x = b.tx; x < b.tx + b.size; x++) {
       const i = y * map.w + x;
@@ -396,23 +483,56 @@ export function setBuildingTiles(state: GameState, b: Entity, on: boolean): void
       if (!walkable) {
         if (on) rt.block[i] |= B_BUILDING;
         else rt.block[i] &= ~B_BUILDING;
+        for (let t = 0; t < rt.tblock.length; t++) {
+          const v = rt.tblock[t];
+          if (!v) continue;
+          if (on && t !== gateTeam) v[i] |= B_BUILDING;
+          else v[i] &= ~B_BUILDING;
+        }
       }
     }
   }
+  if (lastGate) {
+    // The team's last gate is gone: its grid would be the common one from here on, so it goes back to
+    // that (a peer that joins from a snapshot now never makes one, and both must share paths alike).
+    rt.tblock[gateTeam] = null;
+    rt.tregions[gateTeam] = null;
+  }
   if (!walkable) {
-    rt.regionsDirty = true;
+    regionsChanged(rt);
     // Paths remembered this tick were found on the old grid.
     if (rt.shared.length > 0) rt.shared.length = 0;
   }
 }
 
-/** Flood-fill connected regions of free tiles (4-connectivity). */
-export function ensureRegions(state: GameState): Int32Array {
+/**
+ * Flood-fill connected regions of free tiles (4-connectivity). With `team`,
+ * the regions of that team's own grid (through its gates) when it has one.
+ * Region ids of two different grids must never be compared with each other.
+ */
+export function ensureRegions(state: GameState, team = -1): Int32Array {
   const rt = state.rt;
+  const view = team >= 0 ? rt.tblock[team] : null;
+  if (view) {
+    let own = rt.tregions[team];
+    if (!own) {
+      own = new Int32Array(view.length);
+      rt.tregions[team] = own;
+      rt.tregDirty[team] = true;
+    }
+    if (rt.tregDirty[team]) {
+      fillRegions(view, own, state.map.w, state.map.h);
+      rt.tregDirty[team] = false;
+    }
+    return own;
+  }
   if (!rt.regionsDirty) return rt.regions;
-  const { w, h } = state.map;
-  const reg = rt.regions;
-  const block = rt.block;
+  fillRegions(rt.block, rt.regions, state.map.w, state.map.h);
+  rt.regionsDirty = false;
+  return rt.regions;
+}
+
+function fillRegions(block: Uint8Array, reg: Int32Array, w: number, h: number): void {
   reg.fill(0);
   const stack = new Int32Array(w * h);
   let next = 1;
@@ -431,29 +551,31 @@ export function ensureRegions(state: GameState): Int32Array {
       if (c < w * (h - 1) && block[c + w] === 0 && reg[c + w] === 0) { reg[c + w] = id; stack[sp++] = c + w; }
     }
   }
-  rt.regionsDirty = false;
-  return reg;
 }
 
 export function inMap(state: GameState, tx: number, ty: number): boolean {
   return tx >= 0 && ty >= 0 && tx < state.map.w && ty < state.map.h;
 }
 
-export function blockedAt(state: GameState, x: number, y: number): boolean {
+/** Is the tile under (x,y) blocked? With `team`, as that team sees it (its own gates are open). */
+export function blockedAt(state: GameState, x: number, y: number, team = -1): boolean {
   const tx = Math.floor(x);
   const ty = Math.floor(y);
   if (tx < 0 || ty < 0 || tx >= state.map.w || ty >= state.map.h) return true;
-  return state.rt.block[ty * state.map.w + tx] !== 0;
+  const v = team >= 0 ? state.rt.tblock[team] : null;
+  return (v ? v : state.rt.block)[ty * state.map.w + tx] !== 0;
 }
 
 /**
  * Nearest free tile to (tx,ty), searching outward in square rings.
- * If `region` > 0 the tile must belong to that region. Returns tile index or -1.
+ * If `region` > 0 the tile must belong to that region. With `team`, free and
+ * regions are as that team sees them (and `region` must come from
+ * ensureRegions(state, team)). Returns tile index or -1.
  */
-export function nearestFreeTile(state: GameState, tx: number, ty: number, maxR: number, region = 0): number {
+export function nearestFreeTile(state: GameState, tx: number, ty: number, maxR: number, region = 0, team = -1): number {
   const { w, h } = state.map;
-  const block = state.rt.block;
-  const reg = region > 0 ? ensureRegions(state) : null;
+  const block = blockFor(state, team);
+  const reg = region > 0 ? ensureRegions(state, team) : null;
   let best = -1;
   let bestD = 1e18;
   for (let r = 0; r <= maxR; r++) {
@@ -552,9 +674,12 @@ export function solidify(state: GameState, b: Entity): void {
   const block = state.rt.block;
   const x1 = b.tx + b.size;
   const y1 = b.ty + b.size;
+  const openTo = BUILDINGS[b.type].gate && b.owner >= 0 ? state.rt.teams[b.owner] : -1;
   for (const u of state.ents) {
     if (u.k !== K_UNIT || u.dead) continue;
     if (u.x < b.tx || u.x >= x1 || u.y < b.ty || u.y >= y1) continue;
+    // A gate is open to its owner's team: they may stay where they stand.
+    if (openTo >= 0 && u.owner >= 0 && state.rt.teams[u.owner] === openTo) continue;
     // Nearest free tile on the ring around the footprint: getting there crosses nothing but the building itself.
     let best = -1;
     let bestD = 1e18;
@@ -603,7 +728,8 @@ export function removeResource(state: GameState, tile: number): void {
   state.map.resT[tile] = RT_NONE;
   state.map.resA[tile] = 0;
   state.rt.block[tile] &= ~B_RES;
-  state.rt.regionsDirty = true;
+  for (const v of state.rt.tblock) if (v) v[tile] &= ~B_RES;
+  regionsChanged(state.rt);
   state.events.push({ t: 'res', tile });
 }
 
@@ -651,10 +777,15 @@ export function canPlace(state: GameState, type: string, tx: number, ty: number)
   return true;
 }
 
+/**
+ * Buildings of `owner`: of one type, or (no type) everything that keeps a
+ * player in the game. Waystones do not, and neither do walls and gates.
+ */
 export function countBuildings(state: GameState, owner: number, type?: string): number {
   let n = 0;
   for (const e of state.ents) {
-    if (e.k === K_BUILDING && e.owner === owner && !e.dead && (type ? e.type === type : e.type !== 'waystone')) n++;
+    if (e.k !== K_BUILDING || e.owner !== owner || e.dead) continue;
+    if (type ? e.type === type : e.type !== 'waystone' && !BUILDINGS[e.type].wall) n++;
   }
   return n;
 }

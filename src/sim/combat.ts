@@ -3,9 +3,10 @@
 import { DT, K_BUILDING, K_UNIT, TICK_RATE } from './constants';
 import { BUILDINGS, Stats, UnitDef, UNITS } from './defs';
 import { dist, distToRect } from './dmath';
+import { lineClear } from './path';
 import {
-  areEnemies, CELL, classesOfEntity, countBuildings, creditKill, Entity, GameState, setBuildingTiles, STANCE_DEFENSIVE,
-  STANCE_HOLD, statsOf,
+  areEnemies, blockFor, CELL, classesOfEntity, countBuildings, creditKill, ensureRegions, Entity, GameState,
+  setBuildingTiles, STANCE_DEFENSIVE, STANCE_HOLD, statsOf, viewTeam,
 } from './state';
 
 /** How close (edge distance) a unit must be to work on a tile or building. */
@@ -24,6 +25,83 @@ export function targetDist(e: Entity, t: Entity): number {
  */
 export function reachOf(def: UnitDef, stats: Stats, t: Entity): number {
   return def.range > 0 ? stats.range : t.k === K_BUILDING ? Math.max(def.radius + 0.3, REACH) : def.radius + 0.3;
+}
+
+/**
+ * Walls: can unit `e` get at `t`? Yes when it can hit it from where it
+ * stands, when the target (for a building: a tile beside it) lies in the
+ * part of the map the unit can walk to on its own team's grid, or, for a
+ * shooter, when a straight walk brings it within range. Asked only while
+ * walls stand (rt.walls > 0), so that without them units pick their targets
+ * exactly as they always did.
+ */
+export function canReach(state: GameState, e: Entity, def: UnitDef, stats: Stats, t: Entity): boolean {
+  const reach = reachOf(def, stats, t);
+  const d = targetDist(e, t);
+  if (d <= reach) return true;
+  const { w, h } = state.map;
+  const tv = viewTeam(state, e.owner);
+  const block = blockFor(state, tv);
+  const si = Math.floor(e.y) * w + Math.floor(e.x);
+  if (block[si] !== 0) return true; // standing inside something: it steps out first, then asks again
+  const reg = ensureRegions(state, tv);
+  const sreg = reg[si];
+  if (t.k === K_UNIT) {
+    const tx = Math.floor(t.x);
+    const ty = Math.floor(t.y);
+    if (tx < 0 || ty < 0 || tx >= w || ty >= h) return false;
+    const ti = ty * w + tx;
+    if (reg[ti] === sreg) return true;
+    // On a tile the unit cannot enter (its own team's gate): still within reach from the tile next to it.
+    if (block[ti] !== 0 && ((tx > 0 && reg[ti - 1] === sreg) || (tx < w - 1 && reg[ti + 1] === sreg)
+      || (ty > 0 && reg[ti - w] === sreg) || (ty < h - 1 && reg[ti + w] === sreg))) return true;
+  } else if (besideInRegion(reg, sreg, w, h, t)) {
+    return true;
+  }
+  if (def.range > 0) {
+    // A shooter does not have to get there, only within range: over the wall, if the walk up to it is free.
+    const len = dist(e.x, e.y, t.x, t.y);
+    const go = d - reach + 0.3;
+    if (len > go) return lineClear(block, w, h, e.x, e.y, e.x + ((t.x - e.x) * go) / len, e.y + ((t.y - e.y) * go) / len);
+  }
+  return false;
+}
+
+/** Is a tile on the ring around building `b` part of region `sreg`? */
+function besideInRegion(reg: Int32Array, sreg: number, w: number, h: number, b: Entity): boolean {
+  const x1 = b.tx + b.size;
+  const y1 = b.ty + b.size;
+  for (let y = b.ty - 1; y <= y1; y++) {
+    if (y < 0 || y >= h) continue;
+    for (let x = b.tx - 1; x <= x1; x++) {
+      if (x < 0 || x >= w) continue;
+      if (x >= b.tx && x < x1 && y >= b.ty && y < y1) continue;
+      if (reg[y * w + x] === sreg) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Walls: can unit `e` walk to the point (x,y), or, when a building stands
+ * there, up to that building? True where nothing can be said (the point is
+ * in water or in a wood).
+ */
+export function canWalkTo(state: GameState, e: Entity, x: number, y: number): boolean {
+  const { w, h } = state.map;
+  const tx = Math.floor(x);
+  const ty = Math.floor(y);
+  if (tx < 0 || ty < 0 || tx >= w || ty >= h) return true;
+  const tv = viewTeam(state, e.owner);
+  const block = blockFor(state, tv);
+  const si = Math.floor(e.y) * w + Math.floor(e.x);
+  if (block[si] !== 0) return true;
+  const reg = ensureRegions(state, tv);
+  const gi = ty * w + tx;
+  if (block[gi] === 0) return reg[gi] === reg[si];
+  const id = state.rt.bgrid[gi];
+  const b = id ? state.rt.byId.get(id) : undefined;
+  return !b || b.dead || besideInRegion(reg, reg[si], w, h, b);
 }
 
 export function canAttack(state: GameState, e: Entity, t: Entity): boolean {
@@ -104,6 +182,8 @@ export function applyDamage(
       if (
         src && !src.dead && canAttack(state, t, src) && !(td.range > 0 && targetDist(t, src) < td.minRange)
         && !(t.stance === STANCE_HOLD && targetDist(t, src) > reachOf(td, ts, src))
+        // (Walls: an attacker it cannot get at is not answered; the unit's own scan finds what it can reach.)
+        && !(state.rt.walls > 0 && !canReach(state, t, td, ts, src))
       ) {
         t.order = { t: 'attack', id: srcId, auto: true };
         t.path = null;

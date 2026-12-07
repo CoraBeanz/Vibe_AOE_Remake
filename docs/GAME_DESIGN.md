@@ -24,7 +24,7 @@ Settings a host can change: map and map size, starting resources, population cap
 3. **Banner Age.** The three military lines open, with the Forge and Watchtowers. First raids, first fights over waystones.
 4. **Citadel Age.** Lancers and siege engines arrive; fortified positions can now be broken.
 5. **Crown Age.** The last upgrades. Large armies, and games that are still open are decided here.
-6. **End.** A player with no buildings left is out. The last team with a player standing wins. If the last teams fall in the same instant the match is a draw. A player may resign at any time.
+6. **End.** A player with no buildings left is out (walls and gates do not count). The last team with a player standing wins. If the last teams fall in the same instant the match is a draw. A player may resign at any time. A match can also be set to end by Concord or at a time limit (see "Victory").
 
 ## Ages
 
@@ -32,8 +32,8 @@ A player advances by researching the next age at the Great Hall. Which age unloc
 
 | Age | Opens |
 |---|---|
-| Hearth Age | Villager, Militia. Great Hall, House, Lumberyard, Miner's Camp, Granary, Farm, Barracks. |
-| Banner Age | Spearman, Archer, Skirmisher, Outrider. Archery Yard, Stable, Forge, Watchtower. First upgrades. |
+| Hearth Age | Villager, Militia. Great Hall, House, Lumberyard, Miner's Camp, Granary, Farm, Barracks, Palisade. |
+| Banner Age | Spearman, Archer, Skirmisher, Outrider. Archery Yard, Stable, Forge, Watchtower, Market, Stone Wall, Gate. First upgrades. |
 | Citadel Age | Lancer, Battering Ram, Catapult. Siege Yard. Stronger upgrades. |
 | Crown Age | The final tier of upgrades. |
 
@@ -42,9 +42,9 @@ A player advances by researching the next age at the Great Hall. Which age unloc
 | Resource | Comes from | Dropped at | Mostly pays for |
 |---|---|---|---|
 | Food | Berry bushes, then farms | Great Hall, Granary | Villagers, most soldiers, advancing an age |
-| Wood | Trees | Great Hall, Lumberyard | Buildings, farms, ranged units, siege |
-| Gold | Gold ore, held waystones | Great Hall, Miner's Camp | The strongest units and most military upgrades |
-| Stone | Stone outcrops | Great Hall, Miner's Camp | Great Halls and Watchtowers |
+| Wood | Trees | Great Hall, Lumberyard | Buildings, farms, palisades, ranged units, siege |
+| Gold | Gold ore, held waystones, selling at the Market | Great Hall, Miner's Camp | The strongest units and most military upgrades |
+| Stone | Stone outcrops | Great Hall, Miner's Camp | Great Halls, Watchtowers, stone walls and gates |
 
 The last column describes the costs as they stand; the `cost` of each entry in `UNITS`, `BUILDINGS` and `TECHS` decides.
 
@@ -52,8 +52,20 @@ Design points:
 
 - **Walking time is the hidden cost.** A villager carries a limited load back to a drop-off, so placing a Lumberyard, Miner's Camp or Granary next to the resource is the first economic skill the game teaches.
 - **Farms never run out** and are worked by one villager each. Food is therefore safe in the late game and needs no upkeep.
-- **Gold is the contested resource.** Ore runs out; waystones keep paying. Spearmen, Skirmishers and Outriders cost no gold (as the costs stand), so a player short of gold can still field an army, but not the strongest one.
+- **Gold is the contested resource.** Ore runs out; waystones keep paying. Spearmen, Skirmishers, Outriders and Battering Rams cost no gold (as the costs stand), so a player short of gold can still field an army and still bring a town down, but cannot field the strongest army. The ram is on that list on purpose: when it cost gold, wars that outlasted the ore could not be finished ([BALANCE.md](BALANCE.md), "Wars that could not end").
 - **Population** is limited by housing (Houses and Great Halls) and by the match's population cap.
+
+## Market and tribute
+
+From the Banner Age villagers can build a **Market** (`market` in `BUILDINGS`). It does two things.
+
+**Trading.** At a Market a player sells food, wood or stone for gold, or buys them with gold, a lot at a time. The whole match shares one price list (`state.market`): every sale lowers the price of that resource a step, every purchase raises it, for everyone, and a price left alone drifts back to where it started. The Market keeps a cut both ways, so selling a lot and buying it back always loses gold. The numbers are the `MARKET_*` constants in `src/sim/defs.ts`; the rules are `trade()` and `updateMarket()` in `src/sim/market.ts`.
+
+Why: gold ore runs out and food and wood do not, so long games used to end with full granaries and nothing to spend them on. The Market turns a surplus into gold at a falling rate. The first lots pay well and a flooded market pays little, so it gets a starved economy moving again without replacing mining, and the ore and the waystones stay worth fighting over. Because the prices are shared, heavy selling by one player spoils the price for all the others, allies and enemies alike.
+
+**Tribute.** A player with a Market can send any of the four resources to a living ally in round amounts; a share is lost on the way (`TRIBUTE_*`, `tribute()`). The receiver needs no Market and is told who sent what. Tribute lets a team feed its strongest army or put a raided ally back on its feet, and the fee keeps it from being a free common purse.
+
+**Bots** of the levels that spend what they gather build a Market from the Citadel Age once food and wood pile up. They sell a lot at a time while they are short of gold, but not into a flooded market; they buy only when they are out of food or wood and rich in gold; and they send a share of a large pile to an ally who has run out (`src/sim/ai_market.ts`).
 
 ## Units and counters
 
@@ -89,6 +101,26 @@ What makes fights more than arithmetic:
 - **Attack-move, patrol and queued orders** are the control verbs. Group moves keep a formation. A patrol is an attack-move to and fro between where the unit stood and a point, until the next order.
 - **Stances** decide how far a soldier goes after enemies it picks itself, and are the answer to being baited. *Aggressive*, the default, chases whatever comes into sight. *Defensive* fights what can be fought within a short leash of its post (or, on an attack-move or a patrol, of the spot where it left its route), lets the rest go and walks back. *Hold position* never takes a step: it hits what comes within reach or range. Attacked from beyond its leash, a defensive unit still answers, as far as the leash. A stance governs only what a unit does on its own: an order from the player always wins, and the stance is back in force when the order is done. Villagers have no stance. (`STANCE_*` in `src/sim/state.ts`; `acquire()`, `endAttack()` and `DEFENSIVE_LEASH` in `src/sim/units.ts`.)
 
+## Walls and gates
+
+Villagers can close ground off. Three pieces, all one tile, on the military tab of the build menu (`palisade`, `wall` and `gate` in `BUILDINGS`):
+
+| Piece | From | What it is |
+|---|---|---|
+| Palisade | Hearth Age | Stakes, paid in wood. Cheap and quick to put up, and it falls to a handful of soldiers in moments: it stops scouts and early raiders and buys time against anything more. |
+| Stone Wall | Banner Age | Paid in stone. Blades and arrows barely mark it; rams and catapults go through it. |
+| Gate | Banner Age | Wood and stone. The owner's team walks through it; to everyone else it is a wall. |
+
+**Laying a line.** A palisade or a stone wall is dragged: press where the line starts, release where it ends. Every free tile on the line gets a segment and is paid for one by one, so a line stops where the stockpile does, and the pointer shows the number of segments and the price before the button comes up. Trees, water and buildings on the line are left as part of the barrier. A diagonal comes out as a staircase, because units could be pushed between two segments that only touch at a corner. The builders share the line out and work along it. One drag lays at most `WALL_MAX` segments.
+
+**Gates** are placed one at a time, in a gap or on a finished segment of the player's own, which the gate replaces. The gap is open until the gate is about a third built, like any foundation. Allies pass through each other's gates; enemies never do, and an enemy standing in a gateway when the gate closes is put outside.
+
+**What walls do to a fight.** Soldiers leave walls alone unless a wall is in their way: an enemy they would go for is out of reach behind it, or they are on an attack-move or a patrol to a place they cannot walk to. Then they take on the nearest segment they can get at, break through and carry on. Archers and towers shoot over walls at anything in range. A soldier does not set off on its own after an enemy it cannot get at. Walls, palisades and gates do not keep a player in the game: a player whose other buildings are gone is out, and their walls go with them.
+
+Why: on open ground the only defence used to be soldiers and towers, so the open map had no answer to an early raid except a bigger army. A wall is that answer, and the prices make it a decision. A palisade round a whole town is a real share of an early stockpile, and stone in a wall is stone that is not in a tower or a second Great Hall. The gate is what makes a wall usable: without it a player walls their own army in. The rule that a foundation does not block until it is about a third built applies to walls too, so nobody is sealed in or out by a row of unbuilt outlines.
+
+Bots do not build walls yet. They break through them like anyone else.
+
 ## Factions
 
 Four factions share the roster. Each has three bonuses (`FACTIONS` in `src/sim/defs.ts`; the figures are there):
@@ -106,7 +138,7 @@ The bonuses are deliberately small. Faction-unique units and abilities are on th
 
 Standing stones are scattered over every map. Keep units beside one with no enemy near and it becomes yours; an enemy takes it the same way. A held waystone pays its owner a trickle of gold and reveals the land around it. A waystone cannot be attacked or destroyed.
 
-Why they exist: they give the scout something to do from the first minute, give teams a reason to leave their towns, and tie late-game gold to ground that must be held rather than to a safe corner. They are also the hook for a future victory condition based on map control (see the roadmap).
+Why they exist: they give the scout something to do from the first minute, give teams a reason to leave their towns, and tie late-game gold to ground that must be held rather than to a safe corner. They are also what the optional Concord victory is fought over (see "Victory").
 
 ## Maps
 
@@ -120,19 +152,31 @@ Start positions follow the teams: allies sit side by side on one arc, facing the
 
 ## Victory
 
-Conquest is the only way to win today: destroy every building of every enemy team. There is no score victory, timer or wonder. Alternative conditions are on the roadmap and will be optional settings.
+Conquest is always on: destroy every building of every enemy team. Two more endings can be switched on for a match, in the skirmish setup or by the host of a room. Both are off unless chosen (`concord` and `timeLimit` in `GameConfig`; the rules are in `src/sim/victory.ts`).
+
+- **Concord.** A team that holds most of the waystones, strictly more than half of all of them, starts a countdown that every player sees. If the team still holds most when it runs out, the team wins. The moment the team does not, the countdown is off; the next team to hold most, the same one or another, starts from the top. Allies' waystones count together, and a defeated player holds none. Why: a long game gets a clear target and a deadline instead of a slow siege of the last town, and the waystones become worth an army. The countdown is long and public on purpose: everybody has several chances to break it, and nobody loses to something they could not see coming.
+- **Time limit.** When the time is up, the team with the highest score wins, and equal best scores are a draw. A team's score is the sum of its players' scores, fallen allies included, but a team with nobody left cannot win. A player's score (`playerScore()`) counts what they destroyed, built, trained, gathered and researched, their age, their population and buildings, and the waystones they hold. Why: some evenings have an end, and a fixed length suits a group that wants one more game.
+
+Conquest still ends a match early under either setting, and the end screen says which way the match was won. Bots do not play for Concord yet: they take waystones for the gold, as before, and neither guard a countdown nor march to break one. There is no wonder and no relic victory.
 
 ## Bots
 
-Bots fill any seat, as allies or enemies, at four levels: Easy, Medium, Hard and Brutal. They issue the same commands a player does and, as the levels stand, none is given free resources, cheaper units or stronger soldiers. A higher level decides more often, grows a bigger economy and army, researches upgrades, adapts its army to what the enemy fields and, at the top, pulls its archers back between volleys, weighs up the enemy army before it attacks and calls its army home when its base is in danger (`LEVELS` in `src/sim/ai.ts`). Each bot favours archers, cavalry or infantry, chosen at random per match.
+Bots fill any seat, as allies or enemies, at four levels: Easy, Medium, Hard and Brutal. They issue the same commands a player does and, as the levels stand, none is given free resources, cheaper units or stronger soldiers. A higher level decides more often, grows a bigger economy and army, researches upgrades and adapts its army to what the enemy fields. From Medium up a bot spends what it gathers to a plan instead of banking it. Hard and Brutal weigh up the enemy army and the towers behind it before they attack; Brutal also pulls its archers back between volleys and calls its army home when its base is in danger (`LEVELS` in `src/sim/ai.ts`). Each bot favours archers, cavalry or infantry: usually the one its faction's bonuses suit, otherwise chosen at random per match.
 
-Two things bots do not do yet: they are not limited by fog of war (they read the whole map), and allied bots do not coordinate with their team or respond to requests.
+**As a team.** From Medium up, the bots of a team agree on one enemy and send their waves there on a shared beat, walk to an ally's Great Hall that is under attack, and put a real attack on an ally ahead of setting out themselves. With a Market they send a share of a large stockpile to an ally who has run out.
+
+**Giving up.** From Medium up, a bot resigns a game that has been clearly lost for several minutes, late in the match and once only two teams are left, the way a player would. It never does while a human ally is still playing.
+
+What bots do not do yet: they are not limited by fog of war (they read the whole map), they do not answer signals or requests, they never change stance or patrol, they do not build walls, and they do not play for a Concord countdown or for score.
 
 ## Deliberate differences from the genre's classics
 
 | Choice | Why |
 |---|---|
 | A foundation does not block movement until it is about a third built. | Placing foundations to trap units or wall instantly reads as an exploit. Blocking is earned by work. |
+| Soldiers attack a wall only when it is in their way. | An army walking past a town should not stop to chew on its fence, and an army sent into a walled town should break in without being told which segment to hit. |
+| Walls and gates do not keep a player in the game. | A match must not hang on a forgotten stretch of palisade in a corner of the map. |
+| Battering Rams cost food and wood, no gold. | The ore runs out. A side that has won the field must still be able to take the town. |
 | Farms are permanent and take one villager. | Removes a late-game chore without removing the decision of how many to build. |
 | Villagers at work pass through each other and through their own idle soldiers. | Resource lines never jam, and a parked army cannot shut down its own economy. |
 | Every attack has a wind-up; projectiles can miss a moving target; nothing is random. | Control is rewarded and outcomes are explainable. |
@@ -146,7 +190,7 @@ Two things bots do not do yet: they are not limited by fog of war (they read the
 | Reconnecting, pausing, spectating and bots in empty seats are built in. | Long team games among friends should not be lost to one dropped connection or one missing player. |
 | Simultaneous elimination is a draw. | The result is decided once per tick, by teams, so no side wins by update order. |
 
-Things that are missing rather than decided against (walls and gates, a market and tribute, sheltering villagers in buildings, hunting, water units, faction-unique units, a cost for repairs) are listed in the roadmap.
+Things that are missing rather than decided against (sheltering villagers in buildings, hunting, water units, faction-unique units, a cost for repairs) are listed in the roadmap.
 
 ## What the design avoids
 

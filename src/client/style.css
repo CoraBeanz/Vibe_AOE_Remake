@@ -112,6 +112,25 @@
   pointer-events: none;
 }
 
+/* What a wall line being dragged out will cost, beside the pointer. */
+.wall-tip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 2px 7px;
+  font-size: 12px;
+  white-space: nowrap;
+  color: #e9f7e2;
+  background: rgba(16, 22, 14, 0.84);
+  border: 1px solid rgba(125, 255, 138, 0.55);
+  border-radius: 3px;
+  pointer-events: none;
+}
+.wall-tip.bad {
+  color: #ffd0c8;
+  border-color: rgba(255, 90, 77, 0.7);
+}
+
 /* ------------------------------------------------------------------ */
 /* HUD                                                                 */
 /* ------------------------------------------------------------------ */
@@ -201,6 +220,32 @@
 .prod-chip.stall { border-color: var(--bad); }
 .prod-chip.stall .prod-bar i { background: var(--bad); }
 .ic { display: block; background-size: contain; background-position: center; background-repeat: no-repeat; }
+
+/* ---- Concord countdown, time left ---- */
+/* The bar is centred in the column under the top bar (below the spectator row); the production strip keeps its place beside it. */
+.concord-bar {
+  align-self: center; display: flex; align-items: center; gap: 6px; max-width: min(440px, 96vw); height: 30px; padding: 0 14px;
+  border-radius: 8px; white-space: nowrap; font-weight: 600; text-shadow: 0 1px 2px #000;
+  background: rgba(10, 13, 19, 0.9); border: 1px solid var(--gold);
+}
+.concord-bar[hidden] { display: none; }
+.concord-bar:not([hidden]) + .prod-strip { margin-top: -36px; }
+.concord-bar .swatch { flex: none; width: 12px; height: 12px; border-radius: 3px; margin-right: 0; }
+.concord-who { overflow: hidden; text-overflow: ellipsis; color: var(--gold-2); }
+.concord-bar b { min-width: 30px; font-variant-numeric: tabular-nums; color: var(--gold-2); }
+.concord-bar.ours { border-color: var(--good); }
+.concord-bar.ours .concord-who { color: var(--good); }
+.concord-bar.theirs { border-color: var(--bad); }
+.concord-bar.theirs .concord-who { color: #ff8b7d; }
+.concord-bar.urgent { animation: hud-pulse 1s ease-in-out infinite; }
+.concord-bar.theirs.urgent b { color: #ff8b7d; }
+/* Toasts make room while the bar shows. */
+.hud.concord-on .alerts { top: 152px; }
+.time-left {
+  padding: 2px 8px; border-radius: 6px; white-space: nowrap; font-weight: 700; font-variant-numeric: tabular-nums;
+  color: var(--gold-2); background: rgba(226, 182, 89, 0.14);
+}
+.time-left.urgent { color: #ff8b7d; background: rgba(239, 106, 91, 0.16); animation: hud-pulse 1s ease-in-out infinite; }
 
 /* ---- alerts and banner ---- */
 .alerts { position: absolute; top: 116px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; }
@@ -321,6 +366,33 @@
 .tip-cost.bad { color: #ff8b7d; }
 .tip-desc { margin-top: 6px; color: var(--muted); line-height: 1.4; }
 .tip-why { margin-top: 6px; font-weight: 600; }
+
+/* ---- market: prices in the selection panel, the tribute panel above the command card ---- */
+.market-prices { gap: 4px 12px; align-items: center; font-size: 12px; }
+.market-prices .stat .muted { margin: 0 1px; font-weight: 400; }
+.tribute { position: absolute; right: 8px; bottom: 206px; width: 306px; padding: 9px 10px 10px; }
+.tribute[hidden] { display: none; }
+.tribute-head { display: flex; align-items: center; justify-content: space-between; font-family: var(--display); font-size: 17px; color: var(--gold-2); }
+.tribute-close { width: 22px; height: 22px; padding: 0; line-height: 18px; border-radius: 5px; cursor: pointer; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); font-family: var(--font); font-size: 15px; }
+.tribute-close:hover { border-color: rgba(255, 255, 255, 0.5); }
+.tribute-note { margin: 3px 0 2px; font-size: 11px; line-height: 1.35; color: var(--muted); }
+.tribute-ally { margin-top: 7px; }
+.tribute-name { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tribute-name .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+.tribute-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 3px; }
+.tribute-btn {
+  display: grid; grid-template-columns: 16px auto; justify-content: center; align-items: center; gap: 0 4px; padding: 3px 2px 2px;
+  border-radius: 6px; cursor: pointer; background: linear-gradient(180deg, #2b3242, #181d27); border: 1px solid rgba(255, 255, 255, 0.16);
+  font-variant-numeric: tabular-nums;
+}
+.tribute-btn:hover { border-color: rgba(255, 255, 255, 0.5); }
+.tribute-btn:active { transform: translateY(1px); }
+.tribute-btn .glyph { width: 16px; height: 16px; }
+.tribute-btn b { font-weight: 800; }
+.tribute-btn small { grid-column: 1 / -1; font-size: 10px; color: var(--muted); }
+.tribute-btn.off { cursor: default; }
+.tribute-btn.off .glyph { filter: grayscale(0.85) brightness(0.72); }
+.tribute-btn.off b { color: #9aa0ab; }
 
 /* ---- chat ---- */
 .chat { position: absolute; left: 8px; bottom: calc(var(--mm) + 22px); width: 380px; max-width: 46vw; }
