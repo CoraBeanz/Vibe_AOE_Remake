@@ -1,0 +1,55 @@
+# Fly.io configuration for Hearthmarch (the fallback host in docs/HOSTING.md).
+# Reference: https://fly.io/docs/reference/configuration/
+#
+# First deploy, from the repository folder (see docs/HOSTING.md, Option B):
+#   fly apps create YOUR-APP-NAME
+#   fly deploy --ha=false --app YOUR-APP-NAME
+# --ha=false matters: without it Fly starts two Machines, and game rooms live
+# in the memory of one process, so players would be split between the two.
+
+# App names are unique across all of Fly.io and become the URL
+# (https://<app>.fly.dev). --app on the command line overrides this value;
+# once the real name is known, put it here.
+app = "hearthmarch"
+
+# iad = Ashburn, Virginia, one of the two lowest-priced regions. Other North
+# American regions: ewr, ord, dfw, lax, sjc, yyz.
+primary_region = "iad"
+
+# Send the same shutdown signal as Docker and Render (Fly's default is SIGINT).
+kill_signal = "SIGTERM"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "8787"
+
+[http_service]
+  internal_port = 8787
+  force_https = true
+  # Always on: never stop the Machine when it is idle. A stopped Machine
+  # loses every room.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  # Each player holds one WebSocket connection for a whole game. Fly's default
+  # soft limit is 20 connections; raise it so that three full games do not
+  # count as an overloaded Machine. No hard limit is set.
+  [http_service.concurrency]
+    type = "connections"
+    soft_limit = 200
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/healthz"
+    interval = "15s"
+    timeout = "5s"
+    grace_period = "10s"
+
+# One shared CPU and 512 MB of memory. "256mb" is the cheaper size if the
+# server's memory use turns out to stay well below that.
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
