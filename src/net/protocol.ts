@@ -24,7 +24,7 @@ import { BUILDINGS, FACTION_KEYS, MAP_TYPES, MAX_QUEUE, TECHS, UNITS } from '../
 import type { Command } from '../sim';
 
 /** Bump when a message changes shape. Clients with another version are told to refresh. */
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 export const MAX_SEATS = 8;
 export const MAX_SPECTATORS = 8;
@@ -275,6 +275,19 @@ export function validateCommand(v: unknown): Command | null {
     case 'delete': {
       const ids = idList(v.ids);
       return ids ? { t: v.t, ids } : null;
+    }
+    case 'patrol': {
+      const ids = idList(v.ids);
+      if (!ids || !isCoord(v.x) || !isCoord(v.y)) return null;
+      const c: Command = { t: 'patrol', ids, x: v.x, y: v.y };
+      if (v.q === true) c.q = true;
+      return c;
+    }
+    case 'stance': {
+      const ids = idList(v.ids);
+      // 0 aggressive, 1 defensive, 2 hold position (STANCE_* in src/sim/state.ts).
+      if (!ids || !isInt(v.s, 0, 2)) return null;
+      return { t: 'stance', ids, s: v.s };
     }
     case 'train': {
       const ids = idList(v.ids);

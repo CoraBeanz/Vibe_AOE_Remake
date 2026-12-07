@@ -167,6 +167,13 @@ describe('protocol validation', () => {
       t: 'build', ids: [7], type: 'house', tx: 10, ty: 12, q: true,
     });
     expect(validateCommand({ t: 'resign', extra: true })).toEqual({ t: 'resign' });
+    expect(validateCommand({ t: 'patrol', ids: [1, 2], x: 3.5, y: 4, q: true, am: true, bx: 9 })).toEqual({
+      t: 'patrol', ids: [1, 2], x: 3.5, y: 4, q: true,
+    });
+    expect(validateCommand({ t: 'patrol', ids: [7], x: 0, y: 0, q: 1 })).toEqual({ t: 'patrol', ids: [7], x: 0, y: 0 });
+    for (const s of [0, 1, 2]) {
+      expect(validateCommand({ t: 'stance', ids: [7, 8], s, junk: 1 })).toEqual({ t: 'stance', ids: [7, 8], s });
+    }
   });
 
   it('rejects malformed and hostile commands', () => {
@@ -191,6 +198,27 @@ describe('protocol validation', () => {
       { t: 'cancel', id: 1, idx: 1e9 },
       { t: 'rally', ids: [1], x: 1, y: 1, tile: -5 },
       { t: 'attack', ids: [1], id: 0 },
+      { t: 'patrol' },
+      { t: 'patrol', ids: [1] },
+      { t: 'patrol', ids: [1], x: 1 },
+      { t: 'patrol', ids: [], x: 1, y: 1 },
+      { t: 'patrol', ids: [1], x: NaN, y: 1 },
+      { t: 'patrol', ids: [1], x: 1, y: -Infinity },
+      { t: 'patrol', ids: [1], x: '1', y: 1 },
+      { t: 'patrol', ids: [0], x: 1, y: 1 },
+      { t: 'patrol', ids: new Array(401).fill(1), x: 1, y: 1 },
+      { t: 'stance' },
+      { t: 'stance', ids: [1] },
+      { t: 'stance', s: 1 },
+      { t: 'stance', ids: [], s: 1 },
+      { t: 'stance', ids: [1], s: 3 },
+      { t: 'stance', ids: [1], s: -1 },
+      { t: 'stance', ids: [1], s: 1.5 },
+      { t: 'stance', ids: [1], s: '1' },
+      { t: 'stance', ids: [1], s: NaN },
+      { t: 'stance', ids: [1], s: null },
+      { t: 'stance', ids: [1], s: [1] },
+      { t: 'stance', ids: ['1'], s: 1 },
       { t: '__proto__' },
       { t: 'constructor' },
       { t: 'toString' },
@@ -371,6 +399,9 @@ describe('rooms and matches', () => {
       p.d.send({ t: 'train', ids: [hall.id], unit: 'villager' });
       p.d.send({ t: 'move', ids: [scout.id], x: hall.x + 9, y: hall.y + 6 });
       p.d.send({ t: 'rally', ids: [hall.id], x: hall.x + 4, y: hall.y + 5 });
+      // The unit-control verbs travel like every other command: the scout goes on patrol, in defensive stance.
+      p.d.send({ t: 'stance', ids: [scout.id], s: 1 });
+      p.d.send({ t: 'patrol', ids: [scout.id], x: hall.x + 9, y: hall.y - 6, q: true });
       // A house on the first free spot near the hall.
       let placed = false;
       for (let r = 5; r < 14 && !placed; r++) {
@@ -397,6 +428,13 @@ describe('rooms and matches', () => {
     await until(() => s.tick >= 400 && played(0) && played(1), 'both players to gather, train and build', 60000);
     await expectInSync(server, code, a, [a, b]);
     expect(s.ents.filter((e) => e.owner === 1 && e.type === 'villager').length).toBeGreaterThanOrEqual(theirs.length);
+    for (const st of [s, a.d.state, b.d.state]) {
+      for (const pid of [0, 1]) {
+        const scout = st.ents.find((e) => e.owner === pid && e.type === 'scout')!;
+        expect(scout.stance).toBe(1);
+        expect(scout.order && scout.order.t).toBe('patrol');
+      }
+    }
     for (const m of server.rooms.get(code)!.members.values()) expect(m.desyncs).toBe(0);
     expect(a.d.resyncs).toBe(0);
     expect(b.d.resyncs).toBe(0);

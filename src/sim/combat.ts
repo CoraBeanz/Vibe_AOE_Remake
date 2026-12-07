@@ -1,16 +1,29 @@
 // Combat: target search, damage, death, projectiles.
 
 import { DT, K_BUILDING, K_UNIT, TICK_RATE } from './constants';
-import { BUILDINGS, Stats, UNITS } from './defs';
+import { BUILDINGS, Stats, UnitDef, UNITS } from './defs';
 import { dist, distToRect } from './dmath';
 import {
-  areEnemies, CELL, classesOfEntity, countBuildings, creditKill, Entity, GameState, setBuildingTiles, statsOf,
+  areEnemies, CELL, classesOfEntity, countBuildings, creditKill, Entity, GameState, setBuildingTiles, STANCE_DEFENSIVE,
+  STANCE_HOLD, statsOf,
 } from './state';
+
+/** How close (edge distance) a unit must be to work on a tile or building. */
+export const REACH = 0.8;
 
 /** Edge distance from attacker position to a target (0 when touching a building). */
 export function targetDist(e: Entity, t: Entity): number {
   if (t.k === K_BUILDING) return distToRect(e.x, e.y, t.tx, t.ty, t.tx + t.size, t.ty + t.size);
   return Math.max(0, dist(e.x, e.y, t.x, t.y) - UNITS[t.type].radius);
+}
+
+/**
+ * How far a unit's weapon reaches towards target `t`, as targetDist() measures.
+ * Walking up to a building ends on a tile next to it, possibly at a corner
+ * (0.71 from the footprint), so melee reach against buildings is at least REACH.
+ */
+export function reachOf(def: UnitDef, stats: Stats, t: Entity): number {
+  return def.range > 0 ? stats.range : t.k === K_BUILDING ? Math.max(def.radius + 0.3, REACH) : def.radius + 0.3;
 }
 
 export function canAttack(state: GameState, e: Entity, t: Entity): boolean {
@@ -23,9 +36,12 @@ export function canAttack(state: GameState, e: Entity, t: Entity): boolean {
 /**
  * Nearest attackable enemy within `radius` of entity `e`. Units are
  * preferred over buildings; `unitsOnly` skips buildings entirely. Targets
- * closer than `minD` (a weapon's minimum range) are ignored.
+ * closer than `minD` (a weapon's minimum range) are ignored, and so are
+ * those `ok` turns down (stances that limit how far a unit goes).
  */
-export function findTarget(state: GameState, e: Entity, radius: number, unitsOnly = false, minD = 0): Entity | null {
+export function findTarget(
+  state: GameState, e: Entity, radius: number, unitsOnly = false, minD = 0, ok?: (t: Entity) => boolean,
+): Entity | null {
   const rt = state.rt;
   const r = radius + 3; // buildings are indexed by centre; widen the cell scan
   const cx0 = Math.max(0, Math.floor((e.x - r) / CELL));
@@ -45,6 +61,7 @@ export function findTarget(state: GameState, e: Entity, radius: number, unitsOnl
         if (!canAttack(state, e, t)) continue;
         const d = targetDist(e, t);
         if (d > radius || d < minD) continue;
+        if (ok && !ok(t)) continue;
         if (t.k === K_UNIT) {
           if (d < bestUD) { bestUD = d; bestU = t; }
         } else if (!unitsOnly) {
@@ -83,12 +100,23 @@ export function applyDamage(
     if (td.atk > 0 && !td.canGather) {
       const src = state.rt.byId.get(srcId);
       // (An attacker inside our minimum range cannot be shot back at.)
-      if (src && !src.dead && canAttack(state, t, src) && !(td.range > 0 && targetDist(t, src) < td.minRange)) {
+      // A unit holding position answers only what it can hit from where it stands.
+      if (
+        src && !src.dead && canAttack(state, t, src) && !(td.range > 0 && targetDist(t, src) < td.minRange)
+        && !(t.stance === STANCE_HOLD && targetDist(t, src) > reachOf(td, ts, src))
+      ) {
         t.order = { t: 'attack', id: srcId, auto: true };
         t.path = null;
         t.pw = false;
-        t.ox = t.x;
-        t.oy = t.y;
+        if (t.stance === STANCE_DEFENSIVE) {
+          // The leash of a defensive unit is measured from the point it guards, wherever the attacker stands.
+          if (t.gx < 0) { t.gx = t.x; t.gy = t.y; }
+          t.ox = t.gx;
+          t.oy = t.gy;
+        } else {
+          t.ox = t.x;
+          t.oy = t.y;
+        }
       }
     }
   }

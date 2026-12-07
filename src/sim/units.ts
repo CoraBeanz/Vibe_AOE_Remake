@@ -1,23 +1,38 @@
 // Unit behaviour: the order state machine (move, attack, gather, farm,
-// build) plus idle behaviour. One call per unit per tick.
+// build, patrol) plus idle behaviour. One call per unit per tick.
 
 import {
   ACT_ATTACK, ACT_BUILD, ACT_GATHER, ACT_IDLE, ACT_MOVE, DT, FOOD, K_BUILDING, K_UNIT, RT_BERRY, RT_GOLD, RT_NONE,
   RT_STONE, RT_TO_RES, RT_TREE, TICK_RATE,
 } from './constants';
-import { applyDamage, canAttack, findTarget, fireProjectile, targetDist } from './combat';
+import { applyDamage, canAttack, findTarget, fireProjectile, REACH, reachOf, targetDist } from './combat';
 import { BASE_CARRY, BUILDINGS, FARM_RATE, GATHER_RATE, Stats, UnitDef, UNITS } from './defs';
 import { dist, distToRect } from './dmath';
 import { face, PATH_FAIL, PATH_OK, PATH_WAIT, pathToPoint, pathToRect, stepAlongPath } from './move';
 import {
   blockedAt, ensureRegions, Entity, GameState, maxHpOf, nearestFreeTile, Order, removeResource, SOLID_AT, solidify,
-  statsOf,
+  STANCE_AGGRESSIVE, STANCE_DEFENSIVE, STANCE_HOLD, statsOf,
 } from './state';
 
-/** How close (edge distance) a unit must be to work on a tile or building. */
-const REACH = 0.8;
 /** How many times a move order re-plans (a partial path, or no progress) before the unit gives up. */
 const MOVE_RETRIES = 6;
+/**
+ * Defensive stance: how far a unit goes after an enemy it picked itself,
+ * measured from the point it guards (or, on an attack-move or a patrol, from
+ * where it left its route).
+ */
+export const DEFENSIVE_LEASH = 4;
+/** A defensive unit this close to its guard point after a fight does not bother walking back. */
+const GUARD_SLACK = 0.3;
+/** A patrol needs somewhere to go: a target this close to the unit is not one. */
+const PATROL_MIN = 1;
+/** A patrol leg that ends further than this from its end did not get there, and the patrol is over. */
+const PATROL_ARRIVE = 2.5;
+
+/** What travel() reports: still on the way, there (or as near as it gets), or no way there. */
+const TRAVEL_GOING = 0;
+const TRAVEL_DONE = 1;
+const TRAVEL_FAIL = 2;
 
 export function setOrder(state: GameState, e: Entity, o: Order | null): void {
   e.order = o;
@@ -54,11 +69,64 @@ export function updateUnit(state: GameState, e: Entity): void {
     case 'gather': orderGather(state, e, o, stats); break;
     case 'farm': orderFarm(state, e, o, stats); break;
     case 'build': orderBuild(state, e, o, stats); break;
+    case 'patrol': orderPatrol(state, e, o, def, stats); break;
   }
 }
 
-function isMilitary(def: UnitDef): boolean {
+/** Units that fight on their own and have a stance: everything armed except villagers. */
+export function isMilitary(def: UnitDef): boolean {
   return def.atk > 0 && !def.canGather;
+}
+
+/** targetDist() measured from a point instead of from the unit. */
+function distFrom(x: number, y: number, t: Entity): number {
+  if (t.k === K_BUILDING) return distToRect(x, y, t.tx, t.ty, t.tx + t.size, t.ty + t.size);
+  return Math.max(0, dist(x, y, t.x, t.y) - UNITS[t.type].radius);
+}
+
+/**
+ * The enemy a unit goes for on its own, by stance. Aggressive: the nearest
+ * in sight. Defensive: the nearest in sight that it can fight without going
+ * further than DEFENSIVE_LEASH from (ax, ay). Hold position: the nearest it
+ * can hit from where it stands. An enemy that stays out of bounds is never
+ * picked, so the unit does not set out after it again and again.
+ */
+function acquire(state: GameState, e: Entity, def: UnitDef, stats: Stats, ax: number, ay: number): Entity | null {
+  // Enemies inside the weapon's minimum range cannot be shot: look past them.
+  if (e.stance === STANCE_AGGRESSIVE) return findTarget(state, e, stats.los, false, def.minRange);
+  if (e.stance === STANCE_HOLD) {
+    return findTarget(state, e, stats.los, false, def.minRange, (t) => targetDist(e, t) <= reachOf(def, stats, t));
+  }
+  return findTarget(
+    state, e, stats.los, false, def.minRange, (t) => distFrom(ax, ay, t) <= DEFENSIVE_LEASH + reachOf(def, stats, t),
+  );
+}
+
+/** Is `o` the walk of a defensive unit back to its guard point (see endAttack)? */
+export function isWalkBack(e: Entity, o: Order): boolean {
+  return e.gx >= 0 && o.t === 'move' && o.am === true && o.x === e.gx && o.y === e.gy;
+}
+
+/**
+ * End an attack order. A defensive unit that left its guard point (the spot
+ * it stood on, or where it left its route) for an enemy of its own choosing
+ * walks back to it before anything else, attack-moving, so that it still
+ * answers what comes near the point on the way.
+ */
+function endAttack(state: GameState, e: Entity, o: Extract<Order, { t: 'attack' }>): void {
+  if (o.auto && e.gx >= 0) {
+    const next = e.queue.length > 0 ? e.queue[0] : null;
+    // (A walk back that this fight interrupted is at the head of the queue and is simply picked up again.)
+    if (!next || !isWalkBack(e, next)) {
+      if (dist(e.x, e.y, e.gx, e.gy) > GUARD_SLACK) {
+        setOrder(state, e, { t: 'move', x: e.gx, y: e.gy, am: true });
+        return;
+      }
+      // Still at the point: straight on with the route, which is the unit's business again from here.
+      if (next) e.gx = -1;
+    }
+  }
+  finishOrder(state, e);
 }
 
 function idle(state: GameState, e: Entity, def: UnitDef, stats: Stats): void {
@@ -77,14 +145,19 @@ function idle(state: GameState, e: Entity, def: UnitDef, stats: Stats): void {
     }
     return;
   }
-  if (isMilitary(def) && state.tick >= e.scan) {
+  if (!isMilitary(def)) return;
+  // A defensive unit guards the spot where it came to rest.
+  const guard = e.stance === STANCE_DEFENSIVE;
+  if (guard && e.gx < 0) { e.gx = e.x; e.gy = e.y; }
+  if (state.tick >= e.scan) {
     e.scan = state.tick + 5;
-    // Enemies inside the weapon's minimum range cannot be shot: look past them.
-    const t = findTarget(state, e, stats.los, false, def.minRange);
+    const ax = guard ? e.gx : e.x;
+    const ay = guard ? e.gy : e.y;
+    const t = acquire(state, e, def, stats, ax, ay);
     if (t) {
       setOrder(state, e, { t: 'attack', id: t.id, auto: true });
-      e.ox = e.x;
-      e.oy = e.y;
+      e.ox = ax;
+      e.oy = ay;
     }
   }
 }
@@ -101,23 +174,63 @@ function trackStuck(e: Entity, speed: number): void {
   else e.stuck = 0;
 }
 
+/**
+ * The enemy scan of a unit on an attack-move or a patrol. When it finds one,
+ * the order `o` goes back to the head of the queue, to be picked up after the
+ * fight, and the unit attacks. Returns true when that happened.
+ */
+function engageOnTheWay(state: GameState, e: Entity, o: Order, def: UnitDef, stats: Stats): boolean {
+  if (!isMilitary(def) || state.tick < e.scan) return false;
+  e.scan = state.tick + 4;
+  // A defensive unit walking back to its guard point still measures from that point.
+  const kept = e.gx >= 0;
+  const ax = kept ? e.gx : e.x;
+  const ay = kept ? e.gy : e.y;
+  const t = acquire(state, e, def, stats, ax, ay);
+  if (!t) return false;
+  e.queue.unshift(o);
+  setOrder(state, e, { t: 'attack', id: t.id, auto: true });
+  e.ox = ax;
+  e.oy = ay;
+  // A defensive unit comes back to where it leaves its route before it goes on (see endAttack).
+  if (e.stance === STANCE_DEFENSIVE && !kept) { e.gx = ax; e.gy = ay; }
+  return true;
+}
+
 function orderMove(state: GameState, e: Entity, o: Extract<Order, { t: 'move' }>, def: UnitDef, stats: Stats): void {
-  if (o.am && isMilitary(def) && state.tick >= e.scan) {
-    e.scan = state.tick + 4;
-    const t = findTarget(state, e, stats.los, false, def.minRange);
-    if (t) {
-      e.queue.unshift(o);
-      setOrder(state, e, { t: 'attack', id: t.id, auto: true });
-      e.ox = e.x;
-      e.oy = e.y;
-      return;
-    }
+  if (o.am && engageOnTheWay(state, e, o, def, stats)) return;
+  if (travel(state, e, o.x, o.y, stats) !== TRAVEL_GOING) {
+    // Back where it left its route (or as near as it gets): the route is next in the queue, and the point has served.
+    if (e.gx >= 0 && e.queue.length > 0 && isWalkBack(e, o)) e.gx = -1;
+    finishOrder(state, e);
   }
+}
+
+/**
+ * Patrol: attack-move to one end, turn round, attack-move to the other, for
+ * as long as the order stands. A patrol that cannot reach an end is over.
+ */
+function orderPatrol(state: GameState, e: Entity, o: Extract<Order, { t: 'patrol' }>, def: UnitDef, stats: Stats): void {
+  if (o.bx < 0) {
+    // The order starts here: this is the end the unit comes back to.
+    if (dist(e.x, e.y, o.x, o.y) < PATROL_MIN) { finishOrder(state, e); return; }
+    o = { t: 'patrol', x: o.x, y: o.y, bx: e.x, by: e.y };
+    e.order = o;
+  }
+  if (engageOnTheWay(state, e, o, def, stats)) return;
+  const r = travel(state, e, o.x, o.y, stats);
+  if (r === TRAVEL_GOING) return;
+  if (r === TRAVEL_FAIL || dist(e.x, e.y, o.x, o.y) > PATROL_ARRIVE) { finishOrder(state, e); return; }
+  setOrder(state, e, { t: 'patrol', x: o.bx, y: o.by, bx: o.x, by: o.y });
+}
+
+/** One tick of walking to the point (x,y), for move and patrol orders. Returns a TRAVEL_* code. */
+function travel(state: GameState, e: Entity, x: number, y: number, stats: Stats): number {
   if (!e.path) {
-    if (dist(e.x, e.y, o.x, o.y) < 0.05) { finishOrder(state, e); return; }
-    const r = pathToPoint(state, e, o.x, o.y);
-    if (r === PATH_FAIL) { finishOrder(state, e); return; }
-    if (r === PATH_WAIT) return;
+    if (dist(e.x, e.y, x, y) < 0.05) return TRAVEL_DONE;
+    const r = pathToPoint(state, e, x, y);
+    if (r === PATH_FAIL) return TRAVEL_FAIL;
+    if (r === PATH_WAIT) return TRAVEL_GOING;
   }
   e.act = ACT_MOVE;
   if (stepAlongPath(state, e, stats.speed)) {
@@ -127,11 +240,10 @@ function orderMove(state: GameState, e: Entity, o: Extract<Order, { t: 'move' }>
       if (dist(e.x, e.y, (e.goalT % w) + 0.5, Math.floor(e.goalT / w) + 0.5) > 1.5) {
         e.fail++;
         e.path = null;
-        return;
+        return TRAVEL_GOING;
       }
     }
-    finishOrder(state, e);
-    return;
+    return TRAVEL_DONE;
   }
   trackStuck(e, stats.speed);
   if (e.stuck > 12 && e.path) {
@@ -147,25 +259,24 @@ function orderMove(state: GameState, e: Entity, o: Extract<Order, { t: 'move' }>
         e.stuck = 0;
       } else {
         // Crowded destination: close enough counts as arrived.
-        finishOrder(state, e);
+        return TRAVEL_DONE;
       }
     } else if (e.stuck > 60) {
       // Going nowhere: look for another way, and give up after a few tries.
       e.path = null;
       e.stuck = 0;
-      if (++e.fail > MOVE_RETRIES) finishOrder(state, e);
+      if (++e.fail > MOVE_RETRIES) return TRAVEL_FAIL;
     }
   }
+  return TRAVEL_GOING;
 }
 
 function orderAttack(state: GameState, e: Entity, o: Extract<Order, { t: 'attack' }>, def: UnitDef, stats: Stats): void {
   const t = state.rt.byId.get(o.id);
-  if (!t || t.dead || !canAttack(state, e, t) || def.atk <= 0) { finishOrder(state, e); return; }
+  if (!t || t.dead || !canAttack(state, e, t) || def.atk <= 0) { endAttack(state, e, o); return; }
   const d = targetDist(e, t);
   const ranged = def.range > 0;
-  // Walking up to a building ends on a tile next to it, possibly at a corner
-  // (0.71 from the footprint), so melee reach against buildings is at least REACH.
-  const reach = ranged ? stats.range : t.k === K_BUILDING ? Math.max(def.radius + 0.3, REACH) : def.radius + 0.3;
+  const reach = reachOf(def, stats, t);
   const inRange = d <= reach || (e.wind > 0 && d <= reach + 1);
   if (inRange) {
     e.path = null;
@@ -176,7 +287,7 @@ function orderAttack(state: GameState, e: Entity, o: Extract<Order, { t: 'attack
     if (ranged && d < def.minRange) {
       // Too close to shoot.
       e.wind = 0;
-      if (o.auto) finishOrder(state, e);
+      if (o.auto) endAttack(state, e, o);
       return;
     }
     if (e.wind > 0) {
@@ -196,15 +307,21 @@ function orderAttack(state: GameState, e: Entity, o: Extract<Order, { t: 'attack
     return;
   }
   e.wind = 0;
-  // Auto-acquired targets are dropped when they run too far from where the chase began.
-  if (o.auto && dist(e.x, e.y, e.ox, e.oy) > stats.los + 6) { finishOrder(state, e); return; }
+  if (o.auto) {
+    // A unit holding position does not take a step after anything.
+    if (e.stance === STANCE_HOLD) { endAttack(state, e, o); return; }
+    // Auto-acquired targets are dropped when they run too far from where the
+    // chase began (for a defensive unit: not far at all from the point it guards).
+    const leash = e.stance === STANCE_DEFENSIVE ? DEFENSIVE_LEASH : stats.los + 6;
+    if (dist(e.x, e.y, e.ox, e.oy) > leash) { endAttack(state, e, o); return; }
+  }
   const w = state.map.w;
   const ttile = Math.floor(t.y) * w + Math.floor(t.x);
   if (!e.path || (t.k === K_UNIT && e.goalT !== ttile && (state.tick + e.id) % 6 === 0)) {
     const r = t.k === K_BUILDING
       ? pathToRect(state, e, t.tx, t.ty, t.tx + t.size - 1, t.ty + t.size - 1)
       : pathToPoint(state, e, t.x, t.y);
-    if (r === PATH_FAIL) { finishOrder(state, e); return; }
+    if (r === PATH_FAIL) { endAttack(state, e, o); return; }
     if (r === PATH_WAIT) return;
     if (t.k === K_UNIT) e.goalT = ttile;
   }
@@ -212,10 +329,10 @@ function orderAttack(state: GameState, e: Entity, o: Extract<Order, { t: 'attack
   if (stepAlongPath(state, e, stats.speed)) {
     e.path = null;
     // Reached the end of the path but still out of range (e.g. target behind a wall).
-    if (++e.fail > 8 && targetDist(e, t) > reach + 0.5) finishOrder(state, e);
+    if (++e.fail > 8 && targetDist(e, t) > reach + 0.5) endAttack(state, e, o);
   } else {
     trackStuck(e, stats.speed);
-    if (e.stuck > 80) finishOrder(state, e);
+    if (e.stuck > 80) endAttack(state, e, o);
   }
 }
 
