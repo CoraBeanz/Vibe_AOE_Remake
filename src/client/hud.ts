@@ -11,6 +11,7 @@ import { buyCost, FOOD, MARKET_LOT, sellGain, STONE, TRIBUTE_FEE_PCT, TRIBUTE_ST
 import { concordLeft, countHoldings, playerScore, TICK_RATE, timeLeft, WON_BY_CONCORD, WON_BY_TIME } from '../sim';
 import { isKeepfall, KEEPFALL_FOLLOW, KEEPFALL_WAYSTONE_PCT, keepfallProgress, musterOf, musterPace, musterTime } from '../sim';
 import { BEAST, BEAST_ASLEEP, BEAST_AWAKE, beastBounty, BEAST_GONE, beastHealth, BEAST_NONE, BEAST_ROUSED, beastLeader, beastOf, beastPhase, BOON_NAME, WILD } from '../sim';
+import { Camp, CAMP_GUARDS, CAMP_PRIZE, CAMP_RETURN, campGuards, campLeader, campOf, GUARD, hasCamps } from '../sim';
 import type { CmdButton, GameResult } from './cmd';
 import { SLOT_KEYS, STANCE_NAMES } from './cmd';
 import { clock, cssColor, el, esc, GLYPH, setClass, setText } from './dom';
@@ -26,6 +27,12 @@ const GROUP_ABOVE = 28;
 const TRIBUTE_SHIFT = 5;
 const RES_TILE_NAMES: Record<number, string> = { [RT_TREE]: 'Tree', [RT_BERRY]: 'Berry Bush', [RT_GOLD]: 'Gold Ore', [RT_STONE]: 'Stone Outcrop' };
 const RES_TILE_ICON: Record<number, string> = { [RT_TREE]: 'wood', [RT_BERRY]: 'food', [RT_GOLD]: 'gold', [RT_STONE]: 'stone' };
+
+/** What clearing a guarded camp pays, as the panels say it. */
+const CAMP_PRIZE_LINE = `To the player whose soldiers hurt them most: ${CAMP_PRIZE} food and ${CAMP_PRIZE} gold.`;
+/** The rule of a camp's ring, as the panels of its den and stones say it (two lines: the panel does not wrap). */
+const CAMP_RING_LINE = '<div class="sel-task muted">The guards are fought from inside the ring of stones, and never leave it.</div>'
+  + '<div class="sel-task muted">Nothing can be built inside it.</div>';
 
 interface Toast {
   node: HTMLElement;
@@ -71,6 +78,10 @@ export class Hud {
   private beastN!: HTMLElement;
   private beastEl!: HTMLElement;
   private beastSig = '';
+  /** The local player's guarded camp: its chip in the top bar (shown only in a match that has camps, to a player who has one). */
+  private campChip!: HTMLButtonElement;
+  private campN!: HTMLElement;
+  private campSig = '';
   private limitEl!: HTMLElement;
   private selPanel!: HTMLElement;
   private cmdPanel!: HTMLElement;
@@ -195,12 +206,19 @@ export class Hud {
     this.beastChip.addEventListener('pointerdown', (e) => {
       if (e.button === 0) this.s.lookAtLair();
     });
+    // The local player's own camp: the guards it has left, or when they are back. A click looks at it.
+    this.campN = el('span', 'beast-n', '');
+    this.campChip = el('button', 'beast-chip camp-chip', [el('span', `ic ic-${GUARD}`), this.campN], { type: 'button' });
+    this.campChip.hidden = true;
+    this.campChip.addEventListener('pointerdown', (e) => {
+      if (e.button === 0) this.s.lookAtCamp();
+    });
     const menuBtn = el('button', 'menu-btn', null, { title: 'Menu (F10)', type: 'button' });
     menuBtn.innerHTML = GLYPH.menu;
     menuBtn.addEventListener('click', () => this.toggleMenu());
     // Nobody is a villager in Keepfall.
     this.idleBtn.hidden = keepfall;
-    top.appendChild(el('div', 'top-right', [this.beastChip, this.idleBtn, this.clockEl, this.limitEl, this.perfEl, menuBtn]));
+    top.appendChild(el('div', 'top-right', [this.beastChip, this.campChip, this.idleBtn, this.clockEl, this.limitEl, this.perfEl, menuBtn]));
     this.root.appendChild(top);
 
     this.specRow = el('div', 'spec-row');
@@ -368,6 +386,7 @@ export class Hud {
     this.updateTop();
     this.updateVictory();
     this.updateBeast();
+    this.updateCamp();
     this.updateSelection();
     this.updateCommands();
     this.updateTribute();
@@ -590,7 +609,7 @@ export class Hud {
     return `<div class="sel-single"><div class="sel-portrait"><span class="ic ic-${e.type}${this.pc(e.owner)}"></span></div><div class="sel-info">`
       + `<div class="sel-name">${esc(st.name)}${rank}${this.ownerTag(e)}</div>${this.hpBar(e.hp, max)}`
       + `<div class="sel-stats">${stats}</div>`
-      + (def.wild ? this.beastNotes()
+      + (def.wild ? (e.type === BEAST ? this.beastNotes() : this.campNotes(campOf(state, e.id)))
         : `<div class="sel-task">${mine ? esc(this.taskOf(e)) : ''}${e.kills > 0 ? `${mine ? ' · ' : ''}${e.kills} kills` : ''}</div>`)
       + (bonus ? `<div class="sel-task muted">${esc(bonus)}</div>` : '')
       + '</div></div>';
@@ -609,6 +628,38 @@ export class Hud {
     const shares = this.beastShares();
     if (shares) html += `<div class="sel-task">${shares}</div>`;
     return html + `<div class="sel-task muted">To the team that hurts it most: ${beastBounty(state.beast.slain)} food and gold a player, and ${BOON_NAME}.</div>`;
+  }
+
+  /** A camp guard's panel: how its camp stands, who has done what to it, and what clearing it pays. */
+  private campNotes(c: number): string {
+    const camp = this.s.state.camps[c];
+    if (!camp) return '';
+    const line = camp.hurt > 0 ? 'Roused: the guards fight whoever stands inside the ring of stones.'
+      : 'Guards its den. It goes for nobody who has not gone for it.';
+    let html = `<div class="sel-task">${esc(line)}</div><div class="sel-task">Guards left: ${campGuards(camp)} of ${CAMP_GUARDS}.</div>`;
+    const shares = this.campShares(camp);
+    if (shares) html += `<div class="sel-task">${shares}</div>`;
+    return html + `<div class="sel-task muted">${esc(CAMP_PRIZE_LINE)}</div>`;
+  }
+
+  /** What each player has done to a camp's guards since it was last full, the most first: "You 62% · Ada 38%". */
+  private campShares(camp: Camp): string {
+    const s = this.s;
+    const dmg = camp.dmg;
+    let total = 0;
+    for (const d of dmg) total += d;
+    if (total <= 0) return '';
+    const lead = campLeader(camp);
+    const me = s.localPlayer;
+    const teams = s.state.rt.teams;
+    const who: number[] = [];
+    for (let p = 0; p < dmg.length; p++) if (dmg[p] > 0 && s.state.players[p]) who.push(p);
+    who.sort((a, b) => dmg[b] - dmg[a] || a - b);
+    return who.map((p) => {
+      const side = me < 0 ? '' : p === me ? ' ours' : teams[p] !== s.team ? ' theirs' : '';
+      const name = p === me ? 'You' : s.state.players[p].name;
+      return `<span class="beast-share${p === lead ? ' lead' : ''}${side}">${esc(name)} ${Math.round((dmg[p] / total) * 100)}%</span>`;
+    }).join('<span class="muted"> · </span>');
   }
 
   /** What each team has done to the beast since it was last whole, the most first: "Your team 62% · Team 2 38%". */
@@ -684,6 +735,26 @@ export class Hud {
     } else if (e.type === 'cairn') {
       body = `<div class="sel-task">One of the ring round the lair of the ${esc(UNITS[BEAST].name)}.</div>`
         + '<div class="sel-task muted">The beast is fought from inside the ring, and never leaves it.</div>';
+    } else if (e.type === 'den') {
+      // A camp is public, like the beast: how it stands is said whatever the fog hides.
+      const camp = state.camps.find((c) => Math.abs(c.x - e.x) < 0.6 && Math.abs(c.y - e.y) < 0.6);
+      if (camp) {
+        const n = campGuards(camp);
+        if (n > 0) {
+          body = `<div class="sel-task">Guarded by ${n} of ${CAMP_GUARDS} ${esc(UNITS[GUARD].name)}s.</div>`;
+          const shares = this.campShares(camp);
+          if (shares) body += `<div class="sel-task">${shares}</div>`;
+          body += `<div class="sel-task muted">${esc(CAMP_PRIZE_LINE)}</div>`;
+        } else {
+          const by = camp.by >= 0 ? state.players[camp.by] : undefined;
+          const name = by ? (camp.by === this.s.localPlayer ? 'you' : by.name) : '';
+          body = `<div class="sel-task">${by ? `Cleared by ${esc(name)}.` : 'Cleared.'}</div>`
+            + `<div class="sel-task">Its guards and its hoard are back at ${clock(Math.ceil(camp.due / TICK_RATE))}.</div>`;
+        }
+      }
+      body += CAMP_RING_LINE;
+    } else if (e.type === 'denstone') {
+      body = `<div class="sel-task">One of the ring round a ${esc(UNITS[GUARD].name)} den.</div>${CAMP_RING_LINE}`;
     } else if (!this.s.inView(e)) {
       // A building remembered under the fog: its present condition is not known.
       body = '<div class="sel-task muted">Last seen here. Scout it again to learn its condition.</div>';
@@ -1079,6 +1150,51 @@ export class Hud {
     this.beastEl.className = barCls;
     this.beastEl.innerHTML = bar;
     setClass(this.root, 'beast-on', bar !== '');
+  }
+
+  // ---- the guarded camp ----------------------------------------------------
+
+  /**
+   * The chip of the local player's own camp, the one beside their base: the guards it has left, or how long
+   * until they are back. Not shown to someone watching, nor in a match without camps.
+   */
+  private updateCamp(): void {
+    const s = this.s;
+    const state = s.state;
+    const me = s.localPlayer;
+    const camp = me >= 0 && hasCamps(state.config) ? state.camps.find((c) => c.home === me) : undefined;
+    if (!camp) {
+      if (this.campSig !== '') {
+        this.campSig = '';
+        this.campChip.hidden = true;
+      }
+      return;
+    }
+    const name = UNITS[GUARD].name;
+    const about = `${CAMP_GUARDS} ${name}s guard a hoard of ${CAMP_PRIZE} food and ${CAMP_PRIZE} gold in the den beside your base: they go for nobody who has not gone for them, and are fought only from inside their ring of stones. `
+      + `The player whose soldiers hurt them most has the hoard, and the guards are back ${CAMP_RETURN / 60} minutes after the last one falls.`;
+    const n = campGuards(camp);
+    let chip = '';
+    let cls = 'beast-chip camp-chip';
+    let tip = '';
+    if (n > 0) {
+      chip = String(n);
+      if (camp.hurt > 0) {
+        cls += ' roused';
+        tip = `${about} Roused: the guards fight whoever stands inside the ring. This shows the guards left; click to look at the den.`;
+      } else tip = `${about} This shows the guards left; click to look at the den.`;
+    } else {
+      chip = clock(Math.max(0, Math.ceil((camp.due - state.tick) / TICK_RATE)));
+      cls += ' empty';
+      tip = `${about} Cleared: this shows the time until the guards are back; click to look at the den.`;
+    }
+    const sig = `${cls}|${chip}`;
+    if (sig === this.campSig) return;
+    this.campSig = sig;
+    this.campChip.hidden = false;
+    this.campChip.className = cls;
+    if (this.campChip.title !== tip) this.campChip.title = tip;
+    setText(this.campN, chip);
   }
 
   // ---- banners, alerts, chat ----------------------------------------------

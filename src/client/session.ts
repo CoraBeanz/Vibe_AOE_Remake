@@ -16,7 +16,8 @@ import { Minimap } from './minimap';
 import { buildingVisible, createWorldView, FrameInput, Ghost, PickResult, WallPreview, WorldView } from './render';
 import { WALL_MAX, wallLine } from '../sim';
 import { isKeepfall, keepfallAgeDue, musterChoices, musterOf, musterPace, musterTime } from '../sim';
-import { BEAST_AWAKE, beastBounty, beastLeader, beastPhase, isAsleep, WILD } from '../sim';
+import { BEAST, BEAST_AWAKE, beastBounty, beastLeader, beastPhase, isAsleep, WILD } from '../sim';
+import { CAMP_PRIZE, CAMP_RETURN, campOf, GUARD, hasCamps } from '../sim';
 import { clock } from './dom';
 import { onSettings, QUALITY, settings } from './settings';
 
@@ -28,6 +29,8 @@ import { SLOT_KEYS } from './cmd';
 const RAISE_SLOT = 10;
 /** What the screens call the great beast. */
 const BEAST_NAME = UNITS.cairnback.name;
+/** What the screens call the guards of a camp, one and many. */
+const GUARD_NAME = UNITS[GUARD].name;
 
 export interface SessionOptions {
   onExit: () => void;
@@ -166,6 +169,9 @@ export class GameSession {
     if (!this.driver.local && this.driver.chat) {
       this.hud.alert(this.localPlayer >= 0 ? 'Enter: chat  ·  Shift+Enter: allies only  ·  Alt+click: signal allies  ·  hold Tab: players' : 'Enter: chat  ·  hold Tab: players', 'info');
     }
+    // Asked for, but the map had no room: say so once, when the match is first shown.
+    const state = this.state;
+    if (hasCamps(state.config) && state.camps.length === 0) this.hud.alert('This map has no room for guarded camps, so this match has none.', 'info');
     this.lastFrame = performance.now();
     this.raf = requestAnimationFrame(this.frame);
   }
@@ -376,7 +382,8 @@ export class GameSession {
         break;
       case 'strike':
         if (this.vision.isVisible(ev.x, ev.y)) {
-          if (UNITS[ev.type]?.wild) this.audio.play('thud', this.volumeAt(ev.x, ev.y) * 0.9);
+          // The great beast's blows land hard; a Cairnling's are smaller.
+          if (UNITS[ev.type]?.wild) this.audio.play('thud', this.volumeAt(ev.x, ev.y) * (ev.type === BEAST ? 0.9 : 0.5));
           else this.audio.play(ev.type === 'villager' ? 'chop' : 'clang', this.volumeAt(ev.x, ev.y) * 0.45);
         }
         break;
@@ -481,6 +488,39 @@ export class GameSession {
         if (ev.what !== 'whole') {
           this.lastAlert = { x: b.hx, y: b.hy };
           this.minimap.ping(b.hx, b.hy);
+        }
+        break;
+      }
+      case 'camp': {
+        // A camp is one player's matter: told to whoever is paid, whoever has it beside their base, and someone watching.
+        const camp = state.camps[ev.camp];
+        if (!camp) break;
+        let msg = '';
+        let tone: 'good' | 'bad' | 'info' = 'info';
+        if (ev.what === 'cleared') {
+          const who = ev.player >= 0 ? state.players[ev.player] : undefined;
+          if (me >= 0 && ev.player === me) {
+            msg = `Your soldiers have cleared the ${GUARD_NAME} den: ${CAMP_PRIZE} food and ${CAMP_PRIZE} gold. Its guards will be back in ${CAMP_RETURN / 60} minutes.`;
+            tone = 'good';
+            this.audio.play('fanfare', 0.35);
+          } else if (me >= 0 && camp.home === me && who) {
+            const ally = state.rt.teams[ev.player] === this.team;
+            msg = ally ? `${who.name} has cleared the den beside your base and has its hoard.`
+              : `${who.name} has cleared the den beside your base and taken its hoard.`;
+            tone = ally ? 'info' : 'bad';
+            if (!ally) this.audio.play('horn', 0.4);
+          } else if (me < 0) {
+            msg = who ? `${who.name} has cleared a ${GUARD_NAME} den.` : `A ${GUARD_NAME} den has been cleared.`;
+          }
+        } else if (me >= 0 && camp.home === me) {
+          msg = `The ${GUARD_NAME}s are back in the den beside your base, and their hoard with them.`;
+        } else if (me >= 0 && camp.by === me) {
+          msg = `The ${GUARD_NAME}s are back in the den you cleared, and their hoard with them.`;
+        }
+        if (msg) {
+          this.hud.alert(msg, tone);
+          this.lastAlert = { x: camp.x, y: camp.y };
+          this.minimap.ping(camp.x, camp.y);
         }
         break;
       }
@@ -1019,11 +1059,14 @@ export class GameSession {
 
   /**
    * Something the local player's soldiers can be sent at: what an enemy owns (but not what cannot be harmed),
-   * and the great beast once it is awake.
+   * the great beast once it is awake, and the guards of a camp (always: anybody may fight anybody's camp).
    */
   private foe(e: Entity): boolean {
     if (e.dead) return false;
-    if (e.owner === WILD) return e.id === this.state.beast.id && beastPhase(this.state) >= BEAST_AWAKE;
+    if (e.owner === WILD) {
+      if (e.id === this.state.beast.id) return beastPhase(this.state) >= BEAST_AWAKE;
+      return campOf(this.state, e.id) >= 0;
+    }
     return areEnemies(this.state, this.localPlayer, e.owner) && !(e.k === K_BUILDING && BUILDINGS[e.type].invulnerable);
   }
 
@@ -1033,6 +1076,17 @@ export class GameSession {
     if (!b.on) return;
     this.renderer.camera.tx = b.x;
     this.renderer.camera.tz = b.y;
+    this.renderer.camera.clamp();
+  }
+
+  /** Look at the local player's own guarded camp, the one beside their base (nothing without one). */
+  lookAtCamp(): void {
+    const me = this.localPlayer;
+    if (me < 0) return;
+    const camp = this.state.camps.find((c) => c.home === me);
+    if (!camp) return;
+    this.renderer.camera.tx = camp.x;
+    this.renderer.camera.tz = camp.y;
     this.renderer.camera.clamp();
   }
 
