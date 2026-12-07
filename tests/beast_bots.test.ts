@@ -77,11 +77,16 @@ const alive = (list: Entity[]): Entity[] => list.filter((u) => !u.dead);
 const worth = (s: GameState, list: Entity[]): number => list.reduce((a, u) => a + statsOf(s, u).cost[FOOD] + statsOf(s, u).cost[WOOD] + statsOf(s, u).cost[GOLD], 0);
 
 type BeastEvent = Extract<SimEvent, { t: 'beast' }> & { tick: number };
-/** Step until `done` says so (true) or `max` ticks have passed (false); the beast's events go into `log`. */
-function run(s: GameState, max: number, done: () => boolean = () => false, log: BeastEvent[] = [], cmds: PlayerCommand[] = []): boolean {
+/**
+ * Step until `done` says so (true) or `max` ticks have passed (false). What happens to the beast goes into
+ * `log`; what the bots tell their team about a hunt ('hunt', 'off') goes into `news`.
+ */
+function run(
+  s: GameState, max: number, done: () => boolean = () => false, log: BeastEvent[] = [], cmds: PlayerCommand[] = [], news: BeastEvent[] = [],
+): boolean {
   for (let i = 0; i < max; i++) {
     step(s, i === 0 ? cmds : []);
-    for (const ev of s.events) if (ev.t === 'beast') log.push({ ...ev, tick: s.tick });
+    for (const ev of s.events) if (ev.t === 'beast') (ev.what === 'hunt' || ev.what === 'off' ? news : log).push({ ...ev, tick: s.tick });
     if (done()) return true;
   }
   return false;
@@ -93,11 +98,13 @@ describe('bots and the great beast', () => {
     const army = soldiers(s, 0, 'knight', 24);
     const beast = wake(s);
     const log: BeastEvent[] = [];
+    const news: BeastEvent[] = [];
     const food = s.players[0].score.gathered[FOOD];
-    // The call comes at its first look at the lair, and with it the walk to the muster point.
-    expect(run(s, 10 * SECOND, () => mode(s) === HUNT_MUSTER, log)).toBe(true);
+    // The call comes at its first look at the lair, and with it the walk to the muster point. Its team is told.
+    expect(run(s, 10 * SECOND, () => mode(s) === HUNT_MUSTER, log, [], news)).toBe(true);
     const m = memory(s)!;
     expect(m.ids.length).toBe(24);
+    expect(news.map((ev) => `${ev.what} ${ev.team}`)).toEqual(['hunt 0']);
     // The muster point is outside the ring, on the bot's own side of it.
     const st = s.map.starts[0];
     const out = Math.sqrt((m.mx - s.beast.x) * (m.mx - s.beast.x) + (m.my - s.beast.y) * (m.my - s.beast.y));
@@ -122,8 +129,9 @@ describe('bots and the great beast', () => {
     expect(s.beast.boon).toBe(0);
     expect(alive(army).length).toBeGreaterThanOrEqual(22);
     expect(s.players[0].score.gathered[FOOD] - food).toBeGreaterThanOrEqual(300);
-    // The hunt is over: the soldiers are its army again and walk home.
-    run(s, 2 * SECOND);
+    // The hunt is over (a kill is not a hunt called off): the soldiers are its army again and walk home.
+    run(s, 2 * SECOND, () => false, log, [], news);
+    expect(news.length).toBe(1);
     expect(mode(s)).toBe(0);
     expect(memory(s)!.ids.length).toBe(0);
     run(s, 40 * SECOND);
@@ -238,7 +246,9 @@ describe('bots and the great beast', () => {
     // Mid-fight most of the party is gone (as if a rival's arrows had found it): six lancers do not finish a beast.
     for (let i = 0; i < 14; i++) killEntity(s, army[i], -1);
     expect(huntOdds(s, alive(army), beast).falls).toBe(false);
-    expect(run(s, 2 * SECOND, () => mode(s) === 0, log)).toBe(true);
+    const news: BeastEvent[] = [];
+    expect(run(s, 2 * SECOND, () => mode(s) === 0, log, [], news)).toBe(true);
+    expect(news.map((ev) => `${ev.what} ${ev.team}`)).toEqual(['off 0']);
     const m = memory(s)!;
     expect(m.ids.length).toBe(0);
     expect(m.rest - s.tick).toBeGreaterThan(3 * MINUTE);

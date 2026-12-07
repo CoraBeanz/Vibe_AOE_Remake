@@ -16,7 +16,7 @@ import { Minimap } from './minimap';
 import { buildingVisible, createWorldView, FrameInput, Ghost, PickResult, WallPreview, WorldView } from './render';
 import { WALL_MAX, wallLine } from '../sim';
 import { isKeepfall, keepfallAgeDue, musterChoices, musterOf, musterPace, musterTime } from '../sim';
-import { BEAST_AWAKE, BEAST_BOUNTY, beastPhase, isAsleep, WILD } from '../sim';
+import { BEAST_AWAKE, BEAST_BOUNTY, beastLeader, beastPhase, isAsleep, WILD } from '../sim';
 import { clock } from './dom';
 import { onSettings, QUALITY, settings } from './settings';
 
@@ -445,7 +445,19 @@ export class GameSession {
         const ours = me >= 0 && ev.team === this.team;
         const who = ev.team >= 0 ? this.teamLabel(ev.team) : '';
         const tone = ours ? 'good' : me >= 0 && ev.team >= 0 ? 'bad' : 'info';
-        if (ev.what === 'wake') {
+        if (ev.what === 'hunt' || ev.what === 'off') {
+          // What a team's bots are up to is news for that team (and for someone watching), not for its enemies.
+          if (me >= 0 && !ours) break;
+          const allies = ours ? 'Your allies' : who;
+          if (ev.what === 'off') {
+            this.hud.alert(ours ? `Your allies have called off their hunt for the ${name}.` : `${who} has called off its hunt for the ${name}.`, 'info');
+            break;
+          }
+          const lead = beastLeader(state);
+          this.hud.alert(lead >= 0 && lead !== ev.team
+            ? `${allies} ${ours ? 'are' : 'is'} marching on the lair, where ${this.teamLabel(lead)} is fighting the ${name}.`
+            : `${allies} ${ours ? 'are' : 'is'} gathering at the lair to go for the ${name}.`, ours ? 'good' : 'info');
+        } else if (ev.what === 'wake') {
           this.hud.alert(`The ${name} is awake in its lair at the middle of the map.`, 'info');
           this.audio.play('roar', 0.7);
         } else if (ev.what === 'roused') {

@@ -418,6 +418,8 @@ function leadHunt(state: GameState, p: Player, lv: Level, hunt: HuntMemory, play
     hunt.mode = 0;
     hunt.call = 0;
     hunt.rest = tick + rest;
+    // (News for the people of the team: the screens tell them what their allies are up to.)
+    state.events.push({ t: 'beast', what: 'off', team: myTeam });
   };
   const turn = (mode: number): void => {
     hunt.mode = mode;
@@ -446,6 +448,7 @@ function leadHunt(state: GameState, p: Player, lv: Level, hunt: HuntMemory, play
     hunt.call = tick;
     // (With somebody of the team at the beast already there is no time to gather: everyone goes in.)
     turn(engaged && !rival ? HUNT_STRIKE : HUNT_MUSTER);
+    state.events.push({ t: 'beast', what: 'hunt', team: myTeam });
     return;
   }
 

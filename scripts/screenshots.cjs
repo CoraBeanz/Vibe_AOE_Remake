@@ -336,6 +336,29 @@ async function sceneBeast(browser) {
     // A little south of the ring's middle, which lifts the ring clear of the panels along the bottom.
     await look(page, lair.x, lair.y + 3.2, 30);
     await snap(page, 'beast');
+    // A hunt: on in steps of five seconds until a team of bots is well into its fight with the beast.
+    const whole = await page.evaluate(() => {
+      const s = window.__hm.session;
+      s.select([]);
+      return s.state.rt.byId.get(s.state.beast.id).hp;
+    });
+    let fight = null;
+    for (let i = 0; i < 240 && !fight; i++) {
+      await ff(page, 100);
+      fight = await page.evaluate((whole) => {
+        const st = window.__hm.session.state;
+        if (st.winner !== -1) return { over: true };
+        const e = st.beast.id ? st.rt.byId.get(st.beast.id) : null;
+        return e && st.beast.hurt > 0 && e.hp < whole * 0.8 && e.hp > whole * 0.3 ? { x: e.x, y: e.y } : null;
+      }, whole);
+    }
+    if (fight && !fight.over) {
+      log(`  a hunt at minute ${(await minute(page)).toFixed(1)}`);
+      await look(page, (fight.x + lair.x) / 2, (fight.y + lair.y) / 2 + 2.4, 24);
+      await snap(page, 'hunt');
+    } else {
+      log('  no picture of a hunt: no team of bots went for the beast within twenty minutes of its waking.');
+    }
   } else {
     log('  no picture of the beast awake: it was not in its lair when it should have woken.');
   }
