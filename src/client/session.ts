@@ -16,6 +16,7 @@ import { Minimap } from './minimap';
 import { buildingVisible, createWorldView, FrameInput, Ghost, PickResult, WallPreview, WorldView } from './render';
 import { WALL_MAX, wallLine } from '../sim';
 import { isKeepfall, keepfallAgeDue, musterChoices, musterOf, musterPace, musterTime } from '../sim';
+import { BEAST_AWAKE, BEAST_BOUNTY, beastPhase, isAsleep, WILD } from '../sim';
 import { clock } from './dom';
 import { onSettings, QUALITY, settings } from './settings';
 
@@ -25,6 +26,8 @@ import { SLOT_KEYS } from './cmd';
 
 /** Keepfall: the keep's card slot for Raise a Keep (bottom left, key Z); the soldiers it musters fill the slots before it. */
 const RAISE_SLOT = 10;
+/** What the screens call the great beast. */
+const BEAST_NAME = UNITS.cairnback.name;
 
 export interface SessionOptions {
   onExit: () => void;
@@ -372,7 +375,10 @@ export class GameSession {
         if (this.vision.isVisible(ev.x, ev.y)) this.audio.play(ev.type === 'catapult' ? 'thud' : 'bow', this.volumeAt(ev.x, ev.y) * 0.5);
         break;
       case 'strike':
-        if (this.vision.isVisible(ev.x, ev.y)) this.audio.play(ev.type === 'villager' ? 'chop' : 'clang', this.volumeAt(ev.x, ev.y) * 0.45);
+        if (this.vision.isVisible(ev.x, ev.y)) {
+          if (UNITS[ev.type]?.wild) this.audio.play('thud', this.volumeAt(ev.x, ev.y) * 0.9);
+          else this.audio.play(ev.type === 'villager' ? 'chop' : 'clang', this.volumeAt(ev.x, ev.y) * 0.45);
+        }
         break;
       case 'impact':
         if (this.vision.isVisible(ev.x, ev.y)) this.audio.play('crash', this.volumeAt(ev.x, ev.y) * 0.6);
@@ -430,6 +436,38 @@ export class GameSession {
           this.hud.alert(ours ? `Your team wins by Concord in ${time}.` : `${who} wins by Concord in ${time}!`, tone);
         }
         this.audio.play('horn', ev.what === 'reset' ? 0.4 : 0.6);
+        break;
+      }
+      case 'beast': {
+        // The great beast concerns everyone, and nothing about it is hidden: each side is told in its own terms.
+        const b = state.beast;
+        const name = BEAST_NAME;
+        const ours = me >= 0 && ev.team === this.team;
+        const who = ev.team >= 0 ? this.teamLabel(ev.team) : '';
+        const tone = ours ? 'good' : me >= 0 && ev.team >= 0 ? 'bad' : 'info';
+        if (ev.what === 'wake') {
+          this.hud.alert(`The ${name} is awake in its lair at the middle of the map.`, 'info');
+          this.audio.play('roar', 0.7);
+        } else if (ev.what === 'roused') {
+          this.hud.alert(ours ? `Your team has wounded the ${name}. It fights whoever stands inside its ring.` : `${who} is fighting the ${name}!`, tone);
+          this.audio.play('roar', 0.6);
+        } else if (ev.what === 'whole') {
+          this.hud.alert(`The ${name} is whole again: the fight so far is forgotten.`, 'info');
+        } else if (ev.what === 'slain') {
+          const prize = `${BEAST_BOUNTY} food and ${BEAST_BOUNTY} gold each`;
+          this.hud.alert(ours
+            ? `Your team has slain the ${name}: ${prize}, and your soldiers mend out of battle until it returns.`
+            : ev.team >= 0 ? `${who} has slain the ${name}: ${prize}, and its soldiers mend out of battle until it returns.`
+              : `The ${name} has fallen.`, tone);
+          this.audio.play(ours ? 'fanfare' : 'horn', 0.6);
+        } else {
+          this.hud.alert(`The ${name} is back in its lair, tougher than before.${ev.team >= 0 ? (ours ? ' Your soldiers no longer mend.' : ` ${who} no longer mends.`) : ''}`, 'info');
+          this.audio.play('roar', 0.6);
+        }
+        if (ev.what !== 'whole') {
+          this.lastAlert = { x: b.hx, y: b.hy };
+          this.minimap.ping(b.hx, b.hy);
+        }
         break;
       }
       case 'sundown':
@@ -945,7 +983,7 @@ export class GameSession {
     const ids = units.map((u) => u.id);
     if (ids.length && this.targeting === 'attackMove') {
       const e = pick.entity;
-      if (e && areEnemies(this.state, this.localPlayer, e.owner) && !BUILDINGS[e.type]?.invulnerable) {
+      if (e && this.foe(e)) {
         this.send({ t: 'attack', ids, id: e.id, q: shift });
       } else {
         this.send({ t: 'move', ids, x: pick.x, y: pick.y, am: true, q: shift });
@@ -965,6 +1003,25 @@ export class GameSession {
     if (!shift || this.targeting === 'patrol') this.targeting = null;
   }
 
+  /**
+   * Something the local player's soldiers can be sent at: what an enemy owns (but not what cannot be harmed),
+   * and the great beast once it is awake.
+   */
+  private foe(e: Entity): boolean {
+    if (e.dead) return false;
+    if (e.owner === WILD) return e.id === this.state.beast.id && beastPhase(this.state) >= BEAST_AWAKE;
+    return areEnemies(this.state, this.localPlayer, e.owner) && !(e.k === K_BUILDING && BUILDINGS[e.type].invulnerable);
+  }
+
+  /** Look at the great beast's lair. */
+  lookAtLair(): void {
+    const b = this.state.beast;
+    if (!b.on) return;
+    this.renderer.camera.tx = b.x;
+    this.renderer.camera.tz = b.y;
+    this.renderer.camera.clamp();
+  }
+
   /** Right click: the context-sensitive "do the obvious thing" command. */
   contextCommand(pick: PickResult, shift: boolean): void {
     const state = this.state;
@@ -974,11 +1031,15 @@ export class GameSession {
       const ids = units.map((u) => u.id);
       const vilIds = units.filter((u) => UNITS[u.type].canGather).map((u) => u.id);
       const e = pick.entity;
-      if (e && areEnemies(state, me, e.owner) && !(e.k === K_BUILDING && BUILDINGS[e.type].invulnerable)) {
+      if (e && this.foe(e)) {
         this.send({ t: 'attack', ids, id: e.id, q: shift });
         this.renderer.addMarker(e.x, e.y, 0xff5a4d);
         this.audio.play('order', 0.3);
         return;
+      }
+      // Sent at the sleeping beast, they walk up to it: say why nobody strikes.
+      if (e && isAsleep(state, e)) {
+        this.hud.alert(`The ${BEAST_NAME} sleeps until ${clock(Math.ceil(state.beast.due / TICK_RATE))}. Nothing can harm it before it wakes.`, 'info');
       }
       if (e && e.owner === me && e.k === K_BUILDING && vilIds.length > 0) {
         const st = statsOf(state, e);
@@ -1189,7 +1250,7 @@ export class GameSession {
     let slot = 0;
     for (const u in UNITS) {
       const ud = UNITS[u];
-      if (ud.canGather || ud.canBuild) continue;
+      if (ud.canGather || ud.canBuild || ud.wild) continue;
       if (slot >= RAISE_SLOT) break;
       const st = stats.types[u];
       const ok = can.indexOf(u) >= 0;

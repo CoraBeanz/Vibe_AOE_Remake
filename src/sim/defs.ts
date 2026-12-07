@@ -41,6 +41,11 @@ export interface UnitDef {
   canBuild?: boolean;
   /** Rams: may only target buildings and siege. */
   onlyBuildings?: boolean;
+  /**
+   * A creature of the wilds (wilds.ts): nobody trains it, nobody owns it, and it is not part of any roster.
+   * Whatever lists the units a player can have must leave these out.
+   */
+  wild?: boolean;
 }
 
 export interface BuildingDef {
@@ -317,6 +322,26 @@ export const UNITS: Record<string, UnitDef> = {
     armor: [0, 6],
     age: 2,
   }),
+  // The great beast (wilds.ts has its rules; these are only its numbers). One blow fells a militiaman in two
+  // and a lancer in four; arrows find little to bite on; and it outruns every horse, so that nothing inside
+  // its ring can lead it a dance.
+  cairnback: U({
+    key: 'cairnback',
+    name: 'Cairnback',
+    desc: 'A great beast as old as the Waystones, with standing stones grown into its back.',
+    classes: ['beast'],
+    time: 0,
+    pop: 0,
+    hp: 4000,
+    speed: 2.4,
+    radius: 1.15,
+    los: 9,
+    atk: 34,
+    reload: 2.4,
+    windup: 0.8,
+    armor: [2, 4],
+    wild: true,
+  }),
 };
 
 const B = (d: Partial<BuildingDef> & { key: string; name: string; size: number }): BuildingDef => ({
@@ -588,6 +613,16 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     size: 2,
     hp: 9999,
     los: 7,
+    menu: -1,
+    invulnerable: true,
+  }),
+  cairn: B({
+    key: 'cairn',
+    name: 'Standing Stone',
+    desc: 'One of the stones of the Cairnback\'s ring. The beast can be fought only from inside the ring, and nothing can be built there.',
+    size: 1,
+    hp: 9999,
+    los: 0,
     menu: -1,
     invulnerable: true,
   }),

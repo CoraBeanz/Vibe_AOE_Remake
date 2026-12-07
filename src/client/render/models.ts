@@ -27,6 +27,8 @@ export interface BuildingModel {
   chimney?: [number, number, number];
   /** Visual height, for picking and health bars. */
   height: number;
+  /** It stands turned a different way, and a little taller or shorter, on every tile: a ring of them is not a row of copies. */
+  turns?: boolean;
 }
 
 function flag(team: GeoBuilder, body: GeoBuilder, x: number, y: number, z: number, h = 0.9): void {
@@ -347,6 +349,19 @@ function makeBuildings(): Record<string, BuildingModel> {
     }
     t.gem(0.34, 0, 1.25, 0, TEAM, 1.7);
     done('waystone', b, t, 2.2);
+  }
+  // Standing Stone (1x1): one of the ring round the great beast's lair. A tall slab that leans a little, a
+  // smaller stone against its foot, moss on the mound they stand in.
+  {
+    const b = new GeoBuilder();
+    const t = new GeoBuilder(1);
+    b.cyl(0.5, 0.58, 0.07, 0, 0.035, 0, 0x64803d, 7);
+    b.taper(0.6, 0.4, 0.38, 0.24, 2.0, -0.04, 1.0, -0.02, C.stone, 0, 0.05, -0.07);
+    b.taper(0.2, 0.3, 0.16, 0.2, 0.34, -0.1, 2.06, -0.01, C.stoneLight, 0, 0.05, -0.07);
+    b.taper(0.34, 0.3, 0.2, 0.18, 0.62, 0.28, 0.31, 0.2, C.stoneDark, -0.5, 0, 0.14);
+    b.box(0.3, 0.035, 0.2, -0.08, 0.3, 0.2, 0x64803d, 0, 0.3, 0);
+    done('cairn', b, t, 2.4);
+    out.cairn.turns = true;
   }
   return out;
 }

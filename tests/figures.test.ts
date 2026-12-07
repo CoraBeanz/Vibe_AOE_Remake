@@ -213,6 +213,66 @@ describe('figures: every unit has one', () => {
     }
   });
 
+  it('the great beast lies down to sleep, gets up, keeps its feet on the ground and falls on its belly', () => {
+    const fig = figures.cairnback;
+    expect(fig.kind).toBe('beast');
+    const c = fig.baked.clips;
+    expect(c.sleep.loop).toBe(true);
+    expect(c.rise.loop).toBe(false);
+    const body = fig.rig.bone('body');
+    const eyes = fig.rig.bone('eyes');
+    const back: V3 = [0, 1.4, 0];
+    const eye: V3 = [0.256, 0.78, 0.8];
+    const eyeMid: V3 = [0, 0.78, 0.8];
+    // Standing, its back is well over a rider's head; asleep it is a mound, with its eyes shut (folded into a point).
+    const up = at(fig, c.idle.start, body, back)[1];
+    expect(up).toBeGreaterThan(1.3);
+    for (let i = 0; i < c.sleep.count; i++) {
+      expect(at(fig, c.sleep.start + i, body, back)[1], `sleep frame ${i}`).toBeLessThan(up - 0.3);
+      expect(dist(at(fig, c.sleep.start + i, eyes, eye), at(fig, c.sleep.start + i, eyes, eyeMid)), `sleep frame ${i}`).toBeLessThan(1e-6);
+    }
+    expect(dist(at(fig, c.idle.start, eyes, eye), at(fig, c.idle.start, eyes, eyeMid))).toBeGreaterThan(0.2);
+    // Getting up starts where it lay and ends where it stands.
+    expect(at(fig, c.rise.start, body, back)[1]).toBeCloseTo(at(fig, c.sleep.start, body, back)[1], 1);
+    expect(at(fig, c.rise.start + c.rise.count - 1, body, back)[1]).toBeCloseTo(up, 1);
+    // Dead, it is down for good, eyes shut.
+    const last = c.die.start + c.die.count - 1;
+    expect(at(fig, last, body, back)[1]).toBeLessThan(up - 0.3);
+    expect(dist(at(fig, last, eyes, eye), at(fig, last, eyes, eyeMid))).toBeLessThan(1e-6);
+    // No sole ever goes under the ground or far off it, whatever the body does, in any clip but its charge.
+    const legs: [string, V3][] = ['hlo', 'hro', 'flo', 'fro'].map((name) => {
+      const b = fig.rig.bone(name);
+      return [name, [fig.rig.pivot[b * 3], 0, fig.rig.pivot[b * 3 + 2]]];
+    });
+    for (const name of ['idle', 'sleep', 'rise', 'die']) {
+      for (let i = 0; i < c[name].count; i++) {
+        for (const [leg, sole] of legs) {
+          const y = at(fig, c[name].start + i, fig.rig.bone(leg), sole)[1];
+          expect(y, `${name} frame ${i} ${leg}`).toBeGreaterThan(-0.02);
+          expect(y, `${name} frame ${i} ${leg}`).toBeLessThan(0.09);
+        }
+      }
+    }
+    // The hind feet stay where they are when it rears to strike; the fore feet leave the ground and are back
+    // on it when the blow lands.
+    const strike = c.attack.start + Math.round(c.attack.strike * (c.attack.count - 1));
+    let highest = 0;
+    for (let i = 0; i < c.attack.count; i++) {
+      for (const [leg, sole] of legs.slice(0, 2)) expect(Math.abs(at(fig, c.attack.start + i, fig.rig.bone(leg), sole)[1]), `attack frame ${i} ${leg}`).toBeLessThan(0.02);
+      highest = Math.max(highest, at(fig, c.attack.start + i, fig.rig.bone('flo'), legs[2][1])[1]);
+    }
+    expect(highest).toBeGreaterThan(0.4);
+    for (const [leg, sole] of legs.slice(2)) expect(Math.abs(at(fig, strike, fig.rig.bone(leg), sole)[1]), leg).toBeLessThan(0.03);
+    // In its charge a foot on the ground goes back at the speed of the ground: the left hind foot is down for
+    // the first two fifths of a bound.
+    const [, sole] = legs[0];
+    const hl = fig.rig.bone('hlo');
+    const down = Math.floor(c.walk.count * 0.4) - 1;
+    for (let i = 0; i <= down; i++) expect(Math.abs(at(fig, c.walk.start + i, hl, sole)[1]), `walk frame ${i}`).toBeLessThan(0.02);
+    const perFrame = (at(fig, c.walk.start, hl, sole)[2] - at(fig, c.walk.start + down, hl, sole)[2]) / down;
+    expect(perFrame * c.walk.count).toBeCloseTo(fig.stride, 1);
+  });
+
   it('posed parts hold the whole mesh, split by what takes the team colour', () => {
     const fig = figures.militia;
     const parts = posedParts(fig, frameOf(clipOf(fig, 'idle'), 0));

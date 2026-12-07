@@ -63,7 +63,7 @@ export function musterChoices(state: GameState, pid: number): string[] {
   if (!p) return out;
   for (const k in UNITS) {
     const u = UNITS[k];
-    if (!u.canGather && !u.canBuild && u.age <= p.age) out.push(k);
+    if (!u.canGather && !u.canBuild && !u.wild && u.age <= p.age) out.push(k);
   }
   return out;
 }

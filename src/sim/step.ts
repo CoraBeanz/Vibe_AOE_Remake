@@ -1,7 +1,7 @@
 // The simulation tick. step() is the single entry point that advances the
 // game; it must stay deterministic (see docs/ARCHITECTURE.md).
 
-import { K_BUILDING, K_UNIT } from './constants';
+import { K_BUILDING, K_UNIT, WILD } from './constants';
 import { updateAI } from './ai';
 import { updateBuilding } from './buildings';
 import { decideWinner, updateProjectiles } from './combat';
@@ -13,6 +13,7 @@ import { PATH_BUDGET } from './move';
 import { blockedAt, CELL, Entity, GameState, viewTeam } from './state';
 import { updateUnit } from './units';
 import { updateVictory } from './victory';
+import { updateWilds } from './wilds';
 
 export interface PlayerCommand {
   /** Player id issuing the command. */
@@ -33,6 +34,8 @@ export function step(state: GameState, commands: PlayerCommand[]): void {
   updateMarket(state);
   // Keepfall matches only: ages by kills, keeps that build themselves, the pace of the muster.
   updateKeepfall(state);
+  // Matches with wilds only: the great beast's clock, its mending, the boon of the team that slew it.
+  updateWilds(state);
 
   // A command can come from a hostile client: whatever it contains, it must
   // never stop the tick. applyCommand validates; the try/catch is the backstop.
@@ -208,7 +211,9 @@ function separate(state: GameState): void {
           // Units mid-attack hold their ground; the other one gives way.
           const aFix = a.wind > 0;
           const bFix = b.wind > 0;
-          const wa = aFix && !bFix ? 0 : bFix && !aFix ? 1 : 0.5;
+          // (A creature of the wilds gives way to nobody: it cannot be shoved off its place or hemmed in.)
+          const aWild = a.owner === WILD;
+          const wa = aWild !== (b.owner === WILD) ? (aWild ? 0 : 1) : aFix && !bFix ? 0 : bFix && !aFix ? 1 : 0.5;
           sx[i] -= nx * push * wa * 2 * 0.6;
           sy[i] -= ny * push * wa * 2 * 0.6;
           sx[bi] += nx * push * (1 - wa) * 2 * 0.6;

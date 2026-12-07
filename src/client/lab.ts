@@ -4,8 +4,9 @@
 //   unit=militia        one unit (default: all of them, one row each)
 //   clip=attack,die     some clips (default: every clip the figure has, one column each)
 //   sheet=8             a contact sheet: every clip a row of that many moments, frozen
-//   parade=5            a line-up: every unit once, that many to a row, each with the room its kind needs,
-//                       in the first clip of `clip` that it has (default: idle)
+//   parade=5            a line-up: every unit a player trains once, that many to a row, each with the room its
+//                       kind needs, in the first clip of `clip` that it has (default: idle)
+//   wild=1              the creatures of the wilds join the line-up (the great beast)
 //   u=0.4               freeze every clip at this moment (0 to 1) instead of playing it
 //   yaw=0.6             turn the figures (radians; 0 faces the camera)
 //   tilt=0.9            camera angle above the ground (radians; the game looks down at about 0.95)
@@ -19,7 +20,7 @@
 // `window.__lab` holds { figures, set(params) } for scripts.
 
 import * as THREE from 'three';
-import { PLAYER_COLORS } from '../sim';
+import { PLAYER_COLORS, UNITS } from '../sim';
 import { boneMatrix, clipOf, Figure, figureLook, FigurePool } from './render/figure';
 import { FogOfWar } from './render/fow';
 import { getModels } from './render/models';
@@ -52,7 +53,7 @@ export function figureLab(root: HTMLElement, q: URLSearchParams): void {
   const SPACING_X = 1.5 * gap;
   const SPACING_Z = 1.9 * gap;
   /** Tiles side by side that a figure of each kind needs in a line-up. */
-  const ROOM = { foot: 1.5, rider: 2.0, engine: 2.4 };
+  const ROOM = { foot: 1.5, rider: 2.0, engine: 2.4, beast: 4.2 };
 
   const cells: Cell[] = [];
   let cols = 0;
@@ -62,9 +63,10 @@ export function figureLab(root: HTMLElement, q: URLSearchParams): void {
   let left = -SPACING_X / 2;
   const wanted = (q.get('clip') ?? '').split(',').filter((c) => c !== '');
   if (perRow > 0) {
-    // A line-up: every unit once, each row centred.
-    for (let i = 0; i < units.length; i += perRow) {
-      const row = units.slice(i, i + perRow);
+    // A line-up: every unit once, each row centred. The creatures of the wilds stand in it only when asked for.
+    const line = q.get('wild') === '1' || units.length === 1 ? units : units.filter((u) => !UNITS[u]?.wild);
+    for (let i = 0; i < line.length; i += perRow) {
+      const row = line.slice(i, i + perRow);
       const room = row.map((unit) => ROOM[figures[unit].kind] * gap);
       const total = room.reduce((a, b) => a + b, 0);
       let x = -total / 2;

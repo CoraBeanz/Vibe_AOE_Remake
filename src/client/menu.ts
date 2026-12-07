@@ -7,6 +7,7 @@ import {
   PLAYER_COLOR_NAMES, PlayerSetup, RES_NAMES, START_RES, TIME_LIMIT_CHOICES,
 } from '../sim';
 import { BUILDINGS, KEEPFALL_FOLLOW, MARKET_LOT, MARKET_MAX_LOTS, MODE_KEYS, MODES, TRIBUTE_FEE_PCT, UNITS } from '../sim';
+import { BEAST, BEAST_BOUNTY, BEAST_RETURN, BEAST_WAKE, MEND_SHARE } from '../sim';
 import { cssColor, el } from './dom';
 import { loadJson, onSettings, Quality, QUALITY_NAMES, saveJson, settings, updateSettings } from './settings';
 import { getAudio } from './audio';
@@ -43,7 +44,12 @@ export interface SkirmishSetup {
   timeLimit: number;
   /** Game mode: a key of MODES. */
   mode: string;
+  /** The wilds: the great beast in its lair at the middle of the map (not in Keepfall). */
+  wilds: boolean;
 }
+
+/** What the setup screens say about the wilds. */
+export const WILDS_HINT = `The ${UNITS[BEAST].name} wakes in its lair at the middle of the map, ${BEAST_WAKE / 60} minutes in. The team that slays it is paid in food and gold, and its soldiers mend out of battle until the beast is back. (A map set too small for the lair has no beast.)`;
 
 export type Preset = '1v1' | '2v2' | '3v3' | '4v4' | 'ffa';
 export const PRESETS: Preset[] = ['1v1', '2v2', '3v3', '4v4', 'ffa'];
@@ -107,6 +113,7 @@ export function defaultSetup(): SkirmishSetup {
     concord: 0,
     timeLimit: 0,
     mode: MODE_KEYS[0],
+    wilds: true,
   };
 }
 
@@ -147,6 +154,7 @@ export function loadSetup(): SkirmishSetup {
   if (typeof j.concord === 'number' && CONCORD_CHOICES.indexOf(j.concord) >= 0) out.concord = j.concord;
   if (typeof j.timeLimit === 'number' && TIME_LIMIT_CHOICES.indexOf(j.timeLimit) >= 0) out.timeLimit = j.timeLimit;
   if (typeof j.mode === 'string' && MODE_KEYS.indexOf(j.mode) >= 0) out.mode = j.mode;
+  if (typeof j.wilds === 'boolean') out.wilds = j.wilds;
   return out;
 }
 
@@ -201,6 +209,7 @@ export function buildSkirmish(setup: SkirmishSetup, spectate = false, spectateLe
     concord: setup.concord,
     timeLimit: setup.timeLimit,
     mode: setup.mode,
+    wilds: setup.wilds,
   };
   return { config, localPlayer: spectate ? -1 : 0, seed };
 }
@@ -468,6 +477,16 @@ export function showSkirmishSetup(root: HTMLElement, actions: SkirmishActions): 
     rev.checked = setup.reveal;
     rev.addEventListener('change', () => { setup.reveal = rev.checked; });
     rules.appendChild(el('label', 'check', [rev, el('span', null, 'Reveal the whole map')]));
+    // The wilds (src/sim/wilds.ts). Keepfall has none, so the choice is not offered there.
+    if (setup.mode !== 'keepfall') {
+      const wilds = el('input');
+      wilds.type = 'checkbox';
+      wilds.checked = setup.wilds;
+      wilds.addEventListener('change', () => { setup.wilds = wilds.checked; });
+      const label = el('label', 'check', [wilds, el('span', null, 'The great beast')]);
+      label.title = WILDS_HINT;
+      rules.appendChild(label);
+    }
     right.appendChild(rules);
     const last = loadJson<number>('hm.lastSeed');
     if (typeof last === 'number' && last > 0) {
@@ -574,6 +593,7 @@ const HOTKEYS: [string, string][] = [
   [',', 'Select all military units'],
   ['H or Home', 'Jump to your Great Hall (in Keepfall: select your keeps, press again for the next)'],
   ['Space', 'Jump to the last alert'],
+  ["Click the beast's chip in the top bar", "Look at the great beast's lair (right click the beast to attack it, once it is awake)"],
   ['Tab (hold)', 'Show the players: teams, colours, factions and ages'],
   ['Alt + click, or N', 'Signal the spot under the pointer (on the map or the minimap) to your allies'],
   ['Arrow keys, screen edges, middle-drag', 'Move the camera'],
@@ -653,6 +673,13 @@ export function howToContent(): HTMLElement {
     basics,
     'Waystones',
     'Ancient standing stones dot the map. Keep units beside one, with no enemy near, and it becomes yours: it trickles gold and reveals the land around it. Enemies can take it back the same way.',
+  );
+  section(
+    basics,
+    'The great beast',
+    `In a match with the great beast, the ${UNITS[BEAST].name} sleeps inside a ring of standing stones round the Waystone at the middle of the map, and wakes ${BEAST_WAKE / 60} minutes in. The chip in the top bar tells everyone when it wakes and how it is; a click on it looks at the lair.`,
+    'Awake, it harms nobody until someone orders an attack on it, and it can be fought only from inside the ring: archers have to step in too. Wounded, it goes for whoever is nearest inside the ring, it outruns a horse, and it never leaves the ring. Once nobody is left inside it walks back to its place and mends fast, and when it is whole again the fight so far counts for nothing. So come with an army, not a raiding party, and stay until it is done.',
+    `When it falls, the team that did most of the damage (not the one that struck last) is paid ${BEAST_BOUNTY} food and ${BEAST_BOUNTY} gold for each of its players. Until the beast returns, ${BEAST_RETURN / 60} minutes later, that team's soldiers also mend ${Math.round(MEND_SHARE * 100)}% of their health a second once they have been out of battle for a while. It comes back awake, with half of its first health more every time. A fight with it is shown to everyone, so expect company.`,
   );
   section(
     basics,

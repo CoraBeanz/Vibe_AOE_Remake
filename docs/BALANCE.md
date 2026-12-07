@@ -21,6 +21,7 @@ All tools are deterministic: the same command line gives the same result.
 | `scripts/arena.ts matrix` | Every unit against every other at equal resource value, for an age and upgrade level | `npx tsx scripts/arena.ts matrix age=3 techs=all` |
 | `scripts/arena.ts duel` | One match-up in detail, with per-side age, upgrades, faction, rank and simple micro (`kite`, `focus`) | `npx tsx scripts/arena.ts duel archer militia microA=kite` |
 | `scripts/arena.ts siege` | Units against a building, including its defensive fire | `npx tsx scripts/arena.ts siege ram tower count=4` |
+| `scripts/arena.ts beast` | An army sent at the great beast from outside its ring: does the beast fall, how long does it take, what does it cost; and the two tricks the ring is there to stop (`micro=edge`, `micro=bait`) | `npx tsx scripts/arena.ts beast militia:20,archer:20 age=1` |
 | `scripts/ladder.ts` | Many bot games, summarised: win rates by level, faction and map, game length, age-up times, villager counts, army mix | `npx tsx scripts/ladder.ts a=3 b=2 games=60` |
 | `scripts/bench.ts` | One bot game with a timeline, for looking closely | `npx tsx scripts/bench.ts 8 60 marchwood 11 3,3,3,3,3,3,3,3 teams=4v4` |
 
@@ -32,6 +33,7 @@ Practical notes:
 - **Long ladders run on GitHub.** A ladder of twelve 4v4 games is a quarter of an hour of four cores. Write its arguments on a line of `scripts/ladder-request.txt` and push the branch (any branch but `main`): the `Ladder` workflow spreads each ladder over up to five machines that play four games at a time, and its `report` job lists every game and prints the summary, which also appears on the page of the run. `Run workflow` on the Actions page does the same from typed arguments. Every game is printed with the hash of its final state, so the same line played on your machine must show the same hash; a game with an error inside the simulation fails the run.
 - **Sample size matters.** With about 15 games per faction pairing, a 9 to 6 result means nothing. Look at a faction's total over 45 or more games, and repeat on new seeds (`seed=`) before believing a difference of less than 15 points.
 - To test a change without touching your working tree, copy the repository to a scratch folder, link `node_modules` into it, change the number there and run the ladder from that folder.
+- **Older results need `wilds=0`.** `scripts/bench.ts` and `scripts/ladder.ts` play with the great beast unless told otherwise, as the menus do, and a map with its lair is laid out differently in the middle. Every ladder and bench line quoted in this document from before "The great beast: first numbers" replays the games it was measured on only with `wilds=0` added (Keepfall lines excepted: that mode has no beast). `tests/wilds.test.ts` checks that a match without wilds has the map it always had.
 
 `tests/balance.test.ts` pins the relations in point 1 and the direction of the bot ladder, so a change that breaks the counter triangle fails CI. It runs in a few seconds because it uses the arena, not full games.
 
@@ -349,3 +351,41 @@ In the 72 games between Hard bots the first keep fell at minute 14.3 and the mat
 - **Factions** in Keepfall have not been measured beyond the twelve games of the first pass.
 - **People.** All of this is bots against bots. A person can disband soldiers with the Delete key, but nothing tells them that a ram is waiting for room except the keep's own panel.
 
+## The great beast: first numbers
+
+**Method.** Controlled fights only. `scripts/arena.ts beast <army>` puts an army just outside the ring of a real lair on a real map, orders it at the beast, which is awake, and reports whether the beast fell, how long it took and what it cost. No bot goes for the beast yet, so there is no ladder, and nobody has fought it by hand in a real match: these numbers are where the beast starts, not where it should end. They are the `BEAST_*` and `MEND_*` constants in `src/sim/wilds.ts`, `BEAST_GROWTH` and `LAIR_R` in `src/sim/constants.ts`, and the `cairnback` entry of `UNITS`.
+
+**What the numbers were set for.** The beast wakes at minute twelve, when a good start is about to reach the Citadel Age. At that point one player's army should not be able to take it, the armies of two or three players together should, at a real price, and a raiding party should be wiped out. The reward should be worth more to the team than the fight cost, without deciding the match.
+
+| Army | Result |
+|---|---|
+| 20 militia, Banner Age | all lost; the beast keeps 54% of its health |
+| 30 militia, Banner Age | slain after 179 s; 27 lost |
+| 40 militia, Banner Age | slain after 110 s; 17 lost |
+| 30 spearmen, Banner Age | all lost; 73% |
+| 30 archers, Banner Age | all lost; 84% |
+| 20 outriders, Banner Age | all lost; 71% |
+| 20 militia and 20 archers, Banner Age | all lost; 20% |
+| 30 militia and 30 archers, Banner Age | slain after 94 s; 14 militia lost |
+| 12 lancers, Citadel Age | all lost; 6% |
+| 20 lancers, Citadel Age | slain after 67 s; 3 lost |
+| 6 catapults, Citadel Age | all lost; 99% |
+| 20 militia, Citadel Age, every upgrade | slain after 78 s; 11 lost |
+| 15 militia and 15 archers, Citadel Age, every upgrade | slain after 64 s; 9 lost |
+| 20 militia, Crown Age, every upgrade | slain after 42 s; 2 lost |
+| 25 militia and 25 archers, Crown Age, every upgrade | slain after 27 s; 1 lost |
+| 20 lancers, Crown Age, every upgrade | slain after 36 s; none lost |
+
+The lines are of the form `npx tsx scripts/arena.ts beast militia:30 age=1` and `... beast militia:15,archer:15 age=2 techs=all`; `age` counts from 0, so 1 is the Banner Age. The armies are plain ones without a faction's bonus.
+
+**The two tricks the ring is there to stop.** Twenty archers that step out of the ring whenever the beast comes near and back in to shoot (`micro=edge`) had done it no lasting harm after five minutes and had lost half their number: every step out gives the beast time to mend more than a volley took. Nineteen archers with an outrider that rides round inside the ring to draw the beast off (`micro=bait`) were all dead in 70 seconds: the beast is faster than the rider and strikes on the run. `tests/wilds.test.ts` pins both.
+
+**What a kill is worth.** `BEAST_BOUNTY` food and as much gold for each player of the team. To the team of a 4v4 that is 2,400 in all, where the thirty militia that can take the beast in the Banner Age cost 2,100 and twenty-seven of them fall, and the sixty-strong mixed army loses 980 worth. To a team of two it is 1,200, which is about what the fight costs. The boon gives a unit back `MEND_SHARE` of its health a second once nothing has hit it for `MEND_AFTER` seconds, so an army is whole again about a minute after a battle, for as long as the beast stays away (`BEAST_RETURN`).
+
+**Known to be wrong, and next.**
+
+- **Late in a match the beast is cheap.** From the Citadel Age with every upgrade one player's army takes it, and in the Crown Age it falls in half a minute for a soldier or two. It grows only with the times it has been slain (`BEAST_GROWTH`), so a first kill in the Crown Age meets the beast of minute twelve. Its strength should follow the match: the highest age anybody has reached, or the minutes played.
+- **The reward does not know the size of the team.** Every player is paid the same, so the team of a 4v4 gets four times what the winner of a 1v1 gets for the same beast, and the two teams of a 4v4 have twice the soldiers of a 2v2 to bring.
+- **No bot goes for it,** so nothing is known about when it falls in a real match, how often, to whom, or what the boon does to the rest of the match. That takes bots that go for it and a ladder on GitHub (`scripts/ladder-request.txt`).
+- **A ranged army pays in its front line.** Archers alone cannot take the beast before the upgrades, on purpose: they have to stand inside the ring, where it reaches them at once. A mixed army loses its militia and keeps its archers. Whether that is the right price is a question for people.
+- **For people to say:** whether minute twelve is the right hour; whether a fight announced to everyone draws the other team to the ring or to the town that the army left; and whether an army that mends between battles is felt at all.

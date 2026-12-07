@@ -25,6 +25,7 @@ No editor setup is required. TypeScript is strict (`tsconfig.json`); there is no
 | Anything | `npm run typecheck` |
 | The simulation (`src/sim`) | The test for that behaviour, by file or name: `npx vitest run tests/regress.test.ts -t "finding 2"`. Then a bot game: `npx tsx scripts/bench.ts 4 20 steppe 7`. |
 | Numbers in `src/sim/defs.ts` | The balance tools and tests described in [BALANCE.md](BALANCE.md). |
+| The great beast (`src/sim/wilds.ts`) | `npx vitest run tests/wilds.test.ts`, then an army against it: `npx tsx scripts/arena.ts beast militia:30,archer:30`. In the browser it wakes twelve minutes in: `__hm.session.fastForward(14400)`. |
 | The client (`src/client`) | Your eyes. Hot reload shows most changes at once; quick-start addresses and the `window.__hm` console handle are listed in [CLAUDE.md](../CLAUDE.md#verifying-a-change). |
 | A unit's figure or the way it moves (`src/client/render/figures.ts`, `rig.ts`) | `npx vitest run tests/figures.test.ts`, then the figure lab: `/?lab=figures&unit=militia&sheet=8` shows every clip of one unit as a row of frozen moments. |
 | The renderer (`src/client/render`) | The same match before and after: `node scripts/renderstats.cjs medium` prints the draw calls and triangles of one frozen bot match. Low must not get dearer. |

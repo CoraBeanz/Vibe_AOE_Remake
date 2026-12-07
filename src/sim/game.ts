@@ -8,6 +8,7 @@ import { marketStart } from './market';
 import {
   GameConfig, GameState, initRuntime, nearestFreeTile, Player, PlayerSetup, spawnBuilding, spawnUnit,
 } from './state';
+import { noBeast, placeBeast } from './wilds';
 
 export const START_RES = [
   [200, 200, 0, 100],
@@ -31,6 +32,7 @@ export function defaultConfig(): GameConfig {
     concord: 0,
     timeLimit: 0,
     mode: 'standard',
+    wilds: false,
   };
 }
 
@@ -89,6 +91,8 @@ export function normalizeConfig(c: GameConfig): GameConfig {
     concord: minutesIn(src.concord, 3, 30),
     timeLimit: minutesIn(src.timeLimit, 10, 180),
     mode: typeof src.mode === 'string' && Object.hasOwn(MODES, src.mode) ? src.mode : 'standard',
+    // (Only `true` switches the wilds on: a config from before there were any means what it meant then.)
+    wilds: src.wilds === true,
   };
 }
 
@@ -104,7 +108,7 @@ function freeTileNear(state: GameState, tx: number, ty: number): number {
 
 export function createGame(cfg: GameConfig): GameState {
   const config = normalizeConfig(cfg);
-  const { map, waystones } = generateMap(config);
+  const { map, waystones, lair } = generateMap(config);
   const players: Player[] = config.players.map((s, id) => ({
     id,
     name: s.name,
@@ -138,6 +142,7 @@ export function createGame(cfg: GameConfig): GameState {
     wonBy: 0,
     concord: { team: -1, since: 0 },
     kfAges: [0, 0, 0],
+    beast: noBeast(),
     rt: null as any,
   };
   initRuntime(state);
@@ -160,5 +165,7 @@ export function createGame(cfg: GameConfig): GameState {
     spawnUnit(state, 'scout', p.id, (t % w) + 0.5, Math.floor(t / w) + 0.5);
     hall.rx = -1;
   }
+  // The wilds come last, so that everybody's first units have the ids they have in a match without them.
+  if (lair) placeBeast(state, lair);
   return state;
 }

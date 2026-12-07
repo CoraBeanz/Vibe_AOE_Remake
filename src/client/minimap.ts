@@ -6,6 +6,7 @@ import {
   K_BUILDING, K_UNIT, PLAYER_COLORS, RT_BERRY, RT_GOLD, RT_NONE, RT_STONE, RT_TREE, SimEvent, T_DIRT, T_GRASS, T_ROCK,
   T_SAND, T_VOID, T_WATER,
 } from '../sim';
+import { BEAST_AWAKE, BEAST_NONE, BEAST_ROUSED, beastOf, beastPhase, LAIR_R, WILD } from '../sim';
 import { buildingVisible } from './render';
 import type { GameSession } from './session';
 
@@ -211,6 +212,20 @@ export class Minimap {
     this.fctx.putImageData(this.fimg, 0, 0);
     ctx.drawImage(this.fog, 0, 0, px, px);
 
+    // The great beast's lair: its ring is drawn whatever the fog hides, because where it is and what the beast
+    // is doing is known to everyone (the top bar says it too). Grey while it sleeps or is gone, gold while it is
+    // awake, red and beating while someone fights it.
+    const phase = beastPhase(state);
+    if (phase !== BEAST_NONE) {
+      const b = state.beast;
+      ctx.beginPath();
+      ctx.arc(b.x * sc, b.y * sc, LAIR_R * sc, 0, Math.PI * 2);
+      ctx.lineWidth = Math.max(1, dpr) * (phase === BEAST_ROUSED ? 1.5 : 1);
+      ctx.strokeStyle = phase === BEAST_ROUSED ? `rgba(255,110,90,${(0.7 + 0.3 * Math.sin(now / 160)).toFixed(2)})`
+        : phase === BEAST_AWAKE ? 'rgba(240,200,90,0.95)' : 'rgba(232,226,208,0.5)';
+      ctx.stroke();
+    }
+
     // Buildings, then units on top.
     const team = s.team;
     const teams = state.rt.teams;
@@ -255,13 +270,25 @@ export class Minimap {
     const dot = Math.max(Math.round(2.4 * dpr), Math.round(1.4 * sc));
     for (let pass = 0; pass < 2; pass++) {
       for (const e of state.ents) {
-        if (e.k !== K_UNIT || e.dead) continue;
+        if (e.k !== K_UNIT || e.dead || e.owner === WILD) continue;
         const mine = e.owner >= 0 && teams[e.owner] === team;
         if (mine !== (pass === 0)) continue;
         if (!mine && !vision.isVisible(e.x, e.y)) continue;
         ctx.fillStyle = e.owner >= 0 ? colors[players[e.owner].color] : neutral;
         ctx.fillRect(Math.round(e.x * sc - dot / 2), Math.round(e.y * sc - dot / 2), dot, dot);
       }
+    }
+
+    // The beast itself, where it can be seen: bigger than anyone's soldier.
+    const beast = phase !== BEAST_NONE ? beastOf(state) : undefined;
+    if (beast && !beast.dead && vision.isVisible(beast.x, beast.y)) {
+      ctx.beginPath();
+      ctx.arc(beast.x * sc, beast.y * sc, Math.max(3 * dpr, 1.25 * sc), 0, Math.PI * 2);
+      ctx.fillStyle = '#4a3b30';
+      ctx.fill();
+      ctx.lineWidth = Math.max(1, dpr);
+      ctx.strokeStyle = phase === BEAST_ROUSED ? '#ff8b7d' : '#e8e2d0';
+      ctx.stroke();
     }
 
     // The camera's view of the ground.

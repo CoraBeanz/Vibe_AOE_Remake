@@ -177,7 +177,8 @@
   cursor: default;
 }
 .lobby-grid .field input:disabled::placeholder { color: var(--text); opacity: 1; }
-.lobby-check { display: flex; align-items: center; gap: 8px; align-self: end; padding-bottom: 7px; font-size: 13px; }
+.lobby-checks { display: flex; flex-direction: column; justify-content: flex-end; gap: 5px; align-self: end; padding-bottom: 3px; }
+.lobby-check { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .lobby-check input { width: 16px; height: 16px; accent-color: var(--gold); }
 .lobby-check input:disabled { opacity: 0.55; }
 .lobby-mapdesc { margin: 10px 0 0; line-height: 1.45; min-height: 38px; }

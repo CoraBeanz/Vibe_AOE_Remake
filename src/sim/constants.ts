@@ -48,6 +48,16 @@ export const ACT_BUILD = 4;
 
 /** Owner id of neutral entities. */
 export const NEUTRAL = -1;
+/**
+ * Owner id of the wilds: creatures that belong to nobody and that anybody may go for (wilds.ts). Like NEUTRAL
+ * it is no player, so `owner >= 0` still asks "is this somebody's?", and nobody is its enemy as areEnemies()
+ * means it: nothing picks a fight with the wilds by itself.
+ */
+export const WILD = -2;
+/** Radius of the great beast's lair, the ring of standing stones round the middle of the map, in tiles. */
+export const LAIR_R = 8.5;
+/** Every time the great beast comes back after being slain, it has this share of its first health more. */
+export const BEAST_GROWTH = 0.5;
 
 export const MAX_PLAYERS = 8;
 export const MAX_QUEUE = 15;

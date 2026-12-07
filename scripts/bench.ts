@@ -18,6 +18,7 @@
 //   mode=keepfall    game mode (a MODES key; default standard). Keepfall progress lines show keeps instead of villagers,
 //                    and keeps lost, razed and raised are listed as they happen
 //   concord=10 limit=90  a Concord countdown and a time limit, in minutes (both off unless given)
+//   wilds=0          no great beast (a standard match has one unless told otherwise, as in the menus)
 //   every=2          minutes between progress lines (0 = none)
 //   quiet=1          only print the final summary
 //
@@ -58,6 +59,7 @@ if (opts.res) cfg.startRes = Number(opts.res);
 if (opts.mode) cfg.mode = opts.mode;
 if (opts.concord) cfg.concord = Number(opts.concord);
 if (opts.limit) cfg.timeLimit = Number(opts.limit);
+cfg.wilds = opts.wilds !== '0';
 const keepfall = opts.mode === 'keepfall';
 cfg.players = [];
 const teamOf: number[] = [];
