@@ -9,7 +9,7 @@
 // player would.
 
 import {
-  beastOf, BUILDINGS, Command, createGame, defaultConfig, deserializeState, Entity, GameState, K_BUILDING, K_UNIT, LAIR_R,
+  BEAST_TEAM, beastOf, BUILDINGS, Command, createGame, defaultConfig, deserializeState, Entity, GameState, K_BUILDING, K_UNIT, LAIR_R,
   maxHpOf, PlayerCommand, rebuildBlock, refreshStats, serializeState, spawnBuilding, spawnUnit, statsOf, step, T_GRASS,
   TECHS, TICK_RATE, UNITS,
 } from '../src/sim';
@@ -393,6 +393,14 @@ export interface BeastFightOptions {
   micro?: 'none' | 'edge' | 'bait';
   /** Print the state of the fight every 5 seconds. */
   trace?: boolean;
+  /**
+   * Which beast: that of a match whose largest team has `size` players (default BEAST_TEAM, the beast of a
+   * 4v4), after it has fallen `falls` times (default 0, the first one). The arena itself is a duel's map.
+   */
+  size?: number;
+  falls?: number;
+  /** Called once with the match, the army and the beast, just before the order to attack is given. */
+  onStart?: (state: GameState, army: Entity[], beast: Entity) => void;
 }
 
 export interface BeastFightResult {
@@ -442,6 +450,9 @@ export function beastFight(army: BeastArmy, opts: BeastFightOptions = {}): Beast
   const b = s.beast;
   const beast = beastOf(s);
   if (!beast) throw new Error('arena: no beast');
+  b.size = opts.size ?? BEAST_TEAM;
+  b.slain = opts.falls ?? 0;
+  beast.hp = maxHpOf(s, beast);
   // The army stands outside the ring on the beast's side of it, in rows, the way it would arrive.
   const ux = (b.hx - b.x) / Math.sqrt((b.hx - b.x) * (b.hx - b.x) + (b.hy - b.y) * (b.hy - b.y));
   const uy = (b.hy - b.y) / Math.sqrt((b.hx - b.x) * (b.hx - b.x) + (b.hy - b.y) * (b.hy - b.y));
@@ -473,6 +484,7 @@ export function beastFight(army: BeastArmy, opts: BeastFightOptions = {}): Beast
     value += unitValue(statsOf(s, bait).cost, 1);
   }
   const alive = (): number[] => all.filter((u) => !u.dead).map((u) => u.id);
+  if (opts.onStart) opts.onStart(s, all, beast);
   let cmds: PlayerCommand[] = [{ p: 0, c: { t: 'attack', ids: alive(), id: beast.id } }];
   let tick = 0;
   for (; tick < maxTicks; tick++) {

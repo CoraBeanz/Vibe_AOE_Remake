@@ -3,6 +3,7 @@
 // step, and can double as a save game. The runtime (state.rt) is never
 // serialised: it is rebuilt by initRuntime().
 
+import { BEAST_TEAM } from './constants';
 import { marketStart } from './market';
 import { GameState, initRuntime } from './state';
 import { noBeast } from './wilds';
@@ -78,6 +79,8 @@ export function deserializeState(json: string): GameState {
   // A snapshot from before there were wilds: no beast on the map.
   if (typeof state.config.wilds !== 'boolean') state.config.wilds = false;
   if (state.beast === null || typeof state.beast !== 'object' || !Array.isArray(state.beast.dmg)) state.beast = noBeast();
+  // A snapshot from before the beast was as big as the teams: the beast of a match of teams of four.
+  if (typeof state.beast.size !== 'number') state.beast.size = BEAST_TEAM;
   // A snapshot from before regents existed: nobody's seat is held by one.
   for (const p of state.players) if (typeof p.regent !== 'boolean') p.regent = false;
   initRuntime(state);

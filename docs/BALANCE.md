@@ -21,8 +21,8 @@ All tools are deterministic: the same command line gives the same result.
 | `scripts/arena.ts matrix` | Every unit against every other at equal resource value, for an age and upgrade level | `npx tsx scripts/arena.ts matrix age=3 techs=all` |
 | `scripts/arena.ts duel` | One match-up in detail, with per-side age, upgrades, faction, rank and simple micro (`kite`, `focus`) | `npx tsx scripts/arena.ts duel archer militia microA=kite` |
 | `scripts/arena.ts siege` | Units against a building, including its defensive fire | `npx tsx scripts/arena.ts siege ram tower count=4` |
-| `scripts/arena.ts beast` | An army sent at the great beast from outside its ring: does the beast fall, how long does it take, what does it cost; and the two tricks the ring is there to stop (`micro=edge`, `micro=bait`) | `npx tsx scripts/arena.ts beast militia:20,archer:20 age=1` |
-| `scripts/ladder.ts` | Many bot games, summarised: win rates by level, faction and map, game length, age-up times, villager counts, army mix | `npx tsx scripts/ladder.ts a=3 b=2 games=60` |
+| `scripts/arena.ts beast` | An army sent at the great beast from outside its ring: does the beast fall, how long does it take, what does it cost; the beast of a smaller match (`size=1` to `4`, the largest team) or one that has fallen before (`falls=`); and the two tricks the ring is there to stop (`micro=edge`, `micro=bait`) | `npx tsx scripts/arena.ts beast militia:20,archer:20 age=1 size=2` |
+| `scripts/ladder.ts` | Many bot games, summarised: win rates by level, faction and map, game length, age-up times, villager counts, army mix; and every fight at the great beast's lair, with a summary for the first fall, the second and so on (`beastpay=0`, `boon` or `res` plays the same games with a kill that pays nothing or half, to measure what the reward does) | `npx tsx scripts/ladder.ts a=3 b=2 games=60` |
 | `scripts/bench.ts` | One bot game with a timeline, for looking closely | `npx tsx scripts/bench.ts 8 60 marchwood 11 3,3,3,3,3,3,3,3 teams=4v4` |
 
 Arguments are documented at the top of each file. Reading a matrix cell: `+62` means the row unit won with 62 percent of its value alive; `-45` means it lost and the column unit kept 45 percent.
@@ -353,6 +353,8 @@ In the 72 games between Hard bots the first keep fell at minute 14.3 and the mat
 
 ## The great beast: first numbers
 
+*This is where the beast started, kept as it was written. Its table still holds: it is the first beast of a 4v4, which has not changed. The reward, the beast of a smaller match and the beast that returns have changed since, bots go for it now, and the list at the end of this section is answered in [the next one](#the-great-beast-bots-ladders-and-the-first-balance-pass).*
+
 **Method.** Controlled fights only. `scripts/arena.ts beast <army>` puts an army just outside the ring of a real lair on a real map, orders it at the beast, which is awake, and reports whether the beast fell, how long it took and what it cost. No bot goes for the beast yet, so there is no ladder, and nobody has fought it by hand in a real match: these numbers are where the beast starts, not where it should end. They are the `BEAST_*` and `MEND_*` constants in `src/sim/wilds.ts`, `BEAST_GROWTH` and `LAIR_R` in `src/sim/constants.ts`, and the `cairnback` entry of `UNITS`.
 
 **What the numbers were set for.** The beast wakes at minute twelve, when a good start is about to reach the Citadel Age. At that point one player's army should not be able to take it, the armies of two or three players together should, at a real price, and a raiding party should be wiped out. The reward should be worth more to the team than the fight cost, without deciding the match.
@@ -389,3 +391,147 @@ The lines are of the form `npx tsx scripts/arena.ts beast militia:30 age=1` and 
 - **No bot goes for it,** so nothing is known about when it falls in a real match, how often, to whom, or what the boon does to the rest of the match. That takes bots that go for it and a ladder on GitHub (`scripts/ladder-request.txt`).
 - **A ranged army pays in its front line.** Archers alone cannot take the beast before the upgrades, on purpose: they have to stand inside the ring, where it reaches them at once. A mixed army loses its militia and keeps its archers. Whether that is the right price is a question for people.
 - **For people to say:** whether minute twelve is the right hour; whether a fight announced to everyone draws the other team to the ring or to the town that the army left; and whether an army that mends between battles is felt at all.
+
+## The great beast: bots, ladders and the first balance pass
+
+**Method.** From Medium up the bots of a team go for the beast together now (`src/sim/ai_beast.ts`; what each level accepts is under [Bots](GAME_DESIGN.md#bots) in the design document), so there are matches to read where "first numbers" had only controlled fights. Two tools grew for it:
+
+- `scripts/ladder.ts` reports the beast. Every game lists its fights at the lair: who began each and when, how it ended (`slain`, `left` when it was let go and the beast mended, `open` when the match ended first), how long it took, the soldiers each side had when it began, how many of each the beast killed, and who was paid when that was not the side that began. The summary then says, for the first fall, the second and so on, at what minute it came, how long the fight took, how many soldiers the side that was paid had, and how many of them the beast killed. Each of those is three figures: the lowest, the middle one and the highest. The soldiers are all that a side has in the field at that moment, wherever they stand: the ladder does not know who was in the party.
+- `scripts/arena.ts beast` takes `size=` (the largest team of the match, 1 to 4) and `falls=` (how often the beast has been slain before), so a fight with any beast of any match can be played alone.
+
+Five rounds of ladders were played on GitHub from `scripts/ladder-request.txt`, 652 bot matches in all, every one between Hard bots unless a line says otherwise. Two sides of the same level always have different factions (`fa=cycle fb=cycle`), so no game is the mirror of another. A match without a winner after an hour is stopped and counted as such, and the lengths below are the mean of the games that were decided. No game of any round had an error inside the simulation.
+
+| Round | What it asked | Ladders |
+|---|---|---|
+| 1 | What do bots and the first numbers make of the beast? | `teams=4v4 a=3 b=3 games=24 seed=1200 fa=cycle fb=cycle`, the same with `wilds=0`, `teams=2v2 … games=16 seed=1300 …`, `teams=1v1 … games=16 seed=1400 …`, `teams=4v4 a=3 b=2 games=12 seed=1500`, `teams=4v4 a=4 b=3 games=12 seed=1600` |
+| 2 | The new numbers on the same games | the same lines without the `wilds=0` one, and `teams=3v3 a=3 b=3 games=12 seed=1700 fa=cycle fb=cycle` |
+| 3 | Do matches take longer with the beast? | `teams=2v2 … games=32 seed=1350 …` and `teams=4v4 … games=24 seed=1250 …`, each with the beast and with `wilds=0` |
+| 4 | What does the reward do to a match? | the two lines of round 3 with `beastpay=0`; `teams=1v1 … games=32 seed=1450 …` and `teams=3v3 … games=24 seed=1750 …`, each as it is and with `beastpay=0` |
+| 5 | Which half of the reward does it? | the 2v2, 1v1 and 3v3 lines of round 4 with `beastpay=boon` and with `beastpay=res` |
+
+**What the first round found.** The beast then had 4,000 health in every match, 6,000 and 8,000 on its first and second return, and paid 300 food and 300 gold a player every time.
+
+- **Bots take it, as a team, in every team game.** It fell in all 24 games of the 4v4 ladder, 59 times in all, the first time at minute 18.5 on average and never before minute 15. Of 64 fights that bots began they let 3 go.
+- **The first beast of a 4v4 was the fight it was meant to be.** In the middle game it took 52 seconds and killed 4 soldiers of a side that had 59 in the field, about fifteen a player. The dearest kill cost 23 soldiers of 55, in 139 seconds, by a side that went in just after the other had given up.
+- **The beast that returned was nothing.** The second fall took 22 seconds in the middle game and 12 in the fastest, and in the middle game nobody died. The third took 38 seconds. By then a side had 322 soldiers in the field where it had had 59, more than five times as many, and the beast one and a half times the health.
+- **Small teams paid more for the same beast, and later.** Whatever the size of the teams, the side that took the first beast had about sixty soldiers in the field (59 in a 4v4, 57 in a 2v2, 59 in a duel), because the beast was the same. Four players have sixty soldiers between them at minute 18.1, two at minute 20.4, and one alone at minute 24.5 or not at all: in 4 of the 16 duels the beast never fell.
+- **It did not make matches longer or one-sided.** The same 24 games of 4v4 with the beast and without it: 10 to 8 with 6 without a winner, and 10 to 10 with 4; 50.0 minutes and 50.4.
+- **Between unequal sides the weaker one takes it first, and loses.** Hard beat Medium 12 to 0, and the Medium side took the first beast in 8 of those 12 games. Brutal beat Hard 11 to 0 with one game without a winner, and the Hard side took it first in 8 of the 11.
+
+**The changes** (`beastHealth()` in `src/sim/state.ts`, `beastBounty()` in `src/sim/wilds.ts`, the constants in `src/sim/constants.ts` and `wilds.ts`).
+
+| | First numbers | Now |
+|---|---|---|
+| Health the first time | 4,000 in every match | 4,000 in a 4v4, and three sixteenths of that less for every player fewer in the largest team (`BEAST_SEAT`): 3,250 in a 3v3, 2,500 in a 2v2, 1,750 in a duel |
+| Health on its returns | half of the first health more every time (`BEAST_GROWTH` 0.5): 6,000, 8,000, 10,000 | one and a half times the first health more every time (1.5): 10,000, 16,000, 22,000 in a 4v4; 4,375 and 7,000 in a duel |
+| Reward a player | 300 food and 300 gold, every time | half of the first reward more every time (`BOUNTY_GROWTH` 0.5): 300, 450, 600, 750 of each |
+
+Why these. The largest team of the match is counted when the match begins and never again, so the beast does not shrink when a player is beaten, and a team that is a player short faces the beast of the full match. The health does not fall as fast as the teams do (a duel's beast has 44 percent of a 4v4's, not a quarter) because armies do not either: when the first beast falls, a side of four has about sixty soldiers in the field and a player alone has thirty-five; and because a beast that a raiding party could kill would be no decision at all. The growth is by falls and not by the clock, so that what the next beast has is known the moment the last one falls, and both are on every player's top bar. The reward grows more slowly than the beast because the boon comes with it every time.
+
+**What the second round found.** Each fall, by its number: the health of the beast, how often it happened, the minute it fell in the middle game, how long the fight took (the middle game; the shortest and the longest in brackets), the soldiers the side that was paid had in the field, and how many of them the beast killed (the middle game; the most in brackets).
+
+| Match | Fall | First numbers | New numbers, the same seeds |
+|---|---|---|---|
+| 4v4, 24 games | first | 4,000; 24 times; minute 18.1; 52 s (21 to 147); 59 soldiers, 4 killed (23) | the same beast and the same fights |
+| | second | 6,000; 24 times; minute 36.8; 22 s (12 to 155); 322 soldiers, none killed (2) | 10,000; 23 times; minute 37.0; 32 s (20 to 93); 328 soldiers, none killed (6) |
+| | third | 8,000; 11 times; minute 48.7; 38 s (26 to 78); 293 soldiers, 1 killed (8) | 16,000; 14 times; minute 49.9; 66 s (38 to 114); 369 soldiers, 3 killed (9) |
+| 3v3, 12 games | first | not played | 3,250; 12 times; minute 18.6; 59 s (22 to 254); 52 soldiers, 6 killed (18) |
+| | second | | 8,125; 10 times; minute 34.1; 32 s (23 to 64); 274 soldiers, 1 killed (4) |
+| | third | | 13,000; 4 times; minute 46.9; 73 s (55 to 112); 275 soldiers, 4 killed (7) |
+| 2v2, 16 games | first | 4,000; 16 times; minute 20.4; 51 s (37 to 73); 57 soldiers, 6 killed (9) | 2,500; 16 times; minute 20.0; 44 s (24 to 56); 43 soldiers, 4 killed (7) |
+| | second | 6,000; 12 times; minute 33.9; 40 s (26 to 101); 186 soldiers, 2 killed (7) | 6,250; 15 times; minute 32.4; 35 s (20 to 51); 162 soldiers, 2 killed (5) |
+| | third | 8,000; twice | 10,000; 5 times; minute 45.3; 54 s (34 to 217); 183 soldiers, 3 killed (10) |
+| 1v1, 16 games | first | 4,000; 12 times; minute 24.5; 41 s (30 to 57); 59 soldiers, 3 killed (6) | 1,750; 16 times; minute 21.0; 32 s (15 to 41); 35 soldiers, 3 killed (6) |
+| | second | 6,000; 3 times | 4,375; once |
+
+| Ladder | First numbers | New numbers, the same seeds |
+|---|---|---|
+| 4v4, Hard against Hard, 24 games | 10 to 8, 6 without a winner; 50.0 minutes | 10 to 7, 7 without a winner; 50.7 minutes |
+| 3v3, 12 games | not played | 7 to 5; 48.2 minutes |
+| 2v2, 16 games | 10 to 5, 1 without a winner; 43.8 minutes | 7 to 5, 4 without a winner; 44.6 minutes |
+| 1v1, 16 games | 7 to 9; 39.5 minutes | 10 to 6; 37.7 minutes |
+| 4v4, Hard against Medium, 12 games | 12 to 0; 42.8 minutes | 12 to 0; 43.2 minutes |
+| 4v4, Brutal against Hard, 12 games | 11 to 0, 1 without a winner; 46.0 minutes | 11 to 0, 1 without a winner; 46.4 minutes |
+
+- **The first beast of a 4v4 is untouched,** and so is the game up to it: the first falls of the 24 games are the same fights as before.
+- **A beast that returns now takes the armies of its hour about as long as the first one takes the armies of minute eighteen:** 32 seconds the second time and 66 the third in a 4v4, where it was 22 and 38. It still kills next to nobody (see "Still open").
+- **Every duel sees the beast fall now,** three and a half minutes sooner than before, to a player with 35 soldiers where it took 59. In a 2v2 the side that took it had 43 where it had 57, and lost fewer, but the minute hardly moved (20.0 from 20.4): what holds two Hard bots back there is not the beast's health but their own rule that the party left after the kill must still be a match for the enemy's whole army.
+- **The first fall still comes later the smaller the teams:** minute 18.1, 18.6, 20.0 and 21.0 in the middle game, from four players a side to one.
+- **The levels stand as they stood:** the same results in the same games, and the weaker side again took the first beast in 8 games of 12 and 8 of 11 and lost them all.
+- **Whoever begins the fight is nearly always the one paid.** Of the 61 kills of the 4v4 ladder one went to the side that had not begun the fight, and in the middle game the side that was paid had 1.23 times the other's soldiers in the field. Bots weigh the enemy's army before they go, and the other team's bots seldom come.
+
+**Do matches take longer with the beast? (Round 3.)** The second round had more games without a winner than the first: 12 of 80 on the same seeds where it had been 8, and 4 of the 16 games of 2v2 where it had been 1. Sixteen games cannot tell a lean from chance, so the question was put directly, on seeds that no earlier ladder had used.
+
+| Ladder | With the beast | The same games without it (`wilds=0`) |
+|---|---|---|
+| 2v2, 32 games | 17 to 13, 2 without a winner; 43.2 minutes | 13 to 18, 1 without a winner; 45.1 minutes |
+| 4v4, 24 games | 9 to 7, 8 without a winner; 48.6 minutes | 8 to 8, 8 without a winner; 48.2 minutes |
+
+They do not. The four games of the second round were chance, and about a third of the even 4v4 games between Hard bots have no winner after an hour, where these ladders stop them, with the beast or without it. The falls on these seeds read as they did in the second round: in the 2v2 the first at minute 19.4 in 44 seconds (4 killed of 40), the second at 32.2 in 31 seconds, the third at 46.9 in 68; in the 4v4 the first at minute 18.0 in 54 seconds (5 killed of 63), the second at 38.9 in 36 seconds, the third at 51.7 in 82.
+
+**What is the reward worth? (Round 4.)** In the 2v2 games of round 3 the side that slew the beast first went on to win 26 of the 30 that were decided. That can mean two things: the reward decides small matches, or the beast goes to the side that was winning anyway. `scripts/ladder.ts` takes `beastpay=0` to tell them apart: a kill pays nothing (the food and gold are taken back in the tick they are paid, and the boon is not given), while the bots go for the beast exactly as before. A line with it and the same line without it play the same game up to the first fall, so the same side slays the beast first in both, and whatever differs after that is the reward's doing.
+
+| Ladder | The side that slew it first won, with the reward | ... with a kill that pays nothing |
+|---|---|---|
+| 1v1, 32 games | 24 of 32 | 19 of 32 |
+| 2v2, 32 games | 26 of 30 | 22 of 31 |
+| 3v3, 24 games | 14 of 21 | 8 of 17 |
+| 4v4, 24 games | 11 of 16 | 7 of 14 |
+| All 112 | 75 of 99, three in four | 56 of 94, three in five |
+
+In all 112 games the first fall was the same fight both ways. Of the 86 that were decided both ways, the side that slew the beast first won 46 either way and lost 14 either way; 19 it won only when the kills paid, and 7 only when they did not. So some of "the first to slay it wins" is the beast going to the stronger side (three in five without any reward, and more than that in a 2v2), and the reward adds about fifteen points to that side's chances. It is worth setting out for and it does not settle a match, which is what it was meant to be. Matches were no shorter for it (36.9 minutes both ways in a duel; 43.2 against 46.0, 47.2 against 46.1 and 48.6 against 49.8 in the team games), and fewer were left without a winner: 13 of the 112 with the reward, 18 without.
+
+**Which half of the reward? (Round 5.)** The same games once more with one half of the reward alone, in the three sizes where most games are decided (a third of the 4v4 games have no winner, so that size was left out). The figures are again the games that the side that slew the beast first went on to win.
+
+| Ladder | The full reward | Food and gold alone (`beastpay=res`) | The boon alone (`beastpay=boon`) | Nothing (`beastpay=0`) |
+|---|---|---|---|---|
+| 1v1, 32 games | 24 of 32 | 28 of 32 | 25 of 32 | 19 of 32 |
+| 2v2, 32 games | 26 of 30 | 24 of 30 | 25 of 30 | 22 of 31 |
+| 3v3, 24 games | 14 of 21 | 11 of 21 | 9 of 18 | 8 of 17 |
+| The three | 64 of 83, 77% | 63 of 83, 76% | 59 of 80, 74% | 49 of 80, 61% |
+
+Either half alone does nearly what both do together. With eighty games a column a difference under ten points is noise, so this says two things and no more: the food and gold count and so does the boon, and the two do not add up. Part of how it works shows in the later falls: with any of the reward the side that slew the first beast also took the second two times in three (129 of 191), and with none of it little more than every other time (42 of 77). Half the reward would not weigh half as much, and a turn of these numbers has to be measured and cannot be reckoned. It also says something for the guarded camps that come next: 300 food and 300 gold a player, growing, is enough to tilt a match, so a prize that is meant to be modest has to be well under it.
+
+**The new beasts in the arena.** The armies are plain ones without a faction's bonus, sent in together from the edge of the ring. The lines are of the form `npx tsx scripts/arena.ts beast militia:10,archer:10 age=2 techs=all size=1` and `... beast militia:50,archer:50 age=3 techs=all falls=2`; a lancer's key is `knight`.
+
+| Beast | Army | Result |
+|---|---|---|
+| A duel's (1,750) | 12 militia, Banner Age | all lost; the beast keeps 62% of its health |
+| | 20 militia, Banner Age | slain after 106 s; 16 lost |
+| | 6 lancers, Citadel Age | all lost; 43% |
+| | 10 lancers, Citadel Age | slain after 57 s; 4 lost |
+| | 10 militia and 10 archers, Citadel Age, every upgrade | slain after 41 s; 6 militia lost |
+| A 2v2's (2,500) | 20 militia, Banner Age | all lost; 27% |
+| | 30 militia, Banner Age | slain after 79 s; 11 lost |
+| | 25 militia and 25 archers, Banner Age | slain after 69 s; 10 militia lost |
+| | 14 lancers, Citadel Age | slain after 55 s; 3 lost |
+| | 15 militia and 15 archers, Citadel Age, every upgrade | slain after 37 s; 5 militia lost |
+| A 3v3's (3,250) | 30 militia, Banner Age | slain after 112 s; 17 lost |
+| | 30 militia and 30 archers, Banner Age | slain after 74 s; 10 militia lost |
+| | 16 lancers, Citadel Age | slain after 63 s; 4 lost |
+| | 15 militia and 15 archers, Citadel Age, every upgrade | slain after 49 s; 7 militia lost |
+| The second of a 4v4 (10,000) | 40 militia and 40 archers, Citadel Age, every upgrade | slain after 58 s; 6 militia lost |
+| | 25 militia and 25 archers, Crown Age, every upgrade | slain after 60 s; 5 militia lost |
+| | 50 militia and 50 archers, Crown Age, every upgrade | slain after 37 s; nobody lost |
+| | 100 militia and 100 archers, Crown Age, every upgrade | slain after 26 s; nobody lost |
+| | 40 lancers, Crown Age, every upgrade | slain after 53 s; nobody lost |
+| The third (16,000) | 25 militia and 25 archers, Crown Age, every upgrade | slain after 98 s; 10 militia lost |
+| | 50 militia and 50 archers, Crown Age, every upgrade | slain after 57 s; 1 lost |
+| | 100 militia and 100 archers, Crown Age, every upgrade | slain after 36 s; nobody lost |
+| | 40 lancers, Crown Age, every upgrade | slain after 84 s; 2 lost |
+| The fourth (22,000) | 50 militia and 50 archers, Crown Age, every upgrade | slain after 76 s; 2 lost |
+| | 100 militia and 100 archers, Crown Age, every upgrade | slain after 46 s; nobody lost |
+
+A party that can only just take a small beast pays most of itself for it, as it should, and a party twice that size pays a third or less. A beast that has returned takes time and little else from an army of the Crown Age: its blow falls on one soldier at a time, and the soldiers it reaches are whole ones.
+
+**The bots' estimate.** A bot calls a hunt on what it expects the fight to take and to cost (`huntOdds()`), and that estimate has to stay near the truth or the levels mean nothing. `tests/beast_bots.test.ts` holds it against twenty arena fights, eight of them with a smaller beast or one that has returned. On thirty fights like those of the table above it called the outcome right every time, the length within fifteen seconds, and the price within seventeen points of the army's worth: a few points high for a large army that loses nearly nobody, and up to that much low for a party that only just wins (twenty militia of the Banner Age at a duel's beast: 70 percent expected, 80 lost).
+
+**Still open.**
+
+- **A beast that has returned is a clock, not a danger.** In the 4v4 ladders the second beast killed nobody or one soldier in the middle game, of sides with more than three hundred in the field, and the third killed three to six. What a late kill costs is the half minute to two minutes that the army stands in the ring while both teams know where it is, and bots do not make the other team pay for that: they neither come in force nor strike the town the army left. Whether it is price enough between people is for people to say. If it is not, the two changes to try are a blow that sweeps everything in front of the beast, so that the harm grows with the party, and more growth (`BEAST_GROWTH`). The first is one more rule a player has to learn, where everything now is on the top bar.
+- **The fastest second kill is still short:** 20 seconds in a 4v4, by a side with 367 soldiers in the field.
+- **A beast that nobody has slain stays the first one.** It grows with its falls, not with the clock. Between Hard bots in team games the first fall never came later than minute 24, but Hard against Medium it came once at minute 34, in nine seconds, to a side with 369 soldiers; and two duels left it until minutes 36 and 40. A team that waits gets the first reward for nothing. Growth by the clock as well would close that, at the price of a beast whose strength has to be looked up instead of remembered.
+- **How much the reward should weigh is a choice.** Fifteen points of winning chance to the side that takes the first beast is what these numbers give between equal bots. `BEAST_BOUNTY`, `BOUNTY_GROWTH`, `MEND_SHARE`, `MEND_AFTER` and `BEAST_RETURN` are what to turn, and since the halves of the reward do not add up, `beastpay=` and a ladder are the way to see what a turn did. Why either half alone does as much as both is not understood.
+- **Small matches.** A duel's beast falls to ten lancers of the Citadel Age. Whether that is still a deliberate effort for one player, and whether the first fall should come as early in a duel as in a 4v4, is for duels between people.
+- **The bots at the lair.** They do not time a hunt to an enemy attack somewhere else, they do not strike the town of a team whose army is at the lair, and from Hard up they are careful to a fault in small matches (the 2v2 above). So a fight that is announced to everyone has cost a team of bots nothing so far.
+- **For people to say,** as before: whether minute twelve is the right hour; whether a fight announced to everyone draws the other team to the ring or to the town that the army left; and whether an army that mends between battles is felt at all.

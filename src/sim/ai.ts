@@ -6,6 +6,7 @@
 // the same Commands a human would, through applyCommand().
 
 import { FOOD, GOLD, K_BUILDING, K_UNIT, RT_TO_RES, STONE, WOOD } from './constants';
+import { beastDuty, HuntMemory } from './ai_beast';
 import { ConcordMemory, concordDuty } from './ai_concord';
 import { thinkKeepfall } from './ai_keepfall';
 import { botMarket, marketDue } from './ai_market';
@@ -142,6 +143,8 @@ export interface AIState {
   lost: number;
   /** Concord matches only: the memory of concordDuty() (ai_concord.ts), created there on its first decision. */
   cc?: ConcordMemory;
+  /** Matches with the great beast only: the memory of beastDuty() (ai_beast.ts), created there once the beast is awake. */
+  hunt?: HuntMemory;
   /** Keepfall only: the memory of thinkKeepfall() (ai_keepfall.ts), created there on its first decision. */
   kf?: {
     /** The enemy keep the current siege wave is going for (0 = none). */
@@ -970,10 +973,10 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
       let d = dist(e.x, e.y, homeX, homeY);
       for (let i = 1; i < halls.length; i++) d = Math.min(d, dist(e.x, e.y, halls[i].x, halls[i].y));
       if (d < threatD) { threatD = d; threat = e; }
-      const v = weigh && e.owner >= 0 ? worth(e) : 0;
+      const v = e.owner >= 0 ? worth(e) : 0;
+      if (d < 20) foeHome += v;
       if (weigh && e.owner >= 0) {
         foeBy[e.owner] += v;
-        if (d < 20) foeHome += v;
         if (dist(e.x, e.y, ax, ay) < 13) foeNear += v;
       }
       if (d < (lv.team ? 110 : allyThreatD)) {
@@ -1016,6 +1019,19 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
     const n = Math.min(lv.armyMax - 4, lv.armyFirst + ai.wave * lv.armyGrow);
     return teamSize > 1 ? Math.ceil(n * 0.75) : n;
   };
+  // In a match with the great beast, the soldiers on the team's hunt (ai_beast.ts) are on a job of their own
+  // as well: the rest of this section does not see them until the hunt is over. A bot whose town, or an
+  // ally's, is under a real attack stays out of the hunt.
+  const raided = foeHome >= RAID_WORTH || (allyThreat !== null && allyFoe >= RAID_WORTH);
+  const onHunt = beastDuty(state, p, ai, lv, ai.attacking ? reserve : army, raided, cmd);
+  if (onHunt.length > 0) {
+    let k = 0;
+    for (const u of army) if (onHunt.indexOf(u.id) < 0) army[k++] = u;
+    army.length = k;
+    k = 0;
+    for (const u of reserve) if (onHunt.indexOf(u.id) < 0) reserve[k++] = u;
+    reserve.length = k;
+  }
   let armyWorth = 0;
   let homeWorth = 0;
   if (judge) {
@@ -1100,8 +1116,9 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
       if (on.length > 0) cmd({ t: 'move', ids: on, x: nearestEnemyB.x, y: nearestEnemyB.y, am: true });
     }
   } else if (onBeat && (army.length >= launchSize() || full) && state.tick >= lv.firstAttack * 20 && nearestEnemyB && strong(nearestEnemyB)
-    && !(lv.team && allyThreat && allyFoe >= RAID_WORTH)) {
+    && !(lv.team && allyThreat && allyFoe >= RAID_WORTH) && onHunt.length === 0) {
     // (`full`: after many waves the size asked for can be more than the population cap leaves room for.)
+    // (Not while its soldiers are on a hunt: what is left at home, siege engines at most, is no attack wave.)
     launch(nearestEnemyB);
   } else if (allyThreat && army.length >= 5) {
     // An ally's base is under attack and ours is not: go and help.

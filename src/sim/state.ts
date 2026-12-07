@@ -7,7 +7,7 @@
 // plain state. See docs/ARCHITECTURE.md.
 
 import {
-  B_BUILDING, B_RES, B_TERRAIN, BEAST_GROWTH, K_BUILDING, K_UNIT, LAIR_R, NEUTRAL, RT_NONE, T_ROCK, T_VOID, T_WATER,
+  B_BUILDING, B_RES, B_TERRAIN, BEAST_GROWTH, BEAST_SEAT, BEAST_TEAM, K_BUILDING, K_UNIT, LAIR_R, NEUTRAL, RT_NONE, T_ROCK, T_VOID, T_WATER,
 } from './constants';
 import { BUILDINGS, computePlayerStats, PlayerStats, Stats, UNITS, VET_KILLS } from './defs';
 import { Pathfinder } from './path';
@@ -286,9 +286,11 @@ export type SimEvent =
   /**
    * The great beast: it woke; `team` drew first blood on it while it was whole; left alone, it is whole again
    * and what each team did to it is forgotten; it was slain and `team` has the reward; it is back in its lair
-   * and the boon of `team` (-1: nobody had it) is over.
+   * and the boon of `team` (-1: nobody had it) is over. And two that are news for one team only, from its
+   * bots (ai_beast.ts): the bots of `team` have called a hunt and are on their way to the lair ('hunt'), and
+   * they have called it off ('off').
    */
-  | { t: 'beast'; what: 'wake' | 'roused' | 'whole' | 'slain' | 'back'; team: number }
+  | { t: 'beast'; what: 'wake' | 'roused' | 'whole' | 'slain' | 'back' | 'hunt' | 'off'; team: number }
   | { t: 'note'; player: number; msg: string };
 
 export interface Runtime {
@@ -383,6 +385,8 @@ export interface Beast {
   boon: number;
   /** How often it has been slain. */
   slain: number;
+  /** The number of players in the largest team when the match began: the beast is as big as the teams are. */
+  size: number;
 }
 
 export interface GameState {
@@ -683,10 +687,20 @@ export function statsOf(state: GameState, e: Entity): Stats {
   return ps.types[e.type];
 }
 
+/**
+ * The great beast's health when it is whole. `base` is its health in UNITS, which is that of the first beast
+ * of a match of teams of BEAST_TEAM; `size` is the largest team of this match, and `slain` is how often the
+ * beast has fallen. Both parts are fixed and known to everyone: a beast is as big as the teams that can come
+ * for it, and every time it returns it is BEAST_GROWTH of its first health tougher.
+ */
+export function beastHealth(base: number, size: number, slain: number): number {
+  return Math.round(base * (1 + BEAST_SEAT * (size - BEAST_TEAM)) * (1 + BEAST_GROWTH * slain));
+}
+
 export function maxHpOf(state: GameState, e: Entity): number {
   const s = statsOf(state, e);
-  // The great beast comes back tougher every time it has been slain (wilds.ts).
-  if (e.id === state.beast.id) return Math.round(s.hp * (1 + BEAST_GROWTH * state.beast.slain));
+  // The great beast: as big as the match's teams, and tougher every time it has been slain (wilds.ts).
+  if (e.id === state.beast.id) return beastHealth(s.hp, state.beast.size, state.beast.slain);
   return e.k === K_UNIT && e.rank > 0 ? Math.round(s.hp * (1 + 0.08 * e.rank)) : s.hp;
 }
 

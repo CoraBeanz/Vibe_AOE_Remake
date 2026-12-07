@@ -4,12 +4,14 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# The first seats and Concord (docs/BALANCE.md, "One thing to watch"): in the mirrored 4v4 ladder the first seats won
-# all five decided maps with Concord on. These games are all different (the two sides have different factions, so a
-# swapped game is not the mirror of the one before): do the first seats still win more than their share?
-teams=4v4 a=3 b=3 games=24 seed=960 concord=10 fa=cycle fb=cycle
-# The same twenty-four games without Concord, to compare with.
-teams=4v4 a=3 b=3 games=24 seed=960 fa=cycle fb=cycle
-# Keepfall's second balance pass (docs/BALANCE.md): 48 of the 72 games between Hard bots that the notes quote, played
-# again here so that the figures can be read from a public run.
-teams=4v4 mode=keepfall a=3 b=3 games=48 seed=301 fa=cycle fb=cycle minutes=50
+# The great beast after its first balance pass (docs/BALANCE.md, "The great beast: bots, ladders and the first
+# balance pass"). The fourth round showed that the reward is worth winning: the side that slays the beast first
+# wins three games in four, and three in five when the kills pay nothing. Which half of the reward does that, the
+# food and gold or the boon? The same games again with each half alone (the lines without beastpay= and with
+# beastpay=0 were played in the third and fourth rounds).
+teams=2v2 a=3 b=3 games=32 seed=1350 fa=cycle fb=cycle beastpay=boon
+teams=2v2 a=3 b=3 games=32 seed=1350 fa=cycle fb=cycle beastpay=res
+teams=1v1 a=3 b=3 games=32 seed=1450 fa=cycle fb=cycle beastpay=boon
+teams=1v1 a=3 b=3 games=32 seed=1450 fa=cycle fb=cycle beastpay=res
+teams=3v3 a=3 b=3 games=24 seed=1750 fa=cycle fb=cycle beastpay=boon
+teams=3v3 a=3 b=3 games=24 seed=1750 fa=cycle fb=cycle beastpay=res
