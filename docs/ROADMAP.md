@@ -15,26 +15,19 @@ Keep this file current. When work lands, move it to "Done" and delete whatever i
 | Ages and content | Four ages, nine units, twelve buildings plus waystones, economy, unit-line and forge technologies, four factions on one roster. | `src/sim/defs.ts` |
 | Combat | Wind-up and reload, simulated projectiles, class bonuses and two armour types, splash, veterancy, attack-move, formation moves, queued orders. | `src/sim/combat.ts`, `units.ts`, `commands.ts` |
 | Movement | Budgeted A*, shared group paths, path smoothing, unit separation, orders that always end. | `src/sim/path.ts`, `move.ts`, `step.ts` |
-| Maps | Two generated map types, waystones, automatic map size by player count. | `src/sim/mapgen.ts` |
+| Maps | Three generated map types (open, dense forest, and a hybrid with wooded homes round an open centre), everything a player needs guaranteed reachable, team-aware start positions with sheltered and exposed seats, equal starting kits, waystones, automatic map size; property tests and a map viewer (R11). | `src/sim/mapgen.ts`, `tests/mapgen.test.ts`, `scripts/mapview.ts` |
+| Balance | Arena and ladder tools, a first pass over counters, pacing, factions and bot levels, and tests that pin the counter relations. | `scripts/arena.ts`, `scripts/ladder.ts`, `tests/balance.test.ts`, `docs/BALANCE.md` |
 | Bots | Four levels inside the simulation, acting only through commands. | `src/sim/ai.ts` |
 | Client | Procedural 3D models, instanced rendering, fog of war with remembered buildings, HUD with keyboard-grid command card, minimap, synthesised sound, quality settings, How to play. | `src/client` |
-| Multiplayer | Rooms with codes, eight seats, teams, bots in seats, chat (all and allies), pause, reconnect to the same seat, late spectators, hash checks with snapshot repair, input validation and rate limits. | `src/net`, `server`, `tests/net.test.ts` |
-| Hosting | Single-process server that also serves the client; Dockerfile, Render Blueprint, Fly.io config; hosting guide. | `server`, `Dockerfile`, `render.yaml`, `fly.toml`, `docs/HOSTING.md` |
-| Process | CI on pull requests and `main`: type check, tests, build. Design research with sources. | `.github/workflows/ci.yml`, `docs/DESIGN_RESEARCH.md` |
+| Multiplayer | Rooms with codes, eight seats, teams, bots in seats, chat (all and allies), map signals to allies (Alt+click), pause, reconnect to the same seat, late spectators, hash checks with snapshot repair, input validation and rate limits. | `src/net`, `server`, `tests/net.test.ts` |
+| Hosting | Single-process server that also serves the client; a container image verified with the real game (also behind TLS); Render Blueprint, Fly.io config; hosting guide. | `server`, `Dockerfile`, `render.yaml`, `fly.toml`, `docs/HOSTING.md` |
+| Process | CI on pull requests and `main`: type check, tests, build, and an image check when image inputs change. Design research with sources. | `.github/workflows/ci.yml`, `.github/workflows/docker.yml`, `docs/DESIGN_RESEARCH.md` |
 
 Parts of later recommendations that already exist: villagers per resource, the idle-villager button and the selection keys (R1); allied chat (R3); rejoining from a snapshot and pausing (R7); late spectators with full vision (R8); the rule that a foundation does not block until about a third built (R10); pathing regression tests and local order markers (R6).
 
 ## In progress
 
-Five streams of work were under way on 7 December 2026, when this file was written. Check the merged pull requests before assuming any of it is in `main`.
-
-| Stream | What and why | Files |
-|---|---|---|
-| Maps | Guarantees that every start can reach its resources and its enemies; team-aware start positions with sheltered and exposed seats; a third, hybrid map (open centre, wooded pockets), which is the default mode the owner asked for (R11); map tests and a map viewer. | `src/sim/mapgen.ts`, `tests/mapgen.test.ts`, `scripts/mapview.ts` |
-| Balance | Test play with bots and controlled fights to find what is too strong or too weak; changes to unit, technology and faction numbers and to bot behaviour; balance tests so the counters stay true. | `src/sim/defs.ts`, `src/sim/ai.ts`, `scripts/arena.ts`, `scripts/arena-lib.ts`, `scripts/ladder.ts`, `tests/balance.test.ts`, `docs/BALANCE.md` |
-| Play polish | Rough edges in the client, the network driver and the server found by playing; possibly map signals between allies (part of R3). | `src/client`, `src/net`, `server` |
-| Deployment | A verified container build and hosting configuration, an updated hosting guide, possibly a CI job for the image. | `Dockerfile`, `.dockerignore`, `render.yaml`, `fly.toml`, `docs/HOSTING.md` |
-| Documentation | This set: `CLAUDE.md`, `AGENTS.md`, architecture, game design, roadmap, contributing. | `CLAUDE.md`, `AGENTS.md`, `docs/` |
+Nothing is in progress outside `main` as of 7 December 2026: pull requests 1 to 5 are merged. When you start an item from "Next", say so here so two people do not build it twice.
 
 ## Next
 
@@ -46,11 +39,11 @@ In rough order. Each is small enough to be one pull request or a short series.
 - **Why:** they are the verbs for defending and for not being baited. Today an idle soldier always chases whatever comes into sight.
 - **Files:** a `stance` field on `Entity` (`state.ts`, `blankEntity()`, `hash.ts`); `stance` and `patrol` commands (`commands.ts`, `validateCommand()` in `protocol.ts`); a `patrol` order (`Order`, `updateUnit()`, `ORDER_CODE`); the scan and chase logic in `idle()` and `orderAttack()` in `units.ts`; buttons in `commandCard()` and symbols in `drawSymbols()`; `HOTKEYS`; bots should set stances on defenders (`ai.ts`).
 
-### 2. Team kit: map signals, tribute, shouts (R3), size S
+### 2. Team kit: tribute, shouts, kinds of signal (R3), size S
 
-- **What:** minimap signals to allies (attack here, defend here, look here); sending resources to an ally for a fee; a dozen original numbered shouts.
+- **What:** sending resources to an ally for a fee; a dozen original numbered shouts; kinds of signal (attack here, defend here) on top of the single "look here" signal that exists.
 - **Why:** coordination is the skill of team games, and silent teams are a common complaint in the research.
-- **Files:** signals are not simulation state: a new client and server message relayed to the sender's team the way allied chat is (`protocol.ts`, `Room.handle()`, `NetClient.onFrame()`, an optional `Driver` member, `Minimap.ping()`). Tribute is a new `Command` (`commands.ts`, `protocol.ts`) and a HUD panel (`hud.ts`). Shouts are chat macros with a synthesised voice (`hud.ts`, `audio.ts`).
+- **Files:** signals are not simulation state: the `signal` message is relayed to the sender's team the way allied chat is (`protocol.ts`, `Room.handle()`, `NetClient.onFrame()`, `Driver.signal`, `Minimap.ping()`), and a kind would be one more field on it. Tribute is a new `Command` (`commands.ts`, `protocol.ts`) and a HUD panel (`hud.ts`). Shouts are chat macros with a synthesised voice (`hud.ts`, `audio.ts`).
 
 ### 3. Economy and production at a glance, the rest (R1), size S
 
@@ -119,11 +112,11 @@ Behaviour a player or host will notice.
 - **Commands are delayed by the network.** A command takes effect one round trip plus up to a tick later; there is no prediction. Fine on a good connection, untested on a bad one.
 - **Fog of war is not secret.** Every client holds the full state, so a modified client, or a second tab watching as a spectator, sees everything.
 - **Conquest is the only victory condition,** so even team games can run long.
-- **Bots see the whole map** and do not coordinate with allies.
+- **Bots see the whole map.** Allied bots set out on a shared beat so their attacks arrive together, but they do not plan with each other or answer signals.
 - **Late-game snapshots are large** (hundreds of kilobytes of JSON). Joining late, reconnecting or a desync repair may hitch on a slow machine.
 - **Repairing buildings is free.**
 - **No terrain blocks vision,** and nothing can hide in forest.
-- **Not yet verified** when this was written: the container build, a real host behind its proxy with secure WebSockets, real latency and packet loss, Firefox and Safari, eight real browsers in one match, frame rate on real graphics hardware.
+- **Not yet verified:** a real host behind its proxy (the container was tested locally, including behind a TLS proxy), real latency and packet loss, Firefox and Safari, eight real browsers in one match, frame rate on real graphics hardware.
 
 ## Technical debt
 

@@ -113,8 +113,9 @@ Maps are generated from a seed, so every match is new and a seed can be replayed
 
 - **Highgrass Steppe:** open grassland. Few natural defences; scouting and raids matter early.
 - **Gloamwood:** dense forest with trails and chokepoints. Safer economies, later and larger fights.
+- **Marchwood:** homes hidden in deep forest around an open heartland rich in gold and waystones. Teams grow behind the trees and fight in the open.
 
-A hybrid map and team-aware start positions (allies placed together, with exposed and sheltered seats) are being built; see the roadmap. Whatever the map, the generator's job is fairness: every player gets comparable resources near their Great Hall, and everything a player needs is reachable.
+Start positions follow the teams: allies sit side by side on one arc, facing the other team, so a team of three or four has sheltered inner seats and exposed outer ones. Whatever the map, the generator's job is fairness: every player gets comparable resources near their Great Hall, and everything a player needs is reachable.
 
 ## Victory
 
