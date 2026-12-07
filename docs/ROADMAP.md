@@ -31,7 +31,7 @@ Parts of later recommendations that already exist: villagers per resource, the i
 
 ## In progress
 
-As of 7 December 2026, pull requests 1 to 9 are merged, and Keepfall's bots and screens and the regent (items 5 and 6) are in. In progress, in this order: bots that fight over a Concord countdown (item 4), the Keepfall balance pass (item 5, "Left"), and then the owner's three requests of 7 December: the great beast (item 9), guarded camps (item 10) and heroes as an optional setting (item 11). When you start an item from "Next", say so here so two people do not build it twice.
+As of 7 December 2026, pull requests 1 to 11 are merged: Keepfall's bots and screens, the regent (items 5 and 6) and bots that fight over a Concord countdown (item 4, "Done so far") are in. In progress, in this order: the Keepfall balance pass (item 5, "Left"), and then the owner's three requests of 7 December: the great beast (item 9), guarded camps (item 10) and heroes as an optional setting (item 11). When you start an item from "Next", say so here so two people do not build it twice.
 
 ## Next
 

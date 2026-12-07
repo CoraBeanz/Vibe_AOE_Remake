@@ -76,7 +76,7 @@ For a fight without an economy, choose **Keepfall** under Mode in the skirmish s
 - **Market and tribute:** sell food, wood and stone for gold or buy them back on one price list the whole match shares and every trade moves; send resources to an ally for a fee.
 - **Ways to win:** conquest, and two endings a match can switch on: Concord (hold most Waystones through a countdown that everyone sees) and a time limit decided on score.
 - **Keepfall:** the battle mode above, a match of keeps and armies with no villagers at all. Bots play it at all four levels.
-- **Bots** at four levels (Easy, Medium, Hard, Brutal). They act only through the same commands a player has and get no free resources. From Medium up they pick one enemy as a team, come to an ally's aid, trade at the Market and resign a lost game.
+- **Bots** at four levels (Easy, Medium, Hard, Brutal). They act only through the same commands a player has and get no free resources. From Medium up they pick one enemy as a team, come to an ally's aid, trade at the Market and resign a lost game. In a Concord match they march to break an enemy countdown (Easy wakes up in its last two minutes), and from Medium up they guard their own Waystones and claim the ones on their side of the map.
 - **Multiplayer:** rooms, teams, chat, pause, reconnect, spectators. When a player's connection drops, a bot holds their seat within seconds and hands it back the moment they return, so nobody's team plays a town short. One deterministic simulation runs on every player's machine and on the server, which compares them and repairs a client that drifts.
 
 ## Play it
@@ -191,4 +191,4 @@ The full set of rules, with reasons, is in [CLAUDE.md](CLAUDE.md#hard-rules) and
 
 ## What is next
 
-Bots that fight over a Concord countdown, wall their towns and use stances, and a balance pass of Keepfall. Then three ideas from the people who play it: a great beast in its lair that a team has to set out to slay for a reward everyone can see coming, small guarded camps with a modest, known prize, and heroes as an optional setting. After that, campaigns and a map set in space, with more from [docs/DESIGN_RESEARCH.md](docs/DESIGN_RESEARCH.md). [docs/ROADMAP.md](docs/ROADMAP.md) has the full list with sizes and the files each item touches.
+Bots that wall their towns and use stances, and a balance pass of Keepfall. Then three ideas from the people who play it: a great beast in its lair that a team has to set out to slay for a reward everyone can see coming, small guarded camps with a modest, known prize, and heroes as an optional setting. After that, campaigns and a map set in space, with more from [docs/DESIGN_RESEARCH.md](docs/DESIGN_RESEARCH.md). [docs/ROADMAP.md](docs/ROADMAP.md) has the full list with sizes and the files each item touches.
