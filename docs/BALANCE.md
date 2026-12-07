@@ -249,7 +249,7 @@ Both are off by default. The length of the countdown, whether "most" should mean
 
 So a countdown now needs a team that holds the map, and an even Concord match between bots runs as long as a conquest one. Whether that is the right length, or Concord should be a quicker way out for the stronger side (a shorter countdown, or a hold that bots press harder), is a question for play.
 
-One thing to watch. In the Hard against Hard ladder the team in the first four seats won all five maps that were decided with Concord on, and one of the five decided without it. Five maps cannot tell a lean from chance (a fair coin does that once in sixteen tries, counting both sides), nothing in the rules or in `ai_concord.ts` reads a team's number, and 18 distinct 2v2 games showed no lean: the first seats won 6 of the 14 that were decided (`scripts/ladder.ts teams=2v2 a=3 b=3 games=18 seed=300 concord=6 minutes=45 fa=cycle fb=cycle`). A 4v4 ladder of distinct games (`fa=cycle fb=cycle`) is the check still to make; if it leans the same way, something in the order bots act in is deciding Concord games.
+One thing that was watched. In the Hard against Hard ladder the team in the first four seats won all five maps that were decided with Concord on, and one of the five decided without it. Five maps cannot tell a lean from chance (a fair coin does that once in sixteen tries, counting both sides), nothing in the rules or in `ai_concord.ts` reads a team's number, and 18 distinct 2v2 games showed no lean: the first seats won 6 of the 14 that were decided (`scripts/ladder.ts teams=2v2 a=3 b=3 games=18 seed=300 concord=6 minutes=45 fa=cycle fb=cycle`). The check on distinct 4v4 games settles it: in 24 games with Concord on (`teams=4v4 a=3 b=3 games=24 seed=960 concord=10 fa=cycle fb=cycle`, on GitHub) the first seats won 6 of the 20 that were decided, and in the same 24 games without Concord 9 of 19. So the five maps were chance, and the seats decide nothing. The same ladders say again what the first ones said about length: 47.5 minutes on average with Concord and 48.7 without, four of the twenty won by Concord, and of 978 countdowns soldiers ended 850.
 
 ## Open questions for playtesters
 
@@ -337,6 +337,8 @@ Samples of 24 are coarse (a share near one half is good to about ten points eith
 | 1v1, Hard against Hard | 12 | 6 to 6 | 14.0 | 42% |
 | 1v1, Medium against Medium | 12 | 5 to 7 | 14.5 | 42% |
 | 1v1, Medium against Easy | 12 | 8 to 4 | 13.8 | 25% |
+
+Forty-eight of the 72 games between Hard bots were played again on GitHub (`teams=4v4 mode=keepfall a=3 b=3 games=48 seed=301 fa=cycle fb=cycle minutes=50`) and came out the same to the last figure: 26 to 22, 22.5 minutes on average, 14.0 to 45.2.
 
 In the 72 games between Hard bots the first keep fell at minute 14.3 and the match ended 7.5 minutes later; the side first to the Banner Age won 61 percent, first to the Citadel Age 67 percent (1.1 minutes ahead on average), first to the Crown Age 80 percent. Every level beats the one below it at every size that was played. The one game without a winner was a real war: both sides razed keeps and lost players from minute 11 to minute 39.
 
