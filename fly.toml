@@ -37,6 +37,8 @@ kill_signal = "SIGTERM"
   # Each player holds one WebSocket connection for a whole game. Fly's default
   # soft limit is 20 connections; raise it so that three full games do not
   # count as an overloaded Machine. No hard limit is set.
+  # (Fly's proxy is reported to close connections that stay silent for about a
+  # minute. The server pings every socket every 25 seconds, so they never do.)
   [http_service.concurrency]
     type = "connections"
     soft_limit = 200
