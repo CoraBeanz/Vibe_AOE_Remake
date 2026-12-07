@@ -236,7 +236,14 @@ Cost to the machine, for the record: a 4v4 tick took 1.14 ms without walls and 1
 
 ### Concord and the time limit
 
-Both are off by default and no bot plays for either, so there is nothing to balance yet. The length of the countdown, whether "most" should mean more than a bare majority on large maps, and the weights of the score (`SCORE_*` in `victory.ts`) are first guesses waiting for games.
+Both are off by default. The length of the countdown, whether "most" should mean more than a bare majority on large maps, and the weights of the score (`SCORE_*` in `victory.ts`) are first guesses waiting for games. No bot plays for the score yet.
+
+**Concord bots (December 2026).** Before the bots played for Concord, a Concord match between Hard bots went to whoever's scout stood on the waystones: 8 of 12 games of a 4v4 with `concord=10` were won by a countdown that a scout started in the first minute and nobody broke (`scripts/ladder.ts teams=4v4 a=3 b=3 games=12 seed=930 concord=10`, played on GitHub). With `src/sim/ai_concord.ts`:
+
+- 2v2, Hard against Hard, `concord=6`, 4 games from seed 40 (`scripts/ladder.ts teams=2v2 a=3 b=3 games=4 seed=40 concord=6 minutes=45`). Before: all four won by Concord at minute 7.8 to 8.0, each by the first countdown, started at minute 1.8 to 2.0. After: two won by Concord at minute 38.7 by a team with 197 soldiers left against 27, and two still running at the 45-minute cap with 209 soldiers against 2 (a countdown of the stronger team had 2.2 minutes to go). Of 126 countdowns, 118 were ended by soldiers and 4 by a scout; a broken countdown had run 0.8 minutes on average.
+- 2v2, Hard against Easy, `concord=6`, the same seeds: Hard won all four, two by Concord (minutes 13.8 and 26.2) and two by conquest (29.0 and 31.4).
+
+So a countdown now needs a team that holds the map, and an even Concord match between bots runs as long as a conquest one. Whether that is the right length, or Concord should be a quicker way out for the stronger side (a shorter countdown, or a hold that bots press harder), is a question for play.
 
 ## Open questions for playtesters
 
