@@ -978,7 +978,7 @@ export class GameSession {
       this.audio.play('order', 0.3);
       return;
     }
-    const buildings = this.ownBuildings().filter((b) => BUILDINGS[b.type].trains);
+    const buildings = this.ownBuildings().filter((b) => BUILDINGS[b.type].trains || BUILDINGS[b.type].muster);
     if (buildings.length > 0) {
       const c: Command = { t: 'rally', ids: buildings.map((b) => b.id), x: pick.x, y: pick.y };
       if (pick.kind === 'res' && pick.tile !== undefined && state.map.resT[pick.tile] !== RT_NONE) c.tile = pick.tile;

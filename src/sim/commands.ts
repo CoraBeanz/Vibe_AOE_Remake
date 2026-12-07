@@ -561,7 +561,8 @@ export function applyCommand(state: GameState, pid: number, c: Command): void {
       }
       for (const id of cleanIds(c.ids)) {
         const b = ownBuilding(state, pid, id);
-        if (!b || !BUILDINGS[b.type].trains) continue;
+        // Anything that turns out units takes one: a building that trains, and a keep that musters (Keepfall).
+        if (!b || !(BUILDINGS[b.type].trains || BUILDINGS[b.type].muster)) continue;
         b.rx = Math.min(w - 0.3, Math.max(0.3, c.x));
         b.ry = Math.min(h - 0.3, Math.max(0.3, c.y));
         b.rTile = num(c.tile) && c.tile >= 0 && c.tile < w * h ? Math.floor(c.tile) : -1;
