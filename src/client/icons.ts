@@ -159,6 +159,50 @@ function drawSymbols(): void {
     c.fillStyle = '#fff';
     c.fillRect(27, 35, 26, 10);
   }));
+  // Patrol: two posts and the way there and back.
+  cache.set('patrol', symbol('#2f5d7a', (c) => {
+    c.strokeStyle = '#e9edf3'; c.lineWidth = 6;
+    c.beginPath(); c.moveTo(22, 30); c.lineTo(54, 30); c.stroke();
+    c.beginPath(); c.moveTo(46, 21); c.lineTo(56, 30); c.lineTo(46, 39); c.stroke();
+    c.strokeStyle = '#d7a64a';
+    c.beginPath(); c.moveTo(58, 52); c.lineTo(26, 52); c.stroke();
+    c.beginPath(); c.moveTo(34, 43); c.lineTo(24, 52); c.lineTo(34, 61); c.stroke();
+    c.fillStyle = '#e9edf3';
+    c.beginPath(); c.arc(14, 30, 5, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#d7a64a';
+    c.beginPath(); c.arc(66, 52, 5, 0, Math.PI * 2); c.fill();
+  }));
+  // Aggressive stance: two crossed blades.
+  cache.set('stanceAggressive', symbol('#8a2f2a', (c) => {
+    c.strokeStyle = '#e9edf3'; c.lineWidth = 6;
+    c.beginPath(); c.moveTo(20, 60); c.lineTo(58, 22); c.stroke();
+    c.beginPath(); c.moveTo(60, 60); c.lineTo(22, 22); c.stroke();
+    c.strokeStyle = '#d7a64a'; c.lineWidth = 5;
+    c.beginPath(); c.moveTo(18, 46); c.lineTo(34, 62); c.stroke();
+    c.beginPath(); c.moveTo(62, 46); c.lineTo(46, 62); c.stroke();
+  }));
+  // Defensive stance: a shield.
+  cache.set('stanceDefensive', symbol('#2f6a5a', (c) => {
+    c.fillStyle = '#c9ced8';
+    c.beginPath();
+    c.moveTo(20, 18); c.lineTo(60, 18); c.lineTo(60, 40);
+    c.quadraticCurveTo(58, 58, 40, 68);
+    c.quadraticCurveTo(22, 58, 20, 40);
+    c.closePath(); c.fill();
+    c.strokeStyle = '#d7a64a'; c.lineWidth = 5;
+    c.beginPath(); c.moveTo(40, 22); c.lineTo(40, 62); c.stroke();
+    c.beginPath(); c.moveTo(24, 36); c.lineTo(56, 36); c.stroke();
+  }));
+  // Hold position: a spot marked off at its four corners.
+  cache.set('stanceHold', symbol('#4d4a7a', (c) => {
+    c.strokeStyle = '#e9edf3'; c.lineWidth = 6;
+    c.beginPath(); c.moveTo(16, 30); c.lineTo(16, 16); c.lineTo(30, 16); c.stroke();
+    c.beginPath(); c.moveTo(50, 16); c.lineTo(64, 16); c.lineTo(64, 30); c.stroke();
+    c.beginPath(); c.moveTo(64, 50); c.lineTo(64, 64); c.lineTo(50, 64); c.stroke();
+    c.beginPath(); c.moveTo(30, 64); c.lineTo(16, 64); c.lineTo(16, 50); c.stroke();
+    c.fillStyle = '#d7a64a';
+    c.beginPath(); c.arc(40, 40, 10, 0, Math.PI * 2); c.fill();
+  }));
   // Back: a return arrow.
   cache.set('back', symbol('#3b4050', (c) => {
     c.strokeStyle = '#e6e9ef'; c.lineWidth = 7;

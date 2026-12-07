@@ -7,9 +7,9 @@ import { killEntity, checkDefeat, defeatPlayer, canAttack } from './combat';
 import { BUILDINGS, techCost, TECHS, UNITS } from './defs';
 import {
   canAfford, canPlace, countBuildings, ensureRegions, Entity, GameState, nearestFreeTile, Order, pay, refund,
-  spawnBuilding,
+  spawnBuilding, STANCE_AGGRESSIVE, STANCE_DEFENSIVE, STANCE_HOLD,
 } from './state';
-import { findResourceNear, setOrder } from './units';
+import { findResourceNear, isMilitary, isWalkBack, setOrder } from './units';
 
 export type Command =
   /** Move (am = attack-move). q = append to the unit's order queue (shift-click). */
@@ -22,6 +22,13 @@ export type Command =
   /** Help construct or repair an existing building. */
   | { t: 'assist'; ids: number[]; id: number; q?: boolean }
   | { t: 'stop'; ids: number[] }
+  /**
+   * Patrol: each unit attack-moves to and fro between where it stands when
+   * the order begins and (x,y), until it is given another order.
+   */
+  | { t: 'patrol'; ids: number[]; x: number; y: number; q?: boolean }
+  /** Set the stance of military units: s is STANCE_AGGRESSIVE (0), STANCE_DEFENSIVE (1) or STANCE_HOLD (2). */
+  | { t: 'stance'; ids: number[]; s: number }
   /** Train a unit at whichever of the listed buildings has the shortest queue. */
   | { t: 'train'; ids: number[]; unit: string }
   | { t: 'research'; id: number; tech: string }
@@ -70,6 +77,8 @@ function give(state: GameState, e: Entity, o: Order, queue: boolean | undefined)
   } else {
     e.queue.length = 0;
     setOrder(state, e, o);
+    // The unit is under the player's orders now: a defensive one takes a new guard point where they end.
+    e.gx = -1;
   }
 }
 
@@ -86,11 +95,14 @@ const SPARE_RINGS = 8;
  * a tree, a building or an unreachable pocket is moved to the nearest free
  * tile the group can reach, and slots that fall on blocked ground are
  * replaced by free slots around the box, so the group never collapses onto
- * one point.
+ * one point. With `patrol`, each unit patrols between where it stands and
+ * its slot instead of just going there.
  */
 function formationMove(
-  state: GameState, units: Entity[], x: number, y: number, am: boolean, queue: boolean | undefined,
+  state: GameState, units: Entity[], x: number, y: number, am: boolean, queue: boolean | undefined, patrol = false,
 ): void {
+  const order = (ux: number, uy: number): Order =>
+    patrol ? { t: 'patrol', x: ux, y: uy, bx: -1, by: -1 } : { t: 'move', x: ux, y: uy, am };
   const rt = state.rt;
   const { w, h } = state.map;
   const n = units.length;
@@ -139,7 +151,7 @@ function formationMove(
     for (let i = 0; i < row.length; i++) {
       const ux = x + (i - (row.length - 1) / 2) * spacing;
       const uy = y + (r - (rows - 1) / 2) * spacing;
-      if (usable(ux, uy)) give(state, row[i], { t: 'move', x: ux, y: uy, am }, queue);
+      if (usable(ux, uy)) give(state, row[i], order(ux, uy), queue);
       else spill.push(row[i]);
     }
   }
@@ -167,12 +179,12 @@ function formationMove(
         const d = (u.x - slot.x) * (u.x - slot.x) + (u.y - slot.y) * (u.y - slot.y);
         if (d < bd || (d === bd && u.id < spill[bi].id)) { bd = d; bi = i; }
       }
-      give(state, spill[bi], { t: 'move', x: slot.x, y: slot.y, am }, queue);
+      give(state, spill[bi], order(slot.x, slot.y), queue);
       spill.splice(bi, 1);
     }
   }
   // Nowhere to stand nearby: head for the target itself and stop as close as possible.
-  for (const u of spill) give(state, u, { t: 'move', x, y, am }, queue);
+  for (const u of spill) give(state, u, order(x, y), queue);
 }
 
 /** Apply one command for player `pid`. Invalid commands are ignored. */
@@ -286,6 +298,34 @@ export function applyCommand(state: GameState, pid: number, c: Command): void {
       for (const u of ownUnits(state, pid, c.ids)) {
         u.queue.length = 0;
         setOrder(state, u, null);
+        u.gx = -1;
+      }
+      return;
+    }
+    case 'patrol': {
+      if (!num(c.x) || !num(c.y)) return;
+      // A patrol never ends by itself, and villagers have work to go back to.
+      const units = ownUnits(state, pid, c.ids).filter((u) => !UNITS[u.type].canGather);
+      if (units.length === 0) return;
+      const x = Math.min(w - 0.3, Math.max(0.3, c.x));
+      const y = Math.min(h - 0.3, Math.max(0.3, c.y));
+      // Always through the formation code, also for one unit: it moves a target on blocked ground to somewhere reachable.
+      formationMove(state, units, x, y, true, c.q, true);
+      return;
+    }
+    case 'stance': {
+      if (c.s !== STANCE_AGGRESSIVE && c.s !== STANCE_DEFENSIVE && c.s !== STANCE_HOLD) return;
+      for (const u of ownUnits(state, pid, c.ids)) {
+        if (!isMilitary(UNITS[u.type]) || u.stance === c.s) continue;
+        // What the unit was doing on its own under the old stance ends here: a walk back to its guard
+        // point is called off at once, and a chase is cut short by the new stance on the unit's next
+        // tick. The orders of the player go on as they were.
+        if (u.gx >= 0) {
+          if (u.queue.length > 0 && isWalkBack(u, u.queue[0])) u.queue.shift();
+          if (u.order && isWalkBack(u, u.order)) setOrder(state, u, null);
+        }
+        u.stance = c.s;
+        u.gx = -1;
       }
       return;
     }

@@ -3,6 +3,11 @@
 // colours. Parts painted TEAM (pure white) are tinted with the owner's colour
 // at render time.
 //
+// Every geometry built here carries two extra vertex attributes the world
+// shader reads: `tint` (1 where the instance colour applies: team-coloured
+// parts, tree leaves) and `wind` (how far a vertex sways or flutters). That
+// lets a building or a unit body be one mesh instead of one per colour.
+//
 // Models face +Z (which is +y in simulation space). 1 unit = 1 tile.
 
 import * as THREE from 'three';
@@ -55,6 +60,20 @@ export class GeoBuilder {
   private m = new THREE.Matrix4();
   private q = new THREE.Quaternion();
   private e = new THREE.Euler();
+  /** 1 while the parts being added take the instance colour (team colour, leaf tint), 0 while they keep their own. */
+  private tintV: number;
+  /** Wind weights of the parts added next, from a vertex position: [slow sway, cloth flutter]. Null = rigid. */
+  windFn: ((x: number, y: number, z: number) => [number, number]) | null = null;
+
+  constructor(tint = 0) {
+    this.tintV = tint;
+  }
+
+  /** Whether the parts added from now on take the instance colour (1) or keep their own (0). */
+  tinted(v: number): this {
+    this.tintV = v;
+    return this;
+  }
 
   private push(geo: THREE.BufferGeometry, color: number, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0): this {
     let g = geo.index ? geo.toNonIndexed() : geo;
@@ -72,7 +91,30 @@ export class GeoBuilder {
       col[i * 3 + 2] = c.b;
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const wind = new Float32Array(n * 2);
+    if (this.windFn) {
+      const pos = g.getAttribute('position');
+      for (let i = 0; i < n; i++) {
+        const wv = this.windFn(pos.getX(i), pos.getY(i), pos.getZ(i));
+        wind[i * 2] = wv[0];
+        wind[i * 2 + 1] = wv[1];
+      }
+    }
+    g.setAttribute('wind', new THREE.BufferAttribute(wind, 2));
+    g.setAttribute('tint', new THREE.BufferAttribute(new Float32Array(n).fill(this.tintV), 1));
     this.parts.push(g);
+    return this;
+  }
+
+  /** A cloth banner flying from (x, y, z) toward +X: thin segments whose flutter grows toward the free end. */
+  banner(len: number, hgt: number, x: number, y: number, z: number, color: number, segs = 4): this {
+    const prev = this.windFn;
+    this.windFn = (vx) => [0, Math.min(1, Math.max(0, (vx - x) / len))];
+    const w = len / segs;
+    for (let i = 0; i < segs; i++) {
+      this.box(w, hgt * (1 - 0.14 * (i / segs)), 0.02, x + w * (i + 0.5), y, z, i % 2 ? shade(color, 0.88) : color);
+    }
+    this.windFn = prev;
     return this;
   }
 
@@ -157,6 +199,8 @@ export class GeoBuilder {
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
       g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(9), 3));
       g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(9), 3));
+      g.setAttribute('wind', new THREE.BufferAttribute(new Float32Array(6), 2));
+      g.setAttribute('tint', new THREE.BufferAttribute(new Float32Array(3), 1));
       return g;
     }
     const merged = mergeGeometries(this.parts, false)!;
@@ -179,12 +223,25 @@ export interface UnitPart {
 }
 
 export interface UnitModel {
+  /** One geometry per colour and moving piece (the icons are rendered from these). */
   parts: UnitPart[];
+  /** The same model as the world draws it: both rigid body parts merged into one, tinted by its `tint` attribute. */
+  rparts: UnitPart[];
   /** Height of the health bar above the ground. */
   height: number;
   /** How the right arm moves when attacking: swing (melee), aim (bows), throw (javelin), ram, lob. */
   attack: 'swing' | 'aim' | 'throw' | 'ram' | 'lob';
   mounted: boolean;
+}
+
+type BareUnit = Omit<UnitModel, 'rparts'>;
+
+/** Merge the rigid body parts (plain and team-coloured) into one; the moving parts stay as they are. */
+function renderParts(parts: UnitPart[]): UnitPart[] {
+  const body = parts.filter((p) => p.kind === 'body');
+  const rest = parts.filter((p) => p.kind !== 'body');
+  const merged = mergeGeometries(body.map((p) => p.geo), false)!;
+  return [{ geo: merged, tint: true, kind: 'body', pivot: [0, 0, 0] }, ...rest];
 }
 
 interface Humanoid {
@@ -198,7 +255,7 @@ interface Humanoid {
 /** A foot soldier: legs, tunic (team colour), head, left arm; right arm is a separate animated part. */
 function humanoid(opts: { tunic?: number; legs?: number; scale?: number } = {}): Humanoid {
   const body = new GeoBuilder();
-  const team = new GeoBuilder();
+  const team = new GeoBuilder(1);
   const legL = new GeoBuilder();
   const legR = new GeoBuilder();
   const arm = new GeoBuilder();
@@ -213,7 +270,7 @@ function humanoid(opts: { tunic?: number; legs?: number; scale?: number } = {}):
   return { body, team, legL, legR, arm };
 }
 
-function finishHumanoid(h: Humanoid, attack: UnitModel['attack'], height = 0.95): UnitModel {
+function finishHumanoid(h: Humanoid, attack: UnitModel['attack'], height = 0.95): BareUnit {
   return {
     parts: [
       { geo: h.body.build(), tint: false, kind: 'body', pivot: [0, 0, 0] },
@@ -231,7 +288,7 @@ function finishHumanoid(h: Humanoid, attack: UnitModel['attack'], height = 0.95)
 /** A horse with rider. Front and back leg pairs swing as legL / legR. */
 function rider(opts: { horse?: number; armored?: boolean }): Humanoid {
   const body = new GeoBuilder();
-  const team = new GeoBuilder();
+  const team = new GeoBuilder(1);
   const legL = new GeoBuilder();
   const legR = new GeoBuilder();
   const arm = new GeoBuilder();
@@ -261,7 +318,7 @@ function rider(opts: { horse?: number; armored?: boolean }): Humanoid {
   return { body, team, legL, legR, arm };
 }
 
-function finishRider(h: Humanoid, attack: UnitModel['attack']): UnitModel {
+function finishRider(h: Humanoid, attack: UnitModel['attack']): BareUnit {
   return {
     parts: [
       { geo: h.body.build(), tint: false, kind: 'body', pivot: [0, 0, 0] },
@@ -277,7 +334,7 @@ function finishRider(h: Humanoid, attack: UnitModel['attack']): UnitModel {
 }
 
 function makeUnits(): Record<string, UnitModel> {
-  const out: Record<string, UnitModel> = {};
+  const out: Record<string, BareUnit> = {};
 
   // Villager: straw hat, pickaxe/axe-like tool.
   {
@@ -343,7 +400,7 @@ function makeUnits(): Record<string, UnitModel> {
   // Battering ram: roofed frame on wheels; the log is the swinging "arm".
   {
     const body = new GeoBuilder();
-    const team = new GeoBuilder();
+    const team = new GeoBuilder(1);
     const arm = new GeoBuilder();
     body.box(0.7, 0.08, 1.1, 0, 0.22, 0, C.woodDark);
     for (const sx of [-1, 1]) {
@@ -369,7 +426,7 @@ function makeUnits(): Record<string, UnitModel> {
   // Catapult: frame, team-coloured banner, throwing arm.
   {
     const body = new GeoBuilder();
-    const team = new GeoBuilder();
+    const team = new GeoBuilder(1);
     const arm = new GeoBuilder();
     body.box(0.66, 0.1, 1.0, 0, 0.2, 0, C.woodDark);
     for (const sx of [-1, 1]) {
@@ -392,31 +449,39 @@ function makeUnits(): Record<string, UnitModel> {
       mounted: false,
     };
   }
-  return out;
+  const done: Record<string, UnitModel> = {};
+  for (const key in out) done[key] = { ...out[key], rparts: renderParts(out[key].parts) };
+  return done;
 }
 
 export interface BuildingModel {
   base: THREE.BufferGeometry;
   team: THREE.BufferGeometry;
+  /** Base and team parts as one geometry (what the world draws), tinted by its `tint` attribute. */
+  geo: THREE.BufferGeometry;
+  /** Where smoke leaves the chimney, if the building has one (model space). */
+  chimney?: [number, number, number];
   /** Visual height, for picking and health bars. */
   height: number;
 }
 
 function flag(team: GeoBuilder, body: GeoBuilder, x: number, y: number, z: number, h = 0.9): void {
   body.cyl(0.025, 0.025, h, x, y + h / 2, z, C.woodDark, 5);
-  team.box(0.34, 0.22, 0.02, x + 0.19, y + h - 0.13, z, TEAM);
+  team.banner(0.36, 0.22, x + 0.02, y + h - 0.13, z, TEAM);
 }
 
 function makeBuildings(): Record<string, BuildingModel> {
   const out: Record<string, BuildingModel> = {};
-  const done = (key: string, b: GeoBuilder, t: GeoBuilder, height: number) => {
-    out[key] = { base: b.build(), team: t.build(), height };
+  const done = (key: string, b: GeoBuilder, t: GeoBuilder, height: number, chimney?: [number, number, number]) => {
+    const base = b.build();
+    const team = t.build();
+    out[key] = { base, team, geo: mergeGeometries([base, team], false)!, height, chimney };
   };
 
   // Great Hall (4x4): stone ground floor, timber hall, corner tower.
   {
     const b = new GeoBuilder();
-    const t = new GeoBuilder();
+    const t = new GeoBuilder(1);
     b.box(3.5, 0.9, 3.5, 0, 0.45, 0, C.stone);
     b.box(3.6, 0.12, 3.6, 0, 0.06, 0, C.stoneDark);
     b.box(3.0, 0.8, 2.6, 0, 1.3, 0, C.plaster);
@@ -434,19 +499,19 @@ function makeBuildings(): Record<string, BuildingModel> {
   // House (2x2)
   {
     const b = new GeoBuilder();
-    const t = new GeoBuilder();
+    const t = new GeoBuilder(1);
     b.box(1.5, 0.7, 1.3, 0, 0.35, 0, C.plaster);
     b.box(1.54, 0.1, 1.34, 0, 0.05, 0, C.stoneDark);
     for (const sx of [-1, 1]) b.box(0.08, 0.7, 1.34, sx * 0.75, 0.35, 0, C.woodDark);
     t.roof(1.75, 0.65, 1.55, 0, 0.7, 0, TEAM, Math.PI / 2);
     b.box(0.32, 0.45, 0.06, -0.3, 0.25, 0.66, C.woodDark);
     b.box(0.22, 0.4, 0.22, 0.45, 1.15, -0.2, C.stoneDark); // chimney
-    done('house', b, t, 1.5);
+    done('house', b, t, 1.5, [0.45, 1.4, -0.2]);
   }
   // Lumberyard (2x2): open shed with log piles and a saw table.
   {
     const b = new GeoBuilder();
-    const t = new GeoBuilder();
+    const t = new GeoBuilder(1);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(0.1, 0.9, 0.1, sx * 0.75, 0.45, sz * 0.55, C.woodDark);
     t.roof(1.8, 0.45, 1.4, 0, 0.9, 0, TEAM, Math.PI / 2);
     for (let i = 0; i < 4; i++) b.cyl(0.11, 0.11, 1.1, -0.35 + i * 0.22, 0.12 + (i % 2) * 0.02, -0.15, C.wood, 6, Math.PI / 2);
@@ -457,7 +522,7 @@ function makeBuildings(): Record<string, BuildingModel> {
   // Miner's Camp (2x2): tent, ore cart.
   {
     const b = new GeoBuilder();
-    const t = new GeoBuilder();
+    const t = new GeoBuilder(1);
     b.box(1.5, 0.1, 1.5, 0, 0.05, 0, C.stoneDark);
     t.roof(1.2, 0.9, 1.4, -0.2, 0.1, -0.1, TEAM);
     b.box(0.5, 0.3, 0.4, 0.55, 0.3, 0.45, C.wood);
@@ -470,7 +535,7 @@ function makeBuildings(): Record<string, BuildingModel> {
   // Granary (2x2): round store with conical roof and sacks.
   {
     const b = new GeoBuilder();
-    const t = new GeoBuilder();
+    const t = new GeoBuilder(1);
     b.cyl(0.72, 0.78, 0.85, 0, 0.42, 0, C.plaster, 10);
     b.cyl(0.8, 0.8, 0.1, 0, 0.05, 0, C.stoneDark, 10);
     t.cone(0.95, 0.75, 0, 1.22, 0, TEAM, 10);
@@ -482,7 +547,7 @@ function makeBuildings(): Record<string, BuildingModel> {
   // Farm (3x3): tilled field with crop rows and a fence. Flat and walkable.
   {
     const b = new GeoBuilder();
-    const t = new GeoBuilder();
+    const t = new GeoBuilder(1);
     b.box(2.8, 0.06, 2.8, 0, 0.03, 0, C.soil);
     for (let i = 0; i < 7; i++) b.box(2.5, 0.12, 0.14, 0, 0.1, -1.14 + i * 0.38, C.crop);
     for (const s of [-1, 1]) {
@@ -497,7 +562,7 @@ function makeBuildings(): Record<string, BuildingModel> {
   // Barracks (3x3): long timber hall with training yard and weapon rack.
   {
     const b = new GeoBuilder();
-    const t = new GeoBuilder();
+    const t = new GeoBuilder(1);
     b.box(2.6, 0.12, 2.6, 0, 0.06, 0, C.stoneDark);
     b.box(2.5, 0.95, 1.5, 0, 0.55, -0.5, C.wood);
     for (const sx of [-1, 0, 1]) b.box(0.1, 0.95, 1.54, sx * 1.2, 0.55, -0.5, C.woodDark);
@@ -514,7 +579,7 @@ function makeBuildings(): Record<string, BuildingModel> {
   // Archery Yard (3x3): low hut, straw targets.
   {
     const b = new GeoBuilder();
-    const t = new GeoBuilder();
+    const t = new GeoBuilder(1);
     b.box(2.6, 0.1, 2.6, 0, 0.05, 0, C.stoneDark);
     b.box(1.5, 0.8, 1.2, -0.5, 0.45, -0.6, C.plaster);
     t.roof(1.45, 0.6, 1.75, -0.5, 0.85, -0.6, TEAM, Math.PI / 2);
@@ -530,7 +595,7 @@ function makeBuildings(): Record<string, BuildingModel> {
   // Stable (3x3): wide barn with stalls and a hay bale.
   {
     const b = new GeoBuilder();
-    const t = new GeoBuilder();
+    const t = new GeoBuilder(1);
     b.box(2.6, 0.1, 2.6, 0, 0.05, 0, C.stoneDark);
     b.box(2.5, 0.9, 1.6, 0, 0.5, -0.45, C.woodLight);
     for (const sx of [-0.8, 0, 0.8]) b.box(0.6, 0.6, 0.06, sx, 0.38, 0.37, C.woodDark);
@@ -543,7 +608,7 @@ function makeBuildings(): Record<string, BuildingModel> {
   // Forge (3x3): stone smithy with a big chimney and glowing hearth.
   {
     const b = new GeoBuilder();
-    const t = new GeoBuilder();
+    const t = new GeoBuilder(1);
     b.box(2.6, 0.1, 2.6, 0, 0.05, 0, C.stoneDark);
     b.box(2.0, 1.0, 1.7, -0.15, 0.55, -0.3, C.stone);
     t.roof(2.0, 0.6, 2.2, -0.15, 1.05, -0.3, TEAM, Math.PI / 2);
@@ -552,12 +617,12 @@ function makeBuildings(): Record<string, BuildingModel> {
     b.box(0.5, 0.4, 0.1, -0.2, 0.3, 0.57, 0xff7a1a); // hearth glow
     b.box(0.4, 0.25, 0.25, 0.75, 0.22, 0.85, C.metalDark); // anvil
     b.box(0.25, 0.2, 0.2, 0.75, 0.1, 0.85, C.woodDark);
-    done('forge', b, t, 2.2);
+    done('forge', b, t, 2.2, [0.85, 2.16, -0.8]);
   }
   // Watchtower (1x1)
   {
     const b = new GeoBuilder();
-    const t = new GeoBuilder();
+    const t = new GeoBuilder(1);
     b.box(0.78, 1.9, 0.78, 0, 0.95, 0, C.stoneLight);
     b.box(0.86, 0.14, 0.86, 0, 0.07, 0, C.stoneDark);
     b.box(1.0, 0.24, 1.0, 0, 2.0, 0, C.stone);
@@ -568,7 +633,7 @@ function makeBuildings(): Record<string, BuildingModel> {
   // Siege Yard (3x3): open workshop with a crane and a half-built frame.
   {
     const b = new GeoBuilder();
-    const t = new GeoBuilder();
+    const t = new GeoBuilder(1);
     b.box(2.7, 0.1, 2.7, 0, 0.05, 0, C.stoneDark);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(0.14, 1.3, 0.14, sx * 1.1, 0.65, sz * 0.2 - 0.6, C.woodDark);
     t.roof(1.4, 0.5, 2.5, 0, 1.3, -0.6, TEAM, Math.PI / 2);
@@ -581,7 +646,7 @@ function makeBuildings(): Record<string, BuildingModel> {
   // Waystone (2x2): ring of standing stones around a floating crystal.
   {
     const b = new GeoBuilder();
-    const t = new GeoBuilder();
+    const t = new GeoBuilder(1);
     b.cyl(0.95, 1.0, 0.14, 0, 0.07, 0, C.stoneDark, 10);
     for (let i = 0; i < 5; i++) {
       const a = (i / 5) * Math.PI * 2;
@@ -596,12 +661,16 @@ function makeBuildings(): Record<string, BuildingModel> {
 
 function makeProps(): Record<string, THREE.BufferGeometry> {
   const out: Record<string, THREE.BufferGeometry> = {};
+  /** A tree bends from the root: nothing at the ground, most at the crown. */
+  const sway = (_x: number, y: number): [number, number] => [Math.max(0, y - 0.25) * Math.max(0, y - 0.25) * 0.55, 0];
   // Trees are by far the most numerous models on a map and are only ever seen from above,
   // so they carry no faces that cannot be seen (no undersides, no trunk caps).
   // Conifer
   {
     const b = new GeoBuilder();
+    b.windFn = sway;
     b.cyl(0.07, 0.1, 0.5, 0, 0.25, 0, C.trunk, 4, 0, 0, true);
+    b.tinted(1);
     b.cone(0.48, 0.75, 0, 0.78, 0, C.leafA, 6, 0, true);
     b.cone(0.38, 0.65, 0, 1.2, 0, C.leafB, 6, 0, true);
     b.cone(0.25, 0.55, 0, 1.6, 0, C.leafC, 6, 0, true);
@@ -610,7 +679,9 @@ function makeProps(): Record<string, THREE.BufferGeometry> {
   // Broadleaf
   {
     const b = new GeoBuilder();
+    b.windFn = sway;
     b.cyl(0.08, 0.12, 0.7, 0, 0.35, 0, C.trunk, 4, 0, 0, true);
+    b.tinted(1);
     b.ball(0.5, 0, 1.05, 0, C.leafB, 0, 0.85);
     b.ball(0.36, 0.25, 1.35, 0.1, C.leafC, 0, 0.85);
     b.ball(0.33, -0.22, 1.3, -0.12, C.leafA, 0, 0.85);
@@ -693,6 +764,142 @@ function makeProps(): Record<string, THREE.BufferGeometry> {
     b.box(0.22, 0.03, 0.07, 0.24, 0.085, 0.31, C.wood, 0.15);
     out.site = b.build();
   }
+  // Scaffolding around a building going up: a unit frame, scaled to the footprint and the finished height.
+  {
+    const b = new GeoBuilder();
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(0.035, 1, 0.035, sx * 0.5, 0.5, sz * 0.5, C.woodLight);
+    for (const y of [0.34, 0.67, 0.99]) {
+      for (const s of [-1, 1]) {
+        b.box(1.03, 0.022, 0.03, 0, y, s * 0.5, C.wood);
+        b.box(0.03, 0.022, 1.03, s * 0.5, y, 0, C.wood);
+      }
+    }
+    b.box(1.0, 0.014, 0.13, 0, 0.675, 0.43, C.woodLight); // walkways
+    b.box(0.13, 0.014, 1.0, -0.43, 0.345, 0, C.woodLight);
+    out.scaffold = b.build();
+  }
+  // Rally flag: a pole with a pennant in the owner's colour.
+  {
+    const b = new GeoBuilder();
+    b.cyl(0.022, 0.03, 1.0, 0, 0.5, 0, C.woodDark, 5);
+    b.tinted(1).banner(0.44, 0.24, 0.02, 0.86, 0, TEAM);
+    out.rally = b.build();
+  }
+  // Streak behind an arrow in flight (drawn translucent).
+  {
+    const b = new GeoBuilder();
+    b.box(0.022, 0.022, 0.8, 0, 0, -0.66, 0xffffff);
+    out.trail = b.build();
+  }
+  return out;
+}
+
+/** A small piece of ground detail as raw triangles; many are copied into one static mesh per map block. */
+export interface DetailTemplate {
+  pos: Float32Array;
+  col: Float32Array;
+  /** Sway weight per vertex. */
+  wind: Float32Array;
+  /** 1 where the placement colour applies (so one template serves every shade of grass or flower). */
+  tint: Float32Array;
+  /** Vertex count. */
+  n: number;
+}
+
+class Raw {
+  private pos: number[] = [];
+  private col: number[] = [];
+  private wind: number[] = [];
+  private tint: number[] = [];
+  private c = new THREE.Color();
+
+  v(x: number, y: number, z: number, color: number, sway: number, tint: number): this {
+    this.c.setHex(color);
+    this.pos.push(x, y, z);
+    this.col.push(this.c.r, this.c.g, this.c.b);
+    this.wind.push(sway);
+    this.tint.push(tint);
+    return this;
+  }
+
+  done(): DetailTemplate {
+    return {
+      pos: new Float32Array(this.pos), col: new Float32Array(this.col), wind: new Float32Array(this.wind),
+      tint: new Float32Array(this.tint), n: this.tint.length,
+    };
+  }
+}
+
+/** Ground detail. Drawn two-sided and lit like the ground, so a blade is a single triangle. */
+function makeDetail(): Record<string, DetailTemplate> {
+  const out: Record<string, DetailTemplate> = {};
+  const blades = (r: Raw, n: number, hgt: number, spread: number, wid: number, sway: number): void => {
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + i * 0.7;
+      const d = spread * (0.4 + 0.6 * (((i * 7) % n) / n));
+      const h = hgt * (0.68 + 0.32 * (((i * 3) % n) / n));
+      const bx = Math.cos(a) * d * 0.35;
+      const bz = Math.sin(a) * d * 0.35;
+      const px = -Math.sin(a) * wid;
+      const pz = Math.cos(a) * wid;
+      r.v(bx - px, 0, bz - pz, 0xa8a8a8, 0, 1).v(bx + px, 0, bz + pz, 0xa8a8a8, 0, 1).v(Math.cos(a) * d, h, Math.sin(a) * d, 0xffffff, sway, 1);
+    }
+  };
+  {
+    const r = new Raw();
+    blades(r, 5, 0.24, 0.15, 0.03, 0.7);
+    out.tuft = r.done();
+  }
+  {
+    const r = new Raw();
+    blades(r, 4, 0.66, 0.11, 0.024, 1.5);
+    out.reed = r.done();
+  }
+  // Flowers: a handful of blossoms, each a small flat diamond held above the grass.
+  {
+    const r = new Raw();
+    const s = 0.038;
+    for (const [x, z, y] of [[0, 0, 0.12], [0.17, 0.07, 0.09], [-0.1, 0.16, 0.13], [-0.14, -0.12, 0.08], [0.09, -0.17, 0.1]]) {
+      r.v(x - s, y, z, 0xffffff, 0.3, 1).v(x, y, z + s, 0xffffff, 0.3, 1).v(x + s, y, z, 0xffffff, 0.3, 1);
+      r.v(x - s, y, z, 0xffffff, 0.3, 1).v(x + s, y, z, 0xffffff, 0.3, 1).v(x, y, z - s, 0xffffff, 0.3, 1);
+    }
+    out.flower = r.done();
+  }
+  // Pebbles: two low four-sided stones, lighter on two faces.
+  {
+    const r = new Raw();
+    const rock = (x: number, z: number, s: number, h: number): void => {
+      const c = [[-s, -s * 0.8], [s * 0.9, -s], [s, s * 0.85], [-s * 0.8, s]];
+      for (let i = 0; i < 4; i++) {
+        const a = c[i];
+        const b = c[(i + 1) % 4];
+        const col = i === 0 || i === 3 ? 0xa5a299 : 0x7c7a73;
+        r.v(x + a[0], 0, z + a[1], col, 0, 0).v(x + b[0], 0, z + b[1], col, 0, 0).v(x + s * 0.1, h, z, 0xb3b0a6, 0, 0);
+      }
+    };
+    rock(0, 0, 0.08, 0.075);
+    rock(0.18, 0.08, 0.05, 0.05);
+    out.pebble = r.done();
+  }
+  // Tree stump: what a felled tree leaves behind.
+  {
+    const r = new Raw();
+    const R = 0.12;
+    const H = 0.14;
+    for (let i = 0; i < 6; i++) {
+      const a0 = (i / 6) * Math.PI * 2;
+      const a1 = ((i + 1) / 6) * Math.PI * 2;
+      const x0 = Math.cos(a0) * R;
+      const z0 = Math.sin(a0) * R;
+      const x1 = Math.cos(a1) * R;
+      const z1 = Math.sin(a1) * R;
+      const side = i % 2 ? 0x5a3b22 : 0x4a2f1b;
+      r.v(x0 * 1.18, 0, z0 * 1.18, side, 0, 0).v(x1 * 1.18, 0, z1 * 1.18, side, 0, 0).v(x1, H, z1, side, 0, 0);
+      r.v(x0 * 1.18, 0, z0 * 1.18, side, 0, 0).v(x1, H, z1, side, 0, 0).v(x0, H, z0, side, 0, 0);
+      r.v(x0, H, z0, 0xb98d57, 0, 0).v(x1, H, z1, 0xb98d57, 0, 0).v(0, H, 0, 0xdcb984, 0, 0);
+    }
+    out.stump = r.done();
+  }
   return out;
 }
 
@@ -700,11 +907,29 @@ export interface Models {
   units: Record<string, UnitModel>;
   buildings: Record<string, BuildingModel>;
   props: Record<string, THREE.BufferGeometry>;
+  detail: Record<string, DetailTemplate>;
 }
 
 let cache: Models | null = null;
 
+/** A detail template as a geometry of its own, for what is instanced rather than merged (stumps). */
+function templateGeometry(t: DetailTemplate): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  const nor = new Float32Array(t.n * 3);
+  for (let i = 1; i < nor.length; i += 3) nor[i] = 1;
+  g.setAttribute('position', new THREE.BufferAttribute(t.pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(t.col, 3));
+  g.setAttribute('wind', new THREE.BufferAttribute(t.wind, 1));
+  return g;
+}
+
 export function getModels(): Models {
-  if (!cache) cache = { units: makeUnits(), buildings: makeBuildings(), props: makeProps() };
+  if (!cache) {
+    const detail = makeDetail();
+    const props = makeProps();
+    props.stump = templateGeometry(detail.stump);
+    cache = { units: makeUnits(), buildings: makeBuildings(), props, detail };
+  }
   return cache;
 }

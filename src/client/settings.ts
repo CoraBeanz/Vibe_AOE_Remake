@@ -20,12 +20,19 @@ export interface QualityProfile {
   antialias: boolean;
   /** Real shadow maps (heavier); otherwise cheap blob shadows are drawn. */
   shadows: boolean;
+  /** Ground detail (grass tufts, flowers, pebbles, tree stumps): 0 none, 1 normal, 2 denser. */
+  detail: 0 | 1 | 2;
+  /**
+   * Moving extras: cloud shadows, wind in trees and banners, water ripples, ground grain, distance haze,
+   * softer fog edges, chimney and damage smoke. 0 compiles them out, 1 turns them on, 2 allows more smoke.
+   */
+  fx: 0 | 1 | 2;
 }
 
 export const QUALITY: Record<Quality, QualityProfile> = {
-  low: { pixelRatio: 1, antialias: false, shadows: false },
-  medium: { pixelRatio: 1.5, antialias: true, shadows: false },
-  high: { pixelRatio: 2, antialias: true, shadows: true },
+  low: { pixelRatio: 1, antialias: false, shadows: false, detail: 0, fx: 0 },
+  medium: { pixelRatio: 1.5, antialias: true, shadows: false, detail: 1, fx: 1 },
+  high: { pixelRatio: 2, antialias: true, shadows: true, detail: 2, fx: 2 },
 };
 
 export const QUALITY_NAMES: Record<Quality, string> = { low: 'Low', medium: 'Medium', high: 'High' };

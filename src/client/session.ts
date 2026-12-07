@@ -3,7 +3,8 @@
 
 import {
   AGE_NAMES, BUILDINGS, canPlace, Command, Entity, FOOD, GameState, K_BUILDING, K_UNIT, PLAYER_COLORS, Player,
-  RT_NONE, SimEvent, statsOf, step, techCost, TECHS, TICK_RATE, UNITS, Vision, areEnemies, canAfford,
+  RT_NONE, SimEvent, STANCE_AGGRESSIVE, STANCE_DEFENSIVE, STANCE_HOLD, statsOf, step, techCost, TECHS, TICK_RATE,
+  UNITS, Vision, areEnemies, canAfford,
 } from '../sim';
 import type { Driver } from '../net/driver';
 import { Audio, getAudio } from './audio';
@@ -21,6 +22,22 @@ export interface SessionOptions {
   onExit: () => void;
 }
 
+/** The stance buttons of the command card: bottom row, keys Z X C. */
+const STANCE_BUTTONS: { s: number; slot: number; icon: string; title: string; desc: string }[] = [
+  {
+    s: STANCE_AGGRESSIVE, slot: 10, icon: 'stanceAggressive', title: 'Aggressive stance',
+    desc: 'The units go after every enemy they see. Units start out like this.',
+  },
+  {
+    s: STANCE_DEFENSIVE, slot: 11, icon: 'stanceDefensive', title: 'Defensive stance',
+    desc: 'The units fight what comes near, follow it a short way at most, then walk back to their post. Your orders still come first.',
+  },
+  {
+    s: STANCE_HOLD, slot: 12, icon: 'stanceHold', title: 'Hold position',
+    desc: 'The units stay where they stand and hit only what comes within reach or range. Your orders still come first.',
+  },
+];
+
 export class GameSession {
   readonly driver: Driver;
   readonly root: HTMLElement;
@@ -37,7 +54,7 @@ export class GameSession {
   placing: string | null = null;
   placeTile: { tx: number; ty: number; ok: boolean; why: string } | null = null;
   /** Waiting for a target click for this command, or null. */
-  targeting: 'attackMove' | null = null;
+  targeting: 'attackMove' | 'patrol' | null = null;
   /** Open build submenu: '' | 'eco' | 'mil'. */
   menu = '';
   /** Resource tile shown in the selection panel (left-clicked), or -1. */
@@ -677,9 +694,10 @@ export class GameSession {
     }
   }
 
-  /** Left click while a target is being chosen (attack-move). */
+  /** Left click (on the ground or the minimap) while a target is being chosen: attack-move or patrol. */
   confirmTarget(pick: PickResult, shift: boolean): void {
-    const ids = this.ownUnits().map((u) => u.id);
+    const units = this.ownUnits();
+    const ids = units.map((u) => u.id);
     if (ids.length && this.targeting === 'attackMove') {
       const e = pick.entity;
       if (e && areEnemies(this.state, this.localPlayer, e.owner) && !BUILDINGS[e.type]?.invulnerable) {
@@ -689,8 +707,17 @@ export class GameSession {
       }
       this.renderer.addMarker(pick.x, pick.y, 0xff5a4d);
       this.audio.play('order', 0.3);
+    } else if (this.targeting === 'patrol') {
+      // Villagers in the selection stay at their work: a patrol never ends by itself.
+      const pids = units.filter((u) => !UNITS[u.type].canGather).map((u) => u.id);
+      if (pids.length) {
+        this.send({ t: 'patrol', ids: pids, x: pick.x, y: pick.y, q: shift });
+        this.renderer.addMarker(pick.x, pick.y, 0x6fb7ff);
+        this.audio.play('order', 0.3);
+      }
     }
-    if (!shift) this.targeting = null;
+    // Shift keeps attack-move armed for the next waypoint; a patrol has no next waypoint.
+    if (!shift || this.targeting === 'patrol') this.targeting = null;
   }
 
   /** Right click: the context-sensitive "do the obvious thing" command. */
@@ -762,6 +789,28 @@ export class GameSession {
     if (ids.length) this.send({ t: 'stop', ids });
   }
 
+  /** The player's selected units that have a stance: everything armed except villagers. */
+  private stanceUnits(): Entity[] {
+    return this.ownUnits().filter((u) => !UNITS[u.type].canGather && UNITS[u.type].atk > 0);
+  }
+
+  /** The stance (STANCE_*) every military unit in the selection shares, or -1: none selected, or they differ. */
+  selectionStance(): number {
+    const units = this.stanceUnits();
+    if (units.length === 0) return -1;
+    const stance = units[0].stance;
+    for (const u of units) if (u.stance !== stance) return -1;
+    return stance;
+  }
+
+  /** Set the stance (STANCE_*) of the military units in the selection. */
+  setStance(stance: number): void {
+    const ids = this.stanceUnits().map((u) => u.id);
+    if (!ids.length) return;
+    this.send({ t: 'stance', ids, s: stance });
+    this.audio.play('click', 0.3);
+  }
+
   deleteSelected(): void {
     const ids = this.selected().filter((e) => e.owner === this.localPlayer).map((e) => e.id);
     // Deleting is destructive: one entity per key press.
@@ -813,6 +862,16 @@ export class GameSession {
           active: this.targeting === 'attackMove',
           action: () => { this.targeting = 'attackMove'; this.placing = null; },
         });
+        out.push({
+          slot: 7, icon: 'patrol', title: 'Patrol', desc: 'Left-click a spot: the units go to and fro between here and there, fighting what they meet, until you give them another order.', enabled: true,
+          active: this.targeting === 'patrol',
+          action: () => { this.targeting = 'patrol'; this.placing = null; },
+        });
+        // The stance in force is the lit button; none is lit when the selected units differ.
+        const stance = this.selectionStance();
+        for (const b of STANCE_BUTTONS) {
+          out.push({ slot: b.slot, icon: b.icon, title: b.title, desc: b.desc, enabled: true, active: stance === b.s, action: () => this.setStance(b.s) });
+        }
       }
       out.push({ slot: 6, icon: 'stop', title: 'Stop', desc: 'Drop everything and stand still.', enabled: true, action: () => this.stopSelected() });
       return out;

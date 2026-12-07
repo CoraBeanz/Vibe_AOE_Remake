@@ -5,10 +5,10 @@
 
 import {
   ACT_ATTACK, ACT_BUILD, ACT_GATHER, ACT_MOVE, AGE_NAMES, AI_NAMES, BUILDINGS, Entity, FACTIONS, K_BUILDING, K_UNIT, PLAYER_COLORS, Player,
-  RES_NAMES, RT_BERRY, RT_GOLD, RT_STONE, RT_TREE, statsOf, TECHS, techTime, UNITS, maxHpOf,
+  RES_NAMES, RT_BERRY, RT_GOLD, RT_STONE, RT_TREE, STANCE_AGGRESSIVE, statsOf, TECHS, techTime, UNITS, maxHpOf,
 } from '../sim';
 import type { CmdButton, GameResult } from './cmd';
-import { SLOT_KEYS } from './cmd';
+import { SLOT_KEYS, STANCE_NAMES } from './cmd';
 import { clock, cssColor, el, esc, GLYPH, setClass, setText } from './dom';
 import { getIcon, iconColor, iconCss, initIcons } from './icons';
 import { howToContent, settingsForm } from './menu';
@@ -431,13 +431,19 @@ export class Hud {
         const b = state.rt.byId.get(o.id);
         t = b && b.built ? 'Repairing' : 'Building';
       } else if (o.t === 'attack') t = 'Attacking';
-      else if (o.t === 'move') t = o.am ? 'Attack-moving' : 'Moving';
+      else if (o.t === 'move') {
+        // (A defensive unit on the way back to the point it guards: see endAttack() in src/sim/units.ts.)
+        const back = e.gx >= 0 && o.am === true && o.x === e.gx && o.y === e.gy;
+        t = back ? 'Returning to its post' : o.am ? 'Attack-moving' : 'Moving';
+      } else if (o.t === 'patrol') t = 'Patrolling';
     } else if (e.act === ACT_ATTACK) t = 'Fighting';
     else if (e.act === ACT_MOVE) t = 'Moving';
     else if (e.act === ACT_GATHER) t = 'Gathering';
     else if (e.act === ACT_BUILD) t = 'Building';
     if (e.carry > 0 && UNITS[e.type].canGather) t += ` · carrying ${Math.floor(e.carry)} ${RES_NAMES[e.carryT].toLowerCase()}`;
     if (e.queue.length > 0) t += ` · ${e.queue.length} queued`;
+    // A unit that will not chase says why.
+    if (e.stance !== STANCE_AGGRESSIVE) t += ` · ${STANCE_NAMES[e.stance] ?? ''}`;
     return t;
   }
 
@@ -526,7 +532,9 @@ export class Hud {
 
   private multi(ents: Entity[]): string {
     const state = this.s.state;
-    let html = `<div class="sel-multi"><div class="sel-count">${ents.length} selected</div><div class="sel-grid">`;
+    const stance = this.s.selectionStance();
+    const note = stance > STANCE_AGGRESSIVE ? ` · ${STANCE_NAMES[stance]}` : '';
+    let html = `<div class="sel-multi"><div class="sel-count">${ents.length} selected${note}</div><div class="sel-grid">`;
     if (ents.length <= GROUP_ABOVE) {
       for (const e of ents) {
         const max = e.k === K_UNIT ? maxHpOf(state, e) : statsOf(state, e).hp;

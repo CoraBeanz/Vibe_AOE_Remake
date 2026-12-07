@@ -83,7 +83,24 @@ export type Order =
   | { t: 'attack'; id: number; auto?: boolean }
   | { t: 'gather'; tile: number; res: number }
   | { t: 'farm'; id: number }
-  | { t: 'build'; id: number };
+  | { t: 'build'; id: number }
+  /**
+   * Attack-move to (x,y), then back to (bx,by), and so on until another order
+   * replaces this one. (bx,by) is where the unit stood when the order began;
+   * bx < 0 until then.
+   */
+  | { t: 'patrol'; x: number; y: number; bx: number; by: number };
+
+/**
+ * Stances: how far a military unit goes after enemies it picks itself (idle,
+ * on an attack-move, on patrol). An order from the player always wins.
+ * Aggressive is the default: chase whatever comes into sight.
+ */
+export const STANCE_AGGRESSIVE = 0;
+/** Fight what can be fought without going far from the guarded point, then walk back to it. */
+export const STANCE_DEFENSIVE = 1;
+/** Hold position: hit what comes within reach or range, never take a step after anything. */
+export const STANCE_HOLD = 2;
 
 export interface ProdItem {
   /** Unit key being trained, or */
@@ -160,6 +177,17 @@ export interface Entity {
   /** Where an auto-acquired chase started (leash). */
   ox: number;
   oy: number;
+  /** STANCE_*. Villagers have none (it stays 0 and is never read). */
+  stance: number;
+  /**
+   * Defensive stance: the point the unit's leash is measured from and that it
+   * walks back to after a fight of its own choosing: where it came to rest
+   * after the player's last order, or where it left its route (an attack-move
+   * or a patrol) for an enemy. gx < 0 = none. While it is set, what the unit
+   * is doing (a chase, the walk back) is its own doing, not an order.
+   */
+  gx: number;
+  gy: number;
 
   // ---- building ----
   tx: number;
@@ -459,6 +487,7 @@ function blankEntity(id: number, k: number, type: string, owner: number, x: numb
     id, k, type, owner, x, y, px: x, py: y, vx: 0, vy: 0, hp: 1, dead: false, hitT: -1000,
     dx: 0, dy: 1, order: null, queue: [], path: null, pi: 0, pw: false, pwT: 0, goalT: -1, cd: 0, wind: 0,
     carry: 0, carryT: 0, gacc: 0, ph: 0, drop: 0, act: 0, kills: 0, rank: 0, stuck: 0, fail: 0, scan: 0, ox: 0, oy: 0,
+    stance: 0, gx: -1, gy: -1,
     tx: 0, ty: 0, size: 0, built: false, solid: false, bp: 0, q: [], rx: -1, ry: -1, rTile: -1, rId: 0, nb: 0, nbp: 0,
     wk: 0,
     stall: false, tgt: 0, cap: 0, capBy: -1,

@@ -50,6 +50,39 @@ export class Pool {
     this.n++;
   }
 
+  /**
+   * Fast path for the most common instance: scaled, turned about the vertical (pass its cosine and sine) and
+   * placed. Writes the matrix straight into the buffer; r, g, b are linear and used only by tinted pools.
+   */
+  addYS(x: number, y: number, z: number, sx: number, sy: number, sz: number, cos: number, sin: number, r: number, g: number, b: number): void {
+    if (this.n >= this.cap) this.grow();
+    const a = this.mesh.instanceMatrix.array as Float32Array;
+    const o = this.n * 16;
+    a[o] = cos * sx;
+    a[o + 1] = 0;
+    a[o + 2] = -sin * sx;
+    a[o + 3] = 0;
+    a[o + 4] = 0;
+    a[o + 5] = sy;
+    a[o + 6] = 0;
+    a[o + 7] = 0;
+    a[o + 8] = sin * sz;
+    a[o + 9] = 0;
+    a[o + 10] = cos * sz;
+    a[o + 11] = 0;
+    a[o + 12] = x;
+    a[o + 13] = y;
+    a[o + 14] = z;
+    a[o + 15] = 1;
+    if (this.tint) {
+      const c = this.mesh.instanceColor!.array as Float32Array;
+      c[this.n * 3] = r;
+      c[this.n * 3 + 1] = g;
+      c[this.n * 3 + 2] = b;
+    }
+    this.n++;
+  }
+
   end(): void {
     this.mesh.count = this.n;
     this.mesh.visible = this.n > 0;

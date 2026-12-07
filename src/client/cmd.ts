@@ -25,5 +25,8 @@ export interface CmdButton {
 /** Hotkey letter of each slot: the grid mirrors the left side of the keyboard. */
 export const SLOT_KEYS = 'QWERTASDFGZXCVB';
 
+/** What the stances are called in running text (STANCE_* in src/sim/state.ts as index). */
+export const STANCE_NAMES = ['aggressive', 'defensive', 'holding position'];
+
 /** How the match ended for the person at this screen. */
 export type GameResult = 'win' | 'lose' | 'draw' | 'over';

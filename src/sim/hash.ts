@@ -74,7 +74,7 @@ function plainHash(v: unknown): number {
   return x;
 }
 
-const ORDER_CODE: Record<string, number> = { move: 1, attack: 2, gather: 3, farm: 4, build: 5 };
+const ORDER_CODE: Record<string, number> = { move: 1, attack: 2, gather: 3, farm: 4, build: 5, patrol: 6 };
 
 /** 32-bit FNV-1a style fold over the whole gameplay state. */
 export function hashState(state: GameState): number {
@@ -101,6 +101,7 @@ export function hashState(state: GameState): number {
       case 'gather': mix(o.tile); mix(o.res); break;
       case 'farm': mix(o.id); break;
       case 'build': mix(o.id); break;
+      case 'patrol': mixF(o.x); mixF(o.y); mixF(o.bx); mixF(o.by); break;
     }
   };
 
@@ -160,6 +161,9 @@ export function hashState(state: GameState): number {
       mix(e.scan);
       mixF(e.ox);
       mixF(e.oy);
+      mix(e.stance);
+      mixF(e.gx);
+      mixF(e.gy);
       mix(e.act);
       mix(e.goalT);
       mix(e.pw ? e.pwT + 1 : 0);

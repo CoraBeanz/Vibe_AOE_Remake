@@ -516,6 +516,8 @@ const HOTKEYS: [string, string][] = [
   ['Q W E R T / A S D F G / Z X C V B', 'The command card buttons, laid out like the keyboard'],
   ['A, then left click', 'Attack-move: fight everything on the way'],
   ['S', 'Stop'],
+  ['D, then left click', 'Patrol: to and fro between here and there, fighting what comes near, until the next order'],
+  ['Z / X / C', 'Stance of the selected soldiers: aggressive (chase what they see) / defensive (a short way, then back to their post) / hold position (never leave the spot)'],
   ['Ctrl+1…9', 'Save the selection as a group (Shift+1…9 adds to it)'],
   ['1…9', 'Recall a group (press twice to jump to it)'],
   ['.', 'Next idle villager (Shift+. selects all idle villagers)'],
@@ -589,6 +591,7 @@ export function howToContent(): HTMLElement {
       el('li', null, 'Rams flatten buildings and shrug off arrows. Catapults hit an area: spread out.'),
       el('li', null, 'Units that score kills earn ranks: each rank adds attack and health.'),
     ]),
+    'Soldiers run after every enemy they see, which is how armies get lured under towers. A stance stops that: Defensive lets them follow an enemy a short way and then walk back to their post, Hold position keeps them on the spot, hitting only what comes within reach. Patrol sends them to and fro between two points. An order from you always comes first.',
   );
   section(
     basics,
