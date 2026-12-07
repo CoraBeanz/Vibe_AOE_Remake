@@ -31,9 +31,10 @@ How much machine it needs. These were measured on the image built from this repo
 |---|---|---|
 | Idle | about 20 MB | none |
 | One 8-player match | about 50 MB | 1 to 3% of one core |
-| Four 8-player matches at once, bots at Hard | see the note below | see the note below |
+| One 8-seat match with seven Hard bots, 24 game-minutes in | about 110 MB | 4 to 5% of one core |
+| Three such matches at once, 20 game-minutes in | 115 to 135 MB | 5 to 12% of one core |
 
-<!-- LOAD-NUMBERS -->
+So the smallest plan carries several full matches at once with room to spare.
 
 The repository already contains what a host needs: `Dockerfile` (how to build and run the server), `render.yaml` (Option A) and `fly.toml` (Option B).
 
