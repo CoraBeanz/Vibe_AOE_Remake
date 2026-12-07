@@ -75,6 +75,7 @@ export interface Conn {
   /** Rate limiters. */
   readonly cmds: Bucket;
   readonly chats: Bucket;
+  readonly signals: Bucket;
   readonly lobby: Bucket;
   readonly views: Bucket;
   send(msg: ServerMsg): void;
@@ -133,6 +134,9 @@ export interface Game {
   /** Wall-clock cost of the most recent step, for /api/info and tuning. */
   lastStepMs: number;
   maxStepMs: number;
+  /** Totals since the match began: time spent stepping and bytes of tick frames sent to one client. */
+  stepMsSum: number;
+  tickBytes: number;
 }
 
 export interface Hub {
@@ -465,6 +469,22 @@ export class Room {
         return;
       }
 
+      case 'signal': {
+        // A map signal travels like allied chat: to the sender's team only, and never into the simulation.
+        const g = this.game;
+        const p = g ? g.playerOf.get(m.id) : undefined;
+        if (!g || p === undefined) return; // no match, or a spectator: nobody to point for
+        if (!conn.signals.take()) return; // too many: dropped, the sender simply sees no ring
+        const team = g.state.players[p].team;
+        const x = Math.min(g.state.map.w, Math.max(0, msg.x));
+        const y = Math.min(g.state.map.h, Math.max(0, msg.y));
+        this.broadcast({ t: 'signal', p, x, y }, (o) => {
+          const op = g.playerOf.get(o.id);
+          return op !== undefined && g.state.players[op].team === team;
+        });
+        return;
+      }
+
       case 'cmd': {
         const g = this.game;
         if (!g || g.overAt || g.paused || !m.inGame) return;
@@ -753,6 +773,8 @@ export class Room {
       snap: null,
       lastStepMs: 0,
       maxStepMs: 0,
+      stepMsSum: 0,
+      tickBytes: 0,
     };
     const bots = players.filter((p) => p.ai > 0).length;
     this.hub.log.info(
@@ -855,10 +877,12 @@ export class Room {
     step(g.state, cmds);
     g.lastStepMs = performance.now() - t0;
     if (g.lastStepMs > g.maxStepMs) g.maxStepMs = g.lastStepMs;
+    g.stepMsSum += g.lastStepMs;
     const n = g.state.tick;
     const data = JSON.stringify(
       cmds.length > 0 ? { t: 'tick', n, c: cmds.map((pc) => [pc.p, pc.c]) } : { t: 'tick', n },
     );
+    g.tickBytes += data.length;
     for (const m of this.members.values()) if (m.inGame && m.conn) m.conn.sendRaw(data);
     if (n % HASH_EVERY === 0) {
       g.hashes.set(n, hashState(g.state));

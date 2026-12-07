@@ -59,6 +59,7 @@ export class GameSession {
   private lastMini = 0;
   private opts: SessionOptions;
   private lastAlert: { x: number; y: number } | null = null;
+  private lastSignal = 0;
   private lastAttackAlert = -1000;
   private idleCycle = 0;
   private fpsAcc = 0;
@@ -90,6 +91,7 @@ export class GameSession {
     window.addEventListener('resize', this.onResize);
     this.offSettings = onSettings((s) => this.renderer.setQuality(QUALITY[s.quality]));
     if (driver.chat) driver.onChat = (from, text, color) => this.hud.chatLine(from, text, color);
+    if (driver.signal) driver.onSignal = (pid, x, y) => this.showSignal(pid, x, y);
     this.updateVision(true);
     this.renderer.fow.update(this.vision, 1);
     // Joining a match that is already decided (late spectator, reconnect).
@@ -118,6 +120,10 @@ export class GameSession {
   };
 
   start(): void {
+    // First evening with friends: nobody has read the manual.
+    if (!this.driver.local && this.driver.chat) {
+      this.hud.alert(this.localPlayer >= 0 ? 'Enter: chat  ·  Shift+Enter: allies only  ·  Alt+click: signal allies  ·  hold Tab: players' : 'Enter: chat  ·  hold Tab: players', 'info');
+    }
     this.lastFrame = performance.now();
     this.raf = requestAnimationFrame(this.frame);
   }
@@ -129,6 +135,7 @@ export class GameSession {
     window.removeEventListener('resize', this.onResize);
     this.offSettings();
     if (this.driver.onChat) this.driver.onChat = undefined;
+    if (this.driver.onSignal) this.driver.onSignal = undefined;
     this.input.dispose();
     this.minimap.dispose();
     this.hud.dispose();
@@ -282,14 +289,26 @@ export class GameSession {
           this.audio.play('deny', 0.4);
         }
         break;
-      case 'waystone':
+      case 'waystone': {
+        // Only what matters to this player's team: with eight players, every claim on the map would flood the screen.
+        const teams = state.rt.teams;
+        const spectating = me < 0;
         if (ev.owner >= 0) {
           const p = state.players[ev.owner];
-          this.hud.alert(ev.owner === me ? 'You claimed a Waystone.' : `${p.name} claimed a Waystone.`, ev.owner === me ? 'good' : 'info');
+          if (ev.owner === me) this.hud.alert('You claimed a Waystone.', 'good');
+          else if (spectating || teams[ev.owner] === this.team) this.hud.alert(`${p.name} claimed a Waystone.`, 'info');
         } else if (ev.prev === me) {
           this.hud.alert('You lost a Waystone!', 'bad');
+          const w = state.rt.byId.get(ev.id);
+          if (w) {
+            this.lastAlert = { x: w.x, y: w.y };
+            this.minimap.ping(w.x, w.y);
+          }
+        } else if (ev.prev >= 0 && teams[ev.prev] === this.team && !state.players[ev.prev].defeated) {
+          this.hud.alert(`${state.players[ev.prev].name} lost a Waystone.`, 'info');
         }
         break;
+      }
       case 'rank':
         break;
       case 'defeat':
@@ -490,6 +509,31 @@ export class GameSession {
     this.renderer.rig.tz = y / ents.length;
   }
 
+  /** Alt+click (or N): point at a place for the team. In a network game it travels like allied chat. */
+  sendSignal(x: number, y: number): void {
+    if (!this.player) return;
+    const now = performance.now();
+    if (now - this.lastSignal < 350) return; // a double click is one signal
+    this.lastSignal = now;
+    if (this.driver.signal) this.driver.signal(x, y);
+    else this.showSignal(this.localPlayer, x, y); // local game: nobody to tell, but the control can be tried
+  }
+
+  /** A signal from our team, our own included: rings on the ground and the minimap, a sound, and Space goes there. */
+  private showSignal(pid: number, x: number, y: number): void {
+    const from = this.state.players[pid];
+    if (!from) return;
+    x = Math.min(this.state.map.w, Math.max(0, x));
+    y = Math.min(this.state.map.h, Math.max(0, y));
+    this.renderer.addMarker(x, y, PLAYER_COLORS[from.color], 6);
+    this.minimap.ping(x, y, from.color);
+    this.audio.play('signal', 0.6);
+    if (pid !== this.localPlayer) {
+      this.lastAlert = { x, y };
+      this.hud.alert(`${from.name} signals the map. Space to look.`, 'info');
+    }
+  }
+
   jumpToAlert(): void {
     if (this.lastAlert) {
       this.renderer.rig.tx = this.lastAlert.x;
@@ -540,6 +584,11 @@ export class GameSession {
 
   send(c: Command): void {
     if (this.result || this.localPlayer < 0) return;
+    // The server ignores orders while a network match is paused: say so instead of failing silently.
+    if (!this.driver.local && this.driver.paused) {
+      this.hud.alert('The match is paused. Press P to resume.', 'info');
+      return;
+    }
     this.driver.send(c);
   }
 
@@ -552,7 +601,16 @@ export class GameSession {
     this.hud.update();
   }
 
+  /** True once the local player has asked to resign (the result screen words it differently). */
+  resigned = false;
+
   resign(): void {
+    if (this.result || this.localPlayer < 0) return;
+    if (!this.driver.local && this.driver.paused) {
+      this.hud.alert('The match is paused. Press P to resume, then resign.', 'info');
+      return;
+    }
+    this.resigned = true;
     this.send({ t: 'resign' });
   }
 

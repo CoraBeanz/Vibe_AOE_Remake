@@ -4,7 +4,7 @@
 // second; every write is diffed so an idle HUD costs nothing.
 
 import {
-  ACT_ATTACK, ACT_BUILD, ACT_GATHER, ACT_MOVE, AGE_NAMES, BUILDINGS, Entity, K_BUILDING, K_UNIT, PLAYER_COLORS, Player,
+  ACT_ATTACK, ACT_BUILD, ACT_GATHER, ACT_MOVE, AGE_NAMES, AI_NAMES, BUILDINGS, Entity, FACTIONS, K_BUILDING, K_UNIT, PLAYER_COLORS, Player,
   RES_NAMES, RT_BERRY, RT_GOLD, RT_STONE, RT_TREE, statsOf, TECHS, techTime, UNITS, maxHpOf,
 } from '../sim';
 import type { CmdButton, GameResult } from './cmd';
@@ -74,6 +74,7 @@ export class Hud {
   private tipSig = '';
   private bannerSig = '';
   private pausedByMenu = false;
+  private perfSig = '';
   private timers: number[] = [];
   private disposed = false;
 
@@ -169,6 +170,46 @@ export class Hud {
     this.banner = el('div', 'banner');
     this.banner.hidden = true;
     this.root.appendChild(this.banner);
+    this.playersEl = el('div', 'players hud-panel');
+    this.playersEl.hidden = true;
+    this.root.appendChild(this.playersEl);
+  }
+
+  // ---- who is who (hold Tab) ------------------------------------------------
+
+  private playersEl!: HTMLDivElement;
+  private playersSig = '';
+
+  /** Show or hide the list of players: teams, colours, factions, ages. */
+  showPlayers(on: boolean): void {
+    if (this.disposed || on === !this.playersEl.hidden) return;
+    this.playersEl.hidden = !on;
+    if (on) this.renderPlayers();
+  }
+
+  private renderPlayers(): void {
+    const s = this.s;
+    const state = s.state;
+    const myTeam = s.team;
+    const teams = [...new Set(state.players.map((p) => p.team))].sort((a, b) => (a === myTeam ? -1 : b === myTeam ? 1 : a - b));
+    let html = '<div class="players-title">Players</div>';
+    for (const t of teams) {
+      html += `<div class="players-team">${t === myTeam ? 'Your team' : `Team ${t + 1}`}</div>`;
+      for (const p of state.players) {
+        if (p.team !== t) continue;
+        // Skirmish bots already carry their level in the name.
+        const tag = p.id === s.localPlayer ? 'you' : p.ai > 0 ? (p.name.includes(`(${AI_NAMES[p.ai]})`) ? 'bot' : `${AI_NAMES[p.ai]} bot`) : '';
+        html += `<div class="players-row${p.defeated ? ' out' : ''}${p.id === s.localPlayer ? ' me' : ''}">`
+          + `<i class="swatch" style="background:${cssColor(PLAYER_COLORS[p.color])}"></i>`
+          + `<span class="players-name">${esc(p.name)}${tag ? ` <span class="muted">${tag}</span>` : ''}</span>`
+          + `<span class="muted">${esc(FACTIONS[p.faction]?.name ?? '')}</span>`
+          + `<span class="players-age" title="${AGE_NAMES[p.age]}">${p.defeated ? 'out' : ROMAN[p.age]}</span></div>`;
+      }
+    }
+    if (html !== this.playersSig) {
+      this.playersSig = html;
+      this.playersEl.innerHTML = html;
+    }
   }
 
   private buildBottom(): void {
@@ -259,6 +300,7 @@ export class Hud {
 
   update(): void {
     if (this.disposed) return;
+    if (!this.playersEl.hidden) this.renderPlayers();
     this.updateTop();
     this.updateSelection();
     this.updateCommands();
@@ -273,7 +315,13 @@ export class Hud {
     const p = s.viewPlayer();
     setText(this.clockEl, clock(s.gameSeconds()));
     const ping = s.driver.ping ? s.driver.ping() : -1;
-    setText(this.perfEl, ping >= 0 ? `${s.fps} fps · ${Math.round(ping)} ms` : `${s.fps} fps`);
+    // Frame rate (hidden on narrow windows) and, in a network game, the round trip to the server.
+    const perfSig = `${s.fps}|${ping >= 0 ? Math.round(ping) : ''}`;
+    if (perfSig !== this.perfSig) {
+      this.perfSig = perfSig;
+      this.perfEl.innerHTML = `<span class="perf-fps">${s.fps} fps</span>`
+        + (ping >= 0 ? `<span class="perf-fps"> · </span><span class="perf-ping${ping > 180 ? ' slow' : ''}" title="Round trip to the game server">${Math.round(ping)} ms</span>` : '');
+    }
 
     // Spectator: one chip per player.
     if (s.localPlayer < 0) {
@@ -625,15 +673,27 @@ export class Hud {
     let text = '';
     let cls = '';
     if (status) { text = status; cls = 'net'; } else if (d.paused && !this.menuOpen && !this.endOverlay) {
-      text = d.local ? 'Paused. Press P to resume.' : 'Paused';
+      if (d.local) text = 'Paused. Press P to resume.';
+      else {
+        const by = d.pausedBy ? ` by ${d.pausedBy}` : '';
+        text = this.s.localPlayer >= 0 ? `Paused${by}. Anyone can press P to resume.` : `Paused${by}.`;
+      }
       cls = 'paused';
     }
+    // Nothing will mend by waiting (room gone, link closed): offer the way out on the banner itself.
+    const stuck = status !== '' && !!d.stuck && !this.endOverlay;
+    if (stuck) cls += ' stuck';
     const sig = `${cls}|${text}`;
     if (sig === this.bannerSig) return;
     this.bannerSig = sig;
     this.banner.hidden = text === '';
     this.banner.className = `banner ${cls}`;
     this.banner.textContent = text;
+    if (stuck) {
+      const out = el('button', 'btn primary banner-exit', 'Back to the lobby', { type: 'button' });
+      out.addEventListener('click', () => this.s.exit());
+      this.banner.appendChild(out);
+    }
   }
 
   /** Show a short message in the middle of the screen. */
@@ -791,7 +851,7 @@ export class Hud {
       const names = state.players.filter((p) => p.team === state.winner).map((p) => p.name);
       sub = `${names.join(', ')} ${names.length > 1 ? 'win' : 'wins'} the match.`;
     } else if (state.winner === -2) sub = 'Nobody is left standing.';
-    else if (res === 'lose') sub = 'Your last building has fallen.';
+    else if (res === 'lose') sub = s.resigned ? 'You resigned. Your team fights on without you.' : 'Your last building has fallen.';
     const rows = state.players.map((p) => {
       const won = state.winner >= 0 && p.team === state.winner;
       const gathered = Math.round(p.score.gathered.reduce((a, b) => a + b, 0));

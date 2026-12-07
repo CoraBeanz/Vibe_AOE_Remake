@@ -227,6 +227,19 @@ describe('protocol validation', () => {
     expect(parseClientMsg(`{"t":"create","v":${PROTOCOL_VERSION},"name":"  Dana\\n\\u202e  "}`)).toMatchObject({ name: 'Dana' });
     expect(parseClientMsg('{"t":"join","v":1,"name":"A","room":" bc-dfg "}')).toMatchObject({ room: 'BCDFG' });
   });
+
+  it('accepts a map signal only with two finite coordinates', () => {
+    expect(parseClientMsg('{"t":"signal","x":12.5,"y":40,"extra":"dropped"}')).toEqual({ t: 'signal', x: 12.5, y: 40 });
+    const bad = [
+      '{"t":"signal"}',
+      '{"t":"signal","x":12}',
+      '{"t":"signal","x":"12","y":40}',
+      '{"t":"signal","x":null,"y":40}',
+      '{"t":"signal","x":1e9,"y":40}',
+      '{"t":"signal","x":[1],"y":{}}',
+    ];
+    for (const raw of bad) expect(parseClientMsg(raw)).toBeNull();
+  });
 });
 
 describe('rooms and matches', () => {
@@ -992,5 +1005,111 @@ describe('http', () => {
     fresh.send(JSON.stringify({ t: 'create', v: PROTOCOL_VERSION, name: 'New tab', build: 'index-abc123.js' }));
     await until(() => got.some((s) => s.includes('"welcome"')), 'the current build to be welcomed');
     fresh.close();
+  });
+});
+
+describe('map signals', () => {
+  let server: GameServer;
+
+  beforeAll(async () => {
+    server = await startServer({ port: 0, quiet: true, tuning: FAST });
+  });
+
+  afterAll(async () => {
+    await shutdown(server);
+  });
+
+  it("carries a signal to the sender's team only, clamped to the map and rate-limited", async () => {
+    const a = peer(server);
+    a.client.create('Avery');
+    await until(() => a.client.state === 'open', 'A to be welcomed');
+    const code = a.room.code;
+    const b = peer(server);
+    b.client.join(code, 'Blake');
+    await until(() => b.client.state === 'open', 'B to be welcomed');
+    const c = peer(server);
+    c.client.join(code, 'Casey');
+    await until(() => c.client.state === 'open', 'C to be welcomed');
+
+    // Avery and Casey against Blake; every other seat is closed.
+    const seatOf = (name: string) => a.room.seats.findIndex((x) => x.name === name);
+    await until(() => seatOf('Casey') >= 0 && seatOf('Blake') >= 0, 'everyone to be seated');
+    const teamOf = (name: string) => a.room.seats[seatOf(name)].team;
+    if (teamOf('Blake') === teamOf('Avery')) b.client.send({ t: 'set', seat: seatOf('Blake'), k: 'team', v: teamOf('Avery') === 1 ? 2 : 1 });
+    await until(() => teamOf('Blake') !== teamOf('Avery'), 'B to face A');
+    if (teamOf('Casey') !== teamOf('Avery')) c.client.send({ t: 'set', seat: seatOf('Casey'), k: 'team', v: teamOf('Avery') });
+    await until(() => teamOf('Casey') === teamOf('Avery'), 'C to join A');
+    a.room.seats.forEach((x, i) => {
+      if (x.kind === 'open') a.client.send({ t: 'seat', seat: i, kind: 'closed' });
+    });
+    await until(() => a.room.seats.every((x) => x.kind !== 'open'), 'the empty seats to close');
+    b.client.send({ t: 'ready', on: true });
+    c.client.send({ t: 'ready', on: true });
+    await until(() => a.room.seats[seatOf('Blake')].ready && a.room.seats[seatOf('Casey')].ready, 'B and C ready');
+    a.client.send({ t: 'start' });
+    await until(() => a.driver !== null && b.driver !== null && c.driver !== null, 'everyone to get the match');
+    const g = server.rooms.get(code)!.game!;
+    const me = a.d.localPlayer;
+    expect(g.state.players[me].team).toBe(g.state.players[c.d.localPlayer].team);
+    expect(g.state.players[me].team).not.toBe(g.state.players[b.d.localPlayer].team);
+
+    const got = new Map<Peer, [number, number, number][]>();
+    const listen = (p: Peer) => {
+      const list: [number, number, number][] = [];
+      got.set(p, list);
+      p.d.onSignal = (pid, x, y) => list.push([pid, x, y]);
+      return list;
+    };
+    const ga = listen(a);
+    const gb = listen(b);
+    const gc = listen(c);
+    // A public chat line sent after a signal arrives after anything the signal caused, on every socket.
+    const flush = async (from: Peer, text: string) => {
+      from.client.send({ t: 'chat', text });
+      await until(() => [a, b, c].every((p) => p.gameChat.some((l) => l.includes(text))), `"${text}" to reach everyone`);
+    };
+
+    a.d.signal(30.5, 41.25);
+    await flush(a, 'one signal sent');
+    expect(ga).toEqual([[me, 30.5, 41.25]]); // the sender sees it too: that is its confirmation
+    expect(gc).toEqual([[me, 30.5, 41.25]]);
+    expect(gb).toEqual([]); // the enemy is told nothing
+
+    // Coordinates off the map are clamped to it.
+    const { w, h } = g.state.map;
+    c.d.signal(-50, 99999);
+    await flush(c, 'clamped signal sent');
+    expect(ga[1]).toEqual([c.d.localPlayer, 0, h]);
+    expect(gc[1]).toEqual([c.d.localPlayer, 0, h]);
+    expect(w).toBeGreaterThan(0);
+    expect(gb).toEqual([]);
+
+    // A flood is cut down to the bucket's size.
+    ga.length = 0;
+    gc.length = 0;
+    for (let i = 0; i < 30; i++) a.d.signal(10 + i, 12);
+    await flush(a, 'flood sent');
+    expect(gc.length).toBeGreaterThan(0);
+    expect(gc.length).toBeLessThanOrEqual(5);
+    expect(ga.length).toBe(gc.length);
+    expect(gb).toEqual([]);
+
+    // A spectator has no team to point for.
+    const d = peer(server);
+    d.client.join(code, 'Devon');
+    await until(() => d.driver !== null, 'D to get the match');
+    expect(d.d.localPlayer).toBe(-1);
+    const gd = listen(d);
+    const before = gc.length;
+    d.d.signal(5, 5); // the driver sends nothing for a spectator
+    d.client.send({ t: 'signal', x: 5, y: 5 }); // and the server ignores it anyway
+    d.client.send({ t: 'chat', text: 'spectator done' });
+    await until(() => a.gameChat.some((l) => l.includes('spectator done')) && c.gameChat.some((l) => l.includes('spectator done')), "the spectator's line");
+    expect(gc.length).toBe(before);
+    expect(gd).toEqual([]);
+    expect(gb).toEqual([]);
+    // Signals never touch the simulation.
+    expect(g.state.rt.errors).toBe(0);
+    await expectInSync(server, code, a, [a, b, c, d]);
   });
 });

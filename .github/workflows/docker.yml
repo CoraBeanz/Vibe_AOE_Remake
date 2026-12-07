@@ -1,0 +1,101 @@
+name: Docker image
+
+# Builds the server image the way the hosts do (see docs/HOSTING.md) and checks
+# that the container serves the game and stops cleanly. It runs only when a
+# file that can break the image changes, so other pull requests are not slowed
+# down. Render deploys main only after every check on a commit has passed, so
+# a failure here also holds back the deploy.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - package.json
+      - package-lock.json
+      - vite.config.ts
+      - index.html
+      - server/**
+      - .github/workflows/docker.yml
+  pull_request:
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - package.json
+      - package-lock.json
+      - vite.config.ts
+      - index.html
+      - server/**
+      - .github/workflows/docker.yml
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the image
+        run: docker build -t hearthmarch:ci .
+
+      - name: The image holds only the built game and does not run as root
+        run: |
+          set -eu
+          uid=$(docker run --rm --entrypoint id hearthmarch:ci -u)
+          files=$(docker run --rm --entrypoint sh hearthmarch:ci -c 'ls -A /app | sort | tr "\n" " "')
+          echo "runs as uid ${uid}; /app holds: ${files}"
+          test "$uid" != "0"
+          test "$files" = "dist package.json "
+
+      - name: Start the container
+        run: docker run -d --name hearthmarch -p 8787:8787 hearthmarch:ci
+
+      - name: Wait for /healthz
+        run: |
+          for i in $(seq 1 30); do
+            if [ "$(curl -fsS -m 2 http://localhost:8787/healthz 2>/dev/null)" = "ok" ]; then
+              echo "healthy after about ${i} s"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "the server never answered /healthz"
+          exit 1
+
+      - name: The page, its script, the info endpoint and the WebSocket endpoint answer
+        run: |
+          set -eu
+          page=$(curl -fsS -m 5 http://localhost:8787/)
+          grep -q 'id="app"' <<<"$page"
+          script=$(grep -o '/assets/[^"]*\.js' <<<"$page" | head -n 1)
+          echo "page script: ${script}"
+          test -n "$script"
+          curl -fsS -m 10 -o /dev/null "http://localhost:8787${script}"
+          info=$(curl -fsS -m 5 http://localhost:8787/api/info)
+          echo "info: ${info}"
+          grep -q '"name":"hearthmarch"' <<<"$info"
+          # A WebSocket upgrade on /ws must be accepted. curl then waits on the
+          # open socket until its time limit, which is expected, hence "|| true".
+          upgrade=$(curl -s -i -N -m 3 \
+            -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
+            -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \
+            http://localhost:8787/ws || true)
+          status=$(head -n 1 <<<"$upgrade")
+          echo "websocket upgrade: ${status}"
+          grep -q ' 101 ' <<<"$status"
+
+      - name: The server stops cleanly on SIGTERM
+        run: |
+          set -eu
+          start=$(date +%s%N)
+          docker stop -t 20 hearthmarch
+          ms=$(( ($(date +%s%N) - start) / 1000000 ))
+          code=$(docker inspect hearthmarch --format '{{.State.ExitCode}}')
+          echo "stopped in ${ms} ms with exit code ${code}"
+          test "$code" = "0"
+          test "$ms" -lt 5000
+
+      - name: Container logs
+        if: always()
+        run: docker logs hearthmarch || true

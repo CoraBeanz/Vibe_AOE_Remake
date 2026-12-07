@@ -1,0 +1,405 @@
+# Architecture
+
+How Hearthmarch works, for someone about to change it. File and symbol names are exact; line numbers are left out because they move. Tuning numbers are not repeated here: each one is named by its symbol so you can read the current value in the code.
+
+Related documents: [CLAUDE.md](../CLAUDE.md) (commands, rules in brief, recipes), [GAME_DESIGN.md](GAME_DESIGN.md) (what the mechanics are for), [ROADMAP.md](ROADMAP.md) (what is missing or weak), [HOSTING.md](HOSTING.md) (running the server for real).
+
+## Layers
+
+```
+            browser                                        Node process
+ +------------------------------+             +------------------------------+
+ | src/client                   |             | server                       |
+ |  main.ts     menus, routing  |             |  index.ts   entry, env vars  |
+ |  session.ts  GameSession     |             |  server.ts  HTTP, /ws, rate  |
+ |  hud, input, minimap, audio  |             |             limits           |
+ |  render/     Three.js        |             |  room.ts    lobby, match     |
+ +--------------+---------------+             |             clock            |
+                | Driver interface            |  static.ts  built client     |
+ +--------------+---------------+             +--------------+---------------+
+ | src/net                      |  JSON text                 |
+ |  driver.ts    LocalDriver    |  frames over               |
+ |  netdriver.ts NetClient,     |<----- one WebSocket ------>|
+ |               NetDriver      |  at /ws                    |
+ |  protocol.ts  messages, validators (imported by both sides)               |
+ +--------------+---------------+----------------------------+---------------+
+                |                                            |
+ +--------------+--------------------------------------------+---------------+
+ | src/sim   the deterministic simulation: createGame, step, applyCommand,   |
+ |           hashState, serializeState. The same code runs on both sides.    |
+ +---------------------------------------------------------------------------+
+```
+
+Import rules, which the code follows today and which keep the layers testable:
+
+- `src/sim` imports nothing outside itself: no packages, no DOM, no Node APIs. Its public surface is `src/sim/index.ts`.
+- `src/net` imports only `src/sim`. It uses `globalThis.WebSocket`, so it runs in a browser and under Node 22 (the network tests use it that way).
+- `server/` imports `src/sim` and `src/net/protocol.ts`, plus `ws` and Node built-ins.
+- `src/client` imports `src/sim`, `src/net` and `three`.
+
+Bots are part of `src/sim`. They run inside the tick on every peer, so they cost no bandwidth and behave the same in single-player and multiplayer.
+
+## The path of a command
+
+The client never changes game state. It builds a `Command` (`src/sim/commands.ts`), hands it to a `Driver` (`src/net/driver.ts`), and draws whatever state the driver holds.
+
+### Single-player
+
+1. `Input` (`src/client/input.ts`) turns a click or key into a call on `GameSession` (`src/client/session.ts`): `contextCommand()` for a right-click, `pressSlot()` for a command card button, `confirmPlacement()` for a building site. Each builds a `Command` and calls `GameSession.send()`.
+2. `LocalDriver.send()` queues the command with the local player's id.
+3. On the next animation frame `GameSession.frame` calls `driver.update(now, afterStep)`. `LocalDriver` runs one `step(state, queuedCommands)` per tick interval that has passed (scaled by `speed`, with a cap on steps per frame) and calls `afterStep` after each.
+4. `afterStep` passes `state.events` to the renderer (effects), the session (alerts, sounds) and the minimap (pings).
+5. `WorldRenderer.frame()` draws the state. Units are drawn between their previous position (`px`, `py`) and current one (`x`, `y`) using the interpolation factor that `update()` returned, so 20 ticks a second look smooth at any frame rate.
+
+### Multiplayer
+
+```
+ client A (NetDriver)             server (Room)                client B (NetDriver)
+      |  cmd {c}                       |                              |
+      |------------------------------->| parseClientMsg, rate limit,  |
+      |                                | pending.push({p: A, c})      |
+      |                                |                              |
+      |                  every tickMs: step(state, pending)           |
+      |  tick {n, c: [[p, c], ...]}    |  tick {n, c: [...]}          |
+      |<-------------------------------|----------------------------->|
+      | queue it; play the queue out   |                              | same
+      | one tick per 50 ms:            |                              |
+      | step(state, commands)          |                              |
+      |                                |                              |
+      |  hash {n, h}   every HASH_EVERY ticks                         |
+      |------------------------------->| compare with own hash at n   |
+      |  game {snap, ...}   only if the two differ                    |
+      |<-------------------------------|                              |
+```
+
+The server runs the real simulation on its own clock. A command takes effect on every machine, the sender's included, only when it comes back inside a `tick` message; nothing is applied locally first. The delay a player feels is one round trip plus up to one tick plus the client's small jitter buffer. Selection, camera, the placement preview, order markers and sounds are local and immediate.
+
+## Simulation state
+
+Everything is in one `GameState` object (`src/sim/state.ts`):
+
+| Field | Contents |
+|---|---|
+| `tick`, `seed`, `nextId` | Tick counter, random number generator state, next entity id. |
+| `config` | The `GameConfig` the match was created from (seed, map type and size, player setups, starting resources, population cap, reveal). Never changes. |
+| `map` | `GameMap`: size, `terrain` (a `T_*` per tile), `resT` (resource node kind per tile, `RT_*`), `resA` (amount left per tile), `starts`. Tile index is `ty * w + tx`. |
+| `players` | `Player[]`: stockpile `res`, `pop`, `popCap`, `age`, `techs`, `researching`, `defeated`, `score`, and `aiState` (a bot's memory). |
+| `ents` | `Entity[]`: every unit and building, in creation order. One interface for both; `k` is `K_UNIT` or `K_BUILDING`. |
+| `projs` | `Projectile[]` in flight. |
+| `events` | `SimEvent[]` produced by the last tick, for the client's effects, sounds and alerts. Cleared at the start of each tick; the simulation never reads it. |
+| `winner` | Winning team id; -1 while the match runs; -2 for a draw. |
+| `rt` | `Runtime`: everything derived. See below. |
+
+Useful `Entity` fields. Units: `order` (the current `Order`, or null) and `queue` (orders added with Shift); `path` (flat list of waypoints), `pi` (index into it), `pw` and `pwT` (waiting for path budget, and since when); `wind` and `cd` (wind-up and reload, in ticks); `carry` and `carryT` (amount and resource carried); `px`, `py`, `vx`, `vy` (position before this tick and real movement over the last one); `kills`, `rank`. Buildings: `tx`, `ty`, `size` (footprint), `built`, `bp` (build progress), `solid` (blocks movement), `q` (production and research queue), `rx`, `ry`, `rTile`, `rId` (rally point), `wk` (a farm's worker), `cap`, `capBy` (waystone capture). Read the comments on `Entity` before adding a field.
+
+`rt` (`Runtime`) holds what can be rebuilt from the rest: `byId` (id to entity), `block` (blocking bits per tile: `B_TERRAIN`, `B_RES`, `B_BUILDING`), `bgrid` (building id per tile, including walkable ones), `regions` (connected walkable regions), `pf` (the pathfinder), `cells` (spatial hash of entities, `CELL` tiles square, rebuilt every tick), `stats` (resolved stats per player), `teams`, and per-tick scratch (`pathBudget`, `shared`, `defeats`). `rt.errors` and `rt.lastError` are diagnostics. `initRuntime()` builds all of it; `serializeState()` leaves it out.
+
+A match is created by `createGame(config)` in `src/sim/game.ts`: `normalizeConfig()` (turns any input into a playable config and never throws), `generateMap()`, players, `initRuntime()`, neutral waystones, and for each player a finished Great Hall, `START_VILLAGERS` villagers and one Outrider.
+
+## The tick
+
+`step(state, commands)` in `src/sim/step.ts` is the only function that advances the game. `TICK_RATE` (`src/sim/constants.ts`) is 20 ticks a second. In order:
+
+1. Clear `events`, increment `tick`, reset the per-tick scratch in `rt`.
+2. `buildSpatial()`: rebuild the spatial hash, in entity order.
+3. Apply each command with `applyCommand()`, inside a try/catch that counts failures in `rt.errors`.
+4. `updateAI()` (`src/sim/ai.ts`), unless the match is decided.
+5. For every unit, record how far it really moved last tick (`vx`, `vy`) and its position before this tick (`px`, `py`).
+6. `updateBuilding()` for every building (`src/sim/buildings.ts`): production, research, defensive fire, waystone capture.
+7. `updateUnit()` (`src/sim/units.ts`) for units waiting for a path, longest wait first, while path budget remains.
+8. `updateUnit()` for all other units, in entity order.
+9. `separate()`: soft collision between units.
+10. `updateProjectiles()` (`src/sim/combat.ts`).
+11. `decideWinner()`, if any player was defeated this tick. Deciding once, after everything has acted, is what makes two sides losing their last building in the same tick a draw.
+12. Remove dead entities from `ents` and `rt.byId`.
+
+Entities spawned during a tick are not updated until the next one (the loops stop at the entity count taken before step 5).
+
+### Commands
+
+`applyCommand(state, playerId, command)` in `src/sim/commands.ts` is the only way anything outside the simulation changes the game. Players, bots, tests and the server all use it.
+
+| `t` | Meaning |
+|---|---|
+| `move` | Move units to a point. `am` makes it an attack-move. A group gets formation slots (`formationMove()`). |
+| `attack` | Attack a target entity. |
+| `gather` | Gather from a resource tile; a group spreads over nearby tiles of the same kind. |
+| `farm` | Work a farm. |
+| `build` | Pay for and place a foundation, and send the units to build it. |
+| `assist` | Help build an existing foundation, or repair a building. |
+| `stop` | Drop all orders. |
+| `train` | Queue a unit at whichever of the listed buildings has the shortest queue. |
+| `research` | Queue a technology at a building. |
+| `cancel` | Remove one item from a building's queue, with a refund. |
+| `rally` | Set the rally point of buildings: a point, a resource tile or an own entity. |
+| `delete` | Destroy own units or buildings. An untouched foundation is refunded in full, a started one in proportion to what is unbuilt. |
+| `resign` | Give up: the player is defeated. |
+
+Unit commands take `q: true` to queue after the current order instead of replacing it. The function rejects, by returning, anything that is not well formed, not owned by the player, sent by a defeated player or sent after the match is decided. It must never throw on any input; `tests/regress.test.ts` ("finding 1") feeds it junk.
+
+## Determinism rules
+
+Multiplayer works only if every peer computes exactly the same state from the same commands. The rules below apply to every file in `src/sim` and to anything those files call.
+
+1. **Arithmetic.** Use only `+ - * /` and `Math.sqrt`, `Math.floor`, `Math.round`, `Math.ceil`, `Math.abs`, `Math.min`, `Math.max`, `Math.imul`. These are exactly specified, so every JavaScript engine and processor gives the same bits. `Math.sin`, `cos`, `tan`, `atan2`, `pow`, `exp`, `log`, `hypot` and the `**` operator are not: engines may round them differently. `src/sim/dmath.ts` has deterministic replacements (`dsin`, `dcos`, `dist`, `dist2`, `distToRect`, `clamp`, `hash2`, `noise2`, `fbm2`).
+2. **Random numbers.** Never `Math.random`. Use `rand(state)`, `randInt(state, n)` or `randRange(state, a, b)` from `dmath.ts`. The generator's state is `state.seed`, so it is hashed and travels in snapshots. Only code that runs identically on every peer may draw from it: never call it from the client, from `Vision`, or from anything driven by frame rate.
+3. **Time.** No `Date`, no `performance.now`. The only clock is `state.tick`.
+4. **Order of iteration.** Walk `state.ents` and `state.players` by index. Do not let the iteration order of an object, `Map` or `Set` decide an outcome: it depends on insertion history, which a snapshot does not preserve. Where a set of keys is folded into a result, make the fold independent of order (as `computePlayerStats()` does by walking `TECHS` in definition order, and `hashState()` does by summing key hashes).
+5. **Sorting.** Every comparator must be a total order: finish with an id tie-break, as the path queue does in `step()` (`a.pwT - b.pwT || a.id - b.id`).
+6. **State that matters lives in `GameState`.** Anything that influences a future tick must be in the plain part of the state (so a restored snapshot continues identically) or be rebuilt exactly by `initRuntime()`. Bot memory is `Player.aiState`; a unit's path and its place in the path queue are `Entity` fields. Nothing may be kept in module-level variables, closures or on `rt` if a peer that joined from a snapshot would lack it.
+7. **`rt` is derived or scratch.** Per-tick scratch on `rt` is reset at the start of `step()`. `rt.errors` and `rt.lastError` must never be read by game logic.
+8. **Numbers must survive JSON.** Snapshots are JSON, which cannot carry `NaN`, `Infinity` or `-0`. Do not let the first two into state. `hashState()` treats `-0` as `+0` and all `NaN`s alike for the same reason.
+9. **Commands are total.** `applyCommand()` behaves the same on every peer for every input, valid or not. Exceptions inside a command or a bot are caught by `step()` and `updateAI()`; that is deterministic only because the code that threw is.
+10. **The simulation reads nothing from outside.** No vision data, no settings, no locale, no wall clock, no network state. Client code may read `GameState` but never write it. The one caller of `step()` on the client besides the drivers is `GameSession.fastForward()`, a testing aid for local games.
+11. **Same code everywhere.** Client and server must be built from the same commit. See "Trust model and limits" for how the server enforces it.
+
+What checks this:
+
+- `tests/sim.test.ts`, "simulation code avoids non-deterministic builtins", greps every `src/sim/*.ts` file for the banned `Math` functions and clocks. It cannot see `**`, iteration order or missing tie-breaks, so passing it is necessary, not sufficient.
+- "two runs of the same game produce identical hashes" and "a snapshot restores to a state that stays in step with the original" in the same file, and the "finding 14" group in `tests/regress.test.ts`.
+- `tests/net.test.ts` plays whole matches with real clients and asserts that nobody needed a repair.
+- At run time, the hash comparison described under "Multiplayer".
+
+## Snapshots and the state hash
+
+`serializeState()` (`src/sim/serialize.ts`) writes the state as JSON without `rt`; the three typed arrays in `map` are base64 strings (`resA` low byte first, on any machine). `deserializeState()` parses it and calls `initRuntime()`. The server sends this string at match start, to late joiners, on reconnect and to repair a desync, so a restored game must continue bit for bit like the original.
+
+`hashState()` (`src/sim/hash.ts`) is a cheap 32-bit hash that every peer computes every `HASH_EVERY` ticks. It covers the tick, seed, next id, winner, each player's resources, population, age, technologies, research in progress, score and bot memory, every entity field that affects behaviour (orders and queues included), projectiles, and the resource amounts left on the map. It leaves out what never changes after `createGame()` (config, terrain, player setup), `rt`, the event list, and path waypoints. The header of `hash.ts` explains each exclusion. When you add state, ask whether two peers could differ only in that field; if so, add it to the hash, and extend the test "the state hash sees every part of the state a divergence could hide in".
+
+## Game data and stats
+
+`src/sim/defs.ts` holds every definition (`UNITS`, `BUILDINGS`, `TECHS`, `FACTIONS`) and the gather rates. Costs are `[food, wood, gold, stone]`, times are seconds, distances are tiles.
+
+`computePlayerStats(faction, age, techs)` folds a faction's effects and the researched technologies into a `PlayerStats`: concrete `Stats` for every unit and building type, plus `PlayerMods` (gather and farm rates, carry bonus, build speed, technology cost, age-up time, feature flags). It is a pure function. The result is cached in `rt.stats[playerId]`, rebuilt by `initRuntime()`, and refreshed by `refreshStats()` when a technology completes (`completeTech()` in `buildings.ts`). Game code reads stats through `statsOf(state, entity)` and `maxHpOf()`, never from the raw definitions, or faction and technology bonuses would be skipped.
+
+## Movement and pathfinding
+
+Files: `src/sim/path.ts` (A*), `src/sim/move.ts` (requesting and following paths), `separate()` in `step.ts`, `formationMove()` in `commands.ts`, and the stuck handling in `units.ts`.
+
+- **Grid.** Paths are searched on the tile grid using `rt.block`. `Pathfinder.find()` is A* over eight directions with integer costs and no cutting of blocked corners. It accepts a goal rectangle, so a unit can path to "any free tile touching this building". At its node limit it returns the path to the closest node it reached.
+- **Smoothing.** `smoothPath()` removes waypoints that a unit can skip in a straight line (`lineClear()` checks a line with thickness).
+- **Unreachable goals.** `ensureRegions()` labels connected walkable regions (recomputed lazily when blocking changes). If a goal is blocked or in another region, `pathToPoint()` aims for the nearest reachable free tile (`nearestFreeTile()`), so orders onto trees or across water still end somewhere sensible.
+- **Budget.** All units share `PATH_BUDGET` search nodes per tick. A unit that finds the budget spent sets `pw` and waits; waiting units are served first on later ticks, oldest first. This bounds the worst tick when hundreds of units are ordered at once.
+- **Shared paths.** A long search made this tick is remembered in `rt.shared`. A unit starting near it and heading to nearly the same place joins that path with two short searches instead of a full one (`followToPoint()`, `followToRect()`), for a small fixed charge against the budget.
+- **Walking.** `stepAlongPath()` moves a unit along its waypoints at its speed. Units count ticks without real progress (`trackStuck()`), re-path a limited number of times, then give the order up: every order ends.
+- **Separation.** `separate()` pushes overlapping units apart, capped per tick. Units in a wind-up hold their ground. Two walkers meeting head-on each step to their own right. Working villagers (gathering, farming, building) pass through each other and through idle units of their own player, so resource lines and parked armies never jam the economy.
+- **Buildings.** `setBuildingTiles()` marks a footprint in `bgrid` at once (nothing else can be placed there) but in `block` only when the building becomes solid: `solidify()` runs when construction passes `SOLID_AT` and moves any unit standing inside to the edge. Farms are `walkable` and never block.
+
+## Combat
+
+Files: `src/sim/combat.ts`, the attack order in `src/sim/units.ts`, defensive fire in `src/sim/buildings.ts`.
+
+- **Targets.** `canAttack()` allows enemies only, never invulnerable buildings; units with `onlyBuildings` may hit only buildings and siege units. `findTarget()` searches the spatial hash and prefers units to buildings. Idle military units look for targets within their line of sight on a short interval, and retaliate when hit. Villagers do neither.
+- **Attack cycle.** In range, a unit stands still for its wind-up (`wind`), then the hit lands or the projectile leaves, then it reloads (`cd`). Moving cancels a wind-up, which is what makes hit-and-run cost something.
+- **Damage.** `applyDamage()`: attack, plus the veterancy bonus, plus each class bonus the target qualifies for, minus the target's melee or pierce armour (siege attacks ignore armour), never less than 1. There is no randomness in combat.
+- **Projectiles.** `fireProjectile()` aims at where the target is, or ahead of it when the shooter's player has the `leadingShots` flag (using the target's measured movement `vx`, `vy`). `updateProjectiles()` resolves a shot when it lands: a single-target shot hits only if the target is still near the aim point (buildings are always hit), and a miss can strike another enemy unit standing there. Splash shots damage every enemy in their radius.
+- **Veterancy.** `creditKill()` raises `rank` at the kill counts in `VET_KILLS`; rank adds attack and maximum hit points (`maxHpOf()`).
+- **Death and defeat.** `killEntity()` marks the entity dead and calls `checkDefeat()`: a player with no buildings left is out (`defeatPlayer()` removes everything they own and turns their waystones neutral).
+
+## Economy
+
+Files: `src/sim/units.ts` (gather, farm, build orders), `src/sim/buildings.ts` (production, research), `src/sim/commands.ts` (paying and refunding).
+
+- **Resources on the map are tiles.** `map.resT[tile]` is the kind, `map.resA[tile]` the amount left. A resource tile blocks movement (`B_RES`). `removeResource()` clears an exhausted tile and emits a `res` event so the renderer rebuilds that part of the map.
+- **Gathering.** A villager walks next to the tile, gathers at `GATHER_RATE` times the player's modifier into `carry` up to the carry limit, walks to the nearest building whose `dropoff` list accepts that resource (`findDropSite()`), and repeats. When the tile runs out it looks for another of the same kind nearby (`findResourceNear()`).
+- **Farms** are buildings worked by one villager at a time (`wk`) and never run out.
+- **Building.** The `build` command pays on placement. Builders add progress to `bp`; extra builders help with diminishing returns. `completeBuilding()` finishes it and sends the builders on to sensible work (`autoTaskAfterBuild()`). Repair uses the same order on a damaged building.
+- **Production and research.** Each building has one queue `q` of `ProdItem`s, up to `MAX_QUEUE`. A unit that would exceed the population limit waits in the queue (`stall`). The limit is the lower of the player's housing and the match's `popCap`. New units go to the rally point; a rally on a resource, farm or foundation puts villagers straight to work (`spawnAtBuilding()`).
+
+## Waystones, defeat and victory
+
+Waystones are neutral, invulnerable buildings placed by `generateMap()`. `updateWaystone()` in `buildings.ts`: when units of exactly one team stand within `WAYSTONE_RADIUS`, capture progress `cap` moves toward that team's player (`capBy`); at the top the waystone changes owner, and a rival must first wear the progress down to zero. Nothing changes while two teams are present or nobody is. An owned waystone pays its owner gold on an interval and, being an entity of that player, gives vision.
+
+The only victory condition is conquest: `decideWinner()` sets `state.winner` to the last team with an undefeated player, or -2 if none is left. A player can also `resign`.
+
+## Bots
+
+`src/sim/ai.ts`. `updateAI()` runs once per tick and lets each bot decide every `think` ticks of its level; `think()` is one long function in marked sections (census, abandoned foundations, rebuilding a lost hall, age-up, villagers, housing, putting idle villagers to work, buildings, research, military production, army control, scouting for waystones).
+
+- A bot reads `GameState` directly and acts only by calling `applyCommand()` through its `cmd()` helper, so it can do nothing a player cannot. It is not limited by fog of war: it sees the whole state.
+- Levels differ only through the `LEVELS` table; the `Level` interface documents each field (how often the bot thinks, economy and army sizes, whether it researches upgrades, builds counters, controls its archers, judges a fight before taking it and calls its army home to defend). As the table stands, no level gets free resources or any rule a player does not have.
+- Memory is an `AIState` object stored in `Player.aiState`: plain data, hashed and saved in snapshots.
+- A bot that throws skips that decision on every peer alike (the error is counted in `rt.errors`).
+
+## Vision and fog of war
+
+`Vision` (`src/sim/vision.ts`) computes, for one team, which tiles are visible now and which were ever explored: a circle of the entity's line of sight around every living unit and building of the team, with no blocking by terrain. It lives in `src/sim` because it reads simulation types, but it is not part of the simulation: the hash ignores it and game logic never reads it.
+
+`GameSession.updateVision()` refreshes it every few ticks for the local player's team. It reveals everything when the match setting `reveal` is on, for spectators, for defeated players and once the match is over. The renderer hides enemy units on tiles that are not visible, and keeps drawing enemy buildings the team has seen as "ghosts" until the team sees that they are gone. `FogOfWar` (`src/client/render/fow.ts`) turns the two arrays into a texture with one texel per tile.
+
+Because every client holds the full state, fog is a display rule, not a secret. See "Trust model and limits".
+
+## Multiplayer
+
+Files: `src/net/protocol.ts` (shared), `src/net/netdriver.ts` (client), `server/server.ts` and `server/room.ts` (server). The header of `protocol.ts` has the model in one paragraph.
+
+### Messages
+
+One WebSocket per client at `/ws`, carrying JSON text frames with a string `t`. The exact shapes are the `ClientMsg` and `ServerMsg` types.
+
+| Client to server | Purpose |
+|---|---|
+| `create`, `join` | First frame on a socket: open a room, or enter one by code. Both carry the protocol version and the page's bundle name; `join` may carry a seat `token` to resume. |
+| `leave` | Leave the room. During a match this resigns. |
+| `seat`, `sit`, `set`, `ready`, `cfg`, `fill`, `shuffle`, `kick`, `start` | Lobby: open, close or fill seats with bots, move seat or spectate, change team, faction, colour or bot level, ready up, change settings, shuffle teams, remove a member, start. Lobby only. |
+| `chat` | A line for everyone, or with `allies` for the sender's team. |
+| `cmd` | One simulation `Command` from this client's player. |
+| `hash` | The client's state hash after tick `n`. |
+| `pause` | Pause or resume for everyone. |
+| `view` | `on`: send me the running match (a snapshot, then ticks). `off`: stop sending ticks. |
+| `ping` | Latency probe, answered with `pong`. |
+
+| Server to client | Purpose |
+|---|---|
+| `welcome` | Your member id, your seat token and the room state. |
+| `room` | The room state changed (seats, spectators, settings, phase, host). |
+| `error` | A code from `ErrorCode` and a message; `fatal` ones are followed by the socket closing. |
+| `chat` | A chat line or a notice from the server. |
+| `game` | A snapshot to enter or re-enter the match from: at match start, for a late spectator, after a reconnect, and to repair a desync. `you` is the receiver's player index or -1. |
+| `tick` | Tick `n` was executed with these `[player, command]` pairs. Sent every tick, with no `c` when there were no commands. |
+| `pause`, `over`, `pong` | Pause state changed; the match has a result; latency reply. |
+
+### Rooms, seats and the lobby
+
+A `Room` (`server/room.ts`) has a code of `ROOM_CODE_LEN` letters, `MAX_SEATS` seats (two teams of four by default), up to `MAX_SPECTATORS` spectators, a host and a `RoomConfig`. A newcomer gets the first open seat of the smaller team (`pickSeat()`), so friends arriving one at a time end up in even teams. The host can turn seats into bots, close them, shuffle teams, change settings and start. If the host leaves, `pickHost()` chooses another member. Lobby teams are numbered from 1 and converted to the simulation's 0-based teams at match start.
+
+`startBlocker()` says why a match cannot start yet: fewer than two occupied seats, fewer than two teams, or a human other than the host who is disconnected or not ready.
+
+Everything is held in memory in one process. Restarting the server ends every room.
+
+### A match from start to finish
+
+1. `startGame()` builds a `GameConfig` from the seats and settings, choosing random factions, a random map and a random seed where the lobby asked for them. This uses `Math.random` on the server, which is fine: the choices reach the simulation only as config. It calls `createGame()` and sends every connected member a `game` snapshot with `startIn`, a short delay so slow machines can build the scene.
+2. The clock (`schedule()`, `onTimer`) calls `tick()` every `tickMs`. `tick()` takes the pending commands, runs `step()`, broadcasts the `tick` message to every member who is in the match, and stores the state hash every `HASH_EVERY` ticks. A long stall is not replayed in a burst.
+3. Clients queue ticks and play them out in `NetDriver.update()`: at normal speed while at most two are waiting, gently faster when further behind, and as fast as a per-frame time budget allows when the backlog passes `BURST_DEPTH` or the frame rate is very low (`SLOW_FRAME_MS`).
+4. `pause` from any undefeated player stops the clock for everyone (with a cooldown). Commands sent while paused are dropped.
+5. When `state.winner` is set the server sends `over`, keeps ticking for `overGraceTicks`, then returns the room to its lobby with seats and settings kept for a rematch.
+6. The clock sleeps while no socket is connected. A room whose match has had no connected socket for `emptyRoomMs` is closed.
+
+### Hash checks and repair
+
+Each client sends `hash {n, h}` every `HASH_EVERY` ticks. The server remembers its own recent hashes (`hashKeep`) and compares. On a mismatch it logs `room CODE: NAME out of sync at tick N (client X, server Y), K so far` and sends that client a fresh `game` snapshot (at most one per `resyncMinMs`), which `NetDriver.applySnapshot()` swaps in without leaving the game screen. After `REPAIR_ALERT` repairs within `REPAIR_WINDOW_MS` the client tells the player that the game keeps drifting.
+
+A client that misses a tick, or lets `MAX_BACKLOG` ticks pile up in a hidden tab, drops its queue and asks for a snapshot (`view` off, then on) instead of replaying.
+
+### Reconnecting, late joiners and spectators
+
+- `welcome` carries a seat `token`. `NetClient` keeps it in browser storage and reconnects on its own with backoff (`RETRY_MS`), sending the token in `join`. `Room.resume()` gives the member their place back and `sendGame()` puts them into the running match from a snapshot. A token found in another tab's storage is a "soft" resume and does not displace a live connection.
+- In the lobby a disconnected member keeps their seat for `lobbyGraceMs`. In a match a disconnected player has `dropForfeitMs` of unpaused match time to return; after that `Room.sweep()` removes them and queues a `resign` for their player. Leaving on purpose resigns at once.
+- Someone who joins while a match is running becomes a spectator: they receive the snapshot with `you: -1`, see the whole map, can chat (marked as watching) and cannot send commands or pause. A lobby member can also choose to spectate with `sit` and seat -1.
+
+### Trust model and limits
+
+The server is the only authority. Clients never accept state or commands from each other, only the server's ticks and snapshots.
+
+What a modified client cannot do:
+
+- **Command someone else's units.** The server attaches the sender's player id to every command (`playerOf`), and `applyCommand()` checks ownership of every entity.
+- **Act when it should not.** Spectators, defeated players and anyone after the result are ignored.
+- **Break the server or other clients with bad input.** `parseClientMsg()` validates every frame and `validateCommand()` every command, returning clean copies; the simulation validates again and catches exceptions. The `hostile and broken clients` tests in `tests/net.test.ts` and "finding 1" in `tests/regress.test.ts` cover this.
+- **Flood.** Each connection has token buckets (`Connection` in `server/server.ts`: `all`, `cmds`, `chats`, `lobby`, `views`, `joins`). Frames over `maxPayload`, too many malformed frames (`MAX_BAD_FRAMES`) or a flood close the socket. Commands waiting for a tick are capped (`MAX_PENDING`), id lists are capped (`MAX_IDS`), and connections are capped in total and per address (`maxConns`, `maxConnsPerIp`).
+- **Change the result.** The server's own simulation decides the winner. A false `hash` only earns that client a snapshot.
+- **Run a different build.** `create` and `join` carry `PROTOCOL_VERSION` and the file name of the page's entry bundle. `versionOk()` refuses a different protocol version, and a bundle name the server is not serving, with the fatal error `version` ("refresh the page"). The bundle check applies to production builds only: a development page sends no bundle name.
+
+What it can do, and why that is accepted for games among friends:
+
+- **See the whole map.** Every client holds the full state; fog is drawn, not enforced. A spectator sees everything too, so a player could also watch from a second tab. Hiding information would need the server to filter state per team, which lockstep cannot do.
+- **Automate its own play** within the command rate limit.
+- **Pause** (any player may, subject to the cooldown) and **disconnect on purpose** (the seat is held for the forfeit time).
+
+There are no accounts. The room code is the only key: anyone who has it can join or watch. Whoever runs the server is trusted by everyone in it.
+
+### HTTP, process and environment
+
+`server/server.ts` serves `GET /healthz` (plain `ok`, for host health checks), `GET /api/info` (JSON status: version, protocol, counts of rooms, matches, players and connections, uptime, and tick cost figures such as `slowestTickMs`), the WebSocket upgrade at `/ws`, and the built client through `server/static.ts` (compressed, cached, confined to the client folder). Snapshots are compressed per message; ticks are sent as they are.
+
+`server/index.ts` reads `PORT`, `HOST`, `STATIC_DIR` and `TRUST_PROXY` (its header documents each), stops cleanly on SIGTERM and SIGINT, and exits if uncaught errors keep coming so that the host restarts it. Timings and limits are the `Tuning` object in `server/room.ts` (`DEFAULT_TUNING`); tests pass a faster one to `startServer()`.
+
+## The client
+
+### Routing and drivers
+
+`src/client/main.ts` decides what to show: `?room=CODE` opens the lobby, `?quick=1` starts a skirmish from URL parameters, otherwise the main menu (`src/client/menu.ts`). `startGame(driver)` creates a `GameSession` around any `Driver`:
+
+- `LocalDriver` (`src/net/driver.ts`) creates the game itself and steps it on a local clock; `paused` and `speed` are free to change.
+- `NetDriver` (`src/net/netdriver.ts`) is created from the server's `game` message and steps only from server ticks. `NetClient` owns the socket, the room state, reconnection and latency probes. The lobby (`src/client/lobby.ts`, loaded on demand) keeps one `NetClient` across matches.
+
+`Driver.localPlayer` is -1 for a spectator. The optional members of `Driver` (chat, latency, pause requests) are provided only by the network driver.
+
+### Frame loop
+
+`GameSession.frame` runs once per animation frame:
+
+1. `input.update(dt)`: camera movement from keys and screen edges.
+2. `driver.update(now, afterStep)`: zero or more simulation ticks.
+3. `updateVision()` every few ticks.
+4. `updatePlacement()`: the building placement preview.
+5. `renderer.frame(frameInput)`. One `FrameInput` object is reused so nothing is allocated per frame on the way in.
+6. `hud.update()` about ten times a second, and `minimap.draw()` on its own timer.
+
+`GameSession` also owns selection, control groups, the build menu state and `commandCard()`, which builds up to 15 command buttons from the selection and the definitions: build menus from `BUILDINGS` by `menu` tab, train buttons from a building's `trains`, research buttons from its `techs`.
+
+### Renderer
+
+`WorldRenderer` (`src/client/render/world.ts`) draws from `GameState` every frame and keeps no copy of it.
+
+- **Models** are built once in code (`src/client/render/models.ts`): boxes, cylinders and cones with vertex colours. Parts painted with the `TEAM` colour are tinted per owner. Models face +Z, which is +y in the simulation.
+- **Instancing.** Each model part has a `Pool` (`src/client/render/pool.ts`), an instanced mesh refilled every frame (`begin()`, `add()`, `end()`). Draw calls therefore depend on how many kinds of thing are on screen, not how many things.
+- **Terrain** is one mesh built at start. Trees, bushes and ore are instanced per chunk of `CHUNK` by `CHUNK` tiles and a chunk is rebuilt when a `res` event touches it.
+- **Culling.** `updateCull()` works out the ground area in view; units and buildings outside it are skipped.
+- **Shadows.** Blob shadows by default; real shadow maps only when the quality profile asks for them (`QUALITY` in `src/client/settings.ts`, which also sets pixel ratio and antialiasing).
+- **Effects** are capped (`MAX_DYING`, `MAX_PARTICLES`).
+- **Picking** (`pick()`, `unitsInRect()`, `groundAt()`) works from simulation positions and the tile grids, not from meshes: units by projecting their positions to the screen, buildings and resources by marching the pointer ray through the tiles.
+
+Every unit and building type needs a model under its own key. Without one the type is simulated but not drawn (`drawUnit()` and `drawBuilding()` return early), and `pick()` reads the unit model's height without that guard, so pointing near such a unit throws.
+
+### HUD, input, icons and sound
+
+- `Hud` (`src/client/hud.ts`) is plain DOM, refreshed on a timer and diffed so an idle HUD costs nothing.
+- `Input` (`src/client/input.ts`) handles pointer and keyboard. Keys are read by physical position (`e.code`), so the command grid `SLOT_KEYS` is the same on every keyboard layout.
+- `Minimap` (`src/client/minimap.ts`) keeps a cached terrain image and redraws entities over it on a timer, using the same `Vision`.
+- Icons (`src/client/icons.ts`) are rendered from the 3D models in the local player's colour; a technology's icon is the unit or building it improves (`techBase()`) with a badge.
+- Sound (`src/client/audio.ts`) is synthesised with WebAudio; volume falls with distance from the camera.
+- Settings and saved setups use browser storage under keys starting with `hm.`.
+
+## Performance
+
+Budgets that the design relies on:
+
+- **Tick.** A simulation step must take a small fraction of the tick interval on the server (which may run several rooms) and on the weakest client (which also has to draw). Path searches are rationed for this reason.
+- **Hash.** `hashState()` runs every `HASH_EVERY` ticks on every peer and has to stay far below a millisecond for a full eight-player game.
+- **Frame.** No allocation per frame in the render path; draw calls independent of unit count.
+- **Network.** A tick without commands is a few bytes. Only snapshots are large, and they are compressed.
+
+Recorded measurements. These come from the development sessions of 7 December 2026 on a four-core cloud container, before the balance and map work then in progress. Treat them as a baseline to compare against, not a guarantee.
+
+| What | Result |
+|---|---|
+| Simulation step, eight Hard bots, whole game | mean 0.65 ms, 99th percentile 5.7 ms, worst 31 ms |
+| Simulation step, 1,648 synthetic units (stress run from the independent review) | mean 3 to 5 ms, 99th percentile 14 to 21 ms |
+| Server work per tick, eight human clients | about 0.9 ms |
+| Network per client, eight humans, idle | 448 bytes/s down, 54 up |
+| Network per client, eight humans, busy | 1,460 bytes/s down, 211 up |
+| Snapshot at match start | 182 KB of JSON, 11.6 KB compressed |
+| Snapshot after 20 minutes with eight Hard bots | 629 KB of JSON, about 60 KB compressed |
+| Client, late game, 1,054 entities | 155 draw calls, 141,712 triangles |
+| Server shutdown on SIGTERM | 6 ms idle, 130 ms with open sockets |
+
+Not measured: frame rate on real graphics hardware (headless software rendering manages about 10 frames a second and says nothing), real-world latency and packet loss, and eight real browsers at once.
+
+To measure again: `scripts/bench.ts` prints mean and worst step time and peak entity count; `GET /api/info` reports tick cost for running matches; in the browser, `window.__hm.session.renderer.stats()` returns draw calls and triangles, and the top bar shows frames per second and, in multiplayer, ping.
+
+## Tests
+
+All tests are Vitest files in `tests/` and run with `npm test`. None needs a browser.
+
+| File | Covers | How |
+|---|---|---|
+| `tests/sim.test.ts` | Determinism (same game twice, snapshot round trip, banned builtins) and gameplay basics (start state, gathering, housing and the population cap, ownership checks, bots developing). | Calls `createGame()`, `step()` and `applyCommand()` directly. |
+| `tests/regress.test.ts` | One `describe` group per finding of the independent review: junk commands and configs, group movement and orders that always end, melee reach, bots, Leading Shots, minimum range, unreachable farms, draws, waystones on defeat, drop sites, validation gaps, very large group orders, pathfinder, hash and snapshot coverage. | Small arenas built in the test file; tests marked "(guard)" passed before the fix and protect behaviour that was already right. |
+| `tests/net.test.ts` | Protocol validation, rooms and whole matches, hostile and broken clients, seats, grace periods and stored tokens, HTTP serving. | Starts a real server on a free port with a sped-up `Tuning` and connects real `NetClient` and `NetDriver` instances, plus raw sockets for the hostile cases. |
+| `tests/balance.test.ts` | Balance invariants: the counter relations the game teaches, siege rules, the direction of the bot ladder. | Small deterministic fights on a cleared field (`scripts/arena-lib.ts`) and short bot games, with wide margins: a failure means a relation flipped, not that a number moved a little. Method: [BALANCE.md](BALANCE.md). |
+
+A suite for map generation (fair starts, reachability) belongs here too and was being written with the map work when this document was. There are no automated tests of the browser client: check it by hand as described in [CLAUDE.md](../CLAUDE.md#verifying-a-change).
+
+Tools that are not tests, each documented in its file header: `scripts/bench.ts` (one headless bot game with timings), `scripts/arena.ts` (controlled fights between unit groups), `scripts/ladder.ts` (many bot games, summarised) and `scripts/mapview.ts` (draws generated maps to an image and prints fairness figures).

@@ -65,6 +65,7 @@ class Connection implements Conn {
   readonly all = new Bucket(240, 120);
   readonly cmds = new Bucket(60, 30);
   readonly chats = new Bucket(5, 0.7);
+  readonly signals = new Bucket(4, 0.5);
   readonly lobby = new Bucket(40, 10);
   readonly views = new Bucket(3, 0.5);
   readonly joins = new Bucket(6, 0.2);
@@ -165,10 +166,16 @@ export function startServer(opts: ServerOptions = {}): Promise<GameServer> {
     if (pathname === '/api/info') {
       let playing = 0;
       let slowest = 0;
+      let stepMs = 0;
+      let ticks = 0;
+      let tickBytes = 0;
       for (const r of rooms.values()) {
         if (r.game) {
           playing++;
           if (r.game.maxStepMs > slowest) slowest = r.game.maxStepMs;
+          stepMs += r.game.stepMsSum;
+          ticks += r.game.state.tick;
+          tickBytes += r.game.tickBytes;
         }
       }
       plain(
@@ -184,6 +191,10 @@ export function startServer(opts: ServerOptions = {}): Promise<GameServer> {
           connections: conns.size,
           uptime: Math.round((Date.now() - startedAt) / 1000),
           slowestTickMs: Math.round(slowest * 100) / 100,
+          // Running matches only: mean simulation cost per tick, and tick traffic sent to each client so far.
+          avgTickMs: ticks > 0 ? Math.round((stepMs / ticks) * 1000) / 1000 : 0,
+          ticks,
+          tickBytes,
         }),
         'application/json; charset=utf-8',
       );

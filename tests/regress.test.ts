@@ -541,7 +541,12 @@ describe('finding 6: Leading Shots uses how the target really moved', () => {
 
 // ---------------------------------------------------------------------------
 describe('finding 7: an enemy inside minimum range does not freeze a ranged unit', () => {
-  for (const type of ['catapult', 'skirmisher']) {
+  // Every unit that has a minimum range (the skirmisher lost its own in the balance pass).
+  const withMinRange = Object.keys(UNITS).filter((k) => UNITS[k].minRange > 0);
+  it('covers the catapult', () => {
+    expect(withMinRange).toContain('catapult');
+  });
+  for (const type of withMinRange) {
     it(`an idle ${type} shoots the enemy it can reach`, () => {
       const { s, ax, ay } = arena();
       const c = spawnUnit(s, type, 0, ax, ay);
@@ -945,8 +950,14 @@ describe('finding 14: pathfinder, state hash and snapshots', () => {
     const s = createGame(humans());
     const hall = hallOf(s, 0);
     const vils = idsOf(s, 0, 'villager');
+    // The tree nearest the hall: one the villager can walk to (the first tree on the map may be deep in a wood).
     let tree = -1;
-    for (let i = 0; i < s.map.resT.length && tree < 0; i++) if (s.map.resT[i] === RT_TREE) tree = i;
+    let treeDist = Infinity;
+    for (let i = 0; i < s.map.resT.length; i++) {
+      if (s.map.resT[i] !== RT_TREE) continue;
+      const d = Math.abs((i % s.map.w) - hall.x) + Math.abs(Math.floor(i / s.map.w) - hall.y);
+      if (d < treeDist) { treeDist = d; tree = i; }
+    }
     step(s, [
       cmd(0, { t: 'build', ids: [vils[0]], type: 'house', tx: hall.tx - 4, ty: hall.ty }),
       cmd(0, { t: 'train', ids: [hall.id], unit: 'villager' }),

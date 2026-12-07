@@ -522,6 +522,8 @@ const HOTKEYS: [string, string][] = [
   [',', 'Select all military units'],
   ['H or Home', 'Jump to your Great Hall'],
   ['Space', 'Jump to the last alert'],
+  ['Tab (hold)', 'Show the players: teams, colours, factions and ages'],
+  ['Alt + click, or N', 'Signal the spot under the pointer (on the map or the minimap) to your allies'],
   ['Arrow keys, screen edges, middle-drag', 'Move the camera'],
   ['Mouse wheel', 'Zoom'],
   ['Delete', 'Destroy the selected unit or building'],

@@ -116,7 +116,7 @@
 /* HUD                                                                 */
 /* ------------------------------------------------------------------ */
 
-.hud { position: absolute; inset: 0; pointer-events: none; font-size: 13px; }
+.hud { position: absolute; inset: 0; pointer-events: none; font-size: 13px; --mm: clamp(214px, 27vh, 320px); }
 .hud button { font: inherit; color: inherit; }
 .hud-panel {
   pointer-events: auto;
@@ -155,6 +155,18 @@
 .idle-btn.on { color: var(--text); border-color: var(--gold); background: rgba(226, 182, 89, 0.2); animation: hud-pulse 1.2s ease-in-out infinite; }
 .clock { font-weight: 700; font-variant-numeric: tabular-nums; min-width: 44px; text-align: right; }
 .perf { font-size: 11px; white-space: nowrap; min-width: 46px; text-align: right; }
+.perf-ping.slow { color: #ffb4a8; }
+
+/* Who is who: held open with Tab. */
+.players { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); min-width: 340px; max-width: 90vw; padding: 14px 18px; pointer-events: none; z-index: 5; }
+.players-title { font-family: var(--serif, Georgia, serif); color: var(--gold-2); font-size: 18px; letter-spacing: 0.04em; margin-bottom: 4px; }
+.players-team { margin-top: 10px; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted, #9aa4b4); border-bottom: 1px solid rgba(255, 255, 255, 0.08); padding-bottom: 3px; }
+.players-row { display: grid; grid-template-columns: 18px 1fr auto 34px; gap: 10px; align-items: center; padding: 5px 2px; font-size: 14px; }
+.players-row .swatch { width: 14px; height: 14px; border-radius: 4px; display: inline-block; }
+.players-row.me .players-name { font-weight: 700; }
+.players-row.out { opacity: 0.45; }
+.players-row.out .players-name { text-decoration: line-through; }
+.players-age { text-align: right; color: var(--gold-2); font-weight: 700; }
 .menu-btn {
   width: 32px; height: 30px; padding: 6px; border-radius: 8px; cursor: pointer; display: flex;
   background: rgba(255, 255, 255, 0.055); border: 1px solid var(--line);
@@ -203,15 +215,24 @@
 .toast.fading { opacity: 0; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(-6px); } }
 .banner {
-  position: absolute; top: 30%; left: 50%; transform: translate(-50%, -50%); padding: 10px 26px; border-radius: 10px;
+  /* Below the tallest possible stack of toasts (four), so the two never cover each other. */
+  position: absolute; top: max(38%, 300px); left: 50%; transform: translate(-50%, -50%); padding: 10px 26px; border-radius: 10px;
   font-family: var(--display); font-size: 22px; letter-spacing: 0.05em; color: var(--gold-2);
   background: rgba(10, 13, 19, 0.86); border: 1px solid var(--line);
 }
 .banner.net { color: #ffb4a8; }
+/* The match cannot go on (room gone, link closed): the banner carries the way out. */
+.banner.stuck {
+  pointer-events: auto; display: flex; flex-direction: column; align-items: center; gap: 12px;
+  max-width: min(640px, 82vw); text-align: center; font-size: 18px; letter-spacing: 0.02em; padding: 16px 26px;
+}
+.banner.stuck[hidden] { display: none; }
+.banner-exit { font-family: var(--body, inherit); font-size: 15px; letter-spacing: 0; }
 
 /* ---- bottom row ---- */
 .hud-bottom { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; align-items: flex-end; gap: 10px; }
-.minimap-wrap { flex: none; width: 214px; height: 214px; padding: 5px; }
+/* The minimap grows with the window: about a quarter of its height, within limits (--mm is set on .hud). */
+.minimap-wrap { flex: none; width: var(--mm); height: var(--mm); padding: 5px; }
 .minimap { width: 100%; height: 100%; display: block; border-radius: 6px; cursor: crosshair; background: #06080c; }
 
 .sel-panel { flex: 0 1 560px; min-width: 0; min-height: 112px; margin: 0 auto; padding: 10px 12px; }
@@ -302,7 +323,7 @@
 .tip-why { margin-top: 6px; font-weight: 600; }
 
 /* ---- chat ---- */
-.chat { position: absolute; left: 8px; bottom: 236px; width: 380px; max-width: 46vw; }
+.chat { position: absolute; left: 8px; bottom: calc(var(--mm) + 22px); width: 380px; max-width: 46vw; }
 .chat-log { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; max-height: 190px; overflow: hidden; }
 .chat-line { padding: 2px 7px; border-radius: 5px; background: rgba(0, 0, 0, 0.5); text-shadow: 0 1px 2px #000; transition: opacity 0.8s; overflow-wrap: anywhere; }
 .chat-line.old { opacity: 0; }
@@ -340,11 +361,10 @@
 @media (max-width: 1440px) {
   .res-chip { min-width: 92px; padding: 0 7px; }
   .pop-chip { min-width: 78px; }
-  .minimap-wrap { width: 192px; height: 192px; }
+  .hud { --mm: clamp(192px, 27vh, 260px); }
   .cmd-panel { grid-template-columns: repeat(5, 50px); grid-auto-rows: 50px; }
   .tooltip { bottom: 202px; }
-  .chat { bottom: 214px; }
-  .perf { display: none; }
+  .perf-fps { display: none; }
 }
 @media (max-width: 1120px) {
   .res-v { display: none; }

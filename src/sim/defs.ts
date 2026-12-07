@@ -165,11 +165,10 @@ export const UNITS: Record<string, UnitDef> = {
     classes: ['infantry'],
     cost: [50, 0, 20, 0],
     time: 16,
-    hp: 45,
-    speed: 1.3,
+    hp: 40,
+    speed: 1.2,
     atk: 5,
     reload: 1.8,
-    armor: [0, 1],
     bonus: { building: 2 },
   }),
   spearman: U({
@@ -180,7 +179,7 @@ export const UNITS: Record<string, UnitDef> = {
     cost: [30, 25, 0, 0],
     time: 15,
     hp: 42,
-    speed: 1.35,
+    speed: 1.3,
     atk: 3,
     reload: 2.4,
     bonus: { cavalry: 14 },
@@ -197,13 +196,13 @@ export const UNITS: Record<string, UnitDef> = {
     speed: 1.3,
     radius: 0.25,
     los: 6,
-    atk: 4,
+    atk: 5,
     atkType: 'pierce',
     range: 4.5,
     reload: 1.9,
     windup: 0.35,
     projSpeed: 9,
-    bonus: { spear: 2 },
+    bonus: { infantry: 4 },
     age: 1,
   }),
   skirmisher: U({
@@ -219,12 +218,11 @@ export const UNITS: Record<string, UnitDef> = {
     los: 6,
     atk: 2,
     atkType: 'pierce',
-    range: 4.2,
-    minRange: 1,
+    range: 4.5,
     reload: 2.6,
     windup: 0.35,
     projSpeed: 8,
-    bonus: { archer: 4, spear: 2 },
+    bonus: { archer: 4, spear: 3 },
     armor: [0, 3],
     age: 1,
   }),
@@ -251,13 +249,13 @@ export const UNITS: Record<string, UnitDef> = {
     classes: ['cavalry'],
     cost: [60, 0, 75, 0],
     time: 26,
-    hp: 105,
+    hp: 115,
     speed: 1.9,
     radius: 0.38,
     los: 5,
     atk: 10,
     reload: 1.8,
-    armor: [2, 2],
+    armor: [3, 2],
     age: 2,
   }),
   ram: U({
@@ -293,7 +291,7 @@ export const UNITS: Record<string, UnitDef> = {
     speed: 0.85,
     radius: 0.5,
     los: 8,
-    atk: 38,
+    atk: 34,
     atkType: 'siege',
     range: 7,
     minRange: 2.5,
@@ -301,7 +299,7 @@ export const UNITS: Record<string, UnitDef> = {
     windup: 0.9,
     projSpeed: 5,
     splash: 1.25,
-    bonus: { building: 25 },
+    bonus: { building: 29 },
     armor: [0, 6],
     age: 2,
   }),
@@ -331,7 +329,7 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     hp: 2400,
     armor: [3, 9],
     los: 9,
-    pop: 5,
+    pop: 10,
     dropoff: [0, 1, 2, 3],
     trains: ['villager'],
     techs: ['age2', 'age3', 'age4', 'homespun', 'handcarts', 'wagons'],
@@ -517,7 +515,7 @@ export const TECHS: Record<string, TechDef> = {
   // --- Ages ---
   age2: T({ key: 'age2', name: 'Advance to the Banner Age', desc: 'Unlocks archers, cavalry, the Forge and Watchtowers.', cost: [500, 0, 0, 0], time: 85, toAge: 1 }),
   age3: T({ key: 'age3', name: 'Advance to the Citadel Age', desc: 'Unlocks Lancers, siege engines and stronger upgrades.', cost: [800, 0, 200, 0], time: 110, age: 1, toAge: 2 }),
-  age4: T({ key: 'age4', name: 'Advance to the Crown Age', desc: 'Unlocks the final tier of upgrades.', cost: [1000, 0, 800, 0], time: 140, age: 2, toAge: 3 }),
+  age4: T({ key: 'age4', name: 'Advance to the Crown Age', desc: 'Unlocks the final tier of upgrades.', cost: [1200, 0, 1000, 0], time: 160, age: 2, toAge: 3 }),
 
   // --- Economy (Great Hall) ---
   homespun: T({ key: 'homespun', name: 'Homespun', desc: 'Villagers +15 HP and +1/+1 armour.', cost: [0, 0, 50, 0], time: 18, effects: [{ unit: ['villager'], stat: 'hp', add: 15 }, { unit: ['villager'], stat: 'armorM', add: 1 }, { unit: ['villager'], stat: 'armorP', add: 1 }] }),
@@ -541,19 +539,19 @@ export const TECHS: Record<string, TechDef> = {
   plows3: T({ key: 'plows3', name: 'Irrigation', desc: 'Farming +15%.', cost: [0, 300, 0, 0], time: 60, age: 3, requires: ['plows2'], effects: [{ p: 'farm', mul: 1.15 }] }),
 
   // --- Barracks ---
-  swordsman: T({ key: 'swordsman', name: 'Swordsman Drill', desc: 'Militia become Swordsmen: +15 HP, +2 attack.', cost: [100, 0, 40, 0], time: 35, age: 1, effects: [{ unit: ['militia'], stat: 'hp', add: 15 }, { unit: ['militia'], stat: 'atk', add: 2 }, { unit: ['militia'], rename: 'Swordsman' }] }),
-  longsword: T({ key: 'longsword', name: 'Longsword Drill', desc: 'Swordsmen become Longswords: +15 HP, +3 attack, +1 armour.', cost: [200, 0, 65, 0], time: 45, age: 2, requires: ['swordsman'], effects: [{ unit: ['militia'], stat: 'hp', add: 15 }, { unit: ['militia'], stat: 'atk', add: 3 }, { unit: ['militia'], stat: 'armorM', add: 1 }, { unit: ['militia'], rename: 'Longsword' }] }),
-  champion: T({ key: 'champion', name: 'Champion Drill', desc: 'Longswords become Champions: +20 HP, +3 attack, +1 armour.', cost: [350, 0, 180, 0], time: 60, age: 3, requires: ['longsword'], effects: [{ unit: ['militia'], stat: 'hp', add: 20 }, { unit: ['militia'], stat: 'atk', add: 3 }, { unit: ['militia'], stat: 'armorM', add: 1 }, { unit: ['militia'], rename: 'Champion' }] }),
-  pikeman: T({ key: 'pikeman', name: 'Pike Drill', desc: 'Spearmen become Pikemen: +13 HP, +1 attack, +10 vs cavalry.', cost: [215, 0, 90, 0], time: 40, age: 2, effects: [{ unit: ['spearman'], stat: 'hp', add: 13 }, { unit: ['spearman'], stat: 'atk', add: 1 }, { unit: ['spearman'], stat: 'bonus:cavalry', add: 10 }, { unit: ['spearman'], rename: 'Pikeman' }] }),
+  swordsman: T({ key: 'swordsman', name: 'Swordsman Drill', desc: 'Militia become Swordsmen: +5 HP, +1 attack.', cost: [100, 0, 40, 0], time: 35, age: 1, effects: [{ unit: ['militia'], stat: 'hp', add: 5 }, { unit: ['militia'], stat: 'atk', add: 1 }, { unit: ['militia'], rename: 'Swordsman' }] }),
+  longsword: T({ key: 'longsword', name: 'Longsword Drill', desc: 'Swordsmen become Longswords: +15 HP, +2 attack, +1 armour.', cost: [200, 0, 65, 0], time: 45, age: 2, requires: ['swordsman'], effects: [{ unit: ['militia'], stat: 'hp', add: 15 }, { unit: ['militia'], stat: 'atk', add: 2 }, { unit: ['militia'], stat: 'armorM', add: 1 }, { unit: ['militia'], rename: 'Longsword' }] }),
+  champion: T({ key: 'champion', name: 'Champion Drill', desc: 'Longswords become Champions: +10 HP, +2 attack, +1 armour.', cost: [350, 0, 180, 0], time: 60, age: 3, requires: ['longsword'], effects: [{ unit: ['militia'], stat: 'hp', add: 10 }, { unit: ['militia'], stat: 'atk', add: 2 }, { unit: ['militia'], stat: 'armorM', add: 1 }, { unit: ['militia'], rename: 'Champion' }] }),
+  pikeman: T({ key: 'pikeman', name: 'Pike Drill', desc: 'Spearmen become Pikemen: +10 HP, +1 attack, +10 vs cavalry.', cost: [215, 0, 90, 0], time: 40, age: 2, effects: [{ unit: ['spearman'], stat: 'hp', add: 10 }, { unit: ['spearman'], stat: 'atk', add: 1 }, { unit: ['spearman'], stat: 'bonus:cavalry', add: 10 }, { unit: ['spearman'], rename: 'Pikeman' }] }),
 
   // --- Archery Yard ---
-  crossbow: T({ key: 'crossbow', name: 'Crossbows', desc: 'Archers become Crossbowmen: +5 HP, +1 attack, +0.5 range.', cost: [125, 0, 75, 0], time: 35, age: 2, effects: [{ unit: ['archer'], stat: 'hp', add: 5 }, { unit: ['archer'], stat: 'atk', add: 1 }, { unit: ['archer'], stat: 'range', add: 0.5 }, { unit: ['archer'], rename: 'Crossbowman' }] }),
-  arbalest: T({ key: 'arbalest', name: 'Arbalests', desc: 'Crossbowmen become Arbalesters: +5 HP, +1 attack.', cost: [350, 0, 300, 0], time: 50, age: 3, requires: ['crossbow'], effects: [{ unit: ['archer'], stat: 'hp', add: 5 }, { unit: ['archer'], stat: 'atk', add: 1 }, { unit: ['archer'], rename: 'Arbalester' }] }),
-  eliteskirm: T({ key: 'eliteskirm', name: 'Veteran Skirmishers', desc: 'Skirmishers +5 HP, +1 attack, +1 pierce armour.', cost: [230, 130, 0, 0], time: 40, age: 2, effects: [{ unit: ['skirmisher'], stat: 'hp', add: 5 }, { unit: ['skirmisher'], stat: 'atk', add: 1 }, { unit: ['skirmisher'], stat: 'armorP', add: 1 }, { unit: ['skirmisher'], rename: 'Veteran Skirmisher' }] }),
+  crossbow: T({ key: 'crossbow', name: 'Crossbows', desc: 'Archers become Crossbowmen: +5 HP, +1 attack, +0.5 range, +2 vs infantry.', cost: [125, 0, 75, 0], time: 35, age: 2, effects: [{ unit: ['archer'], stat: 'hp', add: 5 }, { unit: ['archer'], stat: 'atk', add: 1 }, { unit: ['archer'], stat: 'range', add: 0.5 }, { unit: ['archer'], stat: 'bonus:infantry', add: 2 }, { unit: ['archer'], rename: 'Crossbowman' }] }),
+  arbalest: T({ key: 'arbalest', name: 'Arbalests', desc: 'Crossbowmen become Arbalesters: +5 HP, +1 attack, +2 vs infantry.', cost: [350, 0, 300, 0], time: 50, age: 3, requires: ['crossbow'], effects: [{ unit: ['archer'], stat: 'hp', add: 5 }, { unit: ['archer'], stat: 'atk', add: 1 }, { unit: ['archer'], stat: 'bonus:infantry', add: 2 }, { unit: ['archer'], rename: 'Arbalester' }] }),
+  eliteskirm: T({ key: 'eliteskirm', name: 'Veteran Skirmishers', desc: 'Skirmishers +5 HP, +1 attack, +1 pierce armour, +0.5 range.', cost: [230, 130, 0, 0], time: 40, age: 2, effects: [{ unit: ['skirmisher'], stat: 'hp', add: 5 }, { unit: ['skirmisher'], stat: 'atk', add: 1 }, { unit: ['skirmisher'], stat: 'armorP', add: 1 }, { unit: ['skirmisher'], stat: 'range', add: 0.5 }, { unit: ['skirmisher'], rename: 'Veteran Skirmisher' }] }),
 
   // --- Stable ---
   lightcav: T({ key: 'lightcav', name: 'Light Cavalry', desc: 'Outriders +18 HP, +3 attack.', cost: [150, 0, 50, 0], time: 40, age: 2, effects: [{ unit: ['scout'], stat: 'hp', add: 18 }, { unit: ['scout'], stat: 'atk', add: 3 }, { unit: ['scout'], rename: 'Light Cavalry' }] }),
-  cavalier: T({ key: 'cavalier', name: 'Heavy Lances', desc: 'Lancers +20 HP, +2 attack.', cost: [300, 0, 300, 0], time: 60, age: 3, effects: [{ unit: ['knight'], stat: 'hp', add: 20 }, { unit: ['knight'], stat: 'atk', add: 2 }, { unit: ['knight'], rename: 'Heavy Lancer' }] }),
+  cavalier: T({ key: 'cavalier', name: 'Heavy Lances', desc: 'Lancers +25 HP, +4 attack.', cost: [300, 0, 300, 0], time: 60, age: 3, effects: [{ unit: ['knight'], stat: 'hp', add: 25 }, { unit: ['knight'], stat: 'atk', add: 4 }, { unit: ['knight'], rename: 'Heavy Lancer' }] }),
 
   // --- Forge ---
   forging: T({ key: 'forging', name: 'Forging', desc: 'Infantry and cavalry +1 attack.', cost: [150, 0, 0, 0], time: 35, age: 1, effects: [{ cls: MELEE, stat: 'atk', add: 1 }] }),
@@ -566,7 +564,7 @@ export const TECHS: Record<string, TechDef> = {
   fletching: T({ key: 'fletching', name: 'Fletching', desc: 'Archers, towers and Great Halls +1 attack and +1 range.', cost: [100, 0, 50, 0], time: 30, age: 1, effects: [{ cls: ['archer', 'tower'], stat: 'atk', add: 1 }, { cls: ['archer', 'tower'], stat: 'range', add: 1 }] }),
   bodkin: T({ key: 'bodkin', name: 'Bodkin Points', desc: 'Archers, towers and Great Halls +1 attack and +1 range.', cost: [200, 0, 100, 0], time: 45, age: 2, requires: ['fletching'], effects: [{ cls: ['archer', 'tower'], stat: 'atk', add: 1 }, { cls: ['archer', 'tower'], stat: 'range', add: 1 }] }),
   paddedarmor: T({ key: 'paddedarmor', name: 'Padded Jacks', desc: 'Archers +1/+1 armour.', cost: [100, 0, 0, 0], time: 30, age: 1, effects: [{ cls: ['archer'], stat: 'armorM', add: 1 }, { cls: ['archer'], stat: 'armorP', add: 1 }] }),
-  leadingshots: T({ key: 'leadingshots', name: 'Leading Shots', desc: 'Archers and towers aim ahead of moving targets, so shots are much harder to dodge.', cost: [0, 300, 175, 0], time: 50, age: 2, effects: [{ flag: 'leadingShots' }] }),
+  leadingshots: T({ key: 'leadingshots', name: 'Leading Shots', desc: 'Archers and towers aim ahead of moving targets, so shots are much harder to dodge.', cost: [0, 200, 150, 0], time: 50, age: 2, effects: [{ flag: 'leadingShots' }] }),
 };
 
 export const FACTIONS: Record<string, FactionDef> = {

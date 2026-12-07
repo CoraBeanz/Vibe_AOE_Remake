@@ -1,6 +1,9 @@
 # Files the image build does not need. This keeps the build context small,
 # keeps local secrets and leftovers out of the image, and lets Docker reuse
-# cached layers when only docs, tests or host configuration change.
+# cached layers when only docs, tests, tools or host configuration change.
+#
+# What the build does need: package.json, package-lock.json, tsconfig.json,
+# vite.config.ts, index.html, public/, src/ and server/.
 
 # Recreated inside the image.
 **/node_modules
@@ -23,11 +26,15 @@ playwright-report
 .env
 .env.*
 
-# Not used by `npm run build`.
+# Not used by `npm run build`: documentation, tests and development tools.
 docs
 tests
-README.md
+scripts
+**/*.md
+LICENSE
 
 # Host configuration. The hosts read these from the repository, not the image.
 render.yaml
 fly.toml
+Dockerfile
+.dockerignore

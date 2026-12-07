@@ -24,21 +24,29 @@ services:
     numInstances: 1
 
     # Redeploy when main changes, but only after the GitHub checks (CI) pass.
+    # Every deploy restarts the server and ends the games in progress. For a
+    # game night, set Auto-Deploy to Off on the service's Settings page (see
+    # docs/HOSTING.md, "Updating"); a later change to this file sets it back.
     branch: main
     autoDeployTrigger: checksPass
 
+    # Render waits for this to answer before it sends players to a new deploy.
     healthCheckPath: /healthz
 
+    # The server listens on $PORT. Render's own default is 10000; naming the
+    # port here keeps it the same as in the Dockerfile and on Fly.io.
     envVars:
       - key: PORT
         value: "8787"
 
-    # A deploy restarts the server and ends the games in progress, so changes
-    # that touch only these paths do not trigger one.
+    # Changes that touch only these paths are not part of the image, so they
+    # do not trigger a deploy (and do not end anyone's game).
     buildFilter:
       ignoredPaths:
         - docs/**
         - tests/**
+        - scripts/**
         - .github/**
         - README.md
+        - "**/*.md"
         - fly.toml

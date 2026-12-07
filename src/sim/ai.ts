@@ -7,16 +7,17 @@
 
 import { FOOD, GOLD, K_BUILDING, K_UNIT, RT_TO_RES, STONE, WOOD } from './constants';
 import { applyCommand } from './commands';
+import { findTarget } from './combat';
 import { BUILDINGS, techCost, TECHS, UNITS } from './defs';
 import { dist, randInt } from './dmath';
 import {
-  areEnemies, canAfford, canPlace, ensureRegions, Entity, GameState, nearestFreeTile, Player,
+  areEnemies, blockedAt, canAfford, canPlace, ensureRegions, Entity, GameState, nearestFreeTile, Player,
 } from './state';
 import { findFreeFarm, findResourceNear } from './units';
 
 export const AI_NAMES = ['Human', 'Easy', 'Medium', 'Hard', 'Brutal'];
 
-interface Level {
+export interface Level {
   /** Ticks between decisions. */
   think: number;
   /** Villager target. */
@@ -34,17 +35,36 @@ interface Level {
   upgrades: boolean;
   /** Max production buildings of each kind. */
   prod: number;
-  /** Extra resources as a fraction of what the bot gathers (handicap). */
-  bonus: number;
   counters: boolean;
+  /** Great Halls the bot wants in each age (more halls train villagers faster). */
+  halls: number[];
+  /** Ticks between hit-and-run decisions for its archers (0 = never: they stand and shoot). */
+  micro: number;
+  /** With more than this banked (food + wood + gold), the army is no longer held to the size of the next wave. 0 = never. */
+  floatCap: number;
+  /**
+   * Judging a fight before taking it: the bot sets out only with at least
+   * this many times the value of the target's army (or once its own army is
+   * full, or after PATIENCE_TICKS without an attack, so games still end),
+   * keeps its army together, and pulls a wave back from a fight it is losing.
+   * 0 = attack at the planned size whatever the enemy has.
+   */
+  judge: number;
+  /** Call the army home when the enemy near the base is worth this many times the defenders there (0 = never). */
+  recall: number;
 }
 
-const LEVELS: (Level | null)[] = [
+// No level gets free resources or any other rule a player does not have: a
+// higher level decides more often, grows a bigger economy and spends what it
+// banks; Hard and Brutal weigh up the enemy army before they attack, and
+// Brutal also pulls its archers back between volleys and comes home to defend.
+
+export const LEVELS: (Level | null)[] = [
   null,
-  { think: 40, vils: 20, ageVils: [18, 20, 99], maxAge: 2, barracksAt: 14, armyFirst: 6, armyGrow: 2, armyMax: 22, firstAttack: 600, upgrades: false, prod: 1, bonus: 0, counters: false },
-  { think: 20, vils: 42, ageVils: [17, 28, 40], maxAge: 3, barracksAt: 12, armyFirst: 10, armyGrow: 5, armyMax: 50, firstAttack: 450, upgrades: true, prod: 2, bonus: 0, counters: false },
-  { think: 10, vils: 68, ageVils: [16, 27, 42], maxAge: 3, barracksAt: 10, armyFirst: 12, armyGrow: 8, armyMax: 90, firstAttack: 360, upgrades: true, prod: 4, bonus: 0, counters: true },
-  { think: 10, vils: 75, ageVils: [16, 26, 40], maxAge: 3, barracksAt: 10, armyFirst: 14, armyGrow: 10, armyMax: 110, firstAttack: 300, upgrades: true, prod: 5, bonus: 0.4, counters: true },
+  { think: 40, vils: 20, ageVils: [18, 20, 99], maxAge: 2, barracksAt: 14, armyFirst: 6, armyGrow: 2, armyMax: 22, firstAttack: 600, upgrades: false, prod: 1, counters: false, halls: [1, 1, 1, 1], micro: 0, floatCap: 0, judge: 0, recall: 0 },
+  { think: 20, vils: 42, ageVils: [17, 28, 40], maxAge: 3, barracksAt: 12, armyFirst: 10, armyGrow: 5, armyMax: 50, firstAttack: 450, upgrades: true, prod: 2, counters: false, halls: [1, 1, 1, 1], micro: 0, floatCap: 0, judge: 0, recall: 0 },
+  { think: 10, vils: 68, ageVils: [16, 27, 42], maxAge: 3, barracksAt: 10, armyFirst: 12, armyGrow: 8, armyMax: 90, firstAttack: 360, upgrades: true, prod: 4, counters: true, halls: [1, 1, 2, 2], micro: 0, floatCap: 1800, judge: 1, recall: 0 },
+  { think: 10, vils: 90, ageVils: [16, 27, 44], maxAge: 3, barracksAt: 10, armyFirst: 14, armyGrow: 10, armyMax: 120, firstAttack: 300, upgrades: true, prod: 6, counters: true, halls: [1, 2, 3, 3], micro: 4, floatCap: 700, judge: 1.25, recall: 1.5 },
 ];
 
 interface AIState {
@@ -61,7 +81,8 @@ interface AIState {
   /** Units committed to the current attack; everyone else is the reserve at home. */
   waveIds: number[];
   scoutId: number;
-  lastGathered: number[];
+  /** Archers currently stepping away from a melee unit between shots (see kiteRanged). */
+  kite: number[];
   rallyX: number;
   rallyY: number;
   /** Foundations found with no builder, id -> checks in a row (see "Foundations nobody is working on"). */
@@ -72,10 +93,25 @@ interface AIState {
 
 /** An attack that has dragged on this long (ticks) commits more: the army target grows as after a lost wave. */
 const ESCALATE_TICKS = 2400;
+/** A bot that judges its fights still attacks after this long without one, so no game stalls. */
+const PATIENCE_TICKS = 12000;
+
+/**
+ * Army style of a new bot: 0 archers, 1 cavalry, 2 infantry. Most bots play
+ * the style their faction's bonuses favour; the rest, and the factions
+ * without a military bonus, pick at random.
+ */
+function pickStyle(state: GameState, faction: string): number {
+  const fav = faction === 'thornwood' ? 0 : faction === 'stormriders' ? 1 : faction === 'valemark' ? 2 : -1;
+  const any = randInt(state, 3);
+  return fav >= 0 && randInt(state, 4) > 0 ? fav : any;
+}
 /** A foundation found abandoned this many checks in a row is given up (deleted; the unbuilt share is refunded). */
 const ORPHAN_LIMIT = 4;
 /** How long (ticks) a failed search for a resource is trusted before looking again. */
 const NO_RES_TICKS = 300;
+/** Bots with allies only set out on this beat (ticks), so a team's waves leave together instead of trickling in. */
+const TEAM_BEAT = 1800;
 
 /** Composition weights by style and age: unit -> weight. */
 const COMPOSITION: Record<string, number>[][] = [
@@ -105,12 +141,20 @@ export function updateAI(state: GameState): void {
     if (!lv) continue;
     if (!p.aiState) {
       const s: AIState = {
-        next: 20 + p.id * 3, n: 0, style: randInt(state, 3), wave: 0, waveSize: 0, attacking: false, atkTick: 0,
-        waveIds: [], scoutId: 0, lastGathered: [0, 0, 0, 0], rallyX: -1, rallyY: -1, orph: {}, noRes: [0, 0, 0, 0],
+        next: 20 + p.id * 3, n: 0, style: pickStyle(state, p.faction), wave: 0, waveSize: 0, attacking: false, atkTick: 0,
+        waveIds: [], scoutId: 0, kite: [], rallyX: -1, rallyY: -1, orph: {}, noRes: [0, 0, 0, 0],
       };
       p.aiState = s;
     }
     const ai = p.aiState as AIState;
+    if (lv.micro > 0 && (state.tick + p.id) % lv.micro === 0) {
+      try {
+        ai.kite = kiteRanged(state, p.id, ai.kite);
+      } catch (err) {
+        state.rt.errors++;
+        state.rt.lastError = `bot ${p.id} micro: ${String(err)}`;
+      }
+    }
     if (state.tick < ai.next) continue;
     ai.next = state.tick + lv.think;
     ai.n++;
@@ -125,6 +169,51 @@ export function updateAI(state: GameState): void {
   }
 }
 
+/**
+ * Hit-and-run for a player's archers and skirmishers, done with ordinary
+ * commands: one that has just shot and has a melee unit closing in steps
+ * away from it while reloading, and turns back to fight when the next shot
+ * is nearly ready. `kite` lists the units currently stepping away; the
+ * updated list is returned. Exported for the balance arena (scripts/).
+ */
+export function kiteRanged(state: GameState, pid: number, kite: number[]): number[] {
+  const rt = state.rt;
+  const { w, h } = state.map;
+  const types = rt.stats[pid].types;
+  const out: number[] = [];
+  // Units that were stepping away: back into the fight once the shot is ready.
+  for (const id of kite) {
+    const u = rt.byId.get(id);
+    if (!u || u.dead || u.owner !== pid) continue;
+    const o = u.order;
+    if (!o || o.t !== 'move' || o.am) continue; // arrived, or has other orders by now
+    if (u.cd > 5) { out.push(id); continue; }
+    const t = findTarget(state, u, types[u.type].los + 2, true);
+    if (t) applyCommand(state, pid, { t: 'move', ids: [id], x: t.x, y: t.y, am: true });
+    else applyCommand(state, pid, { t: 'stop', ids: [id] });
+  }
+  for (const u of state.ents) {
+    if (u.owner !== pid || u.k !== K_UNIT || u.dead || u.wind > 0 || u.cd <= 5) continue;
+    const def = UNITS[u.type];
+    if (def.range <= 0 || def.splash > 0 || def.canGather) continue;
+    const o = u.order;
+    if (o && o.t !== 'attack') continue; // marching, or already stepping away
+    const t = findTarget(state, u, types[u.type].range - 0.4, true);
+    if (!t) continue;
+    const td = UNITS[t.type];
+    if (td.range > 0 || td.onlyBuildings) continue; // only melee units are worth running from
+    const dx = u.x - t.x;
+    const dy = u.y - t.y;
+    const d = Math.sqrt(dx * dx + dy * dy) || 1;
+    const x = Math.max(1.5, Math.min(w - 1.5, u.x + (dx / d) * 2.6));
+    const y = Math.max(1.5, Math.min(h - 1.5, u.y + (dy / d) * 2.6));
+    if (blockedAt(state, x, y)) continue; // nowhere to go that way: stand and fight
+    applyCommand(state, pid, { t: 'move', ids: [u.id], x, y });
+    out.push(u.id);
+  }
+  return out;
+}
+
 function sum4(a: number[], b: number[]): number[] {
   return [a[0] + b[0], a[1] + b[1], a[2] + b[2], a[3] + b[3]];
 }
@@ -136,15 +225,6 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
   const stats = rt.stats[pid];
   const cmd = (c: Parameters<typeof applyCommand>[2]) => applyCommand(state, pid, c);
   const costOf = (key: string) => stats.types[key].cost;
-
-  // ---- Handicap bonus (Brutal).
-  if (lv.bonus > 0) {
-    for (let r = 0; r < 4; r++) {
-      const d = p.score.gathered[r] - ai.lastGathered[r];
-      if (d > 0) p.res[r] += d * lv.bonus;
-      ai.lastGathered[r] = p.score.gathered[r];
-    }
-  }
 
   // ---- Census.
   const vils: Entity[] = [];
@@ -316,10 +396,17 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
   // ---- Villagers.
   // While saving for the next age, pause villagers only once the money is nearly there.
   const pauseVils = saving && p.res[FOOD] < ageCost[FOOD] + 50 && (p.res[FOOD] >= ageCost[FOOD] * 0.5 || vils.length >= ageNeed + 5);
-  if (hall && vils.length < lv.vils && hall.q.length < 2 && !pauseVils) {
+  if (hall && vils.length < lv.vils && !pauseVils) {
+    // Every Great Hall keeps a villager in training (the command queues at the hall with the shortest queue).
     let queued = 0;
-    for (const hl of halls) for (const it of hl.q) if (it.u === 'villager') queued++;
-    if (vils.length + queued < lv.vils && canAfford(p, costOf('villager'))) cmd({ t: 'train', ids: halls.map((b) => b.id), unit: 'villager' });
+    let room = 0;
+    for (const hl of halls) {
+      for (const it of hl.q) if (it.u === 'villager') queued++;
+      if (hl.q.length < 2) room++;
+    }
+    let n = Math.min(room, lv.vils - vils.length - queued);
+    const hallIds = halls.map((b) => b.id);
+    while (n-- > 0 && canAfford(p, costOf('villager'))) cmd({ t: 'train', ids: hallIds, unit: 'villager' });
   }
 
   // ---- Housing.
@@ -460,6 +547,7 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
       const first = style === 1 ? 'stable' : style === 0 ? 'range' : 'barracks';
       const second = style === 1 ? 'range' : style === 0 ? 'stable' : 'range';
       if (has(first) === 0 && spare(costOf(first))) ring(first);
+      else if (has('hall') < lv.halls[Math.min(3, p.age)] && vils.length >= 22 && spare(costOf('hall'))) tryBuild('hall', homeX, homeY, 9, 28, 1);
       else if (lv.upgrades && has('forge') === 0 && spare(costOf('forge')) && army.length >= 4) ring('forge');
       else if (has(second) === 0 && spare(costOf(second)) && army.length >= 6) ring(second);
       else if (p.age >= 2 && has('siegeyard') === 0 && spare(costOf('siegeyard')) && army.length >= 8) ring('siegeyard');
@@ -499,7 +587,9 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
   }
 
   // ---- Military production.
-  const armyCap = Math.min(lv.armyMax, lv.armyFirst + ai.wave * lv.armyGrow + 6);
+  let armyCap = Math.min(lv.armyMax, lv.armyFirst + ai.wave * lv.armyGrow + 6);
+  // Sitting on a pile of resources is worse than a bigger army than planned.
+  if (lv.floatCap > 0 && p.res[FOOD] + p.res[WOOD] + p.res[GOLD] > lv.floatCap + (saving ? ageCost[0] + ageCost[1] + ageCost[2] : 0)) armyCap = lv.armyMax;
   if (army.length < armyCap && p.pop < cap) {
     const comp = { ...COMPOSITION[style][Math.min(3, p.age)] };
     if (lv.counters && enemyCls.total >= 6) {
@@ -555,6 +645,32 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
   let allyThreatD = 64;
   let nearestEnemyB: Entity | null = null;
   let nearestEnemyBD = 1e18;
+  let otherEnemyB: Entity | null = null;
+  let otherEnemyBD = 1e18;
+  // In a team game the allies all go for the same enemy: the one whose start
+  // is nearest to the middle of the team's own starts. Every ally works this
+  // out the same way, so their waves meet at one base instead of four.
+  let teamSize = 0;
+  let focus = -1;
+  {
+    const starts = state.map.starts;
+    let sx = 0;
+    let sy = 0;
+    for (const q of state.players) {
+      if (q.defeated || rt.teams[q.id] !== myTeam) continue;
+      teamSize++;
+      sx += starts[q.id].x;
+      sy += starts[q.id].y;
+    }
+    if (teamSize > 1) {
+      let bestD = 1e18;
+      for (const q of state.players) {
+        if (q.defeated || rt.teams[q.id] === myTeam) continue;
+        const d = dist(starts[q.id].x, starts[q.id].y, sx / teamSize, sy / teamSize);
+        if (d < bestD) { bestD = d; focus = q.id; }
+      }
+    }
+  }
   let ax = homeX;
   let ay = homeY;
   if (ai.attacking && wave.length > 0) {
@@ -564,12 +680,35 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
     ax /= wave.length;
     ay /= wave.length;
   }
+  // Strength is counted as the resources spent on the soldiers alive. Only
+  // the levels that judge a fight (lv.judge) look at these sums.
+  const judge = lv.judge > 0;
+  const worth = (u: Entity): number => {
+    const c = rt.stats[u.owner].types[u.type].cost;
+    return c[FOOD] + c[WOOD] + c[GOLD];
+  };
+  const foeBy: number[] = []; // army value of every enemy player
+  for (let i = 0; i < state.players.length; i++) foeBy.push(0);
+  let foeNear = 0; // enemy army value around the wave ...
+  let friendNear = 0; // ... and the team's own there
+  let foeHome = 0; // enemy army value around the base
   for (const e of state.ents) {
-    if (e.dead || !areEnemies(state, pid, e.owner)) continue;
+    if (e.dead) continue;
+    if (!areEnemies(state, pid, e.owner)) {
+      if (judge && e.k === K_UNIT && e.owner >= 0 && rt.teams[e.owner] === myTeam && !UNITS[e.type].canGather && dist(e.x, e.y, ax, ay) < 13) friendNear += worth(e);
+      continue;
+    }
     if (e.k === K_UNIT) {
       if (UNITS[e.type].classes.indexOf('villager') >= 0) continue;
-      const d = dist(e.x, e.y, homeX, homeY);
+      let d = dist(e.x, e.y, homeX, homeY);
+      for (let i = 1; i < halls.length; i++) d = Math.min(d, dist(e.x, e.y, halls[i].x, halls[i].y));
       if (d < threatD) { threatD = d; threat = e; }
+      if (judge && e.owner >= 0) {
+        const v = worth(e);
+        foeBy[e.owner] += v;
+        if (d < 20) foeHome += v;
+        if (dist(e.x, e.y, ax, ay) < 13) foeNear += v;
+      }
       if (d < allyThreatD) {
         for (const ah of allyHalls) {
           if (dist(e.x, e.y, ah.x, ah.y) < 14) { allyThreatD = d; allyThreat = e; break; }
@@ -577,13 +716,40 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
       }
     } else if (!BUILDINGS[e.type].invulnerable) {
       const d = dist(e.x, e.y, ax, ay);
-      if (d < nearestEnemyBD) { nearestEnemyBD = d; nearestEnemyB = e; }
+      if (focus >= 0 && e.owner !== focus) {
+        if (d < otherEnemyBD) { otherEnemyBD = d; otherEnemyB = e; }
+      } else if (d < nearestEnemyBD) { nearestEnemyBD = d; nearestEnemyB = e; }
     }
   }
+  if (!nearestEnemyB) nearestEnemyB = otherEnemyB;
+  // With allies, set out on the team's beat (a little under strength is fine: the allies are coming too).
+  const onBeat = teamSize <= 1 || state.tick % TEAM_BEAT < lv.think;
   const free = (u: Entity) => !u.order || (u.order.t === 'move' && !u.order.am);
   const idle = (u: Entity) => !u.order && u.queue.length === 0;
   const ids = (list: Entity[]) => list.map((u) => u.id);
-  const launchSize = () => Math.min(lv.armyMax - 4, lv.armyFirst + ai.wave * lv.armyGrow);
+  const launchSize = () => {
+    const n = Math.min(lv.armyMax - 4, lv.armyFirst + ai.wave * lv.armyGrow);
+    return teamSize > 1 ? Math.ceil(n * 0.75) : n;
+  };
+  let armyWorth = 0;
+  let homeWorth = 0;
+  if (judge) {
+    for (const u of army) {
+      const v = worth(u);
+      armyWorth += v;
+      if (dist(u.x, u.y, homeX, homeY) < 30) homeWorth += v;
+    }
+  }
+  /** The army cannot grow any further: go, whatever the enemy has. */
+  const full = army.length >= lv.armyMax - 2 || p.pop >= state.config.popCap - 2;
+  /** Is the army a match for the one it would meet at `target`, and standing together? */
+  const strong = (target: Entity): boolean => {
+    if (!judge || full || state.tick - ai.atkTick > PATIENCE_TICKS) return true;
+    if (target.owner >= 0 && armyWorth < lv.judge * foeBy[target.owner]) return false;
+    let near = 0;
+    for (const u of army) if (dist(u.x, u.y, ai.rallyX, ai.rallyY) < 14) near++;
+    return near >= army.length * 0.8;
+  };
   const launch = (target: Entity) => {
     ai.attacking = true;
     ai.atkTick = state.tick;
@@ -606,6 +772,14 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
     const def: number[] = [];
     for (const u of army) if (free(u) && dist(u.x, u.y, homeX, homeY) < 50 && !UNITS[u.type].onlyBuildings) def.push(u.id);
     if (def.length > 0) cmd({ t: 'move', ids: def, x: threat.x, y: threat.y, am: true });
+    if (lv.recall > 0 && ai.attacking && foeHome > 300 && foeHome > homeWorth * lv.recall) {
+      // The base is in real danger and the army is away: call it home to fight.
+      ai.attacking = false;
+      ai.waveIds = [];
+      const back: number[] = [];
+      for (const u of army) if (!UNITS[u.type].onlyBuildings) back.push(u.id);
+      if (back.length > 0) cmd({ t: 'move', ids: back, x: threat.x, y: threat.y, am: true });
+    }
   } else if (ai.attacking) {
     // A siege that drags on commits more, like a lost wave would: the army target grows.
     if (state.tick - ai.atkTick > ESCALATE_TICKS) {
@@ -617,8 +791,12 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
     } else if (wave.length < Math.max(3, ai.waveSize * 0.3)) {
       // The wave is spent. Go again at once if the reserve is already a wave by itself, else regroup.
       ai.wave++;
-      if (reserve.length >= launchSize() && state.tick >= lv.firstAttack * 20) launch(nearestEnemyB);
+      if (reserve.length >= launchSize() && state.tick >= lv.firstAttack * 20 && strong(nearestEnemyB)) launch(nearestEnemyB);
       else standDown();
+    } else if (judge && !full && foeNear > friendNear * 1.4) {
+      // Outmatched where it stands: pull back and come again with more.
+      ai.wave++;
+      standDown();
     } else {
       if (reserve.length >= Math.max(4, Math.ceil(ai.waveSize * 0.25))) {
         for (const u of reserve) ai.waveIds.push(u.id);
@@ -630,7 +808,7 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
       for (const u of wave) if (idle(u)) on.push(u.id);
       if (on.length > 0) cmd({ t: 'move', ids: on, x: nearestEnemyB.x, y: nearestEnemyB.y, am: true });
     }
-  } else if (army.length >= launchSize() && state.tick >= lv.firstAttack * 20 && nearestEnemyB) {
+  } else if (onBeat && army.length >= launchSize() && state.tick >= lv.firstAttack * 20 && nearestEnemyB && strong(nearestEnemyB)) {
     launch(nearestEnemyB);
   } else if (allyThreat && army.length >= 5) {
     // An ally's base is under attack and ours is not: go and help.

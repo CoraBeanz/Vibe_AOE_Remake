@@ -73,7 +73,7 @@ describe('gameplay', () => {
       expect(mine.filter((e) => e.type === 'hall').length).toBe(1);
       expect(mine.filter((e) => e.type === 'villager').length).toBe(5);
       expect(mine.filter((e) => e.type === 'scout').length).toBe(1);
-      expect(p.popCap).toBe(5);
+      expect(p.popCap).toBe(10);
       expect(p.pop).toBe(6);
     }
   });
@@ -95,22 +95,25 @@ describe('gameplay', () => {
     expect(s.players[0].res[WOOD]).toBeGreaterThan(before + 40);
   });
 
-  it('builds a house, trains a villager and respects the population cap', () => {
+  it('builds a house, trains villagers and respects the population cap', () => {
     const s = humanGame();
     const vils = s.ents.filter((e) => e.owner === 0 && e.type === 'villager');
     const hall = s.ents.find((e) => e.owner === 0 && e.type === 'hall')!;
-    // Pop is 6/5 at the start, so training stalls until a house is up.
-    step(s, [{ p: 0, c: { t: 'train', ids: [hall.id], unit: 'villager' } }]);
-    for (let i = 0; i < 20 * 20; i++) step(s, []);
-    expect(s.ents.filter((e) => e.owner === 0 && e.type === 'villager').length).toBe(5);
+    const count = (): number => s.ents.filter((e) => e.owner === 0 && e.type === 'villager' && !e.dead).length;
+    const food = s.players[0].res[FOOD];
+    // Pop is 6/10 at the start: four more villagers fit, the fifth waits for a house.
+    for (let i = 0; i < 5; i++) step(s, [{ p: 0, c: { t: 'train', ids: [hall.id], unit: 'villager' } }]);
+    for (let i = 0; i < 20 * 100; i++) step(s, []);
+    expect(s.players[0].pop).toBe(10);
+    expect(count()).toBe(9);
     expect(hall.stall).toBe(true);
     step(s, [{ p: 0, c: { t: 'build', ids: [vils[0].id, vils[1].id], type: 'house', tx: hall.tx - 4, ty: hall.ty } }]);
     for (let i = 0; i < 20 * 40; i++) step(s, []);
     const house = s.ents.find((e) => e.owner === 0 && e.type === 'house');
     expect(house?.built).toBe(true);
-    expect(s.players[0].popCap).toBe(10);
-    expect(s.ents.filter((e) => e.owner === 0 && e.type === 'villager').length).toBe(6);
-    expect(s.players[0].res[FOOD]).toBe(250);
+    expect(s.players[0].popCap).toBe(15);
+    expect(count()).toBe(10);
+    expect(s.players[0].res[FOOD]).toBe(food - 250);
   });
 
   it('rejects commands for entities the player does not own', () => {
