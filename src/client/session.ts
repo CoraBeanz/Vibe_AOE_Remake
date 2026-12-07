@@ -13,7 +13,7 @@ import type { CmdButton, GameResult } from './cmd';
 import { Hud } from './hud';
 import { Input } from './input';
 import { Minimap } from './minimap';
-import { buildingVisible, FrameInput, Ghost, PickResult, WallPreview, WorldRenderer } from './render/world';
+import { buildingVisible, createWorldView, FrameInput, Ghost, PickResult, WallPreview, WorldView } from './render';
 import { WALL_MAX, wallLine } from '../sim';
 import { isKeepfall, keepfallAgeDue, musterChoices, musterOf, musterPace, musterTime } from '../sim';
 import { clock } from './dom';
@@ -49,7 +49,8 @@ const STANCE_BUTTONS: { s: number; slot: number; icon: string; title: string; de
 export class GameSession {
   readonly driver: Driver;
   readonly root: HTMLElement;
-  readonly renderer: WorldRenderer;
+  /** The view of the world. Known here only by its interface, so that another renderer can stand in (render/view.ts). */
+  readonly renderer: WorldView;
   readonly hud: Hud;
   readonly input: Input;
   readonly minimap: Minimap;
@@ -106,7 +107,7 @@ export class GameSession {
     view.className = 'game-view';
     root.appendChild(view);
     const state = driver.state;
-    this.renderer = new WorldRenderer(view, state, QUALITY[settings.quality]);
+    this.renderer = createWorldView(view, state, QUALITY[settings.quality]);
     this.vision = new Vision(state.map.w, state.map.h);
     this.frameIn = {
       state, alpha: 0, dt: 0, time: 0, localPlayer: driver.localPlayer, team: -1, vision: this.vision,
@@ -117,14 +118,14 @@ export class GameSession {
     this.minimap = new Minimap(this.hud.minimapCanvas, this);
     this.input = new Input(view, this);
     const start = this.localPlayer >= 0 ? state.map.starts[this.localPlayer] : { x: state.map.w / 2, y: state.map.h / 2 };
-    this.renderer.rig.jump(start.x, start.y + 2);
-    if (this.localPlayer < 0) this.renderer.rig.dist = this.renderer.rig.maxDist;
+    this.renderer.camera.jump(start.x, start.y + 2);
+    if (this.localPlayer < 0) this.renderer.camera.dist = this.renderer.camera.maxDist;
     window.addEventListener('resize', this.onResize);
     this.offSettings = onSettings((s) => this.renderer.setQuality(QUALITY[s.quality]));
     if (driver.chat) driver.onChat = (from, text, color) => this.hud.chatLine(from, text, color);
     if (driver.signal) driver.onSignal = (pid, x, y) => this.showSignal(pid, x, y);
     this.updateVision(true);
-    this.renderer.fow.update(this.vision, 1);
+    this.renderer.syncFog(this.vision);
     // Joining a match that is already decided (late spectator, reconnect).
     if (state.winner !== -1) this.showEnd(this.resultFor(state.winner));
   }
@@ -462,8 +463,8 @@ export class GameSession {
 
   /** Loudness of a world sound by distance from the camera target. */
   private volumeAt(x: number, y: number): number {
-    const d = Math.hypot(x - this.renderer.rig.targetX, y - this.renderer.rig.targetZ);
-    const reach = this.renderer.rig.distance * 0.9;
+    const d = Math.hypot(x - this.renderer.camera.targetX, y - this.renderer.camera.targetZ);
+    const reach = this.renderer.camera.distance * 0.9;
     return Math.max(0, 1 - d / reach);
   }
 
@@ -631,8 +632,8 @@ export class GameSession {
     let x = 0;
     let y = 0;
     for (const e of ents) { x += e.x; y += e.y; }
-    this.renderer.rig.tx = x / ents.length;
-    this.renderer.rig.tz = y / ents.length;
+    this.renderer.camera.tx = x / ents.length;
+    this.renderer.camera.tz = y / ents.length;
   }
 
   /** Alt+click (or N): point at a place for the team. In a network game it travels like allied chat. */
@@ -662,8 +663,8 @@ export class GameSession {
 
   jumpToAlert(): void {
     if (this.lastAlert) {
-      this.renderer.rig.tx = this.lastAlert.x;
-      this.renderer.rig.tz = this.lastAlert.y;
+      this.renderer.camera.tx = this.lastAlert.x;
+      this.renderer.camera.tz = this.lastAlert.y;
     } else {
       this.centerOn(this.selected());
     }
@@ -766,8 +767,8 @@ export class GameSession {
     const hall = this.state.ents.find((e) => e.owner === pid && e.type === home && !e.dead);
     const at = hall ?? this.state.map.starts[pid];
     if (at) {
-      this.renderer.rig.tx = at.x;
-      this.renderer.rig.tz = at.y;
+      this.renderer.camera.tx = at.x;
+      this.renderer.camera.tz = at.y;
     }
   }
 

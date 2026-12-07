@@ -20,7 +20,10 @@ export interface QualityProfile {
   antialias: boolean;
   /** Real shadow maps (heavier); otherwise cheap blob shadows are drawn. */
   shadows: boolean;
-  /** Ground detail (grass tufts, flowers, pebbles, tree stumps): 0 none, 1 normal, 2 denser. */
+  /**
+   * Ground detail (grass tufts, flowers, pebbles, tree stumps): 0 none, 1 normal, 2 denser. At 0 units are
+   * also drawn without their fine parts (hands, straps, ropes).
+   */
   detail: 0 | 1 | 2;
   /**
    * Moving extras: cloud shadows, wind in trees and banners, water ripples, ground grain, distance haze,

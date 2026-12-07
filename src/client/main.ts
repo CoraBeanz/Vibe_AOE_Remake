@@ -14,6 +14,7 @@
 //     concord=N limit=N Concord countdown and time limit in minutes (both off unless given)
 //     mode=keepfall     the game mode (a key of MODES; standard unless given)
 //   ?room=CODE          open the multiplayer lobby for that room
+//   ?lab=figures        the figure lab: every unit's figure and clips, without a match (parameters: lab.ts)
 
 import './base.css';
 import './style.css';
@@ -110,6 +111,11 @@ function multiplayer(): void {
 
 function boot(): void {
   const q = new URLSearchParams(location.search);
+  if (q.get('lab') === 'figures') {
+    // Loaded only when asked for: the lab is a tool for whoever works on the figures, not part of the game.
+    void import('./lab').then((lab) => lab.figureLab(root, q));
+    return;
+  }
   if (q.has('room')) {
     multiplayer();
     return;

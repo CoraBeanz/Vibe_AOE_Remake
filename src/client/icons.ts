@@ -4,7 +4,9 @@
 
 import * as THREE from 'three';
 import { BUILDINGS, PLAYER_COLORS, TECHS, UNITS } from '../sim';
+import { clipOf, posedParts } from './render/figure';
 import { getModels } from './render/models';
+import { frameOf } from './render/rig';
 
 export interface Icon {
   url: string;
@@ -75,7 +77,11 @@ function renderModels(colorSlot: number, out: Map<string, string>): void {
     out.set(key, renderer.domElement.toDataURL('image/png'));
   };
   for (const key in models.units) {
-    shoot(key, models.units[key].parts.map((p) => ({ geo: p.geo, tint: p.tint })), -0.7);
+    // A unit's portrait is its figure standing ready: the first moment of its idle clip.
+    const fig = models.units[key];
+    const parts = posedParts(fig, frameOf(clipOf(fig, 'idle'), 0));
+    shoot(key, parts, -0.7);
+    for (const p of parts) p.geo.dispose();
   }
   for (const key in models.buildings) {
     const b = models.buildings[key];

@@ -1,6 +1,7 @@
 // The 3D view of a game: terrain, resources, units, buildings, projectiles,
 // effects and the 2D overlay (health bars). It only READS the simulation
-// state; it never changes it.
+// state; it never changes it. To the rest of the client it is a `WorldView`
+// (view.ts), made by `createWorldView()` (index.ts).
 //
 // Everything that repeats is instanced through a `Pool`, static scenery is
 // merged into one mesh per map block, and effects are a fixed-size particle
@@ -16,12 +17,26 @@ import {
 } from '../../sim';
 import { hash2, noise2 } from '../../sim/dmath';
 import type { QualityProfile } from '../settings';
+import { boneMatrix, clipOf, Figure, figureLook, FigureLook, FigurePool } from './figure';
 import { FogOfWar } from './fow';
 import { DetailTemplate, getModels, Models } from './models';
 import { Pool } from './pool';
+import { BakedClip, frameOf } from './rig';
+import { buildingVisible, FrameInput, Ghost, PickResult, ViewCamera, WallPreview, WorldView } from './view';
 
 /** Units are drawn a little larger than their collision size so they read well from above. */
 const UNIT_SCALE = 1.25;
+/** Seconds a unit takes to ease from one clip into the next (not on the lowest effects setting). */
+const CLIP_FADE = 0.14;
+/** A unit on the move that has not got anywhere for this long stands instead of walking on the spot. */
+const WALK_GRACE = 0.12;
+/**
+ * Beyond this camera distance units are drawn without their fine parts: hands, straps and ropes are under two
+ * pixels there. The camera looks down on everything from about the same distance, so one switch does for all.
+ */
+const FINE_FAR = 44;
+/** How far past FINE_FAR the camera has to go, either way, before the figures change mesh again. */
+const FINE_SLACK = 2;
 /** Upper bounds on queued effects, so a burst of events can never swamp a frame. */
 const MAX_DYING = 300;
 const MAX_PARTICLES = 1400;
@@ -58,63 +73,23 @@ const DRY_TINT = new THREE.Color(0xa59a5a);
 const REED_TINT = new THREE.Color(0x7d9648);
 const FLOWER_TINTS = [0xf4f0e2, 0xf2d24a, 0xe58fb0, 0x9d8be2, 0xe2603c].map((c) => new THREE.Color(c));
 
-export interface Ghost {
-  id: number;
-  type: string;
-  owner: number;
-  x: number;
-  y: number;
-  tx: number;
-  ty: number;
-  size: number;
-  built: boolean;
-  frac: number;
-}
-
-export interface FrameInput {
-  state: GameState;
-  alpha: number;
-  dt: number;
-  time: number;
-  localPlayer: number;
-  team: number;
-  vision: Vision;
-  selection: Set<number>;
-  ghosts: Map<number, Ghost>;
-  placing: { type: string; tx: number; ty: number; ok: boolean } | null;
-  /** A line of wall being placed, drawn a segment per tile, or null. */
-  wall: WallPreview | null;
-  /** Local player's colour slot, for the placement ghost. */
-  color: number;
-  /** Centre of a resource tile being inspected (drawn with a ring), or null. */
-  mark: { x: number; z: number } | null;
-}
-
-/** A wall line being placed: `n` tiles as x,y pairs, and for each whether a segment would go up there. */
-export interface WallPreview {
-  type: string;
-  n: number;
-  tiles: Int32Array;
-  ok: Uint8Array;
-}
-
-export interface PickResult {
-  kind: 'unit' | 'building' | 'res' | 'ground';
-  entity?: Entity;
-  tile?: number;
-  x: number;
-  y: number;
-}
-
 interface UnitRS {
   angle: number;
-  walk: number;
   lx: number;
   lz: number;
   stamp: number;
   /** Health at the last frame, to notice a hit; and the flinch it started (1 fading to 0). */
   hp: number;
   hit: number;
+  /** Seconds since it last covered ground. */
+  still: number;
+  /** The clip it is showing and the moment of it (0 to 1). */
+  clip: BakedClip;
+  u: number;
+  /** The row of the figure's table it was drawn with last; the row it is easing out of, and how much of that is left. */
+  frame: number;
+  from: number;
+  fade: number;
 }
 
 interface Dying {
@@ -125,6 +100,26 @@ interface Dying {
   z: number;
   angle: number;
   t: number;
+  /** Units: the row of the figure's table it was showing when it died (-1 if it was never drawn). */
+  from: number;
+}
+
+/** One kind of unit as the world draws it: its figure, the pool of its instances and the clips it is asked for. */
+interface FigureDraw extends FigureLook {
+  fig: Figure;
+  pool: FigurePool;
+  /** A pool for each tool of the figure (they are also in `propPools`, which begins, ends and frees them). */
+  tools: Record<string, Pool>;
+  idle: BakedClip;
+  walk: BakedClip;
+  carry: BakedClip;
+  attack: BakedClip;
+  die: BakedClip;
+  chop: BakedClip;
+  mine: BakedClip;
+  farm: BakedClip;
+  forage: BakedClip;
+  build: BakedClip;
 }
 
 interface Marker {
@@ -139,8 +134,9 @@ interface Scratch {
   pos: Float32Array; col: Uint8ClampedArray; wind: Float32Array; n: number;
 }
 
-export class CameraRig {
-  readonly camera: THREE.PerspectiveCamera;
+export class CameraRig implements ViewCamera {
+  /** The three.js camera this rig moves. */
+  readonly lens: THREE.PerspectiveCamera;
   /** Desired values (eased toward each frame). */
   tx = 0;
   tz = 0;
@@ -157,7 +153,7 @@ export class CameraRig {
   private mapH: number;
 
   constructor(mapW: number, mapH: number) {
-    this.camera = new THREE.PerspectiveCamera(32, 1, 1, 500);
+    this.lens = new THREE.PerspectiveCamera(32, 1, 1, 500);
     this.mapW = mapW;
     this.mapH = mapH;
   }
@@ -209,13 +205,13 @@ export class CameraRig {
     this.cyaw += (this.yaw - this.cyaw) * k;
     const cp = Math.cos(this.pitch);
     const sp = Math.sin(this.pitch);
-    this.camera.position.set(
+    this.lens.position.set(
       this.cx + Math.sin(this.cyaw) * cp * this.cdist,
       sp * this.cdist,
       this.cz + Math.cos(this.cyaw) * cp * this.cdist,
     );
-    this.camera.lookAt(this.cx, 0, this.cz);
-    this.camera.updateMatrixWorld();
+    this.lens.lookAt(this.cx, 0, this.cz);
+    this.lens.updateMatrixWorld();
   }
 
   get targetX(): number { return this.cx; }
@@ -233,10 +229,10 @@ const TERRAIN_COLORS: Record<number, number> = {
   [T_VOID]: 0x05060a,
 };
 
-export class WorldRenderer {
+export class WorldRenderer implements WorldView {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
-  readonly rig: CameraRig;
+  readonly camera: CameraRig;
   readonly fow: FogOfWar;
   readonly canvas: HTMLCanvasElement;
   private overlay: HTMLCanvasElement;
@@ -249,7 +245,10 @@ export class WorldRenderer {
   private sun: THREE.DirectionalLight;
   /** Distance haze: a light tint on the far ground that gives the view depth. */
   private haze: THREE.Fog;
-  private unitPools: Record<string, Pool[]> = {};
+  /** The units, by type: one instanced, animated mesh each (figure.ts). */
+  private figs: Record<string, FigureDraw> = {};
+  /** Whether the figures are being drawn with their fine parts (`chooseFigureMeshes`). */
+  private fine = false;
   private bPools: Record<string, Pool> = {};
   private propPools: Record<string, Pool> = {};
   private rallyPool: Pool;
@@ -352,7 +351,7 @@ export class WorldRenderer {
     container.appendChild(this.overlay);
     this.octx = this.overlay.getContext('2d')!;
 
-    this.rig = new CameraRig(w, h);
+    this.camera = new CameraRig(w, h);
     this.fow = new FogOfWar(w, h);
     this.fow.setFx(quality.fx);
     this.models = getModels();
@@ -388,7 +387,27 @@ export class WorldRenderer {
     this.allDetailDirty();
 
     for (const key in this.models.units) {
-      this.unitPools[key] = this.models.units[key].rparts.map((p) => new Pool(this.scene, p.geo, this.mat, 64, p.tint));
+      const fig = this.models.units[key];
+      const look = figureLook(this.fow, fig);
+      const tools: Record<string, Pool> = {};
+      for (const name in fig.tools) {
+        tools[name] = new Pool(this.scene, fig.tools[name].geo, this.mat, 32, false, false);
+        this.propPools[`${key}.${name}`] = tools[name];
+      }
+      this.figs[key] = {
+        fig, ...look, tools,
+        pool: new FigurePool(this.scene, fig.lite, look.mat, look.depth, 64),
+        idle: clipOf(fig, 'idle'),
+        walk: clipOf(fig, 'walk'),
+        carry: clipOf(fig, 'carry'),
+        attack: clipOf(fig, 'attack'),
+        die: clipOf(fig, 'die'),
+        chop: clipOf(fig, 'chop'),
+        mine: clipOf(fig, 'mine'),
+        farm: clipOf(fig, 'farm'),
+        forage: clipOf(fig, 'forage'),
+        build: clipOf(fig, 'build'),
+      };
     }
     for (const key in this.models.buildings) {
       this.bPools[key] = new Pool(this.scene, this.models.buildings[key].geo, this.mat, 16, true);
@@ -455,7 +474,8 @@ export class WorldRenderer {
   /**
    * Apply a graphics quality level (antialiasing only takes effect for a new renderer).
    * `shadows` swaps blob shadows for shadow maps, `fx` compiles the moving shader effects and the
-   * haze in or out and allows ambient smoke, `detail` sets how much ground detail is built.
+   * haze in or out and allows ambient smoke, `detail` sets how much ground detail is built and whether
+   * units are ever drawn with their fine parts (`chooseFigureMeshes`).
    */
   setQuality(q: QualityProfile): void {
     const shadowsChanged = q.shadows !== this.quality.shadows;
@@ -478,6 +498,21 @@ export class WorldRenderer {
     this.resize();
   }
 
+  /**
+   * Which mesh the figures are drawn with: all of it from near by, the one without fine parts from far off and
+   * always on the lowest detail setting. Checked every frame; it changes when the camera crosses FINE_FAR.
+   */
+  private chooseFigureMeshes(): void {
+    const far = this.fine ? FINE_FAR + FINE_SLACK : FINE_FAR - FINE_SLACK;
+    const want = this.quality.detail > 0 && this.camera.distance < far;
+    if (want === this.fine) return;
+    this.fine = want;
+    for (const key in this.figs) {
+      const fd = this.figs[key];
+      fd.pool.setSource(want ? fd.fig.geo : fd.fig.lite);
+    }
+  }
+
   resize(): void {
     const parent = this.canvas.parentElement;
     if (!parent) return;
@@ -494,8 +529,8 @@ export class WorldRenderer {
     this.overlay.style.width = `${w}px`;
     this.overlay.style.height = `${h}px`;
     this.octx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    this.rig.camera.aspect = w / h;
-    this.rig.camera.updateProjectionMatrix();
+    this.camera.lens.aspect = w / h;
+    this.camera.lens.updateProjectionMatrix();
   }
 
   // -------------------------------------------------------------------------
@@ -982,7 +1017,7 @@ export class WorldRenderer {
           if (this.dying.length >= MAX_DYING || !vision.isVisible(ev.x, ev.y)) break;
           const color = ev.owner >= 0 ? PLAYER_COLORS[state.players[ev.owner].color] : 0xdddddd;
           const r = this.rs.get(ev.id);
-          this.dying.push({ k: ev.k, type: ev.type, color, x: ev.x, z: ev.y, angle: r ? r.angle : 0, t: 0 });
+          this.dying.push({ k: ev.k, type: ev.type, color, x: ev.x, z: ev.y, angle: r ? r.angle : 0, t: 0, from: r ? r.frame : -1 });
           if (ev.k === K_BUILDING) {
             // A building comes down: rubble thrown up, a ring of dust rolling out.
             const size = BUILDINGS[ev.type].size;
@@ -1114,6 +1149,11 @@ export class WorldRenderer {
     }
   }
 
+  /** Show the fog of war as `vision` has it at once, without the usual easing: for the first frame of a match. */
+  syncFog(vision: Vision): void {
+    this.fow.update(vision, 1);
+  }
+
   /** Flash a marker on the ground where a command was issued. With a `life` of seconds it keeps pulsing: a team signal. */
   addMarker(x: number, z: number, color: number, life = 0.45): void {
     this.markers.push({ x, z, t: 0, color, life });
@@ -1127,7 +1167,8 @@ export class WorldRenderer {
     const { state, alpha, dt, time, vision, team, selection } = f;
     this.state = state;
     this.stamp++;
-    this.rig.update(dt);
+    this.camera.update(dt);
+    this.chooseFigureMeshes();
     this.updateCull();
     const minX = this.cullMinX;
     const maxX = this.cullMaxX;
@@ -1135,9 +1176,9 @@ export class WorldRenderer {
     const maxZ = this.cullMaxZ;
 
     // Sun follows the view so shadows stay sharp around the camera.
-    const tx = this.rig.targetX;
-    const tz = this.rig.targetZ;
-    const span = Math.min(70, Math.max(22, this.rig.distance * 0.85));
+    const tx = this.camera.targetX;
+    const tz = this.camera.targetZ;
+    const span = Math.min(70, Math.max(22, this.camera.distance * 0.85));
     this.sun.position.set(tx - 19, 37, tz + 28);
     this.sun.target.position.set(tx, 0, tz);
     const sc = this.sun.shadow.camera as THREE.OrthographicCamera;
@@ -1151,8 +1192,8 @@ export class WorldRenderer {
       sc.updateProjectionMatrix();
     }
     // Haze begins just behind the point the camera looks at, whatever the zoom.
-    this.haze.near = this.rig.distance * 0.95;
-    this.haze.far = this.rig.distance * 3.6;
+    this.haze.near = this.camera.distance * 0.95;
+    this.haze.far = this.camera.distance * 3.6;
     this.fow.setTime(time);
 
     if (this.dirtyChunks.size > 0) {
@@ -1178,7 +1219,7 @@ export class WorldRenderer {
 
     this.fow.update(vision, Math.min(1, dt * 7));
 
-    for (const key in this.unitPools) for (const p of this.unitPools[key]) p.begin();
+    for (const key in this.figs) this.figs[key].pool.begin();
     for (const key in this.bPools) this.bPools[key].begin();
     for (const key in this.propPools) this.propPools[key].begin();
     this.rallyPool.begin();
@@ -1197,7 +1238,7 @@ export class WorldRenderer {
     // Ambient effects only where they can be made out, and never so many that a battle runs short of particles.
     this.fxTime = time;
     this.fxDt = dt;
-    this.ambient = this.quality.fx > 0 && this.rig.distance < 60 && this.pn < AMBIENT_PARTICLES;
+    this.ambient = this.quality.fx > 0 && this.camera.distance < 60 && this.pn < AMBIENT_PARTICLES;
     const ambient = this.ambient;
     const newTick = state.tick !== this.lastTick;
     this.lastTick = state.tick;
@@ -1215,7 +1256,7 @@ export class WorldRenderer {
         if (x < minX || x > maxX || z < minZ || z > maxZ) continue;
         if (!mine && !vision.isVisible(x, z)) continue;
         const color = e.owner >= 0 ? PLAYER_COLORS[players[e.owner].color] : 0xdddddd;
-        this.drawUnit(e, x, z, color, alpha, dt, time);
+        this.drawUnit(e, x, z, color, alpha, dt);
         const model = this.models.units[e.type];
         if (!model) continue;
         if (blobs) this.blob(x + 0.05, z - 0.04, UNITS[e.type].radius * 1.4 + 0.1);
@@ -1270,7 +1311,7 @@ export class WorldRenderer {
       if (blobs && !BUILDINGS[g.type]?.walkable) this.blobSq(g.x + 0.1 * g.size, g.y - 0.08 * g.size, g.size * 0.78);
     }
 
-    this.detailGroup.visible = this.rig.distance < DETAIL_FAR;
+    this.detailGroup.visible = this.camera.distance < DETAIL_FAR;
     if (this.quality.detail > 0 && this.detailGroup.visible) this.drawStumps();
     this.drawDying(dt);
     this.drawProjectiles(state, alpha, vision, newTick);
@@ -1304,7 +1345,7 @@ export class WorldRenderer {
     }
     this.wallGhostPool.end();
 
-    for (const key in this.unitPools) for (const p of this.unitPools[key]) p.end();
+    for (const key in this.figs) this.figs[key].pool.end();
     for (const key in this.bPools) this.bPools[key].end();
     for (const key in this.propPools) this.propPools[key].end();
     this.rallyPool.end();
@@ -1321,7 +1362,7 @@ export class WorldRenderer {
 
     if (this.water) this.water.position.y = Math.sin(time * 0.8) * 0.02;
 
-    this.renderer.render(this.scene, this.rig.camera);
+    this.renderer.render(this.scene, this.camera.lens);
     this.drawOverlay();
 
     // Forget render state of units that no longer exist.
@@ -1409,7 +1450,7 @@ export class WorldRenderer {
     let minZ = Infinity;
     let maxZ = -Infinity;
     for (let i = 0; i < 4; i++) {
-      this.raycaster.setFromCamera(this.ndc.set(i === 0 || i === 3 ? -1 : 1, i < 2 ? 1 : -1), this.rig.camera);
+      this.raycaster.setFromCamera(this.ndc.set(i === 0 || i === 3 ? -1 : 1, i < 2 ? 1 : -1), this.camera.lens);
       const ray = this.raycaster.ray;
       if (ray.direction.y >= -1e-4) {
         // Looking at the horizon: no usable rectangle, draw everything.
@@ -1432,14 +1473,21 @@ export class WorldRenderer {
     this.cullMaxZ = maxZ + 6;
   }
 
-  private drawUnit(e: Entity, x: number, z: number, color: number, alpha: number, dt: number, time: number): void {
-    const model = this.models.units[e.type];
-    const pools = this.unitPools[e.type];
-    if (!model || !pools) return;
+  /**
+   * One unit: which clip of its figure it is in, where in the clip, and an instance in its pool. The simulation
+   * says what the unit is doing (`act`, the windup and cooldown timers, its order); how that looks is the figure's.
+   */
+  private drawUnit(e: Entity, x: number, z: number, color: number, alpha: number, dt: number): void {
+    const fd = this.figs[e.type];
+    if (!fd) return;
+    const fig = fd.fig;
     let r = this.rs.get(e.id);
     const target = Math.atan2(e.dx, e.dy);
     if (!r) {
-      r = { angle: target, walk: (e.id * 1.7) % 6.28, lx: x, lz: z, stamp: this.stamp, hp: e.hp, hit: 0 };
+      // Units of a kind do not breathe in step: each starts its idle clip somewhere else.
+      const u = (e.id * 0.137) % 1;
+      const f = frameOf(fd.idle, u);
+      r = { angle: target, lx: x, lz: z, stamp: this.stamp, hp: e.hp, hit: 0, still: 1, clip: fd.idle, u, frame: f, from: f, fade: 0 };
       this.rs.set(e.id, r);
     }
     r.stamp = this.stamp;
@@ -1451,100 +1499,85 @@ export class WorldRenderer {
     const moved = Math.hypot(x - r.lx, z - r.lz);
     r.lx = x;
     r.lz = z;
-    const moving = e.act === ACT_MOVE && moved > 1e-4;
-    if (moving) r.walk += moved * (model.mounted ? 6.5 : 10.5);
+    if (e.act === ACT_MOVE && moved > 1e-4) r.still = 0;
+    else r.still += dt;
     // Flinch when hurt: a short recoil, a lean back and a flash of the team colour.
     if (e.hp < r.hp - 0.01) r.hit = 1;
     r.hp = e.hp;
     if (r.hit > 0) r.hit = Math.max(0, r.hit - dt * 5.5);
 
     const def = UNITS[e.type];
-    const engine = model.attack === 'ram' || model.attack === 'lob';
-    let leg = 0;
-    let bob = 0;
-    let arm = 0;
-    let armZ = 0;
-    let lean = 0;
-    if (moving) {
-      leg = Math.sin(r.walk) * (model.mounted ? 0.55 : 0.7);
-      bob = Math.abs(Math.sin(r.walk)) * (model.mounted ? 0.06 : 0.04);
-      arm = engine ? 0 : -leg * 0.6;
-      lean = engine ? 0 : model.mounted ? 0.07 : 0.12;
-    }
-    // Attack animation, driven by the unit's windup and cooldown timers.
+    const atk = fd.attack;
+    // The blow is driven by the unit's own timers: the windup runs the clip up to its strike, the time since the
+    // strike runs it out. What is left of the reload after that is spent standing ready.
     const windupTicks = Math.max(1, Math.round(def.windup * TICK_RATE));
     const reloadTicks = Math.round(statsOf(this.state, e).reload * TICK_RATE);
     const sinceHit = reloadTicks - e.cd + alpha; // ticks since the last strike
+    const recover = Math.max(2, Math.min((1 - atk.strike) * atk.secs * TICK_RATE, reloadTicks - windupTicks - 2));
+    const was = r.clip;
+    let clip: BakedClip;
+    let u: number;
+    let work = false;
     if (e.wind > 0) {
-      const p = Math.min(1, 1 - (e.wind - alpha) / windupTicks);
-      if (model.attack === 'swing' || model.attack === 'throw') arm = -0.4 - p * 2.0;
-      else if (model.attack === 'aim') arm = -1.45;
-      else if (model.attack === 'ram') armZ = -0.35 * p;
-      else arm = 0.25 * p;
-    } else if (e.cd > 0 && sinceHit < 6) {
-      const p = sinceHit / 6;
-      if (model.attack === 'swing' || model.attack === 'throw') arm = -2.4 + Math.min(1, p * 2.2) * 3.0 - Math.max(0, p - 0.45) * 1.1;
-      else if (model.attack === 'aim') arm = -1.45 * (1 - p);
-      else if (model.attack === 'ram') armZ = -0.35 + Math.min(1, p * 3) * 0.75 - Math.max(0, p - 0.33) * 0.6;
-      else arm = 0.25 - Math.min(1, p * 2.5) * 1.75 + Math.max(0, p - 0.4) * 2.5;
-    } else if (e.act === ACT_GATHER) {
-      arm = -1.25 + Math.sin(time * 8 + e.id) * 0.95;
-      if (this.ambient && this.swingLands(8, e.id)) {
-        this.chips(x, z, r.angle, e.carryT === WOOD ? 0xc9a06a : e.carryT === GOLD ? 0xf2c63a : e.carryT === FOOD ? 0x86b24a : 0xb9bcc0);
+      clip = atk;
+      u = atk.strike * Math.min(1, Math.max(0, 1 - (e.wind - alpha) / windupTicks));
+    } else if (e.cd > 0 && sinceHit < recover) {
+      clip = atk;
+      u = atk.strike + (1 - atk.strike) * Math.max(0, sinceHit / recover);
+    } else if (e.act === ACT_MOVE && r.still < WALK_GRACE) {
+      // Feet and wheels go by the ground covered, so they do not slide whatever the unit's speed.
+      clip = e.carry > 0 && def.canGather ? fd.carry : fd.walk;
+      u = (was === fd.walk || was === fd.carry ? r.u : (e.id * 0.37) % 1) + moved / (fig.stride * UNIT_SCALE);
+    } else if (e.act === ACT_GATHER || e.act === ACT_BUILD) {
+      work = true;
+      const o = e.order;
+      if (e.act === ACT_BUILD) clip = fd.build;
+      else if (o && o.t === 'gather') clip = o.res === WOOD ? fd.chop : o.res === FOOD ? fd.forage : fd.mine;
+      else clip = fd.farm;
+      u = (was === clip ? r.u : (e.id * 0.61) % 1) + dt / clip.secs;
+      // Chips fly when the tool bites.
+      if (this.ambient && was === clip && ((r.u < clip.strike && u >= clip.strike) || u >= 1 + clip.strike)) {
+        const chip = e.act === ACT_BUILD ? 0xd2bb8e : !o || o.t !== 'gather' ? 0x86b24a
+          : o.res === WOOD ? 0xc9a06a : o.res === GOLD ? 0xf2c63a : o.res === FOOD ? 0x86b24a : 0xb9bcc0;
+        this.chips(x, z, r.angle, chip);
       }
-    } else if (e.act === ACT_BUILD) {
-      arm = -1.0 + Math.sin(time * 12 + e.id) * 0.7;
-      if (this.ambient && this.swingLands(12, e.id)) this.chips(x, z, r.angle, 0xd2bb8e);
+    } else {
+      clip = fd.idle;
+      u = (was === clip ? r.u : (e.id * 0.137) % 1) + dt / clip.secs;
     }
+    if (clip !== was) {
+      r.from = r.frame;
+      r.fade = 1;
+      r.clip = clip;
+    } else if (r.fade > 0) {
+      r.fade = Math.max(0, r.fade - dt / CLIP_FADE);
+    }
+    if (clip.loop) u -= Math.floor(u);
+    r.u = u;
+    const frame = frameOf(clip, u);
+    r.frame = frame;
 
     const hit = r.hit;
-    const tilt = lean - hit * (engine ? 0.06 : model.mounted ? 0.16 : 0.3);
     const base = this.m1;
     base.makeRotationY(r.angle);
-    if (tilt !== 0) base.multiply(this.m2.makeRotationX(tilt));
+    if (hit > 0) base.multiply(this.m2.makeRotationX(-hit * (fig.kind === 'engine' ? 0.06 : fig.kind === 'rider' ? 0.16 : 0.3)));
     base.scale(this.v1.set(UNIT_SCALE, UNIT_SCALE, UNIT_SCALE));
     const back = hit * 0.09;
-    base.setPosition(x - Math.sin(r.angle) * back, bob, z - Math.cos(r.angle) * back);
+    base.setPosition(x - Math.sin(r.angle) * back, 0, z - Math.cos(r.angle) * back);
     const tint = hit > 0 ? this.colHit.setHex(color).lerp(WHITE, hit * 0.6) : color;
-    const parts = model.rparts;
-    for (let i = 0; i < parts.length; i++) {
-      const part = parts[i];
-      let a = 0;
-      let dz = 0;
-      if (part.kind === 'legL') a = leg;
-      else if (part.kind === 'legR') a = -leg;
-      else if (part.kind === 'arm') { a = arm; dz = armZ; }
-      if (a === 0 && dz === 0) {
-        pools[i].add(base, tint);
-        continue;
-      }
-      const local = this.m2;
-      if (a !== 0) {
-        const py = part.pivot[1];
-        const pz = part.pivot[2];
-        const c = Math.cos(a);
-        const s = Math.sin(a);
-        local.makeRotationX(a);
-        local.setPosition(0, py - (py * c - pz * s), pz - (py * s + pz * c) + dz);
-      } else {
-        local.makeTranslation(0, 0, dz);
-      }
-      this.m3.multiplyMatrices(base, local);
-      pools[i].add(this.m3, tint);
-    }
-    // What a villager is carrying, on their back.
-    if (e.carry > 0 && def.canGather) {
+    fd.pool.add(base, tint, frame, r.from, r.fade);
+    // What rides on a bone is eased from clip to clip as the shader eases the figure (it does so only with effects on).
+    const fade = this.quality.fx > 0 ? r.fade : 0;
+    // The tool the clip has in hand.
+    const tool = fd.tools[clip.tool];
+    if (tool) tool.add(this.m3.multiplyMatrices(base, boneMatrix(fig.baked, frame, fig.tools[clip.tool].bone, this.m2, r.from, fade)));
+    // What a villager is carrying, wherever the clip has taken the bone it hangs on.
+    if (e.carry > 0 && fig.carry && !work && clip !== atk) {
       const key = e.carryT === WOOD ? 'carryWood' : e.carryT === FOOD ? 'carryFood' : e.carryT === GOLD ? 'carryGold' : 'carryStone';
-      this.m2.makeTranslation(0, 0.5, -0.14);
-      this.m3.multiplyMatrices(base, this.m2);
+      this.m3.multiplyMatrices(base, boneMatrix(fig.baked, frame, fig.carry.bone, this.m2, r.from, fade));
+      this.m3.multiply(this.m2.makeTranslation(fig.carry.x, fig.carry.y, fig.carry.z));
       this.propPools[key].add(this.m3);
     }
-  }
-
-  /** True on the frame a working arm (swinging as sin(time * w + id)) reaches the bottom of its stroke. */
-  private swingLands(w: number, id: number): boolean {
-    const ph = (this.fxTime * w + id - 1.5708) * 0.159155;
-    return Math.floor(ph) !== Math.floor(ph - this.fxDt * w * 0.159155);
   }
 
   private drawDying(dt: number): void {
@@ -1552,23 +1585,23 @@ export class WorldRenderer {
     for (const d of this.dying) {
       d.t += dt;
       if (d.k === K_UNIT) {
-        if (d.t > 2.2) continue;
-        const model = this.models.units[d.type];
-        const pools = this.unitPools[d.type];
-        if (!model) continue;
+        const fd = this.figs[d.type];
+        if (!fd) continue;
+        // The figure plays its death, lies a moment while its colours fade, then sinks into the ground.
+        const die = fd.die;
+        const lie = die.secs + 0.6;
+        if (d.t > lie + 1.2) continue;
         this.dying[keep++] = d;
         if (this.outOfView(d.x, d.z, 1)) continue;
-        // The body topples, lies a moment while its colours fade, then sinks into the ground.
-        if (d.t >= 0.3 && d.t - dt < 0.3) this.dust(d.x, d.z, 3, 0.3, 0xb9ab8e);
-        const fall = Math.min(1, d.t / 0.35) * (Math.PI / 2);
-        const sink = Math.max(0, d.t - 1.2) * 0.35;
+        const lands = die.secs * 0.6;
+        if (d.t >= lands && d.t - dt < lands) this.dust(d.x, d.z, 3, 0.3, 0xb9ab8e);
+        const sink = Math.max(0, d.t - lie) * fd.fig.height * 0.6;
         this.m1.makeRotationY(d.angle);
-        this.m2.makeRotationX(-fall);
-        this.m1.multiply(this.m2);
         this.m1.scale(this.v1.set(UNIT_SCALE, UNIT_SCALE, UNIT_SCALE));
-        this.m1.setPosition(d.x, 0.08 - sink, d.z);
-        const tint = this.colHit.setHex(d.color).lerp(ASH, Math.min(0.7, d.t * 0.6));
-        for (let i = 0; i < model.rparts.length; i++) pools[i].add(this.m1, tint);
+        this.m1.setPosition(d.x, -sink, d.z);
+        const tint = this.colHit.setHex(d.color).lerp(ASH, Math.min(0.7, d.t * 0.5));
+        const frame = frameOf(die, d.t / die.secs);
+        fd.pool.add(this.m1, tint, frame, d.from >= 0 ? d.from : frame, d.from >= 0 ? Math.max(0, 1 - d.t / CLIP_FADE) : 0);
       } else {
         if (d.t > 0.7) continue;
         const pool = this.bPools[d.type];
@@ -1696,7 +1729,7 @@ export class WorldRenderer {
   private drawOverlay(): void {
     const ctx = this.octx;
     ctx.clearRect(0, 0, this.width, this.height);
-    const cam = this.rig.camera;
+    const cam = this.camera.lens;
     const v = this.v1;
     const bars = this.bars;
     const n = Math.min(bars.length, 700);
@@ -1706,7 +1739,7 @@ export class WorldRenderer {
       if (v.z > 1 || v.x < -1.05 || v.x > 1.05 || v.y < -1.05 || v.y > 1.05) continue;
       const sx = (v.x * 0.5 + 0.5) * this.width;
       const sy = (-v.y * 0.5 + 0.5) * this.height;
-      const scale = Math.min(1.5, Math.max(0.55, 34 / this.rig.distance));
+      const scale = Math.min(1.5, Math.max(0.55, 34 / this.camera.distance));
       const w = b.w * scale;
       const h = 4 * scale;
       ctx.fillStyle = 'rgba(0,0,0,0.65)';
@@ -1731,13 +1764,13 @@ export class WorldRenderer {
 
   /** Screen position (CSS px) of a world point, or null if behind the camera. */
   project(x: number, y: number, z: number): { x: number; y: number } | null {
-    const v = this.v1.set(x, y, z).project(this.rig.camera);
+    const v = this.v1.set(x, y, z).project(this.camera.lens);
     if (v.z > 1) return null;
     return { x: (v.x * 0.5 + 0.5) * this.width, y: (-v.y * 0.5 + 0.5) * this.height };
   }
 
   private setRay(sx: number, sy: number): THREE.Ray {
-    this.raycaster.setFromCamera(this.ndc.set((sx / this.width) * 2 - 1, -(sy / this.height) * 2 + 1), this.rig.camera);
+    this.raycaster.setFromCamera(this.ndc.set((sx / this.width) * 2 - 1, -(sy / this.height) * 2 + 1), this.camera.lens);
     return this.raycaster.ray;
   }
 
@@ -1759,12 +1792,13 @@ export class WorldRenderer {
     if (!ground) return null;
     let best: Entity | null = null;
     let bestD = 1e18;
-    const pxPerTile = this.height / (2 * Math.tan((this.rig.camera.fov * Math.PI) / 360) * this.rig.distance);
+    const pxPerTile = this.height / (2 * Math.tan((this.camera.lens.fov * Math.PI) / 360) * this.camera.distance);
     for (const e of state.ents) {
       if (e.k !== K_UNIT || e.dead) continue;
       if (Math.abs(e.x - ground.x) > 4 || Math.abs(e.y - ground.y) > 5) continue;
       if (!canSee(e)) continue;
       const model = this.models.units[e.type];
+      if (!model) continue; // a unit without a figure is not drawn, so it cannot be clicked either
       const p = this.project(e.x, model.height * UNIT_SCALE * 0.45, e.y);
       if (!p) continue;
       const d = Math.hypot(p.x - sx, (p.y - sy) * 0.75);
@@ -1832,7 +1866,13 @@ export class WorldRenderer {
 
   /** Free every GPU resource this view created. Models are shared between games and stay. */
   dispose(): void {
-    for (const key in this.unitPools) for (const p of this.unitPools[key]) p.dispose();
+    for (const key in this.figs) {
+      const fd = this.figs[key];
+      fd.pool.dispose();
+      fd.mat.dispose();
+      fd.depth.dispose();
+      fd.tex.dispose();
+    }
     for (const key in this.bPools) this.bPools[key].dispose();
     for (const key in this.propPools) this.propPools[key].dispose();
     this.rallyPool.dispose();
@@ -1929,15 +1969,3 @@ function blobTexture(square: boolean): THREE.CanvasTexture {
   return new THREE.CanvasTexture(c);
 }
 
-/** Is any part of a building's footprint currently visible? */
-export function buildingVisible(vision: Vision, tx: number, ty: number, size: number): boolean {
-  const { w, h, visible } = vision;
-  for (let y = ty; y < ty + size; y++) {
-    for (let x = tx; x < tx + size; x++) {
-      if (x >= 0 && y >= 0 && x < w && y < h && visible[y * w + x]) return true;
-    }
-  }
-  return false;
-}
-
-export { RT_BERRY, RT_GOLD, RT_STONE };

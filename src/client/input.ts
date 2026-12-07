@@ -181,7 +181,7 @@ export class Input {
     const pan = this.pan;
     if (pan && pan.id === e.pointerId) {
       const g = this.s.renderer.groundAt(p.x, p.y);
-      if (g) this.s.renderer.rig.shift(pan.gx - g.x, pan.gy - g.y);
+      if (g) this.s.renderer.camera.shift(pan.gx - g.x, pan.gy - g.y);
     }
   };
 
@@ -264,19 +264,19 @@ export class Input {
     e.preventDefault();
     const s = this.s;
     if (s.hud.menuOpen) return;
-    const rig = s.renderer.rig;
+    const cam = s.renderer.camera;
     const unit = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1; // lines / pages -> pixels
     const factor = Math.min(1.35, Math.max(0.74, Math.exp(e.deltaY * unit * 0.0012)));
-    const before = rig.dist;
-    rig.zoom(factor);
-    const real = rig.dist / before;
+    const before = cam.dist;
+    cam.zoom(factor);
+    const real = cam.dist / before;
     // Zoom toward the cursor: the ground point under it stays (roughly) in place.
     const p = this.local(e);
     const g = s.renderer.groundAt(p.x, p.y);
     if (g && real !== 1) {
-      rig.tx += (g.x - rig.tx) * (1 - real);
-      rig.tz += (g.y - rig.tz) * (1 - real);
-      rig.clamp();
+      cam.tx += (g.x - cam.tx) * (1 - real);
+      cam.tz += (g.y - cam.tz) * (1 - real);
+      cam.clamp();
     }
   };
 
@@ -430,11 +430,11 @@ export class Input {
         return;
       case 'Equal':
       case 'NumpadAdd':
-        s.renderer.rig.zoom(0.85);
+        s.renderer.camera.zoom(0.85);
         return;
       case 'Minus':
       case 'NumpadSubtract':
-        s.renderer.rig.zoom(1.18);
+        s.renderer.camera.zoom(1.18);
         return;
     }
     // Command card grid.
@@ -450,7 +450,7 @@ export class Input {
 
   update(dt: number): void {
     const s = this.s;
-    const rig = s.renderer.rig;
+    const cam = s.renderer.camera;
     let dx = 0;
     let dy = 0;
     if (this.held.has('ArrowLeft')) dx -= 1;
@@ -466,9 +466,9 @@ export class Input {
       else if (this.winY >= h - 3) dy -= 1;
     }
     if (dx !== 0 || dy !== 0) {
-      const speed = rig.dist * 0.8 * settings.scrollSpeed * dt;
+      const speed = cam.dist * 0.8 * settings.scrollSpeed * dt;
       const len = Math.hypot(dx, dy);
-      rig.pan((dx / len) * speed, (dy / len) * speed);
+      cam.pan((dx / len) * speed, (dy / len) * speed);
     }
     // The cost of the wall line being placed follows the pointer.
     const text = s.placing ? s.wallText : '';
