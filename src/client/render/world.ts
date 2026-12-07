@@ -1,8 +1,14 @@
 // The 3D view of a game: terrain, resources, units, buildings, projectiles,
 // effects and the 2D overlay (health bars). It only READS the simulation
 // state; it never changes it.
+//
+// Everything that repeats is instanced through a `Pool`, static scenery is
+// merged into one mesh per map block, and effects are a fixed-size particle
+// table: nothing here allocates per frame. What the quality profile switches
+// (`QUALITY` in ../settings.ts) is listed at `setQuality`.
 
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   ACT_BUILD, ACT_GATHER, ACT_MOVE, BUILDINGS, Entity, GameState, K_BUILDING, K_UNIT, maxHpOf, PLAYER_COLORS,
   RT_BERRY, RT_GOLD, RT_NONE, RT_STONE, RT_TREE, SimEvent, statsOf, T_DIRT, T_GRASS, T_ROCK, T_SAND, T_VOID, T_WATER,
@@ -11,15 +17,46 @@ import {
 import { hash2, noise2 } from '../../sim/dmath';
 import type { QualityProfile } from '../settings';
 import { FogOfWar } from './fow';
-import { getModels, Models } from './models';
+import { DetailTemplate, getModels, Models } from './models';
 import { Pool } from './pool';
 
 /** Units are drawn a little larger than their collision size so they read well from above. */
 const UNIT_SCALE = 1.25;
 /** Upper bounds on queued effects, so a burst of events can never swamp a frame. */
 const MAX_DYING = 300;
-const MAX_PARTICLES = 1200;
+const MAX_PARTICLES = 1400;
+/** Ambient effects (chimney and damage smoke, work chips) stop spawning above this, leaving the rest for battles. */
+const AMBIENT_PARTICLES = 380;
+/** Resources are instanced per block of this many tiles. */
 const CHUNK = 16;
+/** Ground detail (tufts, flowers, pebbles, stumps) is merged into one static mesh per block of this many tiles. */
+const DCHUNK = 32;
+/** Most vertices one block of ground detail may hold. */
+const DETAIL_VERTS = 36000;
+/** How strongly fully worn ground takes the colour of packed earth. */
+const WEAR_K = 0.82 / 255;
+
+// Particle kinds: what moves them and which pool draws them.
+const P_DEBRIS = 0; // falls and bounces (rubble, chips)
+const P_SMOKE = 1; // rises, drifts down-wind, swells and thins
+const P_DUST = 2; // rolls outward along the ground and settles
+const P_SPARK = 3; // bright, fast, falls
+const P_FIRE = 4; // bright, rises, shrinks
+/** Floats per particle: x y z, vx vy vz, age, lifetime, size, colour (linear r g b). */
+const PS = 12;
+/** Beyond this camera distance ground detail is too small to see and is not drawn. */
+const DETAIL_FAR = 58;
+/** A ground corner lies in open water when the depths of the four tiles around it add up to this much. */
+const OPEN_WATER = 11;
+
+const WHITE = new THREE.Color(0xffffff);
+const ASH = new THREE.Color(0x5a564f);
+const PACKED_EARTH = new THREE.Color(0x8b7450);
+/** Grass shades (tufts) and blossom colours; a tile picks one by its position. */
+const TUFT_TINTS = [0x6fa848, 0x4f8f3e, 0x86ad4e, 0x9fae58].map((c) => new THREE.Color(c));
+const DRY_TINT = new THREE.Color(0xa59a5a);
+const REED_TINT = new THREE.Color(0x7d9648);
+const FLOWER_TINTS = [0xf4f0e2, 0xf2d24a, 0xe58fb0, 0x9d8be2, 0xe2603c].map((c) => new THREE.Color(c));
 
 export interface Ghost {
   id: number;
@@ -65,6 +102,9 @@ interface UnitRS {
   lx: number;
   lz: number;
   stamp: number;
+  /** Health at the last frame, to notice a hit; and the flinch it started (1 fading to 0). */
+  hp: number;
+  hit: number;
 }
 
 interface Dying {
@@ -77,18 +117,16 @@ interface Dying {
   t: number;
 }
 
-interface Particle {
-  x: number; y: number; z: number;
-  vx: number; vy: number; vz: number;
-  life: number; max: number; size: number; color: number;
-}
-
 interface Marker {
   x: number; z: number; t: number; color: number; life: number;
 }
 
 interface Bar {
   x: number; y: number; z: number; frac: number; w: number; kind: number; rank: number;
+}
+
+interface Scratch {
+  pos: Float32Array; col: Uint8ClampedArray; wind: Float32Array; n: number;
 }
 
 export class CameraRig {
@@ -175,8 +213,9 @@ export class CameraRig {
   get distance(): number { return this.cdist; }
 }
 
+// The land is kept a little muted so that team colours, gold and berries are the strongest colours on screen.
 const TERRAIN_COLORS: Record<number, number> = {
-  [T_GRASS]: 0x5f9c3e,
+  [T_GRASS]: 0x5b9440,
   [T_DIRT]: 0x8d7748,
   [T_SAND]: 0xd3c184,
   [T_WATER]: 0x4d7d6e,
@@ -193,16 +232,28 @@ export class WorldRenderer {
   private overlay: HTMLCanvasElement;
   private octx: CanvasRenderingContext2D;
   private models: Models;
+  /** Units, buildings, props and resources: fogged, wind-swayed, tinted where the geometry says so. */
   private mat: THREE.MeshLambertMaterial;
+  private groundMat: THREE.MeshLambertMaterial;
+  private detailMat: THREE.MeshLambertMaterial;
   private sun: THREE.DirectionalLight;
+  /** Distance haze: a light tint on the far ground that gives the view depth. */
+  private haze: THREE.Fog;
   private unitPools: Record<string, Pool[]> = {};
-  private bPools: Record<string, { base: Pool; team: Pool }> = {};
+  private bPools: Record<string, Pool> = {};
   private propPools: Record<string, Pool> = {};
+  private rallyPool: Pool;
+  private stumpPool: Pool;
+  private trailPool: Pool;
+  private trailMat: THREE.MeshBasicMaterial;
   private ringPool: Pool;
   /** Thinner ring for buildings (a scaled-up unit ring would be a fat band). */
   private bRingPool: Pool;
   private markerPool: Pool;
+  /** Particles: lit and solid (rubble), lit and translucent (smoke, dust), unlit (fire, sparks). */
   private particlePool: Pool;
+  private smokePool: Pool;
+  private glowPool: Pool;
   /** Cheap soft ground shadows (round for units, square for buildings), used when real shadow maps are off. */
   private blobPool: Pool;
   private blobSqPool: Pool;
@@ -212,22 +263,45 @@ export class WorldRenderer {
   private apron!: THREE.Mesh;
   private ringMat: THREE.MeshBasicMaterial;
   private partMat: THREE.MeshLambertMaterial;
+  private smokeMat: THREE.MeshLambertMaterial;
+  private glowMat: THREE.MeshBasicMaterial;
   private blobMat: THREE.MeshBasicMaterial;
   private ndc = new THREE.Vector2();
   private va = new THREE.Vector3();
   private vb = new THREE.Vector3();
   private col2 = new THREE.Color();
+  private colHit = new THREE.Color();
   private rs = new Map<number, UnitRS>();
   private stamp = 0;
   private dying: Dying[] = [];
-  private particles: Particle[] = [];
   private markers: Marker[] = [];
   private bars: Bar[] = [];
+  /** Particle table (no objects, nothing to collect): `pn` live rows of PS floats, plus a kind each. */
+  private pn = 0;
+  private pp = new Float32Array(MAX_PARTICLES * PS);
+  private pk = new Uint8Array(MAX_PARTICLES);
+  /** This frame's clock for the emitters, and whether ambient effects may spawn. */
+  private fxTime = 0;
+  private fxDt = 0;
+  private ambient = false;
+  private lastTick = -1;
   private chunkMeshes = new Map<number, THREE.InstancedMesh[]>();
   private dirtyChunks = new Set<number>();
   private resGroup = new THREE.Group();
-  private ghostBase: THREE.Mesh;
-  private ghostTeam: THREE.Mesh;
+  private detailMeshes = new Map<number, THREE.Mesh>();
+  private dirtyDetail = new Set<number>();
+  private detailGroup = new THREE.Group();
+  private scratch: Scratch | null = null;
+  /** One block of upward normals shared by every ground-detail mesh (they are all lit like the ground). */
+  private upNormals: THREE.BufferAttribute | null = null;
+  /** Colour of every tile before wear (linear rgb), and the vertex colours of the ground built from it. */
+  private tileBase!: Float32Array;
+  private terrainCol!: THREE.BufferAttribute;
+  /** How worn each tile is: 0 untouched, 255 bare earth under a building the player has seen. */
+  private wear: Uint8Array;
+  /** Tiles that held a tree when the view was created: a felled one leaves a stump. */
+  private hadTree: Uint8Array;
+  private ghost: THREE.Mesh;
   private ghostMat: THREE.MeshBasicMaterial;
   private water: THREE.Mesh | null = null;
   private width = 1;
@@ -267,8 +341,15 @@ export class WorldRenderer {
 
     this.rig = new CameraRig(w, h);
     this.fow = new FogOfWar(w, h);
+    this.fow.setFx(quality.fx);
     this.models = getModels();
-    this.mat = this.fow.apply(new THREE.MeshLambertMaterial({ vertexColors: true }));
+    this.mat = this.fow.apply(new THREE.MeshLambertMaterial({ vertexColors: true }), { wind: true, tint: true });
+    this.groundMat = this.fow.apply(new THREE.MeshLambertMaterial({ vertexColors: true }), { grain: true });
+    this.detailMat = this.fow.apply(
+      new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { wind: true, upNormal: true },
+    );
+    this.haze = new THREE.Fog(0xa8bccb, 30, 120);
+    this.scene.fog = quality.fx > 0 ? this.haze : null;
 
     // Lights: a warm sun from the front-left (so the faces turned to the camera are lit and
     // roof slopes and side walls fall into shade) plus a soft sky fill.
@@ -281,32 +362,39 @@ export class WorldRenderer {
     this.scene.add(this.sun);
     this.scene.add(this.sun.target);
 
+    this.wear = new Uint8Array(w * h);
+    this.hadTree = new Uint8Array(w * h);
+    const resT = state.map.resT;
+    for (let i = 0; i < w * h; i++) if (resT[i] === RT_TREE) this.hadTree[i] = 1;
     this.buildTerrain();
     this.scene.add(this.resGroup);
+    this.scene.add(this.detailGroup);
     for (let cy = 0; cy < Math.ceil(h / CHUNK); cy++) {
       for (let cx = 0; cx < Math.ceil(w / CHUNK); cx++) this.dirtyChunks.add(cy * 1024 + cx);
     }
+    this.allDetailDirty();
 
     for (const key in this.models.units) {
-      const model = this.models.units[key];
-      this.unitPools[key] = model.parts.map((p) => new Pool(this.scene, p.geo, this.mat, 64, p.tint));
+      this.unitPools[key] = this.models.units[key].rparts.map((p) => new Pool(this.scene, p.geo, this.mat, 64, p.tint));
     }
     for (const key in this.models.buildings) {
-      const model = this.models.buildings[key];
-      this.bPools[key] = {
-        base: new Pool(this.scene, model.base, this.mat, 16, false),
-        team: new Pool(this.scene, model.team, this.mat, 16, true),
-      };
+      this.bPools[key] = new Pool(this.scene, this.models.buildings[key].geo, this.mat, 16, true);
     }
-    for (const key of ['arrow', 'boulder', 'carryWood', 'carryFood', 'carryGold', 'carryStone', 'site']) {
+    for (const key of ['arrow', 'boulder', 'carryWood', 'carryFood', 'carryGold', 'carryStone', 'site', 'scaffold']) {
       this.propPools[key] = new Pool(this.scene, this.models.props[key], this.mat, 64, false, false);
     }
+    this.rallyPool = new Pool(this.scene, this.models.props.rally, this.mat, 8, true, false);
+    this.stumpPool = new Pool(this.scene, this.models.props.stump, this.detailMat, 64, false, false);
+    this.trailMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.3, depthWrite: false });
+    this.trailPool = new Pool(this.scene, this.models.props.trail, this.trailMat, 64, false, false);
+    this.trailPool.mesh.renderOrder = 4;
 
     const ringGeo = new THREE.RingGeometry(0.82, 1.0, 28);
     ringGeo.rotateX(-Math.PI / 2);
     // Rings lie just above the ground and are hidden by whatever stands in front of them.
     const ringMat = new THREE.MeshBasicMaterial({
       transparent: true, opacity: 0.92, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      side: THREE.DoubleSide,
     });
     this.ringMat = ringMat;
     this.ringPool = new Pool(this.scene, ringGeo, ringMat, 128, true, false);
@@ -315,14 +403,19 @@ export class WorldRenderer {
     bRingGeo.rotateX(-Math.PI / 2);
     this.bRingPool = new Pool(this.scene, bRingGeo, ringMat, 16, true, false);
     this.bRingPool.mesh.renderOrder = 5;
-    const markGeo = new THREE.RingGeometry(0.7, 1.0, 20);
-    markGeo.rotateX(-Math.PI / 2);
-    this.markerPool = new Pool(this.scene, markGeo, ringMat, 16, true, false);
+    this.markerPool = new Pool(this.scene, markerGeometry(), ringMat, 16, true, false);
     this.markerPool.mesh.renderOrder = 6;
     const partGeo = new THREE.BoxGeometry(1, 1, 1);
-    const partMat = this.fow.apply(new THREE.MeshLambertMaterial());
-    this.partMat = partMat;
-    this.particlePool = new Pool(this.scene, partGeo, partMat, 256, true, false);
+    this.partMat = this.fow.apply(new THREE.MeshLambertMaterial());
+    this.particlePool = new Pool(this.scene, partGeo, this.partMat, 256, true, false);
+    this.smokeMat = this.fow.apply(new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.5, depthWrite: false }));
+    // Smoke and dust are faceted puffs, flames and sparks are small diamonds: 20 and 8 triangles each.
+    this.smokePool = new Pool(this.scene, new THREE.IcosahedronGeometry(0.62, 0), this.smokeMat, 256, true, false);
+    this.smokePool.mesh.renderOrder = 7;
+    // Unlit and not additive: added light turns white over a bright roof, and fire has to stay orange.
+    this.glowMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.92, depthWrite: false, fog: false });
+    this.glowPool = new Pool(this.scene, new THREE.OctahedronGeometry(0.62, 0), this.glowMat, 128, true, false);
+    this.glowPool.mesh.renderOrder = 8;
     const blobGeo = new THREE.PlaneGeometry(2, 2);
     blobGeo.rotateX(-Math.PI / 2);
     const blobMat = (square: boolean) => new THREE.MeshBasicMaterial({
@@ -337,28 +430,36 @@ export class WorldRenderer {
     this.blobSqPool.mesh.renderOrder = 2;
 
     this.ghostMat = new THREE.MeshBasicMaterial({ color: 0x55ff77, transparent: true, opacity: 0.55, depthWrite: false });
-    this.ghostBase = new THREE.Mesh(this.models.buildings.house.base, this.ghostMat);
-    this.ghostTeam = new THREE.Mesh(this.models.buildings.house.team, this.ghostMat);
-    this.ghostBase.visible = false;
-    this.ghostTeam.visible = false;
-    this.scene.add(this.ghostBase, this.ghostTeam);
+    this.ghost = new THREE.Mesh(this.models.buildings.house.geo, this.ghostMat);
+    this.ghost.visible = false;
+    this.scene.add(this.ghost);
 
     this.resize();
   }
 
-  /** Apply a graphics quality level (antialiasing only takes effect for a new renderer). */
+  /**
+   * Apply a graphics quality level (antialiasing only takes effect for a new renderer).
+   * `shadows` swaps blob shadows for shadow maps, `fx` compiles the moving shader effects and the
+   * haze in or out and allows ambient smoke, `detail` sets how much ground detail is built.
+   */
   setQuality(q: QualityProfile): void {
     const shadowsChanged = q.shadows !== this.quality.shadows;
+    const fxChanged = q.fx !== this.quality.fx;
+    const detailChanged = q.detail !== this.quality.detail;
     this.quality = q;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pixelRatio));
     if (shadowsChanged) {
       this.renderer.shadowMap.enabled = q.shadows;
       this.sun.castShadow = q.shadows;
-      // Shadow support is compiled into the shaders: rebuild them.
-      this.mat.needsUpdate = true;
-      this.partMat.needsUpdate = true;
-      if (this.water) (this.water.material as THREE.Material).needsUpdate = true;
     }
+    if (fxChanged) {
+      this.fow.setFx(q.fx);
+      this.scene.fog = q.fx > 0 ? this.haze : null;
+    } else if (shadowsChanged) {
+      // Shadow support is compiled into the shaders: rebuild them.
+      this.fow.refresh();
+    }
+    if (detailChanged) this.allDetailDirty();
     this.resize();
   }
 
@@ -387,51 +488,65 @@ export class WorldRenderer {
   // -------------------------------------------------------------------------
 
   private buildTerrain(): void {
-    const { w, h, terrain } = this.state.map;
+    const { w, h, terrain, resT } = this.state.map;
     const vw = w + 1;
     const vh = h + 1;
     const pos = new Float32Array(vw * vh * 3);
-    const col = new Float32Array(vw * vh * 3);
     const c = new THREE.Color();
-    const acc = new THREE.Color();
+    const c2 = new THREE.Color();
+    const depth = this.waterDepth();
+    const corner = this.cornerDepth(depth);
+    const base = new Float32Array(w * h * 3);
+    this.tileBase = base;
     let anyWater = false;
-    const resT = this.state.map.resT;
-    const tileColor = (tx: number, ty: number, out: THREE.Color): boolean => {
-      const cx = Math.min(w - 1, Math.max(0, tx));
-      const cy = Math.min(h - 1, Math.max(0, ty));
-      const t = terrain[cy * w + cx];
-      out.setHex(TERRAIN_COLORS[t] ?? 0x5f9c3e);
-      const n = noise2(cx * 0.35, cy * 0.35, 11) * 0.5 + hash2(cx, cy, 5) * 0.5;
-      const big = noise2(cx * 0.06, cy * 0.06, 77);
-      const k = t === T_GRASS ? 0.78 + n * 0.3 + (big - 0.5) * 0.3 : 0.88 + n * 0.2;
-      out.multiplyScalar(k);
-      if (t === T_GRASS && big > 0.6) out.lerp(c.setHex(0x7da83f), (big - 0.6) * 1.4);
-      // Forest floor: darker, mossy ground under the trees (reads as shade even without shadow maps).
-      if (resT[cy * w + cx] === RT_TREE) out.multiplyScalar(0.62);
-      return t === T_WATER;
-    };
+    const tree = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < w && y < h && resT[y * w + x] === RT_TREE;
+    for (let ty = 0; ty < h; ty++) {
+      for (let tx = 0; tx < w; tx++) {
+        const ti = ty * w + tx;
+        const t = terrain[ti];
+        const n = noise2(tx * 0.35, ty * 0.35, 11) * 0.5 + hash2(tx, ty, 5) * 0.5;
+        if (t === T_WATER) {
+          anyWater = true;
+          // The bed: wet sand in the shallows, dark silt further out.
+          c.setHex(0xa39368).lerp(c2.setHex(0x2f4f4a), Math.min(1, (depth[ti] - 1) / 2.5)).multiplyScalar(0.9 + n * 0.15);
+        } else {
+          c.setHex(TERRAIN_COLORS[t] ?? TERRAIN_COLORS[T_GRASS]);
+          if (t === T_GRASS) {
+            // Large soft patches: sunlit and yellower, damp and deeper green, dry and straw-coloured.
+            const big = noise2(tx * 0.06, ty * 0.06, 77);
+            c.multiplyScalar(0.8 + n * 0.28 + (big - 0.5) * 0.3);
+            if (big > 0.6) c.lerp(c2.setHex(0x86a744), (big - 0.6) * 1.4);
+            const lush = noise2(tx * 0.045 + 40, ty * 0.045, 59);
+            if (lush > 0.58) c.lerp(c2.setHex(0x3f7d45), Math.min(0.5, (lush - 0.58) * 1.6));
+            const dry = noise2(tx * 0.03, ty * 0.03 + 70, 131);
+            if (dry > 0.66) c.lerp(c2.setHex(0x9c9a52), Math.min(0.4, (dry - 0.66) * 1.5));
+          } else {
+            c.multiplyScalar(0.88 + n * 0.2);
+          }
+          // Forest floor: darker, mossy ground under the trees (reads as shade even without shadow maps),
+          // fading out over the tile beside them.
+          if (resT[ti] === RT_TREE) c.multiplyScalar(0.62);
+          else if (tree(tx - 1, ty) || tree(tx + 1, ty) || tree(tx, ty - 1) || tree(tx, ty + 1)) c.multiplyScalar(0.86);
+        }
+        base[ti * 3] = c.r;
+        base[ti * 3 + 1] = c.g;
+        base[ti * 3 + 2] = c.b;
+      }
+    }
     for (let vy = 0; vy < vh; vy++) {
       for (let vx = 0; vx < vw; vx++) {
-        const i = vy * vw + vx;
         let water = 0;
-        let r = 0;
-        let g = 0;
-        let b = 0;
         for (let oy = -1; oy <= 0; oy++) {
           for (let ox = -1; ox <= 0; ox++) {
-            if (tileColor(vx + ox, vy + oy, acc)) water++;
-            r += acc.r;
-            g += acc.g;
-            b += acc.b;
+            const cx = Math.min(w - 1, Math.max(0, vx + ox));
+            const cy = Math.min(h - 1, Math.max(0, vy + oy));
+            if (terrain[cy * w + cx] === T_WATER) water++;
           }
         }
-        if (water > 0) anyWater = true;
+        const i = vy * vw + vx;
         pos[i * 3] = vx;
-        pos[i * 3 + 1] = water === 4 ? -0.55 : water > 0 ? -0.18 : 0;
+        pos[i * 3 + 1] = corner[i] >= OPEN_WATER ? -0.75 : water === 4 ? -0.55 : water > 0 ? -0.18 : 0;
         pos[i * 3 + 2] = vy;
-        col[i * 3] = r / 4;
-        col[i * 3 + 1] = g / 4;
-        col[i * 3 + 2] = b / 4;
       }
     }
     const idx = new Uint32Array(w * h * 6);
@@ -449,29 +564,202 @@ export class WorldRenderer {
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    this.terrainCol = new THREE.BufferAttribute(new Float32Array(vw * vh * 3), 3);
+    geo.setAttribute('color', this.terrainCol);
+    this.paintTerrain(0, 0, w - 1, h - 1);
     geo.setIndex(new THREE.BufferAttribute(idx, 1));
     geo.computeVertexNormals();
-    const ground = new THREE.Mesh(geo, this.mat);
+    const ground = new THREE.Mesh(geo, this.groundMat);
     ground.receiveShadow = true;
     this.ground = ground;
     this.scene.add(ground);
 
-    if (anyWater) {
-      const wgeo = new THREE.PlaneGeometry(w, h);
-      wgeo.rotateX(-Math.PI / 2);
-      wgeo.translate(w / 2, -0.1, h / 2);
-      const wmat = this.fow.apply(new THREE.MeshLambertMaterial({ color: 0x3f8fc4, transparent: true, opacity: 0.78 }));
-      this.water = new THREE.Mesh(wgeo, wmat);
-      this.water.receiveShadow = true;
-      this.scene.add(this.water);
-    }
+    if (anyWater) this.buildWater(depth, corner);
     // Dark apron so the camera never looks into nothing at the map edge.
-    const apron = new THREE.Mesh(new THREE.PlaneGeometry(w + 400, h + 400), new THREE.MeshBasicMaterial({ color: 0x06080c }));
+    const apron = new THREE.Mesh(new THREE.PlaneGeometry(w + 400, h + 400), new THREE.MeshBasicMaterial({ color: 0x06080c, fog: false }));
     apron.rotation.x = -Math.PI / 2;
-    apron.position.set(w / 2, -0.7, h / 2);
+    apron.position.set(w / 2, -0.9, h / 2);
     this.apron = apron;
     this.scene.add(apron);
+  }
+
+  /** How far each water tile is from land: 1 at the shore, growing inward, 5 for open water; 0 on land. */
+  private waterDepth(): Uint8Array {
+    const { w, h, terrain } = this.state.map;
+    const d = new Uint8Array(w * h);
+    for (let pass = 1; pass <= 4; pass++) {
+      for (let ty = 0; ty < h; ty++) {
+        for (let tx = 0; tx < w; tx++) {
+          const i = ty * w + tx;
+          if (terrain[i] !== T_WATER || d[i] !== 0) continue;
+          let edge = false;
+          for (let oy = -1; oy <= 1 && !edge; oy++) {
+            for (let ox = -1; ox <= 1; ox++) {
+              const x = tx + ox;
+              const y = ty + oy;
+              if (x < 0 || y < 0 || x >= w || y >= h) continue;
+              const j = y * w + x;
+              if (pass === 1 ? terrain[j] !== T_WATER : d[j] === pass - 1) { edge = true; break; }
+            }
+          }
+          if (edge) d[i] = pass;
+        }
+      }
+    }
+    for (let i = 0; i < d.length; i++) if (terrain[i] === T_WATER && d[i] === 0) d[i] = 5;
+    return d;
+  }
+
+  /** For every ground corner, the summed depth of the four tiles around it (see `waterDepth`): 0 to 20. */
+  private cornerDepth(depth: Uint8Array): Uint8Array {
+    const { w, h } = this.state.map;
+    const vw = w + 1;
+    const out = new Uint8Array(vw * (h + 1));
+    for (let vy = 0; vy <= h; vy++) {
+      for (let vx = 0; vx <= w; vx++) {
+        let s = 0;
+        for (let oy = -1; oy <= 0; oy++) {
+          for (let ox = -1; ox <= 0; ox++) s += depth[Math.min(h - 1, Math.max(0, vy + oy)) * w + Math.min(w - 1, Math.max(0, vx + ox))];
+        }
+        out[vy * vw + vx] = s;
+      }
+    }
+    return out;
+  }
+
+  /**
+   * The water surface: quads over the shallows and the shore tiles. Vertex colour runs from clear
+   * turquoise shallows to deep blue, vertex alpha from thin at the waterline to solid, which is also
+   * what the shader reads to place the foam.
+   *
+   * Open water, where every corner of a tile is as deep and as solid as it gets, has no quads of its own:
+   * one big sheet lying under the surface shows there instead, because the sea bed is dug below it in
+   * exactly those places (`buildTerrain`). On a map ringed by sea that saves most of the water's triangles.
+   */
+  private buildWater(depth: Uint8Array, corner: Uint8Array): void {
+    const { w, h, terrain } = this.state.map;
+    const vw = w + 1;
+    const pos: number[] = [];
+    const col: number[] = [];
+    const shallow = new THREE.Color(0x7fd0cf);
+    const deep = new THREE.Color(0x2c6f9e);
+    const c = new THREE.Color();
+    // The sheet comes first in the buffer, so it is drawn before the surface that blends over its rim.
+    pos.push(0, -0.65, 0, 0, -0.65, h, w, -0.65, 0, w, -0.65, 0, 0, -0.65, h, w, -0.65, h);
+    for (let i = 0; i < 6; i++) col.push(deep.r, deep.g, deep.b, 1);
+    const open = (vx: number, vy: number): boolean => corner[vy * vw + vx] >= OPEN_WATER;
+    const put = (vx: number, vy: number): void => {
+      // Depth at a corner: the mean of the four tiles around it (land counts as 0).
+      let s = 0;
+      let wet = 0;
+      for (let oy = -1; oy <= 0; oy++) {
+        for (let ox = -1; ox <= 0; ox++) {
+          const cx = Math.min(w - 1, Math.max(0, vx + ox));
+          const cy = Math.min(h - 1, Math.max(0, vy + oy));
+          s += depth[cy * w + cx];
+          if (depth[cy * w + cx] > 0) wet++;
+        }
+      }
+      const d = Math.min(1, s / 4 / 2.6);
+      c.copy(shallow).lerp(deep, d * d * (3 - 2 * d));
+      pos.push(vx, -0.1, vy);
+      // Alpha follows the depth of water over the bed (the ground corners sit at 0, -0.18 and -0.55), so it
+      // crosses zero exactly along the waterline: the water thins out onto the sand instead of ending in an edge.
+      col.push(c.r, c.g, c.b, wet === 0 ? -0.42 : wet < 4 ? 0.34 : Math.min(1, 0.5 + d * 0.9));
+    };
+    for (let ty = 0; ty < h; ty++) {
+      for (let tx = 0; tx < w; tx++) {
+        // The waterline falls inside the shore tiles, so they get water too.
+        let wet = false;
+        for (let oy = -1; oy <= 1 && !wet; oy++) {
+          for (let ox = -1; ox <= 1; ox++) {
+            const x = tx + ox;
+            const y = ty + oy;
+            if (x >= 0 && y >= 0 && x < w && y < h && terrain[y * w + x] === T_WATER) { wet = true; break; }
+          }
+        }
+        if (!wet) continue;
+        if (open(tx, ty) && open(tx + 1, ty) && open(tx, ty + 1) && open(tx + 1, ty + 1)) continue;
+        put(tx, ty); put(tx, ty + 1); put(tx + 1, ty);
+        put(tx + 1, ty); put(tx, ty + 1); put(tx + 1, ty + 1);
+      }
+    }
+    const nor = new Float32Array(pos.length);
+    for (let i = 1; i < nor.length; i += 3) nor[i] = 1;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
+    const wmat = this.fow.apply(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.92 }), { water: true });
+    this.water = new THREE.Mesh(geo, wmat);
+    this.water.receiveShadow = true;
+    this.scene.add(this.water);
+  }
+
+  /** Colour the ground vertices of a tile rectangle (inclusive) from the tile colours and the wear map. */
+  private paintTerrain(x0: number, y0: number, x1: number, y1: number): void {
+    const { w, h } = this.state.map;
+    const vw = w + 1;
+    const arr = this.terrainCol.array as Float32Array;
+    const base = this.tileBase;
+    const wear = this.wear;
+    const vx1 = Math.min(w, x1 + 1);
+    const vy1 = Math.min(h, y1 + 1);
+    for (let vy = Math.max(0, y0); vy <= vy1; vy++) {
+      for (let vx = Math.max(0, x0); vx <= vx1; vx++) {
+        let r = 0;
+        let g = 0;
+        let b = 0;
+        for (let oy = -1; oy <= 0; oy++) {
+          for (let ox = -1; ox <= 0; ox++) {
+            const cx = Math.min(w - 1, Math.max(0, vx + ox));
+            const cy = Math.min(h - 1, Math.max(0, vy + oy));
+            const ti = cy * w + cx;
+            const k = wear[ti] * WEAR_K;
+            if (k > 0) {
+              const d = 0.86 + hash2(cx, cy, 5) * 0.26;
+              r += base[ti * 3] + (PACKED_EARTH.r * d - base[ti * 3]) * k;
+              g += base[ti * 3 + 1] + (PACKED_EARTH.g * d - base[ti * 3 + 1]) * k;
+              b += base[ti * 3 + 2] + (PACKED_EARTH.b * d - base[ti * 3 + 2]) * k;
+            } else {
+              r += base[ti * 3];
+              g += base[ti * 3 + 1];
+              b += base[ti * 3 + 2];
+            }
+          }
+        }
+        const i = (vy * vw + vx) * 3;
+        arr[i] = r / 4;
+        arr[i + 1] = g / 4;
+        arr[i + 2] = b / 4;
+      }
+    }
+    this.terrainCol.needsUpdate = true;
+  }
+
+  /**
+   * Pack the earth under and around a building the first time the player sees it: bare ground beneath,
+   * a trodden edge around, no grass growing through the floor. (Only what has been seen, so the ground
+   * under fog gives nothing away.)
+   */
+  private wearUnder(tx: number, ty: number, size: number): void {
+    const { w, h, terrain } = this.state.map;
+    for (let y = ty - 1; y <= ty + size; y++) {
+      for (let x = tx - 1; x <= tx + size; x++) {
+        if (x < 0 || y < 0 || x >= w || y >= h) continue;
+        const i = y * w + x;
+        const inside = x >= tx && y >= ty && x < tx + size && y < ty + size;
+        if (terrain[i] === T_WATER && !inside) continue;
+        const v = inside ? 255 : 110;
+        if (this.wear[i] < v) this.wear[i] = v;
+      }
+    }
+    this.paintTerrain(tx - 1, ty - 1, tx + size, ty + size);
+    const cx1 = Math.floor(Math.min(w - 1, tx + size) / DCHUNK);
+    const cy1 = Math.floor(Math.min(h - 1, ty + size) / DCHUNK);
+    for (let cy = Math.floor(Math.max(0, ty - 1) / DCHUNK); cy <= cy1; cy++) {
+      for (let cx = Math.floor(Math.max(0, tx - 1) / DCHUNK); cx <= cx1; cx++) this.dirtyDetail.add(cy * 1024 + cx);
+    }
   }
 
   /** Mark the chunk containing a tile for rebuild (a resource changed). */
@@ -499,7 +787,8 @@ export class WorldRenderer {
         const t = resT[ty * w + tx];
         if (t === RT_NONE) continue;
         const i = ty * w + tx;
-        if (t === RT_TREE) lists[hash2(tx, ty, 3) > 0.42 ? 'treeA' : 'treeB'].push(i);
+        // Conifers and broadleaves grow in stands of their own kind, with a few strays.
+        if (t === RT_TREE) lists[noise2(tx * 0.09, ty * 0.09, 3) * 0.65 + hash2(tx, ty, 3) * 0.35 > 0.46 ? 'treeA' : 'treeB'].push(i);
         else if (t === RT_BERRY) lists.berry.push(i);
         else if (t === RT_GOLD) lists.gold.push(i);
         else if (t === RT_STONE) lists.stone.push(i);
@@ -527,8 +816,15 @@ export class WorldRenderer {
         s.set(sc, tree ? sc * (0.9 + hash2(tx, ty, 7) * 0.3) : sc, sc);
         m.compose(p, q, s);
         mesh.setMatrixAt(j, m);
+        if (tree) {
+          // No two crowns quite the same green: lighter or darker, warmer or cooler (leaves only; see `tint`).
+          const k = 0.8 + hash2(tx, ty, 8) * 0.38;
+          const warm = hash2(tx, ty, 9);
+          mesh.setColorAt(j, this.col.setRGB(k * (0.9 + warm * 0.3), k, k * (0.8 + (1 - warm) * 0.25)));
+        }
       }
       mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.computeBoundingSphere();
@@ -536,6 +832,119 @@ export class WorldRenderer {
       meshes.push(mesh);
     }
     this.chunkMeshes.set(key, meshes);
+  }
+
+  private allDetailDirty(): void {
+    const { w, h } = this.state.map;
+    for (let cy = 0; cy < Math.ceil(h / DCHUNK); cy++) {
+      for (let cx = 0; cx < Math.ceil(w / DCHUNK); cx++) this.dirtyDetail.add(cy * 1024 + cx);
+    }
+  }
+
+  /** Copy one detail template into the scratch block: turned, scaled and coloured for its tile. */
+  private emit(t: DetailTemplate, x: number, y: number, z: number, yaw: number, sc: number, sy: number, tint: THREE.Color, shade: number): void {
+    const out = this.scratch!;
+    if (out.n + t.n > DETAIL_VERTS) return;
+    const c = Math.cos(yaw);
+    const s = Math.sin(yaw);
+    let o = out.n * 3;
+    let ow = out.n;
+    for (let v = 0; v < t.n; v++) {
+      const px = t.pos[v * 3] * sc;
+      const pz = t.pos[v * 3 + 2] * sc;
+      out.pos[o] = x + px * c + pz * s;
+      out.pos[o + 1] = y + t.pos[v * 3 + 1] * sy;
+      out.pos[o + 2] = z - px * s + pz * c;
+      const k = t.tint[v];
+      out.col[o] = t.col[v * 3] * (1 + (tint.r * shade - 1) * k) * 255;
+      out.col[o + 1] = t.col[v * 3 + 1] * (1 + (tint.g * shade - 1) * k) * 255;
+      out.col[o + 2] = t.col[v * 3 + 2] * (1 + (tint.b * shade - 1) * k) * 255;
+      out.wind[ow] = t.wind[v] * sy;
+      o += 3;
+      ow += 1;
+    }
+    out.n += t.n;
+  }
+
+  /**
+   * Build the ground detail of one block as a single static mesh: grass tufts, flowers in meadow patches,
+   * pebbles on dirt and rock, reeds at the water's edge. Everything is placed from the tile position alone,
+   * so every player sees the same meadow. Nothing grows where trees stand or stood, or on worn ground.
+   */
+  private rebuildDetail(key: number): void {
+    const old = this.detailMeshes.get(key);
+    if (old) {
+      this.detailGroup.remove(old);
+      old.geometry.dispose();
+      this.detailMeshes.delete(key);
+    }
+    const level = this.quality.detail;
+    if (level <= 0) return;
+    if (!this.scratch || !this.upNormals) {
+      const nor = new Float32Array(DETAIL_VERTS * 3);
+      for (let i = 1; i < nor.length; i += 3) nor[i] = 1;
+      this.upNormals = new THREE.BufferAttribute(nor, 3);
+      this.scratch = { pos: new Float32Array(DETAIL_VERTS * 3), col: new Uint8ClampedArray(DETAIL_VERTS * 3), wind: new Float32Array(DETAIL_VERTS), n: 0 };
+    }
+    const out = this.scratch;
+    out.n = 0;
+    const { w, h, terrain, resT } = this.state.map;
+    const T = this.models.detail;
+    const dens = level > 1 ? 1.6 : 1;
+    const x0 = (key % 1024) * DCHUNK;
+    const y0 = Math.floor(key / 1024) * DCHUNK;
+    const x1 = Math.min(w, x0 + DCHUNK);
+    const y1 = Math.min(h, y0 + DCHUNK);
+    const water = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < w && y < h && terrain[y * w + x] === T_WATER;
+    for (let ty = y0; ty < y1; ty++) {
+      for (let tx = x0; tx < x1; tx++) {
+        const ti = ty * w + tx;
+        if (resT[ti] !== RT_NONE || this.wear[ti] !== 0 || this.hadTree[ti] !== 0) continue;
+        const yaw = hash2(tx, ty, 26) * 6.283;
+        const t = terrain[ti];
+        const r = hash2(tx, ty, 21);
+        const px = tx + 0.2 + hash2(tx, ty, 24) * 0.6;
+        const pz = ty + 0.2 + hash2(tx, ty, 25) * 0.6;
+        const shade = 0.85 + hash2(tx, ty, 27) * 0.3;
+        if (t === T_GRASS) {
+          const meadow = noise2(tx * 0.13, ty * 0.13, 301);
+          if (meadow > 0.6 && r < 0.4 * dens) {
+            // One colour per patch of meadow, with the odd stray.
+            const patch = Math.floor(noise2(tx * 0.045, ty * 0.045, 302) * 9.99 + hash2(tx, ty, 28) * 1.2) % FLOWER_TINTS.length;
+            this.emit(T.flower, px, 0, pz, yaw, 0.8 + hash2(tx, ty, 29) * 0.5, 1, FLOWER_TINTS[patch], 1);
+            if (r < 0.12 * dens) this.emit(T.tuft, pz - ty + tx, 0, px - tx + ty, yaw + 1, 0.9, 0.9, TUFT_TINTS[0], shade);
+          } else if (r < 0.17 * dens) {
+            const tint = TUFT_TINTS[Math.floor(noise2(tx * 0.07, ty * 0.07, 303) * 3.99)];
+            const sc = 0.8 + hash2(tx, ty, 29) * 0.6;
+            this.emit(T.tuft, px, 0, pz, yaw, sc, sc * (0.8 + hash2(tx, ty, 30) * 0.5), tint, shade);
+            if (r < 0.05 * dens) this.emit(T.tuft, pz - ty + tx, 0, px - tx + ty, yaw + 2, sc * 0.8, sc * 0.7, tint, shade * 0.92);
+          } else if (r > 0.985) {
+            this.emit(T.pebble, px, 0, pz, yaw, 0.8 + hash2(tx, ty, 29) * 0.6, 1, WHITE, 1);
+          }
+        } else if (t === T_DIRT) {
+          if (r < 0.1 * dens) this.emit(T.pebble, px, 0, pz, yaw, 0.7 + hash2(tx, ty, 29) * 0.7, 1, WHITE, 1);
+          else if (r < 0.19 * dens) this.emit(T.tuft, px, 0, pz, yaw, 0.8, 0.7, DRY_TINT, shade);
+        } else if (t === T_SAND) {
+          const shore = water(tx - 1, ty) || water(tx + 1, ty) || water(tx, ty - 1) || water(tx, ty + 1);
+          if (shore && r < 0.42 * dens) this.emit(T.reed, px, -0.1, pz, yaw, 0.9 + hash2(tx, ty, 29) * 0.4, 0.8 + hash2(tx, ty, 30) * 0.5, REED_TINT, shade);
+          else if (!shore && r > 0.93) this.emit(T.pebble, px, 0, pz, yaw, 0.7 + hash2(tx, ty, 29) * 0.5, 1, WHITE, 1);
+        } else if (t === T_ROCK) {
+          if (r < 0.26 * dens) this.emit(T.pebble, px, 0, pz, yaw, 0.9 + hash2(tx, ty, 29) * 0.9, 1.2, WHITE, 1);
+        }
+      }
+    }
+    if (out.n === 0) return;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(out.pos.slice(0, out.n * 3), 3));
+    geo.setAttribute('normal', this.upNormals);
+    geo.setAttribute('color', new THREE.BufferAttribute(out.col.slice(0, out.n * 3), 3, true));
+    geo.setAttribute('wind', new THREE.BufferAttribute(out.wind.slice(0, out.n), 1));
+    geo.computeBoundingSphere();
+    const mesh = new THREE.Mesh(geo, this.detailMat);
+    mesh.receiveShadow = true;
+    mesh.matrixAutoUpdate = false;
+    this.detailGroup.add(mesh);
+    this.detailMeshes.set(key, mesh);
   }
 
   // -------------------------------------------------------------------------
@@ -560,37 +969,137 @@ export class WorldRenderer {
           const r = this.rs.get(ev.id);
           this.dying.push({ k: ev.k, type: ev.type, color, x: ev.x, z: ev.y, angle: r ? r.angle : 0, t: 0 });
           if (ev.k === K_BUILDING) {
+            // A building comes down: rubble thrown up, a ring of dust rolling out.
             const size = BUILDINGS[ev.type].size;
             this.burst(ev.x, 0.5, ev.y, 10 + size * 8, 0x8a7a66, size * 0.5, 2.2, 0.16);
+            this.dust(ev.x, ev.y, 6 + size * 4, size * 0.9, 0xb7a98f);
           }
           break;
         }
         case 'strike':
-          if (vision.isVisible(ev.x, ev.y)) this.burst(ev.x, 0.6, ev.y, 2, 0xfff0c0, 0.1, 1.6, 0.05);
+          if (vision.isVisible(ev.x, ev.y)) this.sparks(ev.x, ev.y);
           break;
         case 'impact':
-          if (vision.isVisible(ev.x, ev.y)) this.burst(ev.x, 0.2, ev.y, 14, 0x7a6a50, ev.splash * 0.5, 2.6, 0.13);
+          if (vision.isVisible(ev.x, ev.y)) {
+            this.burst(ev.x, 0.2, ev.y, 12, 0x7a6a50, ev.splash * 0.5, 2.6, 0.13);
+            this.dust(ev.x, ev.y, 10, 0.8 + ev.splash * 0.9, 0xb3a184);
+          }
           break;
       }
     }
   }
 
+  /** Add one particle (dropped silently when the table is full). */
+  private spawn(kind: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, size: number, color: number): void {
+    if (this.pn >= MAX_PARTICLES) return;
+    const i = this.pn++;
+    const p = this.pp;
+    const o = i * PS;
+    p[o] = x;
+    p[o + 1] = y;
+    p[o + 2] = z;
+    p[o + 3] = vx;
+    p[o + 4] = vy;
+    p[o + 5] = vz;
+    p[o + 6] = 0;
+    p[o + 7] = life;
+    p[o + 8] = size;
+    const c = this.col.setHex(color);
+    p[o + 9] = c.r;
+    p[o + 10] = c.g;
+    p[o + 11] = c.b;
+    this.pk[i] = kind;
+  }
+
   private burst(x: number, y: number, z: number, n: number, color: number, spread: number, speed: number, size: number): void {
     // Short-lived, so one that starts out of view is never seen.
-    if (this.particles.length >= MAX_PARTICLES || this.outOfView(x, z, 2)) return;
+    if (this.outOfView(x, z, 2)) return;
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2;
       const r = Math.random() * spread;
       const sp = speed * (0.4 + Math.random() * 0.6);
-      this.particles.push({
-        x: x + Math.cos(a) * r, y: y + Math.random() * 0.3, z: z + Math.sin(a) * r,
-        vx: Math.cos(a) * sp * 0.5, vy: sp, vz: Math.sin(a) * sp * 0.5,
-        life: 0, max: 0.5 + Math.random() * 0.5, size: size * (0.6 + Math.random() * 0.8), color,
-      });
+      this.spawn(
+        P_DEBRIS, x + Math.cos(a) * r, y + Math.random() * 0.3, z + Math.sin(a) * r,
+        Math.cos(a) * sp * 0.5, sp, Math.sin(a) * sp * 0.5, 0.5 + Math.random() * 0.5, size * (0.6 + Math.random() * 0.8), color,
+      );
     }
   }
 
-  /** Flash a ring on the ground where a command was issued. With a `life` of seconds it keeps pulsing: a team signal. */
+  /** A low ring of dust rolling outward (a collapse, a boulder landing, a body hitting the ground). */
+  private dust(x: number, z: number, n: number, reach: number, color: number): void {
+    if (this.outOfView(x, z, 3)) return;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.6;
+      const sp = reach * (0.7 + Math.random() * 0.7);
+      this.spawn(
+        P_DUST, x + Math.cos(a) * reach * 0.25, 0.1 + Math.random() * 0.12, z + Math.sin(a) * reach * 0.25,
+        Math.cos(a) * sp, 0.2 + Math.random() * 0.3, Math.sin(a) * sp, 0.7 + Math.random() * 0.5, 0.18 + Math.random() * 0.14 + reach * 0.04, color,
+      );
+    }
+  }
+
+  /** A weapon lands: a few bright sparks. */
+  private sparks(x: number, z: number): void {
+    if (this.outOfView(x, z, 2)) return;
+    for (let i = 0; i < 3; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 0.8 + Math.random() * 1.6;
+      this.spawn(P_SPARK, x, 0.55 + Math.random() * 0.2, z, Math.cos(a) * sp, 1 + Math.random() * 1.5, Math.sin(a) * sp, 0.18 + Math.random() * 0.16, 0.05 + Math.random() * 0.035, 0xffe9a8);
+    }
+  }
+
+  /** True once every 1/rate seconds, at a phase set by `seed`: a steady stream with no state kept per emitter. */
+  private due(rate: number, seed: number): boolean {
+    const ph = this.fxTime * rate + seed * 0.618;
+    return Math.floor(ph) !== Math.floor(ph - this.fxDt * rate);
+  }
+
+  /** Smoke from the chimney of a sound building; smoke, then fire, from a damaged one. */
+  private buildingFx(e: Entity, frac: number): void {
+    const model = this.models.buildings[e.type];
+    if (!model) return;
+    const more = this.quality.fx > 1 ? 1.5 : 1;
+    const c = model.chimney;
+    if (c && frac > 0.45 && this.due(1.5 * more, e.id)) {
+      this.spawn(
+        P_SMOKE, e.x + c[0], c[1], e.y + c[2], (Math.random() - 0.5) * 0.12, 0.5 + Math.random() * 0.25, (Math.random() - 0.5) * 0.12,
+        1.5 + Math.random() * 0.7, 0.15 + Math.random() * 0.07, 0xd9d5cc,
+      );
+    }
+    if (frac >= 0.66 || BUILDINGS[e.type].walkable) return;
+    const k = (0.66 - frac) / 0.66; // 0 lightly damaged .. 1 about to fall
+    const reach = e.size * 0.32;
+    const big = (0.5 + e.size * 0.25) * more;
+    if (this.due((2.5 + 7 * k) * big, e.id + 7)) {
+      this.spawn(
+        P_SMOKE, e.x + (Math.random() - 0.5) * 2 * reach, model.height * (0.45 + Math.random() * 0.4), e.y + (Math.random() - 0.5) * 2 * reach,
+        (Math.random() - 0.5) * 0.2, 0.7 + Math.random() * 0.5, (Math.random() - 0.5) * 0.2,
+        1.3 + Math.random() * 0.9, 0.2 + Math.random() * 0.16, k > 0.5 ? 0x3d3a37 : 0x6b6762,
+      );
+    }
+    if (frac < 0.4 && this.due((5 + 12 * (0.4 - frac) / 0.4) * big, e.id + 13)) {
+      const hot = Math.random();
+      this.spawn(
+        P_FIRE, e.x + (Math.random() - 0.5) * 2 * reach, model.height * (0.3 + Math.random() * 0.45), e.y + (Math.random() - 0.5) * 2 * reach,
+        (Math.random() - 0.5) * 0.3, 0.8 + Math.random() * 0.8, (Math.random() - 0.5) * 0.3,
+        0.35 + Math.random() * 0.3, 0.16 + Math.random() * 0.14, hot < 0.4 ? 0xffc23a : hot < 0.8 ? 0xff7a1e : 0xe8431a,
+      );
+    }
+  }
+
+  /** Chips fly where a tool comes down (wood, ore, leaves, sawdust on a building site). */
+  private chips(x: number, z: number, angle: number, color: number): void {
+    const fx = x + Math.sin(angle) * 0.42;
+    const fz = z + Math.cos(angle) * 0.42;
+    for (let i = 0; i < 2; i++) {
+      this.spawn(
+        P_DEBRIS, fx, 0.35 + Math.random() * 0.2, fz, (Math.random() - 0.5) * 1.2, 1.2 + Math.random() * 0.8, (Math.random() - 0.5) * 1.2,
+        0.35 + Math.random() * 0.2, 0.045 + Math.random() * 0.03, color,
+      );
+    }
+  }
+
+  /** Flash a marker on the ground where a command was issued. With a `life` of seconds it keeps pulsing: a team signal. */
   addMarker(x: number, z: number, color: number, life = 0.45): void {
     this.markers.push({ x, z, t: 0, color, life });
   }
@@ -626,6 +1135,10 @@ export class WorldRenderer {
       sc.far = 140;
       sc.updateProjectionMatrix();
     }
+    // Haze begins just behind the point the camera looks at, whatever the zoom.
+    this.haze.near = this.rig.distance * 0.95;
+    this.haze.far = this.rig.distance * 3.6;
+    this.fow.setTime(time);
 
     if (this.dirtyChunks.size > 0) {
       let budget = 12;
@@ -635,23 +1148,45 @@ export class WorldRenderer {
         if (--budget <= 0) break;
       }
     }
+    if (this.dirtyDetail.size > 0) {
+      // Only blocks in view are worth building now; the rest wait until the camera gets there.
+      let budget = 3;
+      for (const key of this.dirtyDetail) {
+        const x0 = (key % 1024) * DCHUNK;
+        const z0 = Math.floor(key / 1024) * DCHUNK;
+        if (x0 > maxX || x0 + DCHUNK < minX || z0 > maxZ || z0 + DCHUNK < minZ) continue;
+        this.rebuildDetail(key);
+        this.dirtyDetail.delete(key);
+        if (--budget <= 0) break;
+      }
+    }
 
     this.fow.update(vision, Math.min(1, dt * 7));
 
     for (const key in this.unitPools) for (const p of this.unitPools[key]) p.begin();
-    for (const key in this.bPools) {
-      this.bPools[key].base.begin();
-      this.bPools[key].team.begin();
-    }
+    for (const key in this.bPools) this.bPools[key].begin();
     for (const key in this.propPools) this.propPools[key].begin();
+    this.rallyPool.begin();
+    this.stumpPool.begin();
+    this.trailPool.begin();
     this.ringPool.begin();
     this.bRingPool.begin();
     this.markerPool.begin();
     this.particlePool.begin();
+    this.smokePool.begin();
+    this.glowPool.begin();
     this.blobPool.begin();
     this.blobSqPool.begin();
     this.bars.length = 0;
     const blobs = !this.quality.shadows;
+    // Ambient effects only where they can be made out, and never so many that a battle runs short of particles.
+    this.fxTime = time;
+    this.fxDt = dt;
+    this.ambient = this.quality.fx > 0 && this.rig.distance < 60 && this.pn < AMBIENT_PARTICLES;
+    const ambient = this.ambient;
+    const newTick = state.tick !== this.lastTick;
+    this.lastTick = state.tick;
+    const mapW = state.map.w;
 
     const teams = state.rt.teams;
     const players = state.players;
@@ -679,24 +1214,28 @@ export class WorldRenderer {
         let visible = mine;
         if (!visible) visible = buildingVisible(vision, e.tx, e.ty, e.size);
         if (!visible) continue; // drawn from the ghost list instead, if remembered
+        if (this.wear[e.ty * mapW + e.tx] !== 255) this.wearUnder(e.tx, e.ty, e.size);
         const st = statsOf(state, e);
         const frac = e.built ? 1 : Math.min(1, e.bp / st.time);
         this.drawBuilding(e.type, e.x, e.y, this.buildingColor(e), e.built, frac, e.size);
         if (blobs && !BUILDINGS[e.type].walkable) this.blobSq(e.x + 0.1 * e.size, e.y - 0.08 * e.size, e.size * 0.78);
         const maxHp = st.hp;
+        const inv = BUILDINGS[e.type].invulnerable;
+        if (ambient && e.built && !inv) this.buildingFx(e, e.hp / maxHp);
         if (selected) {
           this.m1.makeScale(e.size * 0.74, 1, e.size * 0.74);
           this.m1.setPosition(e.x, 0.05, e.y);
           this.bRingPool.add(this.m1, e.owner === f.localPlayer ? 0x7dff8a : mine || e.owner < 0 ? 0xffe066 : 0xff5a4d);
-          // Rally point of a selected production building.
+          // Rally point of a selected production building: a flag in the owner's colour over a pulsing mark.
           if (e.owner === f.localPlayer && e.rx >= 0) {
             const pulse = 0.34 + Math.sin(time * 5) * 0.05;
             this.m1.makeScale(pulse, 1, pulse);
             this.m1.setPosition(e.rx, 0.07, e.ry);
             this.markerPool.add(this.m1, 0x66c8ff);
+            this.m1.makeTranslation(e.rx, 0, e.ry);
+            this.rallyPool.add(this.m1, PLAYER_COLORS[players[e.owner].color]);
           }
         }
-        const inv = BUILDINGS[e.type].invulnerable;
         if (!inv && (selected || e.hp < maxHp)) {
           this.bars.push({
             x: e.x, y: this.models.buildings[e.type].height + 0.3, z: e.y, frac: e.hp / maxHp,
@@ -711,12 +1250,15 @@ export class WorldRenderer {
       const live = state.rt.byId.get(g.id);
       if (live && !live.dead && buildingVisible(vision, g.tx, g.ty, g.size)) continue;
       const color = g.owner >= 0 ? PLAYER_COLORS[players[g.owner].color] : 0xdddddd;
+      if (this.wear[g.ty * mapW + g.tx] !== 255) this.wearUnder(g.tx, g.ty, g.size);
       this.drawBuilding(g.type, g.x, g.y, color, g.built, g.frac, g.size);
       if (blobs && !BUILDINGS[g.type]?.walkable) this.blobSq(g.x + 0.1 * g.size, g.y - 0.08 * g.size, g.size * 0.78);
     }
 
+    this.detailGroup.visible = this.rig.distance < DETAIL_FAR;
+    if (this.quality.detail > 0 && this.detailGroup.visible) this.drawStumps();
     this.drawDying(dt);
-    this.drawProjectiles(state, alpha, vision);
+    this.drawProjectiles(state, alpha, vision, newTick);
     this.drawParticles(dt);
     this.drawMarkers(dt);
     if (f.mark) {
@@ -727,32 +1269,27 @@ export class WorldRenderer {
 
     // Placement ghost.
     if (f.placing) {
-      const model = this.models.buildings[f.placing.type];
       const size = BUILDINGS[f.placing.type].size;
-      this.ghostBase.geometry = model.base;
-      this.ghostTeam.geometry = model.team;
+      this.ghost.geometry = this.models.buildings[f.placing.type].geo;
       this.ghostMat.color.setHex(f.placing.ok ? 0x66ff88 : 0xff5544);
-      const gx = f.placing.tx + size / 2;
-      const gz = f.placing.ty + size / 2;
-      this.ghostBase.position.set(gx, 0.02, gz);
-      this.ghostTeam.position.set(gx, 0.02, gz);
-      this.ghostBase.visible = true;
-      this.ghostTeam.visible = true;
+      this.ghost.position.set(f.placing.tx + size / 2, 0.02, f.placing.ty + size / 2);
+      this.ghost.visible = true;
     } else {
-      this.ghostBase.visible = false;
-      this.ghostTeam.visible = false;
+      this.ghost.visible = false;
     }
 
     for (const key in this.unitPools) for (const p of this.unitPools[key]) p.end();
-    for (const key in this.bPools) {
-      this.bPools[key].base.end();
-      this.bPools[key].team.end();
-    }
+    for (const key in this.bPools) this.bPools[key].end();
     for (const key in this.propPools) this.propPools[key].end();
+    this.rallyPool.end();
+    this.stumpPool.end();
+    this.trailPool.end();
     this.ringPool.end();
     this.bRingPool.end();
     this.markerPool.end();
     this.particlePool.end();
+    this.smokePool.end();
+    this.glowPool.end();
     this.blobPool.end();
     this.blobSqPool.end();
 
@@ -789,39 +1326,57 @@ export class WorldRenderer {
   }
 
   private blob(x: number, z: number, r: number): void {
-    this.m1.makeScale(r, 1, r);
-    this.m1.setPosition(x, 0.03, z);
-    this.blobPool.add(this.m1);
+    this.blobPool.addYS(x, 0.03, z, r, 1, r, 1, 0, 0, 0, 0);
   }
 
   private blobSq(x: number, z: number, r: number): void {
-    this.m1.makeScale(r, 1, r);
-    this.m1.setPosition(x, 0.03, z);
-    this.blobSqPool.add(this.m1);
+    this.blobSqPool.addYS(x, 0.03, z, r, 1, r, 1, 0, 0, 0, 0);
+  }
+
+  /** A stump wherever a tree has been felled, for the part of the map in view (where the tree stood, at its size). */
+  private drawStumps(): void {
+    const { w, h, resT } = this.state.map;
+    const hadTree = this.hadTree;
+    const x0 = Math.max(0, Math.floor(this.cullMinX));
+    const x1 = Math.min(w - 1, Math.floor(this.cullMaxX));
+    const y0 = Math.max(0, Math.floor(this.cullMinZ));
+    const y1 = Math.min(h - 1, Math.floor(this.cullMaxZ));
+    for (let ty = y0; ty <= y1; ty++) {
+      let i = ty * w + x0;
+      for (let tx = x0; tx <= x1; tx++, i++) {
+        if (hadTree[i] === 0 || resT[i] !== RT_NONE || this.wear[i] === 255) continue;
+        const sc = 0.85 + hash2(tx, ty, 6) * 0.45;
+        this.stumpPool.addYS(tx + 0.5 + (hash2(tx, ty, 1) - 0.5) * 0.36, 0, ty + 0.5 + (hash2(tx, ty, 2) - 0.5) * 0.36, sc, sc, sc, 1, 0, 1, 1, 1);
+      }
+    }
   }
 
   private drawBuilding(type: string, x: number, z: number, color: number, built: boolean, frac: number, size: number): void {
-    const pools = this.bPools[type];
-    if (!pools) return;
+    const pool = this.bPools[type];
+    if (!pool) return;
     if (!built) {
-      // A building site: a staked-out plot from which the building rises as work goes on.
+      // A building site: a staked-out plot, and scaffolding inside which the building rises as work goes on.
       this.m1.makeScale(size, 1, size);
       this.m1.setPosition(x, 0, z);
       this.propPools.site.add(this.m1);
+      if (!BUILDINGS[type].walkable) {
+        this.m1.makeScale(size * 0.93, this.models.buildings[type].height * 0.78 + 0.25, size * 0.93);
+        this.m1.setPosition(x, 0, z);
+        this.propPools.scaffold.add(this.m1);
+      }
     }
     const sy = built ? 1 : 0.06 + 0.94 * frac;
     this.m1.makeScale(1, sy, 1);
     this.m1.setPosition(x, 0, z);
-    pools.base.add(this.m1);
-    pools.team.add(this.m1, color);
+    pool.add(this.m1, color);
   }
 
-  /** Work out which part of the ground the camera sees (allocation-free), for culling. */
   /** True when a ground point lies outside what the camera shows (plus `pad` tiles). */
   private outOfView(x: number, z: number, pad: number): boolean {
     return x < this.cullMinX - pad || x > this.cullMaxX + pad || z < this.cullMinZ - pad || z > this.cullMaxZ + pad;
   }
 
+  /** Work out which part of the ground the camera sees (allocation-free), for culling. */
   private updateCull(): void {
     let minX = Infinity;
     let maxX = -Infinity;
@@ -858,7 +1413,7 @@ export class WorldRenderer {
     let r = this.rs.get(e.id);
     const target = Math.atan2(e.dx, e.dy);
     if (!r) {
-      r = { angle: target, walk: (e.id * 1.7) % 6.28, lx: x, lz: z, stamp: this.stamp };
+      r = { angle: target, walk: (e.id * 1.7) % 6.28, lx: x, lz: z, stamp: this.stamp, hp: e.hp, hit: 0 };
       this.rs.set(e.id, r);
     }
     r.stamp = this.stamp;
@@ -872,16 +1427,23 @@ export class WorldRenderer {
     r.lz = z;
     const moving = e.act === ACT_MOVE && moved > 1e-4;
     if (moving) r.walk += moved * (model.mounted ? 6.5 : 10.5);
+    // Flinch when hurt: a short recoil, a lean back and a flash of the team colour.
+    if (e.hp < r.hp - 0.01) r.hit = 1;
+    r.hp = e.hp;
+    if (r.hit > 0) r.hit = Math.max(0, r.hit - dt * 5.5);
 
     const def = UNITS[e.type];
+    const engine = model.attack === 'ram' || model.attack === 'lob';
     let leg = 0;
     let bob = 0;
     let arm = 0;
     let armZ = 0;
+    let lean = 0;
     if (moving) {
       leg = Math.sin(r.walk) * (model.mounted ? 0.55 : 0.7);
-      bob = Math.abs(Math.sin(r.walk)) * (model.mounted ? 0.05 : 0.03);
-      arm = model.attack === 'ram' || model.attack === 'lob' ? 0 : -leg * 0.6;
+      bob = Math.abs(Math.sin(r.walk)) * (model.mounted ? 0.06 : 0.04);
+      arm = engine ? 0 : -leg * 0.6;
+      lean = engine ? 0 : model.mounted ? 0.07 : 0.12;
     }
     // Attack animation, driven by the unit's windup and cooldown timers.
     const windupTicks = Math.max(1, Math.round(def.windup * TICK_RATE));
@@ -901,23 +1463,33 @@ export class WorldRenderer {
       else arm = 0.25 - Math.min(1, p * 2.5) * 1.75 + Math.max(0, p - 0.4) * 2.5;
     } else if (e.act === ACT_GATHER) {
       arm = -1.25 + Math.sin(time * 8 + e.id) * 0.95;
+      if (this.ambient && this.swingLands(8, e.id)) {
+        this.chips(x, z, r.angle, e.carryT === WOOD ? 0xc9a06a : e.carryT === GOLD ? 0xf2c63a : e.carryT === FOOD ? 0x86b24a : 0xb9bcc0);
+      }
     } else if (e.act === ACT_BUILD) {
       arm = -1.0 + Math.sin(time * 12 + e.id) * 0.7;
+      if (this.ambient && this.swingLands(12, e.id)) this.chips(x, z, r.angle, 0xd2bb8e);
     }
 
+    const hit = r.hit;
+    const tilt = lean - hit * (engine ? 0.06 : model.mounted ? 0.16 : 0.3);
     const base = this.m1;
     base.makeRotationY(r.angle);
+    if (tilt !== 0) base.multiply(this.m2.makeRotationX(tilt));
     base.scale(this.v1.set(UNIT_SCALE, UNIT_SCALE, UNIT_SCALE));
-    base.setPosition(x, bob, z);
-    for (let i = 0; i < model.parts.length; i++) {
-      const part = model.parts[i];
+    const back = hit * 0.09;
+    base.setPosition(x - Math.sin(r.angle) * back, bob, z - Math.cos(r.angle) * back);
+    const tint = hit > 0 ? this.colHit.setHex(color).lerp(WHITE, hit * 0.6) : color;
+    const parts = model.rparts;
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i];
       let a = 0;
       let dz = 0;
       if (part.kind === 'legL') a = leg;
       else if (part.kind === 'legR') a = -leg;
       else if (part.kind === 'arm') { a = arm; dz = armZ; }
       if (a === 0 && dz === 0) {
-        pools[i].add(base, color);
+        pools[i].add(base, tint);
         continue;
       }
       const local = this.m2;
@@ -932,7 +1504,7 @@ export class WorldRenderer {
         local.makeTranslation(0, 0, dz);
       }
       this.m3.multiplyMatrices(base, local);
-      pools[i].add(this.m3, color);
+      pools[i].add(this.m3, tint);
     }
     // What a villager is carrying, on their back.
     if (e.carry > 0 && def.canGather) {
@@ -941,6 +1513,12 @@ export class WorldRenderer {
       this.m3.multiplyMatrices(base, this.m2);
       this.propPools[key].add(this.m3);
     }
+  }
+
+  /** True on the frame a working arm (swinging as sin(time * w + id)) reaches the bottom of its stroke. */
+  private swingLands(w: number, id: number): boolean {
+    const ph = (this.fxTime * w + id - 1.5708) * 0.159155;
+    return Math.floor(ph) !== Math.floor(ph - this.fxDt * w * 0.159155);
   }
 
   private drawDying(dt: number): void {
@@ -954,6 +1532,8 @@ export class WorldRenderer {
         if (!model) continue;
         this.dying[keep++] = d;
         if (this.outOfView(d.x, d.z, 1)) continue;
+        // The body topples, lies a moment while its colours fade, then sinks into the ground.
+        if (d.t >= 0.3 && d.t - dt < 0.3) this.dust(d.x, d.z, 3, 0.3, 0xb9ab8e);
         const fall = Math.min(1, d.t / 0.35) * (Math.PI / 2);
         const sink = Math.max(0, d.t - 1.2) * 0.35;
         this.m1.makeRotationY(d.angle);
@@ -961,61 +1541,102 @@ export class WorldRenderer {
         this.m1.multiply(this.m2);
         this.m1.scale(this.v1.set(UNIT_SCALE, UNIT_SCALE, UNIT_SCALE));
         this.m1.setPosition(d.x, 0.08 - sink, d.z);
-        for (let i = 0; i < model.parts.length; i++) pools[i].add(this.m1, d.color);
+        const tint = this.colHit.setHex(d.color).lerp(ASH, Math.min(0.7, d.t * 0.6));
+        for (let i = 0; i < model.rparts.length; i++) pools[i].add(this.m1, tint);
       } else {
         if (d.t > 0.7) continue;
-        const pools = this.bPools[d.type];
-        if (!pools) continue;
+        const pool = this.bPools[d.type];
+        if (!pool) continue;
         this.dying[keep++] = d;
         if (this.outOfView(d.x, d.z, 3)) continue;
         const sy = Math.max(0.02, 1 - d.t / 0.7);
         this.m1.makeScale(1, sy, 1);
         this.m1.setPosition(d.x, 0, d.z);
-        pools.base.add(this.m1);
-        pools.team.add(this.m1, d.color);
+        pool.add(this.m1, d.color);
       }
     }
     this.dying.length = keep;
   }
 
-  private drawProjectiles(state: GameState, alpha: number, vision: Vision): void {
+  private drawProjectiles(state: GameState, alpha: number, vision: Vision, newTick: boolean): void {
     const up = this.v2.set(0, 1, 0);
     const a = this.va;
     const b = this.vb;
+    const fx = this.quality.fx > 0 && newTick;
     for (const p of state.projs) {
       const f0 = Math.min(1, (p.t + alpha) / p.dur);
       const f1 = Math.min(1, f0 + 0.04);
       const len = Math.hypot(p.tx - p.sx, p.ty - p.sy);
       const arc = Math.min(3.2, len * (p.splash > 0 ? 0.32 : 0.16));
-      const at = (f: number, out: THREE.Vector3) =>
-        out.set(p.sx + (p.tx - p.sx) * f, 0.75 * (1 - f) + 0.3 * f + arc * 4 * f * (1 - f), p.sy + (p.ty - p.sy) * f);
-      at(f0, a);
+      a.set(p.sx + (p.tx - p.sx) * f0, 0.75 * (1 - f0) + 0.3 * f0 + arc * 4 * f0 * (1 - f0), p.sy + (p.ty - p.sy) * f0);
       if (a.x < this.cullMinX || a.x > this.cullMaxX || a.z < this.cullMinZ || a.z > this.cullMaxZ) continue;
       if (!vision.isVisible(a.x, a.z)) continue;
-      at(f1, b);
+      b.set(p.sx + (p.tx - p.sx) * f1, 0.75 * (1 - f1) + 0.3 * f1 + arc * 4 * f1 * (1 - f1), p.sy + (p.ty - p.sy) * f1);
       this.m1.lookAt(b, a, up);
       this.m1.setPosition(a);
-      this.propPools[p.splash > 0 ? 'boulder' : 'arrow'].add(this.m1);
+      if (p.splash > 0) {
+        this.propPools.boulder.add(this.m1);
+        // A boulder trails dust along its arc.
+        if (fx) this.spawn(P_SMOKE, a.x, a.y, a.z, 0, 0.1, 0, 0.5, 0.11, 0xb8b2a6);
+      } else {
+        this.propPools.arrow.add(this.m1);
+        this.trailPool.add(this.m1);
+        // An arrow about to land kicks up a puff where it strikes.
+        if (fx && p.dur - p.t <= 1) this.spawn(P_DUST, p.tx, 0.12, p.ty, 0, 0.5, 0, 0.35, 0.09, 0xcbb893);
+      }
     }
   }
 
   private drawParticles(dt: number): void {
-    let keep = 0;
-    for (const p of this.particles) {
-      p.life += dt;
-      if (p.life >= p.max) continue;
-      p.vy -= 6 * dt;
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.z += p.vz * dt;
-      if (p.y < 0.03) { p.y = 0.03; p.vy = 0; p.vx *= 0.8; p.vz *= 0.8; }
-      const s = p.size * (1 - p.life / p.max);
-      this.m1.makeScale(s, s, s);
-      this.m1.setPosition(p.x, p.y, p.z);
-      this.particlePool.add(this.m1, p.color);
-      this.particles[keep++] = p;
+    const p = this.pp;
+    const pk = this.pk;
+    const drag = Math.max(0, 1 - dt * 2.2);
+    let i = 0;
+    while (i < this.pn) {
+      const o = i * PS;
+      const age = p[o + 6] + dt;
+      if (age >= p[o + 7]) {
+        // Spent: the last live particle takes this row, and is looked at next.
+        const last = --this.pn;
+        if (last !== i) {
+          const lo = last * PS;
+          for (let k = 0; k < PS; k++) p[o + k] = p[lo + k];
+          pk[i] = pk[last];
+        }
+        continue;
+      }
+      p[o + 6] = age;
+      const f = age / p[o + 7];
+      const kind = pk[i];
+      let s = p[o + 8];
+      if (kind === P_DEBRIS || kind === P_SPARK) {
+        p[o + 4] -= (kind === P_SPARK ? 4.5 : 6) * dt;
+        p[o] += p[o + 3] * dt;
+        p[o + 1] += p[o + 4] * dt;
+        p[o + 2] += p[o + 5] * dt;
+        if (p[o + 1] < 0.03) { p[o + 1] = 0.03; p[o + 4] = 0; p[o + 3] *= 0.8; p[o + 5] *= 0.8; }
+        s *= 1 - f;
+        (kind === P_SPARK ? this.glowPool : this.particlePool).addYS(p[o], p[o + 1], p[o + 2], s, s, s, 1, 0, p[o + 9], p[o + 10], p[o + 11]);
+      } else if (kind === P_FIRE) {
+        p[o] += p[o + 3] * dt;
+        p[o + 1] += p[o + 4] * dt;
+        p[o + 2] += p[o + 5] * dt;
+        s *= 1 - f * f;
+        const a = age * 3 + p[o + 8] * 40;
+        this.glowPool.addYS(p[o], p[o + 1], p[o + 2], s, s * 1.5, s, Math.cos(a), Math.sin(a), p[o + 9], p[o + 10], p[o + 11]);
+      } else {
+        // Smoke climbs and leans down-wind; dust rolls out and slows. Both swell, then thin away.
+        if (kind === P_SMOKE) p[o] += 0.28 * f * dt;
+        p[o] += p[o + 3] * dt;
+        p[o + 1] += p[o + 4] * dt;
+        p[o + 2] += p[o + 5] * dt;
+        if (kind === P_DUST) { p[o + 3] *= drag; p[o + 4] *= drag; p[o + 5] *= drag; }
+        s *= (0.5 + f * 1.3) * (f > 0.55 ? (1 - f) / 0.45 : 1);
+        const a = age * 1.1 + p[o + 8] * 50;
+        this.smokePool.addYS(p[o], p[o + 1], p[o + 2], s, s, s, Math.cos(a), Math.sin(a), p[o + 9], p[o + 10], p[o + 11]);
+      }
+      i++;
     }
-    this.particles.length = keep;
   }
 
   private drawMarkers(dt: number): void {
@@ -1024,17 +1645,20 @@ export class WorldRenderer {
       m.t += dt;
       if (m.t > m.life) continue;
       if (m.life > 1) {
-        // A team signal: a steady ring in the sender's colour and a white one pulsing outwards, easy to find from far out.
+        // A team signal: a steady mark in the sender's colour and a white one pulsing outwards, easy to find from far out.
         this.m1.makeScale(1.2, 1, 1.2);
         this.m1.setPosition(m.x, 0.08, m.z);
         this.markerPool.add(this.m1, m.color);
         const s = 1.2 + ((m.t * 1.3) % 1) * 2.6;
         this.m1.makeScale(s, 1, s);
         this.m1.setPosition(m.x, 0.07, m.z);
-        this.markerPool.add(this.m1, 0xffffff);
+        this.ringPool.add(this.m1, 0xffffff); // a plain ring: the arrowheads would grow into wedges
       } else {
-        const s = 0.2 + (1 - m.t / m.life) * 0.7;
-        this.m1.makeScale(s, 1, s);
+        // An order: four arrowheads close on the spot inside a ring that tightens around it.
+        const k = 1 - m.t / m.life;
+        const s = 0.22 + k * k * 0.8;
+        this.m1.makeRotationY(k * 0.9);
+        this.m1.scale(this.v1.set(s, 1, s));
         this.m1.setPosition(m.x, 0.06, m.z);
         this.markerPool.add(this.m1, m.color);
       }
@@ -1183,27 +1807,34 @@ export class WorldRenderer {
   /** Free every GPU resource this view created. Models are shared between games and stay. */
   dispose(): void {
     for (const key in this.unitPools) for (const p of this.unitPools[key]) p.dispose();
-    for (const key in this.bPools) {
-      this.bPools[key].base.dispose();
-      this.bPools[key].team.dispose();
-    }
+    for (const key in this.bPools) this.bPools[key].dispose();
     for (const key in this.propPools) this.propPools[key].dispose();
+    this.rallyPool.dispose();
+    this.stumpPool.dispose();
+    this.trailPool.dispose();
     this.ringPool.mesh.geometry.dispose();
     this.bRingPool.mesh.geometry.dispose();
-    this.bRingPool.dispose();
     this.markerPool.mesh.geometry.dispose();
     this.particlePool.mesh.geometry.dispose();
-    this.blobPool.mesh.geometry.dispose();
+    this.smokePool.mesh.geometry.dispose();
+    this.glowPool.mesh.geometry.dispose();
+    this.blobPool.mesh.geometry.dispose(); // shared by the square blob pool
+    this.ringPool.dispose();
+    this.bRingPool.dispose();
+    this.markerPool.dispose();
+    this.particlePool.dispose();
+    this.smokePool.dispose();
+    this.glowPool.dispose();
+    this.blobPool.dispose();
     this.blobSqPool.dispose();
     this.blobMat.map?.dispose();
     this.blobSqMat.map?.dispose();
-    this.blobSqMat.dispose();
-    this.ringPool.dispose();
-    this.markerPool.dispose();
-    this.particlePool.dispose();
-    this.blobPool.dispose();
     for (const meshes of this.chunkMeshes.values()) for (const m of meshes) m.dispose();
     this.chunkMeshes.clear();
+    for (const m of this.detailMeshes.values()) m.geometry.dispose();
+    this.detailMeshes.clear();
+    this.scratch = null;
+    this.upNormals = null;
     this.ground.geometry.dispose();
     this.apron.geometry.dispose();
     (this.apron.material as THREE.Material).dispose();
@@ -1211,18 +1842,43 @@ export class WorldRenderer {
       this.water.geometry.dispose();
       (this.water.material as THREE.Material).dispose();
     }
-    this.mat.dispose();
-    this.partMat.dispose();
-    this.ringMat.dispose();
-    this.blobMat.dispose();
-    this.ghostMat.dispose();
-    this.fow.tex.dispose();
+    for (const m of [
+      this.mat, this.groundMat, this.detailMat, this.partMat, this.smokeMat, this.glowMat, this.trailMat,
+      this.ringMat, this.blobMat, this.blobSqMat, this.ghostMat,
+    ]) m.dispose();
+    this.fow.dispose();
     this.scene.clear();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
     this.canvas.remove();
     this.overlay.remove();
   }
+}
+
+/** Order marker: a ring with four arrowheads inside it pointing at the centre (flat on the ground). */
+function markerGeometry(): THREE.BufferGeometry {
+  const ring = new THREE.RingGeometry(0.8, 1.0, 24).toNonIndexed();
+  const v: number[] = [];
+  for (let k = 0; k < 4; k++) {
+    const a = (k * Math.PI) / 2 + Math.PI / 4;
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    const tip = 0.16;
+    const back = 0.56;
+    const half = 0.15;
+    v.push(c * tip, s * tip, 0, c * back - s * half, s * back + c * half, 0, c * back + s * half, s * back - c * half, 0);
+  }
+  const nor = new Float32Array(v.length);
+  for (let i = 2; i < nor.length; i += 3) nor[i] = 1;
+  const heads = new THREE.BufferGeometry();
+  heads.setAttribute('position', new THREE.BufferAttribute(new Float32Array(v), 3));
+  heads.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  heads.setAttribute('uv', new THREE.BufferAttribute(new Float32Array((v.length / 3) * 2), 2));
+  const geo = mergeGeometries([ring, heads], false)!;
+  ring.dispose();
+  heads.dispose();
+  geo.rotateX(-Math.PI / 2);
+  return geo;
 }
 
 /** Soft shadow sprite: a radial falloff (units) or a blurred square (buildings). */
