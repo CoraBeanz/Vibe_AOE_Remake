@@ -43,7 +43,12 @@ export interface SkirmishSetup {
   timeLimit: number;
   /** Game mode: a key of MODES. */
   mode: string;
+  /** The wilds: the great beast in its lair at the middle of the map (not in Keepfall). */
+  wilds: boolean;
 }
+
+/** What the setup screens say about the wilds. */
+export const WILDS_HINT = 'The Cairnback wakes in its lair at the middle of the map, twelve minutes in. The team that slays it is paid in food and gold, and its soldiers mend out of battle until the beast is back.';
 
 export type Preset = '1v1' | '2v2' | '3v3' | '4v4' | 'ffa';
 export const PRESETS: Preset[] = ['1v1', '2v2', '3v3', '4v4', 'ffa'];
@@ -107,6 +112,7 @@ export function defaultSetup(): SkirmishSetup {
     concord: 0,
     timeLimit: 0,
     mode: MODE_KEYS[0],
+    wilds: true,
   };
 }
 
@@ -147,6 +153,7 @@ export function loadSetup(): SkirmishSetup {
   if (typeof j.concord === 'number' && CONCORD_CHOICES.indexOf(j.concord) >= 0) out.concord = j.concord;
   if (typeof j.timeLimit === 'number' && TIME_LIMIT_CHOICES.indexOf(j.timeLimit) >= 0) out.timeLimit = j.timeLimit;
   if (typeof j.mode === 'string' && MODE_KEYS.indexOf(j.mode) >= 0) out.mode = j.mode;
+  if (typeof j.wilds === 'boolean') out.wilds = j.wilds;
   return out;
 }
 
@@ -201,6 +208,7 @@ export function buildSkirmish(setup: SkirmishSetup, spectate = false, spectateLe
     concord: setup.concord,
     timeLimit: setup.timeLimit,
     mode: setup.mode,
+    wilds: setup.wilds,
   };
   return { config, localPlayer: spectate ? -1 : 0, seed };
 }
@@ -468,6 +476,16 @@ export function showSkirmishSetup(root: HTMLElement, actions: SkirmishActions): 
     rev.checked = setup.reveal;
     rev.addEventListener('change', () => { setup.reveal = rev.checked; });
     rules.appendChild(el('label', 'check', [rev, el('span', null, 'Reveal the whole map')]));
+    // The wilds (src/sim/wilds.ts). Keepfall has none, so the choice is not offered there.
+    if (setup.mode !== 'keepfall') {
+      const wilds = el('input');
+      wilds.type = 'checkbox';
+      wilds.checked = setup.wilds;
+      wilds.addEventListener('change', () => { setup.wilds = wilds.checked; });
+      const label = el('label', 'check', [wilds, el('span', null, 'The great beast')]);
+      label.title = WILDS_HINT;
+      rules.appendChild(label);
+    }
     right.appendChild(rules);
     const last = loadJson<number>('hm.lastSeed');
     if (typeof last === 'number' && last > 0) {

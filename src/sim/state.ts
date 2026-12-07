@@ -7,7 +7,7 @@
 // plain state. See docs/ARCHITECTURE.md.
 
 import {
-  B_BUILDING, B_RES, B_TERRAIN, K_BUILDING, K_UNIT, NEUTRAL, RT_NONE, T_ROCK, T_VOID, T_WATER,
+  B_BUILDING, B_RES, B_TERRAIN, BEAST_GROWTH, K_BUILDING, K_UNIT, LAIR_R, NEUTRAL, RT_NONE, T_ROCK, T_VOID, T_WATER,
 } from './constants';
 import { BUILDINGS, computePlayerStats, PlayerStats, Stats, UNITS, VET_KILLS } from './defs';
 import { Pathfinder } from './path';
@@ -39,6 +39,12 @@ export interface GameConfig {
   timeLimit: number;
   /** Game mode: a key of MODES in keepfall.ts ('standard' or 'keepfall'). */
   mode: string;
+  /**
+   * The wilds: the great beast in its lair at the middle of the map (wilds.ts). Off unless asked for, so a
+   * config written before there were wilds means what it meant; the menus and the lobby ask for it. Keepfall
+   * has none whatever this says.
+   */
+  wilds: boolean;
 }
 
 export interface GameMap {
@@ -277,6 +283,11 @@ export type SimEvent =
   | { t: 'rank'; id: number; owner: number; rank: number }
   /** A regent took over `player`'s seat (`on`), or handed it back to them. */
   | { t: 'regent'; player: number; on: boolean }
+  /**
+   * The great beast: it woke; `team` drew first blood on it while it was whole; it was slain and `team` has
+   * the reward; it is back in its lair and the boon of `team` (-1: nobody had it) is over.
+   */
+  | { t: 'beast'; what: 'wake' | 'roused' | 'slain' | 'back'; team: number }
   | { t: 'note'; player: number; msg: string };
 
 export interface Runtime {
@@ -347,6 +358,32 @@ export interface SharedPath {
   tiles: number[];
 }
 
+/**
+ * The great beast and its lair (wilds.ts has the rules). Plain data, in every match: `on` says whether this
+ * match has one, and everything else stays as noBeast() left it when it has not.
+ */
+export interface Beast {
+  on: boolean;
+  /** Centre of the lair: the ring of standing stones, LAIR_R round it. */
+  x: number;
+  y: number;
+  /** Where the beast lies, and where it goes back to when it is left alone. */
+  hx: number;
+  hy: number;
+  /** Entity id of the beast while there is one (asleep or awake); 0 while it is gone. */
+  id: number;
+  /** The tick at which it wakes (while `id` is set) or comes back (while it is gone); 0 once it is awake. */
+  due: number;
+  /** Tick of its last wound; 0 while it is whole. */
+  hurt: number;
+  /** Damage each team has done to it since it was last whole (index = team). */
+  dmg: number[];
+  /** The team that holds the boon of the last kill, until the beast is back (-1: nobody). */
+  boon: number;
+  /** How often it has been slain. */
+  slain: number;
+}
+
 export interface GameState {
   tick: number;
   seed: number;
@@ -375,6 +412,8 @@ export interface GameState {
    * follows KEEPFALL_FOLLOW seconds later (keepfall.ts). All zero in a standard match.
    */
   kfAges: number[];
+  /** The great beast (wilds.ts). */
+  beast: Beast;
   rt: Runtime;
 }
 
@@ -645,6 +684,8 @@ export function statsOf(state: GameState, e: Entity): Stats {
 
 export function maxHpOf(state: GameState, e: Entity): number {
   const s = statsOf(state, e);
+  // The great beast comes back tougher every time it has been slain (wilds.ts).
+  if (e.id === state.beast.id) return Math.round(s.hp * (1 + BEAST_GROWTH * state.beast.slain));
   return e.k === K_UNIT && e.rank > 0 ? Math.round(s.hp * (1 + 0.08 * e.rank)) : s.hp;
 }
 
@@ -770,7 +811,8 @@ export function refund(p: Player, cost: number[]): void {
 /** Veterancy: promote a unit when its kill count crosses a threshold. */
 export function creditKill(state: GameState, killer: Entity): void {
   killer.kills++;
-  if (killer.k !== K_UNIT) return;
+  // (A creature of the wilds does not grow with its kills: what it is stays what its panel says.)
+  if (killer.k !== K_UNIT || killer.owner < 0) return;
   if (killer.rank < VET_KILLS.length && killer.kills >= VET_KILLS[killer.rank]) {
     const before = maxHpOf(state, killer);
     killer.rank++;
@@ -790,10 +832,18 @@ export function canPlace(state: GameState, type: string, tx: number, ty: number)
   const { w, h } = state.map;
   if (tx < 0 || ty < 0 || tx + def.size > w || ty + def.size > h) return false;
   const { block, bgrid } = state.rt;
+  // Nothing is built inside the great beast's ring of stones.
+  const lair = state.beast.on;
+  const lr = LAIR_R + 0.5;
   for (let y = ty; y < ty + def.size; y++) {
     for (let x = tx; x < tx + def.size; x++) {
       const i = y * w + x;
       if (block[i] !== 0 || bgrid[i] !== 0) return false;
+      if (lair) {
+        const dx = x + 0.5 - state.beast.x;
+        const dy = y + 0.5 - state.beast.y;
+        if (dx * dx + dy * dy <= lr * lr) return false;
+      }
     }
   }
   return true;

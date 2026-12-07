@@ -15,6 +15,7 @@
 //   scale=4       pixels per tile
 //   cols=3        maps per row on a sheet of several maps
 //   stats=0       do not print the fairness table
+//   wilds=0       no great beast's lair (the tool draws one unless told otherwise, as the menus ask for one)
 //
 // The table gives, per player: free tiles to build on round the hall, walking distance from the hall's
 // walls to the nearest tree, trees within 20 and 32 tiles' walk, the walk to the two nearest clusters of
@@ -27,7 +28,8 @@
 //
 // The picture shows grass, dirt, sand and water, trees (dark green), berries (red), gold (yellow),
 // stone (grey), each Great Hall as a square in its team's colour with the player number beside it,
-// and waystones as white squares with a violet rim.
+// and waystones as white squares with a violet rim. The great beast's lair is the bare ring round the
+// centre waystone: its standing stones are black, and the beast's place is a red square.
 //
 // The analysis functions are exported: tests/mapgen.test.ts uses them, so the tool and the tests
 // always measure a map the same way. Nothing here is part of the simulation, so ordinary Math is fine.
@@ -54,11 +56,12 @@ export function teamsFromSpec(spec: string, players: number): number[] {
   return out;
 }
 
-export function mapConfig(mapType: string, teams: number[], seed: number, mapSize = 0): GameConfig {
+export function mapConfig(mapType: string, teams: number[], seed: number, mapSize = 0, wilds = false): GameConfig {
   const cfg = defaultConfig();
   cfg.seed = seed;
   cfg.mapType = mapType;
   cfg.mapSize = mapSize;
+  cfg.wilds = wilds;
   cfg.players = teams.map((team, i) => ({
     name: `P${i + 1}`, team, color: i, faction: FACTION_KEYS[i % FACTION_KEYS.length], ai: 0,
   }));
@@ -108,7 +111,7 @@ export interface MapReport {
 }
 
 /** Shortest walking distances (8 directions, no cutting corners) from a set of tiles; blocked tiles stay Infinity. */
-function walkField(w: number, h: number, blocked: Uint8Array, from: number[]): Float64Array {
+export function walkField(w: number, h: number, blocked: Uint8Array, from: number[]): Float64Array {
   const dist = new Float64Array(w * h).fill(Infinity);
   // Binary heap of [distance, tile] pairs.
   const hd: number[] = [];
@@ -332,6 +335,11 @@ export function analyzeMap(config: GameConfig, gen: GeneratedMap): MapReport {
     if (s.x < 9 || s.y < 9 || s.x > w - 9 || s.y > h - 9) problems.push(`P${p} starts too close to the map edge (${s.x},${s.y})`);
   });
   waystones.forEach((ws, i) => stamp(ws.tx, ws.ty, 2, `waystone ${i}`));
+  if (gen.lair) {
+    gen.lair.stones.forEach((st, i) => stamp(st.tx, st.ty, 1, `standing stone ${i}`));
+    const lt = Math.floor(gen.lair.hy) * w + Math.floor(gen.lair.hx);
+    if (blocked[lt]) problems.push('the great beast\'s place is blocked');
+  }
   // Where the starting units appear (see createGame): a row under the hall.
   const spawn = (p: number): number[] => {
     const s = starts[p];
@@ -537,6 +545,10 @@ export function drawMap(config: GameConfig, gen: GeneratedMap, scale = 4): Pictu
     rect((ws.tx - 0.5) * scale, (ws.ty - 0.5) * scale, (ws.tx + 2.5) * scale, (ws.ty + 2.5) * scale, [150, 60, 210]);
     rect(ws.tx * scale, ws.ty * scale, (ws.tx + 2) * scale, (ws.ty + 2) * scale, [250, 250, 250]);
   }
+  if (gen.lair) {
+    for (const st of gen.lair.stones) rect(st.tx * scale, st.ty * scale, (st.tx + 1) * scale, (st.ty + 1) * scale, [20, 20, 20]);
+    rect((gen.lair.hx - 1) * scale, (gen.lair.hy - 1) * scale, (gen.lair.hx + 1) * scale, (gen.lair.hy + 1) * scale, [200, 40, 40]);
+  }
   starts.forEach((s, p) => {
     const team = config.players[p]?.team ?? p;
     const c = TEAM_RGB[team % TEAM_RGB.length];
@@ -649,7 +661,7 @@ function main(): void {
       process.exit(1);
     }
     for (const seed of seeds) {
-      const cfg = mapConfig(type, teamsFromSpec(teamSpec, players), seed, Number(opts.size ?? 0));
+      const cfg = mapConfig(type, teamsFromSpec(teamSpec, players), seed, Number(opts.size ?? 0), opts.wilds !== '0');
       const t0 = performance.now();
       const gen = generateMap(cfg);
       const ms = performance.now() - t0;

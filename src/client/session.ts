@@ -1189,7 +1189,7 @@ export class GameSession {
     let slot = 0;
     for (const u in UNITS) {
       const ud = UNITS[u];
-      if (ud.canGather || ud.canBuild) continue;
+      if (ud.canGather || ud.canBuild || ud.wild) continue;
       if (slot >= RAISE_SLOT) break;
       const st = stats.types[u];
       const ok = can.indexOf(u) >= 0;

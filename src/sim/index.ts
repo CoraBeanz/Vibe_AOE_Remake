@@ -12,6 +12,7 @@ export * from './serialize';
 export * from './vision';
 export * from './victory';
 export * from './mapgen';
+export * from './wilds';
 export { findResourceNear, findDropSite, findFreeFarm } from './units';
 export { targetDist, canAttack } from './combat';
 export { AI_NAMES } from './ai';

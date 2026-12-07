@@ -7,11 +7,15 @@
 //   npx tsx scripts/arena.ts duel <unitA> <unitB> [age=1] [techs=none|all] [budget=1200] [countA=N] [countB=N]
 //       [microA=..] [microB=..] [ageA=..] [ageB=..] [techsA=..] [techsB=..] [factionA=..] [factionB=..] [rankA=N] [rankB=N]
 //   npx tsx scripts/arena.ts siege <unit> <building> [count=10] [age=2] [techs=none|all] [ownerAge=2] [ownerTechs=none|all]
+//   npx tsx scripts/arena.ts beast <unit>:<count>[,<unit>:<count>..] [age=1] [techs=none|all] [faction=key] [micro=none|edge|bait] [max=300] [trace=1]
+//       An army sent at the great beast (src/sim/wilds.ts) from outside its ring: does the beast fall, how
+//       long does it take, and what does it cost. `micro` tries the two tricks the ring's rules are there
+//       to make pointless: shooting from the edge of the ring, and an outrider that draws the beast off.
 //
 // Notes: "equal value" counts food + wood + gold + stone (goldw=1.5 weights gold higher). Fights are
 // deterministic; change budget or gap to see how robust a result is.
 import { UNITS } from '../src/sim';
-import { fight, FightResult, Micro, score, Side, siege } from './arena-lib';
+import { beastFight, fight, FightResult, Micro, score, Side, siege } from './arena-lib';
 
 const args = process.argv.slice(2);
 const mode = args[0] ?? 'matrix';
@@ -41,6 +45,21 @@ if (mode === 'duel') {
     micro: (opt.microB ?? 'none') as Micro, rank: num('rankB', 0), count: opt.countB ? Number(opt.countB) : undefined,
   };
   console.log(`${ua} vs ${ub}: ${describe(fight(a, b, { budget, goldWeight, gap, maxSeconds: num('max', 150), trace: opt.trace === '1' }))}`);
+} else if (mode === 'beast') {
+  const units: Record<string, number> = {};
+  for (const part of (pos[0] ?? 'militia:20').split(',')) {
+    const [u, n] = part.split(':');
+    units[u] = Number(n ?? 1);
+  }
+  const r = beastFight(
+    { units, age: num('age', 1), techs: techsOf(opt.techs), faction: opt.faction ?? 'none' },
+    { maxSeconds: num('max', 300), micro: (opt.micro ?? 'none') as 'none' | 'edge' | 'bait', trace: opt.trace === '1' },
+  );
+  const list = (o: Record<string, number>) => Object.keys(o).map((k) => `${o[k]} ${k}`).join(', ') || 'nobody';
+  console.log(
+    `${list(r.sent)} (worth ${r.value}) vs the beast: ${r.slain ? 'slain' : `not slain, ${(r.beastLeft * 100).toFixed(0)}% of its health left`} after ${r.seconds.toFixed(0)}s; `
+    + `lost ${list(r.lost)} (worth ${r.valueLost}, ${((r.valueLost / Math.max(1, r.value)) * 100).toFixed(0)}% of the army)`,
+  );
 } else if (mode === 'siege') {
   const [unit, building] = pos;
   const r = siege(
@@ -54,7 +73,7 @@ if (mode === 'duel') {
   const age = num('age', 1);
   const techs = techsOf(opt.techs);
   const micro = (opt.micro ?? 'none') as Micro;
-  const units = opt.units ? opt.units.split(',') : Object.keys(UNITS).filter((k) => UNITS[k].age <= age && !UNITS[k].onlyBuildings && k !== 'villager');
+  const units = opt.units ? opt.units.split(',') : Object.keys(UNITS).filter((k) => UNITS[k].age <= age && !UNITS[k].onlyBuildings && !UNITS[k].wild && k !== 'villager');
   console.log(`matrix: age ${age}, techs ${opt.techs ?? 'none'}, budget ${budget}, gold weight ${goldWeight}, ranged row micro ${micro}`);
   const pad = (s: string, n: number) => (s.length >= n ? s : ' '.repeat(n - s.length) + s);
   console.log(pad('', 11) + units.map((u) => pad(u.slice(0, 9), 10)).join(''));

@@ -9,9 +9,9 @@
 // player would.
 
 import {
-  BUILDINGS, Command, createGame, defaultConfig, deserializeState, Entity, GameState, K_BUILDING, K_UNIT, maxHpOf,
-  PlayerCommand, rebuildBlock, refreshStats, serializeState, spawnBuilding, spawnUnit, statsOf, step, T_GRASS, TECHS,
-  TICK_RATE, UNITS,
+  beastOf, BUILDINGS, Command, createGame, defaultConfig, deserializeState, Entity, GameState, K_BUILDING, K_UNIT, LAIR_R,
+  maxHpOf, PlayerCommand, rebuildBlock, refreshStats, serializeState, spawnBuilding, spawnUnit, statsOf, step, T_GRASS,
+  TECHS, TICK_RATE, UNITS,
 } from '../src/sim';
 import { kiteRanged } from '../src/sim/ai';
 import { killEntity } from '../src/sim/combat';
@@ -365,4 +365,156 @@ export function siege(
   for (const u of ua) if (!u.dead) left++;
   void ud;
   return { destroyed: b.dead, seconds: (tick + 1) / TICK_RATE, attackersLeft: left, attackersLost: n - left, buildingHp: Math.max(0, b.hp) };
+}
+
+// ---------------------------------------------------------------------------
+// The great beast
+// ---------------------------------------------------------------------------
+
+/** An army sent at the great beast: how many of which unit, and how far along its owner is. */
+export interface BeastArmy {
+  units: Record<string, number>;
+  /** Age 0..3 (default 1). */
+  age?: number;
+  techs?: 'none' | 'all' | string[];
+  faction?: string;
+}
+
+export interface BeastFightOptions {
+  /** Give up after this many seconds (default 300). */
+  maxSeconds?: number;
+  /**
+   * How the army is handled.
+   * - 'none': one order to attack, and that is all.
+   * - 'edge': shooters stand at the edge of the ring, step in to shoot and out again when the beast comes
+   *   for them (the trick the ring's rules are there to make pointless).
+   * - 'bait': an outrider that takes no part in the fight runs round inside the ring to draw the beast off.
+   */
+  micro?: 'none' | 'edge' | 'bait';
+  /** Print the state of the fight every 5 seconds. */
+  trace?: boolean;
+}
+
+export interface BeastFightResult {
+  slain: boolean;
+  /** Seconds from the order to the end: the beast's fall, the army's, or the time running out. */
+  seconds: number;
+  /** Soldiers at the start and soldiers lost, by unit. */
+  sent: Record<string, number>;
+  lost: Record<string, number>;
+  /** What the army cost and what the fallen cost (food + wood + gold + stone). */
+  value: number;
+  valueLost: number;
+  /** The beast's health at the end, as a share of the whole. */
+  beastLeft: number;
+}
+
+let beastSnapshot: string | null = null;
+
+/** A match with a great beast that is awake, and nothing else on the map but the two Great Halls. */
+function beastArena(): GameState {
+  if (!beastSnapshot) {
+    const cfg = defaultConfig();
+    cfg.seed = 4242;
+    cfg.mapType = 'steppe';
+    cfg.popCap = 300;
+    cfg.wilds = true;
+    cfg.players = [
+      { name: 'A', team: 0, color: 0, faction: 'valemark', ai: 0 },
+      { name: 'B', team: 1, color: 1, faction: 'valemark', ai: 0 },
+    ];
+    const s = createGame(cfg);
+    if (!s.beast.on) throw new Error('arena: the map has no lair');
+    for (const e of s.ents) if (e.k === K_UNIT && e.owner >= 0) killEntity(s, e, 0);
+    s.beast.due = s.tick + 1;
+    step(s, []);
+    beastSnapshot = serializeState(s);
+  }
+  return deserializeState(beastSnapshot);
+}
+
+/** Send an army at the great beast and report how it went. A real simulation, like every fight here. */
+export function beastFight(army: BeastArmy, opts: BeastFightOptions = {}): BeastFightResult {
+  const s = beastArena();
+  const maxTicks = Math.round((opts.maxSeconds ?? 300) * TICK_RATE);
+  const micro = opts.micro ?? 'none';
+  setUpPlayer(s, 0, { unit: 'militia', age: army.age, techs: army.techs, faction: army.faction });
+  const b = s.beast;
+  const beast = beastOf(s);
+  if (!beast) throw new Error('arena: no beast');
+  // The army stands outside the ring on the beast's side of it, in rows, the way it would arrive.
+  const ux = (b.hx - b.x) / Math.sqrt((b.hx - b.x) * (b.hx - b.x) + (b.hy - b.y) * (b.hy - b.y));
+  const uy = (b.hy - b.y) / Math.sqrt((b.hx - b.x) * (b.hx - b.x) + (b.hy - b.y) * (b.hy - b.y));
+  const all: Entity[] = [];
+  const sent: Record<string, number> = {};
+  let row = 0;
+  let value = 0;
+  for (const type in army.units) {
+    if (!UNITS[type] || UNITS[type].wild) throw new Error(`arena: unknown unit ${type}`);
+    const n = army.units[type];
+    sent[type] = n;
+    const spacing = Math.max(0.75, UNITS[type].radius * 2.7);
+    const perRow = Math.max(1, Math.floor(16 / spacing));
+    for (let i = 0; i < n; i++) {
+      const r = row + Math.floor(i / perRow);
+      const col = (i % perRow) - (Math.min(perRow, n) - 1) / 2;
+      const d = LAIR_R + 1.5 + r * spacing;
+      const e = spawnUnit(s, type, 0, b.x + ux * d - uy * col * spacing, b.y + uy * d + ux * col * spacing);
+      all.push(e);
+      value += unitValue(statsOf(s, e).cost, 1);
+    }
+    row += Math.ceil(n / perRow);
+  }
+  let bait: Entity | null = null;
+  if (micro === 'bait') bait = spawnUnit(s, 'scout', 0, b.hx + ux * 2.2, b.hy + uy * 2.2);
+  const alive = (): number[] => all.filter((u) => !u.dead).map((u) => u.id);
+  let cmds: PlayerCommand[] = [{ p: 0, c: { t: 'attack', ids: alive(), id: beast.id } }];
+  let tick = 0;
+  for (; tick < maxTicks; tick++) {
+    step(s, cmds);
+    cmds = [];
+    if (b.id === 0 || alive().length === 0) break;
+    if (opts.trace && tick % 100 === 99) {
+      console.log(`  ${((tick + 1) / TICK_RATE).toFixed(0).padStart(3)}s  army ${alive().length}/${all.length}  beast ${Math.round(beast.hp)} hp`);
+    }
+    if (micro === 'edge' && tick % 2 === 0) {
+      // Step out of the ring when the beast is close, back in to shoot when it is not.
+      for (const u of all) {
+        if (u.dead || UNITS[u.type].range <= 0) continue;
+        const dBeast = Math.sqrt((u.x - beast.x) * (u.x - beast.x) + (u.y - beast.y) * (u.y - beast.y));
+        const dc = Math.sqrt((u.x - b.x) * (u.x - b.x) + (u.y - b.y) * (u.y - b.y));
+        const o = u.order;
+        if (dBeast < 3.4 && u.wind === 0) {
+          if (!o || o.t !== 'move') {
+            const k = (LAIR_R + 1.2) / (dc || 1);
+            cmds.push({ p: 0, c: { t: 'move', ids: [u.id], x: b.x + (u.x - b.x) * k, y: b.y + (u.y - b.y) * k } });
+          }
+        } else if ((!o || o.t !== 'attack') && dBeast >= 3.4) {
+          cmds.push({ p: 0, c: { t: 'attack', ids: [u.id], id: beast.id } });
+        }
+      }
+    }
+    if (bait && !bait.dead && tick % 4 === 0) {
+      // Round and round just inside the ring, a quarter of a turn ahead of where the bait stands.
+      const a = Math.atan2(bait.y - b.y, bait.x - b.x) + 0.9;
+      cmds.push({ p: 0, c: { t: 'move', ids: [bait.id], x: b.x + Math.cos(a) * (LAIR_R - 1.2), y: b.y + Math.sin(a) * (LAIR_R - 1.2) } });
+    }
+  }
+  const lost: Record<string, number> = {};
+  let valueLost = 0;
+  for (const u of all) {
+    if (!u.dead) continue;
+    lost[u.type] = (lost[u.type] ?? 0) + 1;
+    valueLost += unitValue(s.rt.stats[0].types[u.type].cost, 1);
+  }
+  if (bait && bait.dead) { lost.scout = (lost.scout ?? 0) + 1; valueLost += unitValue(s.rt.stats[0].types.scout.cost, 1); }
+  return {
+    slain: b.id === 0,
+    seconds: (tick + 1) / TICK_RATE,
+    sent,
+    lost,
+    value,
+    valueLost,
+    beastLeft: b.id === 0 ? 0 : beast.hp / maxHpOf(s, beast),
+  };
 }

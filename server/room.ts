@@ -807,6 +807,7 @@ export class Room {
       concord: this.cfg.concord,
       timeLimit: this.cfg.timeLimit,
       mode: this.cfg.mode,
+      wilds: this.cfg.wilds,
     };
     let state: GameState;
     try {

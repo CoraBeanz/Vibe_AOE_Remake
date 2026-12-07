@@ -1,10 +1,11 @@
 // Combat: target search, damage, death, projectiles.
 
-import { DT, K_BUILDING, K_UNIT, TICK_RATE } from './constants';
+import { DT, K_BUILDING, K_UNIT, TICK_RATE, WILD } from './constants';
 import { BUILDINGS, Stats, UnitDef, UNITS } from './defs';
 import { dist, distToRect } from './dmath';
 import { keepRazed } from './keepfall';
 import { lineClear } from './path';
+import { beastHit, beastSlain, wildFight } from './wilds';
 import {
   areEnemies, blockFor, CELL, classesOfEntity, countBuildings, creditKill, ensureRegions, Entity, GameState,
   setBuildingTiles, STANCE_DEFENSIVE, STANCE_HOLD, statsOf, viewTeam,
@@ -106,6 +107,8 @@ export function canWalkTo(state: GameState, e: Entity, x: number, y: number): bo
 }
 
 export function canAttack(state: GameState, e: Entity, t: Entity): boolean {
+  // The wilds are nobody's enemy and have none: who may fight a wild creature, and whom it fights, is its own rule.
+  if (e.owner === WILD || t.owner === WILD) return !t.dead && wildFight(state, e, t);
   if (t.dead || !areEnemies(state, e.owner, t.owner)) return false;
   if (t.k === K_BUILDING) return !BUILDINGS[t.type].invulnerable;
   if (e.k === K_UNIT && UNITS[e.type].onlyBuildings) return UNITS[t.type].classes.indexOf('siege') >= 0;
@@ -164,6 +167,8 @@ export function applyDamage(
   for (const c in srcStats.bonus) if (classes.indexOf(c) >= 0) dmg += srcStats.bonus[c];
   const armor = atkType === 'melee' ? ts.armorM : atkType === 'pierce' ? ts.armorP : 0;
   dmg = Math.max(1, dmg - armor);
+  // (The great beast keeps count of who hurt it.)
+  if (t.owner === WILD) beastHit(state, t, srcOwner, dmg);
   t.hp -= dmg;
   if (state.tick - t.hitT > 100) {
     t.hitT = state.tick;
@@ -176,7 +181,8 @@ export function applyDamage(
   // Retaliate: idle military units fight back.
   if (t.k === K_UNIT && !t.order && t.queue.length === 0) {
     const td = UNITS[t.type];
-    if (td.atk > 0 && !td.canGather) {
+    // (A creature of the wilds picks its own fights: beastWants().)
+    if (td.atk > 0 && !td.canGather && !td.wild) {
       const src = state.rt.byId.get(srcId);
       // (An attacker inside our minimum range cannot be shot back at.)
       // A unit holding position answers only what it can hit from where it stands.
@@ -233,6 +239,7 @@ export function killEntity(state: GameState, t: Entity, byId: number): void {
       for (const item of t.q) if (item.tech) delete p.researching[item.tech];
     }
   }
+  if (t.owner === WILD) beastSlain(state, t, byOwner);
   if (t.k === K_BUILDING) {
     setBuildingTiles(state, t, false);
     // Keepfall: the stone of a razed keep goes to whoever razed it.
@@ -370,7 +377,8 @@ export function updateProjectiles(state: GameState): void {
           const cell = rt.cells[cy * rt.cw + cx];
           for (let j = 0; j < cell.length; j++) {
             const t = cell[j];
-            if (t.dead || !areEnemies(state, p.owner, t.owner)) continue;
+            // (A stone lobbed at the great beast hurts it too; one lobbed at somebody beside it does not.)
+            if (t.dead || !(areEnemies(state, p.owner, t.owner) || (t.owner === WILD && t.id === p.targetId))) continue;
             const d = t.k === K_BUILDING
               ? distToRect(p.tx, p.ty, t.tx, t.ty, t.tx + t.size, t.ty + t.size)
               : dist(p.tx, p.ty, t.x, t.y);

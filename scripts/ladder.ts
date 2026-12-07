@@ -126,6 +126,7 @@ function play(g: number): GameResult {
   if (opt.concord) cfg.concord = Number(opt.concord);
   if (opt.limit) cfg.timeLimit = Number(opt.limit);
   if (opt.mode) cfg.mode = opt.mode;
+  cfg.wilds = opt.wilds !== '0';
   cfg.players = [];
   const sideOf: string[] = [];
   const first = swapped ? 'B' : 'A';

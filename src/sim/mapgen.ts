@@ -8,7 +8,8 @@
 //      the middle and "flank" seats at the ends, next to the enemy.
 //   2. Waystones. One in the centre and one in every gap between two seats:
 //      forward of the bases between two teammates, on the border between
-//      two enemies.
+//      two enemies. In a match with wilds the centre one stands in the great
+//      beast's lair: a ring of standing stones with bare ground inside.
 //   3. Trails (forest maps only): what stays open when the forest goes in.
 //      Every way out of a base narrows to a chokepoint just outside it,
 //      except the trails that join teammates.
@@ -28,9 +29,10 @@
 // scripts/mapview.ts draws a map to a PNG and prints how fair it is;
 // tests/mapgen.test.ts checks the guarantees over many seeds.
 
-import { RT_BERRY, RT_GOLD, RT_NONE, RT_STONE, RT_TREE, T_DIRT, T_GRASS, T_SAND, T_WATER } from './constants';
+import { LAIR_R, RT_BERRY, RT_GOLD, RT_NONE, RT_STONE, RT_TREE, T_DIRT, T_GRASS, T_SAND, T_WATER } from './constants';
 import { dcos, dsin, fbm2, noise2, PI, rand, randInt, randRange, TWO_PI } from './dmath';
 import type { GameConfig, GameMap } from './state';
+import { hasWilds, Lair } from './wilds';
 
 export interface MapTypeDef {
   key: string;
@@ -73,6 +75,8 @@ export function autoMapSize(players: number): number {
 export interface GeneratedMap {
   map: GameMap;
   waystones: { tx: number; ty: number }[];
+  /** The great beast's lair, in a match with wilds on a map that has room for it; else null. */
+  lair: Lair | null;
 }
 
 /** The gap between two teams on the ring is this much wider than the gap between two teammates. */
@@ -87,6 +91,10 @@ const CLUSTER_R = 3.3;
 const POCKET = 5.7;
 /** Half-width of a trail where it narrows to a chokepoint. */
 const PINCH = 1.5;
+/** How far from the middle of its ring the great beast lies. */
+const LAIR_HOME = 4.5;
+/** Standing stones on the ring. */
+const LAIR_STONES = 8;
 /** How far (dx, dy pairs) a kit item may slide off its ideal spot to dodge an obstacle. */
 const WIGGLE = [0, 0, 1, 0, -1, 0, 0, 1, 0, -1, 1, 1, -1, 1, 1, -1, -1, -1, 2, 0, -2, 0, 0, 2, 0, -2];
 /** How far a kit item's distance from the hall may change when its ideal spot has no room, mildest first. */
@@ -273,6 +281,28 @@ export function generateMap(config: GameConfig): GeneratedMap {
       for (let x = st.x - 1; x <= st.x; x++) if (inb(x, y)) foot[y * w + x] = 1;
     }
     disc(st.x, st.y, forest ? 5.2 : 3.6, open);
+  }
+  // The great beast's lair: LAIR_R round the centre waystone, the one spot that is as far from every seat as
+  // from any other. Its stones and the beast's place are laid out from the line between the teams, so that
+  // two teams of the same size see mirror images of it. Nothing grows inside the ring and no ore lies there.
+  // (A map too small to keep the ring well away from every base has no lair, and its match no beast.)
+  let lair: Lair | null = null;
+  if (hasWilds(config) && n > 0 && ringR - clearR >= LAIR_R + 8) {
+    const lx = stones[0].x;
+    const ly = stones[0].y;
+    const ref = (gaps.find((g) => g.enemy) ?? gaps[0]).a;
+    const ring: { tx: number; ty: number }[] = [];
+    for (let j = 0; j < LAIR_STONES; j++) {
+      const a = ref + ((j + 0.5) * TWO_PI) / LAIR_STONES;
+      const tx = Math.floor(lx + dcos(a) * LAIR_R);
+      const ty = Math.floor(ly + dsin(a) * LAIR_R);
+      ring.push({ tx, ty });
+      foot[ty * w + tx] = 1;
+    }
+    disc(lx, ly, LAIR_R + 1, (i) => { resv[i] = 1; });
+    // Open ground all round the ring as well, the same for every side that comes to it.
+    disc(lx, ly, LAIR_R + (forest ? 5 : 4), open);
+    lair = { x: lx, y: ly, hx: lx + dcos(ref) * LAIR_HOME, hy: ly + dsin(ref) * LAIR_HOME, stones: ring };
   }
 
   // -------------------------------------------------------------------------
@@ -684,19 +714,26 @@ export function generateMap(config: GameConfig): GeneratedMap {
         break;
       }
     }
-    // Round the centre waystone: gold on the line between the teams, stone across it.
+    // Round the centre waystone: gold on the line between the teams, stone across it. (Round the lair, where
+    // there is one: just outside the ring, a little further out if the first spot has no room.)
     const ref = (gaps.find((g) => g.enemy) ?? gaps[0]).a;
+    const centreD = lair ? [LAIR_R + 4, LAIR_R + 5.5, LAIR_R + 7] : [7.7];
     for (let pair = 0; pair < 2; pair++) {
-      const pts: Spot[] = [];
-      for (let j = 0; j < 2; j++) {
-        const a = ref + pair * (PI / 2) + j * PI;
-        const px = Math.floor(cx + dcos(a) * 7.7);
-        const py = Math.floor(cy + dsin(a) * 7.7);
-        if (okSpot(px, py, -1, CLUSTER_R, 0, 4.4)) {
-          pts.push({ x: px, y: py, r: CLUSTER_R, kind: pair === 0 ? RT_GOLD : RT_STONE, count: pair === 0 ? 6 : 5, seat: -1, shape: null });
+      for (const cd of centreD) {
+        const pts: Spot[] = [];
+        for (let j = 0; j < 2; j++) {
+          const a = ref + pair * (PI / 2) + j * PI;
+          const px = Math.floor(cx + dcos(a) * cd);
+          const py = Math.floor(cy + dsin(a) * cd);
+          if (okSpot(px, py, -1, CLUSTER_R, 0, 4.4)) {
+            pts.push({ x: px, y: py, r: CLUSTER_R, kind: pair === 0 ? RT_GOLD : RT_STONE, count: pair === 0 ? 6 : 5, seat: -1, shape: null });
+          }
+        }
+        if (pts.length === 2) {
+          for (const q of pts) put(q);
+          break;
         }
       }
-      if (pts.length === 2) for (const q of pts) put(q);
     }
   }
 
@@ -767,6 +804,7 @@ export function generateMap(config: GameConfig): GeneratedMap {
       for (const s of seats) if (d2(px, py, s.x, s.y) < (24 + r) * (24 + r)) return;
       for (const st of stones) if (d2(px, py, st.x, st.y) < (9 + r) * (9 + r)) return;
       if (d2(px, py, cx, cy) > (size * 0.4) * (size * 0.4)) return;
+      if (lair && d2(px, py, lair.x, lair.y) < (LAIR_R + 6 + r) * (LAIR_R + 6 + r)) return;
       blob(px, py, r * 0.8, r * 0.2, 500 + id, (i) => { if (!hold[i]) terrain[i] = T_WATER; });
     });
   }
@@ -874,6 +912,7 @@ export function generateMap(config: GameConfig): GeneratedMap {
     const targets: number[] = [];
     for (const s of seats) targets.push((s.y + 3) * w + s.x);
     for (const st of stones) if (inb(st.x + 1, st.y)) targets.push(st.y * w + st.x + 1);
+    if (lair) targets.push(Math.floor(lair.hy) * w + Math.floor(lair.hx));
     for (const t of access) targets.push(t);
     const main = new Uint8Array(w * h);
     const stack = new Int32Array(w * h);
@@ -937,10 +976,13 @@ export function generateMap(config: GameConfig): GeneratedMap {
   // Trails are trodden earth; so is the ground under each Great Hall.
   if (forest) for (let i = 0; i < w * h; i++) if (lane[i]) terrain[i] = T_DIRT;
   for (const s of seats) disc(s.x, s.y, 4.5, (i) => { terrain[i] = T_DIRT; });
+  // ...and so is the floor of the great beast's lair.
+  if (lair) disc(lair.x, lair.y, LAIR_R - 0.3, (i) => { terrain[i] = T_DIRT; });
   for (let i = 0; i < w * h; i++) resA[i] = RES_AMOUNT[resT[i]];
 
   return {
     map: { w, h, type, biome: MAP_TYPES[type].biome, terrain, resT, resA, starts },
     waystones,
+    lair,
   };
 }
