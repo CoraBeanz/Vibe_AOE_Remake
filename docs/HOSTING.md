@@ -22,7 +22,7 @@ Limits built into the server:
 
 - A room holds up to 8 players (bots fill empty seats) and up to 8 spectators.
 - At most 60 rooms and 300 connections at once, and 24 connections from one internet address.
-- A player who loses their connection during a match keeps their seat for **five minutes of game time** and can come back by reopening the page. After that they forfeit. Pausing the game (the P key) stops that clock.
+- A player who loses their connection during a match keeps their seat and can come back by reopening the page. After about **ten seconds** away a bot of the Medium level (a regent) plays the seat for them, and hands it back the moment they return, so their team does not play a town short. A player who leaves on purpose resigns.
 - A match that every human has left is closed after ten minutes.
 
 How much machine it needs. These were measured on the image built from this repository's `Dockerfile`, held to the smallest paid Render plan (512 MB of memory, half a CPU):
@@ -207,7 +207,7 @@ To use another port at home: `PORT=9000 npm start` on macOS and Linux, or `$env:
   - When developing with `npm run dev:client` alone: the page is there but no server is running. Use `npm run dev`, or `npm run build` and `npm start`.
   - For one player only: something between that player and the server blocks WebSockets. School, office and hotel networks, some VPNs, antivirus "web protection" and some browser extensions do this. Try another network (a phone hotspot is a quick test), turn the VPN off, or try a private browser window. Nothing on the server can fix it.
 - **"This page is out of date."** The server was updated while the tab was open. Refresh the page (Ctrl+Shift+R, or Cmd+Shift+R on a Mac, forces a full reload).
-- **"Connection lost. Reconnecting…" during a match.** The player's connection dropped. The game reconnects by itself and the seat is kept for five minutes of game time. If the page was closed, reopening the same address in the same browser returns the player to their seat. Pause the game while they get back.
+- **"Connection lost. Reconnecting…" during a match.** The player's connection dropped. The game reconnects by itself. If the page was closed, reopening the same address in the same browser returns the player to their seat. After about ten seconds a bot plays the seat until they are back, so there is no need to pause, though any player still can.
 - **Everyone was disconnected at once, or "There is no room …".** The server restarted: a new deploy, a crash, or maintenance at the host. The rooms are gone, so create a new one. See [Before a game night](#before-a-game-night-pause-updates).
 - **Friends on the same network cannot open the page.** Check, in this order: the address starts with `http://` and ends with `:8787`; it uses the IPv4 address of the adapter you are actually connected with; the firewall allows Node.js on private networks (see above); both computers are on the same network (a "guest" Wi-Fi often keeps devices apart); no VPN is running on either computer.
 - **The first visit takes about a minute, or rooms vanish after a quiet spell.** The service is on Render's free plan, which sleeps after 15 minutes without traffic, forgets every room and can restart at any time. Check that the service is on the $7 plan, which is what `render.yaml` asks for.

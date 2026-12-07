@@ -13,7 +13,8 @@
 //   node scripts/screenshots.cjs battle maps
 //
 // Scenes: battle (hero.jpg, battle.jpg, siege.jpg, town.jpg), maps (map-<type>.jpg),
-//         walls (walls.jpg), screens (skirmish.jpg, lobby.jpg; the lobby needs the game server).
+//         screens (skirmish.jpg, lobby.jpg; the lobby needs the game server),
+//         keepfall (keepfall.jpg).
 // Environment: BASE (default http://localhost:5173), OUT (default docs/images),
 //              SCALE (device pixels per CSS pixel, default 1.5: 1920 x 1080 pictures), SEED (default 7).
 //
@@ -225,7 +226,73 @@ async function sceneScreens(browser) {
   await page.context().close();
 }
 
-const SCENES = { battle: sceneBattle, maps: sceneMaps, screens: sceneScreens };
+/**
+ * The busiest fight around a keep that the player's team is in: the keep with
+ * the most soldiers of both sides within nine tiles. `best` is null when no
+ * keep is fought over.
+ */
+const keepFight = (page) => page.evaluate(() => {
+  const st = window.__hm.session.state;
+  if (st.winner !== -1) return { over: true };
+  const myTeam = st.players[0].team;
+  const teamOf = (e) => st.players[e.owner].team;
+  const soldiers = st.ents.filter((e) => !e.dead && e.k === 0 && e.owner >= 0);
+  let best = null;
+  for (const k of st.ents) {
+    if (k.dead || k.k !== 1 || k.type !== 'keep' || k.owner < 0) continue;
+    let friends = 0;
+    let enemies = 0;
+    for (const o of soldiers) {
+      const dx = o.x - k.x;
+      const dy = o.y - k.y;
+      if (dx * dx + dy * dy >= 81) continue;
+      if (teamOf(o) === myTeam) friends++; else enemies++;
+    }
+    const size = Math.min(friends, enemies);
+    if (size >= 8 && (!best || size > best.size)) best = { x: k.x, y: k.y, friends, enemies, size, own: teamOf(k) === myTeam };
+  }
+  return { minute: st.tick / 1200, best };
+});
+
+/**
+ * keepfall.jpg: a 4v4 of the battle mode, at the biggest fight over a keep.
+ * The player's own keep stays selected, so the picture has the mode's top bar
+ * and the muster card as well as the fight.
+ */
+async function sceneKeepfall(browser) {
+  log('keepfall: a 4v4 of the battle mode on Highgrass Steppe');
+  const page = await openGame(browser, `mode=keepfall&teams=4v4&level=3&seed=${SEED}&map=steppe`);
+  // The whole map is shown, so that a siege is visible wherever it happens.
+  await page.evaluate(() => { window.__hm.session.state.config.reveal = true; });
+  let top = 0;
+  for (let i = 0; i < 300; i++) {
+    await ff(page, 200);
+    const f = await keepFight(page);
+    if (f.over || f.minute > 50) break;
+    // Taken again whenever a clearly bigger fight over a keep is found.
+    if (!f.best || f.best.size < top * 1.15) continue;
+    const mine = await page.evaluate(() => {
+      const s = window.__hm.session;
+      const keep = s.state.ents.find((e) => !e.dead && e.k === 1 && e.owner === 0 && e.type === 'keep' && e.built);
+      if (keep) s.select([keep]);
+      return !!keep;
+    });
+    if (!mine) {
+      log(`  minute ${f.minute.toFixed(1)}: the player has no keep left, so the last picture stands.`);
+      break;
+    }
+    top = f.best.size;
+    log(`  minute ${f.minute.toFixed(1)}: ${f.best.friends} against ${f.best.enemies} at ${f.best.own ? 'a keep of the player\'s team' : 'an enemy keep'}`);
+    // A little south of the keep, which lifts it clear of the panels along the bottom.
+    await look(page, f.best.x, f.best.y + 2, 36);
+    await hud(page, true); // clears the alerts that arrived while the camera settled
+    await snap(page, 'keepfall');
+  }
+  if (!top) log('  no keepfall picture: no keep was fought over.');
+  await page.context().close();
+}
+
+const SCENES = { battle: sceneBattle, maps: sceneMaps, screens: sceneScreens, keepfall: sceneKeepfall };
 
 (async () => {
   const names = process.argv.slice(2);

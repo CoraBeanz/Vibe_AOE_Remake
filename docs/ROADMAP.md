@@ -23,7 +23,7 @@ Keep this file current. When work lands, move it to "Done" and delete whatever i
 | Balance | Arena and ladder tools, a first pass over counters, pacing, factions and bot levels, and tests that pin the counter relations. | `scripts/arena.ts`, `scripts/ladder.ts`, `tests/balance.test.ts`, `docs/BALANCE.md` |
 | Bots | Four levels inside the simulation, acting only through commands and with no free resources. From Medium up they spend what they gather to a plan, agree on one enemy as a team, help an ally whose town is attacked, trade and send tribute at the Market, and resign a game that is clearly lost; Hard and Brutal count towers and halls before they attack. | `LEVELS` and `think()` in `src/sim/ai.ts`, `src/sim/ai_market.ts`, `docs/BALANCE.md` |
 | Client | Procedural 3D models, instanced rendering, fog of war with remembered buildings, HUD with keyboard-grid command card, minimap, synthesised sound, quality settings, How to play. A graphics pass inside the same frame budget: varied ground with tufts, flowers and stumps, water coloured by depth, cloud shadows, wind, chimney and battle smoke, scaffolds, rally flags, arrow trails and toppling deaths, with the moving effects compiled out on Low. | `src/client`, `src/client/render` |
-| Multiplayer | Rooms with codes, eight seats, teams, bots in seats, chat (all and allies), map signals to allies (Alt+click), pause, reconnect to the same seat, late spectators, hash checks with snapshot repair, input validation and rate limits. | `src/net`, `server`, `tests/net.test.ts` |
+| Multiplayer | Rooms with codes, eight seats, teams, bots in seats, chat (all and allies), map signals to allies (Alt+click), pause, reconnect to the same seat, a bot (the regent) that holds a dropped player's seat until they return, late spectators, hash checks with snapshot repair, input validation and rate limits. | `src/net`, `server`, `tests/net.test.ts` |
 | Hosting | Single-process server that also serves the client; a container image verified with the real game (also behind TLS); Render Blueprint, Fly.io config; hosting guide. | `server`, `Dockerfile`, `render.yaml`, `fly.toml`, `docs/HOSTING.md` |
 | Process | CI on pull requests and `main`: type check, tests, build, and an image check when image inputs change. Design research with sources. | `.github/workflows/ci.yml`, `.github/workflows/docker.yml`, `docs/DESIGN_RESEARCH.md` |
 
@@ -31,7 +31,7 @@ Parts of later recommendations that already exist: villagers per resource, the i
 
 ## In progress
 
-As of 7 December 2026, pull requests 1 to 8 are merged. In progress, in this order: the rest of Keepfall (item 5: bots, the setup screens, the keep's command card, a top bar without the economy, a balance pass from bot games), holding a dropped seat (item 6), and bots that fight over a Concord countdown (item 4). When you start an item from "Next", say so here so two people do not build it twice.
+As of 7 December 2026, pull requests 1 to 9 are merged, and Keepfall's bots and screens and the regent (items 5 and 6) are in. In progress, in this order: bots that fight over a Concord countdown (item 4), the Keepfall balance pass (item 5, "Left"), and then the owner's three requests of 7 December: the great beast (item 9), guarded camps (item 10) and heroes as an optional setting (item 11). When you start an item from "Next", say so here so two people do not build it twice.
 
 ## Next
 
@@ -64,8 +64,8 @@ In rough order. Each is small enough to be one pull request or a short series.
 ### 5. Auto-spawn battle mode (R17), size M
 
 - **What:** a mode with no economy. Each player's keeps muster units on a timer up to a cap, kills advance the player's age, razing a keep grants builders, losing the last keep eliminates. The owner asked for a mode of this kind.
-- **Done so far (Keepfall):** the rules (`src/sim/keepfall.ts`, described in [GAME_DESIGN.md](GAME_DESIGN.md#keepfall-the-battle-mode-in-progress) and [ARCHITECTURE.md](ARCHITECTURE.md#game-modes-keepfall)), the `muster` and `raise` commands, the room setting, the keep and its model, tests (`tests/keepfall.test.ts`), and `?quick=1&mode=keepfall`. Spoils are stone that raises a keep, not builders.
-- **Left:** bots (`thinkKeepfall()` in `src/sim/ai_keepfall.ts` is empty); a Mode choice in the skirmish setup and the lobby; the keep's command card (one button per soldier it may muster, and Raise a Keep), its selection panel and a top bar that shows kills toward the next age instead of stockpiles; `mode=` for `scripts/bench.ts` and `scripts/ladder.ts`; a balance pass from bot games (do keeps really fall only to rams at every age, does the first keep to fall decide the match, how long is a 4v4 on each map); How to play and the README.
+- **Done so far (Keepfall):** the rules (`src/sim/keepfall.ts`, described in [GAME_DESIGN.md](GAME_DESIGN.md#keepfall-the-battle-mode) and [ARCHITECTURE.md](ARCHITECTURE.md#game-modes-keepfall)), the `muster` and `raise` commands, the room setting, the keep and its model, tests (`tests/keepfall.test.ts`), and `?quick=1&mode=keepfall`. Spoils are stone that raises a keep, not builders. The screens: a Mode choice in the skirmish setup and the room, the keep's command card (a button per soldier, Raise a Keep) and selection panel, a top bar with kills toward the next age, keeps, stone and the Waystone pace, the mode's alerts and end screen, a How to play page and a README entry. The bots, at all four levels (`src/sim/ai_keepfall.ts`, tests in `tests/keepfall_bots.test.ts`), `mode=keepfall` for `scripts/bench.ts` and `scripts/ladder.ts`, and a first balance pass from bot games ([BALANCE.md](BALANCE.md#keepfall-first-pass)).
+- **Left:** the snowball the first balance pass found: in all but one bot game so far one side razed every keep and the other none, because a player with one keep is out when it falls and the razer gains a second keep (see [BALANCE.md](BALANCE.md#keepfall-first-pass) for the evidence and the rule changes worth trying); 4v4 games between Hard bots last a little longer than the 15 to 25 minutes aimed at; a full twelve-game 4v4 ladder on every map, and a faction ladder, on GitHub.
 - **Why:** a 15 to 25 minute game that isolates army control, for nights when nobody wants a long match.
 - **Files:** a mode setting in `GameConfig` and `RoomConfig`; the start state in `createGame()`; a keep in `defs.ts` with its spawn rule in `buildings.ts`; kill-based ageing next to `creditKill()`; an arena layout in `mapgen.ts`; an army-only branch in the bots; menus and lobby.
 - **Caution:** the research warns against many half-finished modes. Do this after the standard mode feels right.
@@ -73,6 +73,8 @@ In rough order. Each is small enough to be one pull request or a short series.
 ### 6. Holding a dropped seat (R7), size M
 
 - **What:** a bot takes over a disconnected player's seat within seconds and hands it back on return ("Regent"), instead of the forfeit after a grace period; pause by vote with a limit; removing a player during a match; a periodic server autosave.
+- **Done so far (the regent):** the server-only `regent` command (`setRegent()` in `src/sim/commands.ts`, refused by `validateCommand()`), `Player.regent` and the `regent` event, the bot level and the flag in the hash, the takeover and hand-back in `Room` (`startRegent()`, `endRegent()`, `Tuning.regentAfterMs` and `regentLevel`), bots that start in the middle of a match and a regent that never resigns, the scoreboard's "away, a bot plays" and the welcome back in the client, the same takeover in Keepfall (`tests/keepfall_bots.test.ts`), tests (`tests/regent.test.ts` and the regent group in `tests/net.test.ts`), described in [GAME_DESIGN.md](GAME_DESIGN.md#bots) and [ARCHITECTURE.md](ARCHITECTURE.md#reconnecting-late-joiners-and-spectators).
+- **Left:** pause by vote; removing a player during a match (today the host can remove members only in the lobby, so a player who will not come back holds their seat, through the regent, until the match ends); autosave.
 - **Why:** long team games should not hang on one connection, and a server restart currently ends every match.
 - **Files:** the takeover must happen inside the simulation so every peer switches together: a command that only the server may issue (rejected by `validateCommand()` when it comes from a client, queued by `Room` the way `resign` is on forfeit); bot start-up mid-match in `updateAI()`; `Room.sweep()` and `Room.remove()`; autosave means writing `serializeState()` output and room state to disk and restoring it in `startServer()`.
 
@@ -87,6 +89,25 @@ In rough order. Each is small enough to be one pull request or a short series.
 - **What:** more deterministic movement tests (a villager's round trip stays near the shortest path, forty units pass a two-tile gap in bounded time, no unit stuck beyond a limit), the benchmark in CI, and a measured input-to-response time over a real connection.
 - **Why:** unit obedience is the most cited complaint about the genre's classics.
 - **Files:** `tests/regress.test.ts` or a new suite, `scripts/bench.ts`, `.github/workflows/ci.yml`.
+
+### 9. The great beast (the owner's request), size M
+
+- **What:** one great neutral beast on every map, the Cairnback (a working name): a colossal creature with standing stones grown into its back, as old as the Waystones. It sleeps in a lair that everyone sees on the minimap from the first minute, wakes at a fixed minute that every player's top bar counts down to, and returns a fixed time after it is slain. Killing it takes a real army and a decision to go, and the team that did the work is paid a big reward that everybody is told about. The owner's words: "there must be a deliberate effort to try to slay a big beast and get a big reward for it".
+- **Kept predictable,** because the owner wants the best plan and execution to win and nothing hidden or swingy: a fixed place and schedule; the beast never leaves its lair; it heals when it is left alone, so it cannot be worn down across a whole match; the reward goes to the team that dealt most of the damage since the beast was last whole, not to whoever lands the last blow, and the beast's panel shows each team's share while the fight lasts; the size of the reward is written on the beast and announced when it is paid.
+- **The reward,** as a first proposal to test with ladders and then with people: a bounty of food and gold for every player of the team, and a boon that lasts until the beast returns and that the other team can see and plan around (which boon is the open question: a steady one such as soldiers that mend out of combat, not a burst).
+- **Files:** it needs neutral creatures that move and fight, which nothing has today (the same foundation as "The hunt" in the table below): an owner of -1 that `findTarget()` and `canAttack()` treat as an enemy of everyone, a leash and a heal in `units.ts`, damage credit by team in `combat.ts`, the lair in `mapgen.ts` (fair to both sides: check with `scripts/mapview.ts`), state and events in `state.ts`, the timer, alert and panel in `hud.ts`, a model and a minimap mark, bots that weigh going for it, a match setting to switch the wilds off, tests, and a ladder to see when and how often it falls.
+
+### 10. Guarded camps (the owner's request), size M
+
+- **What:** a few small camps of neutral creatures at fixed, mirrored places on every map, each with guards whose number and kind are known and a modest, known prize (a cache of resources) for whoever clears it. The owner asked for "a way to get rewards through dungeons as an alternative" to villagers; the agreed shape keeps villagers the main economy, so a camp is worth a few minutes of gathering, and clearing one costs soldiers.
+- **Why after the beast:** it uses the same neutral creatures, and with heroes switched on (item 11) the camps are where a hero earns its levels.
+- **Files:** camp placement in `mapgen.ts` with the fairness figures of `scripts/mapview.ts`; guards that hold their ground; the cache as a pick-up or a one-time payment; minimap marks; bots that clear the camps near home once they can spare the soldiers; tests.
+
+### 11. Heroes, an optional setting (the owner's request), size L
+
+- **What:** a match setting, off by default, that gives every player one hero: a single strong unit of a class picked before the match (the owner named mage, warrior, archer and tank; they get the game's own names), which gains levels from fights and camps, learns a new skill at fixed levels, and when it falls returns at the Great Hall after a long wait, "like pretty big punishment". The default 4v4 stays as it is, and the group plays both and keeps what it keeps playing.
+- **Kept predictable:** levels and skills are visible to everyone (panel, scoreboard, a mark on the minimap); skills are few and steady, such as auras and attacks with plain numbers, not bursts that decide a fight in a second; the wait to return is known and shown to both teams.
+- **Files:** a hero entity with experience and levels (`Entity` fields, hash, snapshot), a class choice in `GameConfig` and the room (`protocol.ts`, `lobby.ts`, `menu.ts`), skills in `combat.ts` and `units.ts`, the return timer at the hall in `buildings.ts`, models, the HUD, bots that use and protect their hero, balance in the arena and ladders. Large: build it in slices behind the setting.
 
 ## Later
 
@@ -114,7 +135,7 @@ In rough order. Each is small enough to be one pull request or a short series.
 Behaviour a player or host will notice.
 
 - **Rooms live in memory.** One server process, no storage. A restart or deploy ends every match and room. Running two instances would split rooms between them.
-- **A dropped player forfeits** after the grace period of unpaused time (`dropForfeitMs`). No bot takes the seat, and nobody can be removed during a match.
+- **A dropped player's seat is played by a bot** (the regent) until they return, and nobody can be removed during a match, so a player who never comes back holds their seat to the end. The regent plays at one level (`regentLevel`), whatever the player's skill.
 - **Commands are delayed by the network.** A command takes effect one round trip plus up to a tick later; there is no prediction. Fine on a good connection, untested on a bad one.
 - **Fog of war is not secret.** Every client holds the full state, so a modified client, or a second tab watching as a spectator, sees everything.
 - **Bots do not build walls or gates.** They break through a player's walls when those are in their way, but a human who walls in has a defence no bot has.
@@ -150,6 +171,7 @@ Things a contributor will trip over. File references are to symbols because line
 ## Decisions waiting for the owner
 
 - **Name.** "Hearthmarch" is a working title.
+- **The great beast's name and its reward** (item 9): "the Cairnback", a bounty and a steady boon are proposals.
 - **Licence.** `package.json` says MIT but the repository has no licence file.
 - **Where to host** for the group, and whether to pay for an instance that does not sleep (see [HOSTING.md](HOSTING.md)).
 - The open playtest questions in section 8 of the design research: match length, the Concord threshold, wall cost, when Leading Shots should arrive, which bot level is fun.
