@@ -36,6 +36,7 @@ Use Node 22, as CI does. CI (`.github/workflows/ci.yml`) runs `npm ci`, type che
 | `src/sim/ai.ts`, `mapgen.ts`, `game.ts` | Bots, map generation (`MAP_TYPES`, `generateMap`), match setup (`createGame`). |
 | `src/sim/victory.ts` | The optional endings: the Concord countdown, the time limit, and the score (`updateVictory`, `playerScore`). |
 | `src/sim/market.ts`, `ai_market.ts` | The Market: the match's shared price list (`state.market`), trades and tribute; and what bots do with it. |
+| `src/sim/ai_concord.ts` | What bots of the standard game do in a Concord match: break an enemy countdown, guard their team's waystones, claim the ones on their side (`concordDuty()`, called from `think()`). |
 | `src/sim/keepfall.ts`, `ai_keepfall.ts` | Keepfall, the mode without an economy (`GameConfig.mode`): keeps that muster soldiers by themselves, ages from kills, spoils and raised keeps; and the bots of that mode (`thinkKeepfall()`). |
 | `src/sim/hash.ts`, `serialize.ts`, `vision.ts`, `dmath.ts` | State hash, snapshots, fog of war (derived, not hashed), deterministic maths and random numbers. |
 | `src/net/` | `driver.ts` (`Driver`, `LocalDriver`), `netdriver.ts` (`NetClient`, `NetDriver`), `protocol.ts` (messages, limits, validators). |
@@ -117,7 +118,7 @@ Steps are in the order to make them. Numbers (stats, costs, rates) go in `src/si
 
 **Change bot behaviour**
 
-1. Edit the matching section of `think()` in `src/sim/ai.ts` (sections are marked `// ----`). Differences between levels belong in `LEVELS`. What a bot sells, buys and sends an ally at the Market is in `src/sim/ai_market.ts`.
+1. Edit the matching section of `think()` in `src/sim/ai.ts` (sections are marked `// ----`). Differences between levels belong in `LEVELS`. What a bot sells, buys and sends an ally at the Market is in `src/sim/ai_market.ts`. What it does about a Concord countdown is in `src/sim/ai_concord.ts` (its `PLAY` table holds the differences between levels there).
 2. Keep memory in `AIState`: plain data in `Player.aiState`, hashed and saved in snapshots.
 3. Act only through `cmd()`, which calls `applyCommand()`, and take random numbers only from `randInt(state, n)`.
 4. Check with `scripts/bench.ts`, `scripts/ladder.ts` and the `finding 4: bots` tests.

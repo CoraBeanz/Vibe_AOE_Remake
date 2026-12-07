@@ -6,6 +6,7 @@
 // the same Commands a human would, through applyCommand().
 
 import { FOOD, GOLD, K_BUILDING, K_UNIT, RT_TO_RES, STONE, WOOD } from './constants';
+import { ConcordMemory, concordDuty } from './ai_concord';
 import { thinkKeepfall } from './ai_keepfall';
 import { botMarket, marketDue } from './ai_market';
 import { applyCommand } from './commands';
@@ -138,6 +139,8 @@ export interface AIState {
   focus: number;
   /** Tick since which the game has looked lost (0 = it does not); see Level.concede. */
   lost: number;
+  /** Concord matches only: the memory of concordDuty() (ai_concord.ts), created there on its first decision. */
+  cc?: ConcordMemory;
   /** Keepfall only: the memory of thinkKeepfall() (ai_keepfall.ts), created there on its first decision. */
   kf?: {
     /** The enemy keep the current siege wave is going for (0 = none). */
@@ -869,6 +872,14 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
   }
 
   // ---- Army control.
+  // In a Concord match, soldiers sent to a waystone (ai_concord.ts) are on a job of their own: the rest of
+  // this section does not see them until the job is over.
+  const onJob = concordDuty(state, p, ai, lv, army, cmd);
+  if (onJob.length > 0) {
+    let k = 0;
+    for (const u of army) if (onJob.indexOf(u.id) < 0) army[k++] = u;
+    army.length = k;
+  }
   // During an attack the army is split in two: the wave (units committed to
   // the attack) and the reserve (everything trained since, waiting at the
   // rally point). Reserves join in groups, never one at a time, and a spent

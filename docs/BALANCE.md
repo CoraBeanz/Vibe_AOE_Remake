@@ -236,7 +236,20 @@ Cost to the machine, for the record: a 4v4 tick took 1.14 ms without walls and 1
 
 ### Concord and the time limit
 
-Both are off by default and no bot plays for either, so there is nothing to balance yet. The length of the countdown, whether "most" should mean more than a bare majority on large maps, and the weights of the score (`SCORE_*` in `victory.ts`) are first guesses waiting for games.
+Both are off by default. The length of the countdown, whether "most" should mean more than a bare majority on large maps, and the weights of the score (`SCORE_*` in `victory.ts`) are first guesses waiting for games. No bot plays for the score yet.
+
+**Concord bots (December 2026).** Before the bots played for Concord, a Concord match between Hard bots went to whoever's scout stood on the waystones: 8 of 12 games of a 4v4 with `concord=10` were won by a countdown that a scout started in the first minute and nobody broke (`scripts/ladder.ts teams=4v4 a=3 b=3 games=12 seed=930 concord=10`, played on GitHub). With `src/sim/ai_concord.ts`:
+
+- 2v2, Hard against Hard, `concord=6`, 4 games from seed 40 (`scripts/ladder.ts teams=2v2 a=3 b=3 games=4 seed=40 concord=6 minutes=45`). Before: all four won by Concord at minute 7.8 to 8.0, each by the first countdown, started at minute 1.8 to 2.0. After: two won by Concord at minute 38.7 by a team with 197 soldiers left against 27, and two still running at the 45-minute cap with 209 soldiers against 2 (a countdown of the stronger team had 2.2 minutes to go). Of 126 countdowns, 118 were ended by soldiers and 4 by a scout; a broken countdown had run 0.8 minutes on average.
+- 2v2, Hard against Easy, `concord=6`, the same seeds: Hard won all four, two by Concord (minutes 13.8 and 26.2) and two by conquest (29.0 and 31.4).
+
+- 4v4, Hard against Hard, `concord=10`, the ladder of the first paragraph again (12 games, which are 6 maps played from both sides). 10 games decided, 6 by conquest and 4 by Concord, and 2 still running at the 60-minute cap; the decided games took 49.9 minutes on average (median 51.8, 36.1 to 59.4), where the median was 13.7 before. There were 456 countdowns, 38 a game, the first at minute 1.2: soldiers ended 418 of them and a scout 26, 8 were still running when the game ended another way, and 4 ran out. A broken countdown had run 0.8 minutes on average and 5.0 at most. In all four Concord wins the winner also had the higher score and more soldiers alive.
+- The same 12 games without Concord (`scripts/ladder.ts teams=4v4 a=3 b=3 games=12 seed=930`): 10 decided, 2 at the cap, 48.2 minutes on average (median 46.4, 42.3 to 58.8). Concord did not shorten these games; it changed how four of them ended.
+- 4v4, Hard against Medium, `concord=10` (`scripts/ladder.ts teams=4v4 a=3 b=2 games=6 seed=950 concord=10`): Hard won 5 of 6, four by conquest and one by Concord, and one game ran to the cap; 47.8 minutes on average. Of 165 countdowns (Hard 93, Medium 72) soldiers ended 139 and a scout 18; a broken countdown had run 1.4 minutes on average and 7.1 at most.
+
+So a countdown now needs a team that holds the map, and an even Concord match between bots runs as long as a conquest one. Whether that is the right length, or Concord should be a quicker way out for the stronger side (a shorter countdown, or a hold that bots press harder), is a question for play.
+
+One thing to watch. In the Hard against Hard ladder the team in the first four seats won all five maps that were decided with Concord on, and one of the five decided without it. Five maps cannot tell a lean from chance (a fair coin does that once in sixteen tries, counting both sides), nothing in the rules or in `ai_concord.ts` reads a team's number, and 18 distinct 2v2 games showed no lean: the first seats won 6 of the 14 that were decided (`scripts/ladder.ts teams=2v2 a=3 b=3 games=18 seed=300 concord=6 minutes=45 fa=cycle fb=cycle`). A 4v4 ladder of distinct games (`fa=cycle fb=cycle`) is the check still to make; if it leans the same way, something in the order bots act in is deciding Concord games.
 
 ## Open questions for playtesters
 
@@ -244,7 +257,7 @@ Both are off by default and no bot plays for either, so there is nothing to bala
 - Are lancers too strong late for anyone who cannot afford spears in time? The matrix says spears answer them; games may say otherwise.
 - Does kiting with archers feel rewarding without feeling mandatory?
 - Is the Great Hall's defensive fire right against early pressure in team games, where two players can rush one?
-- 4v4 games between Hard bots all end now, but they take 50 to 55 minutes where pass one took 44, and the longest in 24 games ran 77. Late in such a game bots sit on tens of thousands of food and wood with armies of 20 to 70, because their production buildings are capped (`prod`). To try: bots that add production and switch to spearmen and scouts when they are rich and out of gold; bots that contest a Concord countdown, so that Concord can be on by default in team games.
+- 4v4 games between Hard bots all end now, but they take 50 to 55 minutes where pass one took 44, and the longest in 24 games ran 77. Late in such a game bots sit on tens of thousands of food and wood with armies of 20 to 70, because their production buildings are capped (`prod`). To try: bots that add production and switch to spearmen and scouts when they are rich and out of gold. Bots now contest a Concord countdown, and with it on the same games took as long (49.9 minutes against 48.2), so Concord by default would not shorten a team game of bots: should it be on by default for people?
 - Is a ram that costs no gold too easy to mass against a player who has no army at home?
 - Are stone walls too strong before the Citadel Age, and is a palisade worth its wood? Is 8 stone a segment the right price?
 - Does selling food at the Market in the first minutes make one opening better than all others?

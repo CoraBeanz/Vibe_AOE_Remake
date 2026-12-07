@@ -17,6 +17,7 @@
 //   res=1            starting resources: 0 low, 1 standard, 2 high
 //   mode=keepfall    game mode (a MODES key; default standard). Keepfall progress lines show keeps instead of villagers,
 //                    and keeps lost, razed and raised are listed as they happen
+//   concord=10 limit=90  a Concord countdown and a time limit, in minutes (both off unless given)
 //   every=2          minutes between progress lines (0 = none)
 //   quiet=1          only print the final summary
 //
@@ -55,6 +56,8 @@ cfg.mapType = mapType;
 if (opts.pop) cfg.popCap = Number(opts.pop);
 if (opts.res) cfg.startRes = Number(opts.res);
 if (opts.mode) cfg.mode = opts.mode;
+if (opts.concord) cfg.concord = Number(opts.concord);
+if (opts.limit) cfg.timeLimit = Number(opts.limit);
 const keepfall = opts.mode === 'keepfall';
 cfg.players = [];
 const teamOf: number[] = [];
@@ -107,7 +110,8 @@ for (let i = 0; i < ticks && state.winner === -1; i++) {
 const total = performance.now() - t0;
 const cpu = process.cpuUsage(cpu0);
 const ran = Math.max(1, state.tick);
-const result = state.winner === -1 ? 'no winner yet' : state.winner === -2 ? 'draw' : `team ${state.winner} wins`;
+const how = state.wonBy === 1 ? ' by Concord' : state.wonBy === 2 ? ' on score at the time limit' : '';
+const result = state.winner === -1 ? 'no winner yet' : state.winner === -2 ? `draw${how}` : `team ${state.winner} wins${how}`;
 console.log(`done at tick ${state.tick} (${(state.tick / 1200).toFixed(1)} min): ${result}; hash ${hashState(state)}`);
 console.log(`avg ${(total / ran).toFixed(3)} ms/tick wall, ${((cpu.user + cpu.system) / 1000 / ran).toFixed(3)} cpu; worst tick ${worst.toFixed(1)} ms wall, ticks >8ms: ${slow}, peak entities ${peakEnts}, sim errors ${state.rt.errors}${state.rt.errors ? ` (${state.rt.lastError})` : ''}`);
 for (const p of state.players) {
