@@ -1,0 +1,247 @@
+#!/usr/bin/env node
+// Takes the pictures the README shows (docs/images/*.jpg) from real games.
+//
+// Nothing is staged by hand: the script starts quick skirmishes in a headless
+// browser, hands the player's own seat to a Hard bot so that a whole 4v4 is
+// played by bots, runs the match ahead, and takes a picture whenever a bigger
+// fight than any before is on screen. Run it again after the look of the game
+// has changed; every run plays different matches (bot factions are random),
+// so look at the results before committing them.
+//
+//   npm run dev                       (in another terminal: the pages come from the dev server)
+//   node scripts/screenshots.cjs      (all scenes)
+//   node scripts/screenshots.cjs battle maps
+//
+// Scenes: battle (hero.jpg, battle.jpg, siege.jpg, town.jpg), maps (map-<type>.jpg),
+//         walls (walls.jpg), screens (skirmish.jpg, lobby.jpg; the lobby needs the game server).
+// Environment: BASE (default http://localhost:5173), OUT (default docs/images),
+//              SCALE (device pixels per CSS pixel, default 1.5: 1920 x 1080 pictures), SEED (default 7).
+//
+// Playwright is not a dependency of this repository. Where it is missing:
+//   npm install --no-save playwright && npx playwright install chromium
+// WebGL in a headless browser needs the two launch flags below; software
+// rendering is slow, which does not matter for still pictures.
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { chromium } = require('playwright');
+
+const BASE = process.env.BASE || 'http://localhost:5173';
+const OUT = path.resolve(process.env.OUT || path.join(__dirname, '..', 'docs', 'images'));
+const SCALE = Number(process.env.SCALE || 1.5);
+const SEED = process.env.SEED || '7';
+const W = 1280;
+const H = 720;
+/** Milliseconds to let the renderer catch up after the camera or the game has jumped. */
+const SETTLE = 3000;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const log = (...a) => console.log(...a);
+
+async function newPage(browser, scale = SCALE) {
+  const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: scale });
+  // Pictures are taken at the High quality setting (shadows, ground detail, smoke), without sound.
+  await ctx.addInitScript(() => {
+    localStorage.setItem('hm.settings', JSON.stringify({ volume: 0, quality: 'high', edgeScroll: false, scrollSpeed: 1 }));
+    localStorage.setItem('hm.name', 'You');
+  });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => log('  page error:', e.message));
+  return page;
+}
+
+/** A quick skirmish with the player's own seat handed to a Hard bot (the bots run inside the simulation). */
+async function openGame(browser, query, scale = SCALE) {
+  const page = await newPage(browser, scale);
+  await page.goto(`${BASE}/?quick=1&${query}`);
+  await page.waitForFunction(() => window.__hm && window.__hm.session && window.__hm.driver.state.tick >= 1, null, { timeout: 120000 });
+  await page.evaluate(() => { window.__hm.driver.state.players[0].ai = 3; });
+  return page;
+}
+
+const ff = (page, ticks) => page.evaluate((n) => window.__hm.session.fastForward(n), ticks);
+const minute = (page) => page.evaluate(() => window.__hm.session.state.tick / 1200);
+
+async function look(page, x, y, dist) {
+  await page.evaluate(([x, y, d]) => { const r = window.__hm.session.renderer.rig; r.jump(x, y); r.dist = d; }, [x, y, dist]);
+  await sleep(SETTLE);
+}
+
+/** Show or hide everything that is drawn over the world (top bar, panels, minimap, alerts). */
+async function hud(page, on) {
+  await page.evaluate((on) => {
+    const h = document.querySelector('.hud');
+    if (h) h.style.visibility = on ? '' : 'hidden';
+    const a = document.querySelector('.hud .alerts');
+    if (a) a.replaceChildren();
+  }, on);
+}
+
+async function snap(page, name, clip) {
+  const file = path.join(OUT, `${name}.jpg`);
+  await page.screenshot({ path: file, type: 'jpeg', quality: 84, clip });
+  log(`  ${path.relative(process.cwd(), file)}`);
+}
+
+/**
+ * The busiest fight on the map that the player's team is in: the soldier of
+ * that team with the most friends and enemies within seven tiles. Returns
+ * null when nobody is fighting.
+ */
+const busiestFight = (page) => page.evaluate(() => {
+  const st = window.__hm.session.state;
+  if (st.winner !== -1) return { over: true };
+  const myTeam = st.players[0].team;
+  const teamOf = (e) => st.players[e.owner].team;
+  const soldiers = st.ents.filter((e) => !e.dead && e.k === 0 && e.owner >= 0 && e.type !== 'villager');
+  const enemyBuildings = st.ents.filter((e) => !e.dead && e.k === 1 && e.owner >= 0 && teamOf(e) !== myTeam && e.type !== 'waystone');
+  const best = { field: null, siege: null, mine: null };
+  for (const a of soldiers) {
+    if (teamOf(a) !== myTeam) continue;
+    let friends = 0;
+    let enemies = 0;
+    let mine = 0;
+    for (const o of soldiers) {
+      const dx = o.x - a.x;
+      const dy = o.y - a.y;
+      if (dx * dx + dy * dy >= 49) continue;
+      if (teamOf(o) === myTeam) { friends++; if (o.owner === 0) mine++; } else enemies++;
+    }
+    const size = Math.min(friends, enemies);
+    if (size < 8) continue;
+    let near = 0;
+    for (const b of enemyBuildings) { const dx = b.x - a.x; const dy = b.y - a.y; if (dx * dx + dy * dy < 100) near++; }
+    const c = { x: a.x, y: a.y, friends, enemies, mine, near, size };
+    const kind = near >= 6 ? 'siege' : near <= 2 ? 'field' : null;
+    if (kind && (!best[kind] || size > best[kind].size)) best[kind] = c;
+    if (mine >= 8 && (!best.mine || size > best.mine.size)) best.mine = c;
+  }
+  return { minute: st.tick / 1200, best };
+});
+
+/** Select the player's own soldiers around a point, as a drag box would. */
+const selectArmyAt = (page, x, y) => page.evaluate(([x, y]) => {
+  const s = window.__hm.session;
+  const own = s.state.ents.filter((e) => !e.dead && e.k === 0 && e.owner === 0 && e.type !== 'villager' && (e.x - x) * (e.x - x) + (e.y - y) * (e.y - y) < 100);
+  s.select(own);
+  return own.length;
+}, [x, y]);
+
+/** hero.jpg, battle.jpg, siege.jpg and town.jpg: one 4v4 on the open map, from the player's own seat. */
+async function sceneBattle(browser) {
+  log('battle: a 4v4 on Highgrass Steppe');
+  const page = await openGame(browser, `teams=4v4&level=3&seed=${SEED}&map=steppe`);
+  // The town, a quarter of an hour in, with the Great Hall selected and the fog of war as a player sees it.
+  await ff(page, 15 * 1200);
+  const town = await page.evaluate(() => {
+    const s = window.__hm.session;
+    const b = s.state.ents.filter((e) => !e.dead && e.k === 1 && e.owner === 0);
+    const hall = b.find((e) => e.type === 'hall' && e.built);
+    if (hall) s.select([hall]);
+    return b.length ? { x: b.reduce((a, e) => a + e.x, 0) / b.length, y: b.reduce((a, e) => a + e.y, 0) / b.length } : null;
+  });
+  if (town) {
+    await hud(page, true);
+    await look(page, town.x, town.y, 40);
+    await snap(page, 'town');
+  }
+  // From here on the whole map is shown, so that a fight is visible wherever it breaks out.
+  await page.evaluate(() => { const s = window.__hm.session; s.state.config.reveal = true; s.select([]); });
+  const top = { field: 0, siege: 0, mine: 0 };
+  for (let i = 0; i < 400; i++) {
+    await ff(page, 200);
+    const f = await busiestFight(page);
+    if (f.over || f.minute > 60) break;
+    const b = f.best;
+    // Each picture is taken again whenever a clearly bigger fight of its kind is found.
+    if (b.field && b.field.size >= top.field * 1.15) {
+      top.field = b.field.size;
+      log(`  minute ${f.minute.toFixed(1)}: a field battle of ${b.field.friends} against ${b.field.enemies}`);
+      await hud(page, false);
+      await look(page, b.field.x, b.field.y, 31);
+      await snap(page, 'hero', { x: 0, y: 95, width: W, height: 540 });
+    }
+    if (b.siege && b.siege.size >= top.siege * 1.15) {
+      top.siege = b.siege.size;
+      log(`  minute ${f.minute.toFixed(1)}: ${b.siege.friends} against ${b.siege.enemies} among ${b.siege.near} enemy buildings`);
+      await hud(page, false);
+      await look(page, b.siege.x, b.siege.y, 34);
+      await snap(page, 'siege');
+    }
+    if (b.mine && b.mine.size >= top.mine * 1.15) {
+      top.mine = b.mine.size;
+      const n = await selectArmyAt(page, b.mine.x, b.mine.y);
+      log(`  minute ${f.minute.toFixed(1)}: ${n} of the player's own soldiers in a fight of ${b.mine.friends} against ${b.mine.enemies}`);
+      await hud(page, true);
+      await look(page, b.mine.x, b.mine.y, 29);
+      await hud(page, true); // clears the alerts that arrived while the camera settled
+      await snap(page, 'battle');
+      await page.evaluate(() => window.__hm.session.select([]));
+    }
+  }
+  await page.context().close();
+}
+
+/** map-<type>.jpg: the land between the player's town and the middle of each map type, ten minutes in. */
+async function sceneMaps(browser) {
+  for (const map of ['steppe', 'gloamwood', 'marchwood']) {
+    log(`maps: ${map}`);
+    // Shown three in a row, so these are taken at one device pixel per CSS pixel at most.
+    const page = await openGame(browser, `teams=4v4&level=3&seed=${SEED}&map=${map}&reveal=1`, Math.min(SCALE, 1));
+    await ff(page, 10 * 1200);
+    const at = await page.evaluate(() => {
+      const st = window.__hm.session.state;
+      const s = st.map.starts[0];
+      return { x: s.x + (st.map.w / 2 - s.x) * 0.3, y: s.y + (st.map.h / 2 - s.y) * 0.3 };
+    });
+    await hud(page, false);
+    await look(page, at.x, at.y, 72);
+    await snap(page, `map-${map}`, { x: 160, y: 0, width: 960, height: H });
+    await page.context().close();
+  }
+}
+
+/** skirmish.jpg and lobby.jpg: the two screens a match is set up on. */
+async function sceneScreens(browser) {
+  log('screens: skirmish setup and the multiplayer lobby');
+  const page = await newPage(browser);
+  await page.goto(`${BASE}/`);
+  await page.click('text=Skirmish');
+  await sleep(800);
+  await snap(page, 'skirmish');
+  await page.goto(`${BASE}/`);
+  await page.click('text=Multiplayer');
+  try {
+    await page.waitForSelector('.lobby-entry-panel', { timeout: 15000 });
+    await page.fill('.lobby-entry-panel input[type=text] >> nth=0', 'You');
+    await page.click('button:has-text("Create room")');
+    await page.waitForSelector('.lobby-room', { timeout: 15000 });
+    // A full room: bots in the other seven seats.
+    await page.click('button:has-text("Fill with bots")');
+    await sleep(1200);
+    await snap(page, 'lobby');
+  } catch (err) {
+    log('  no lobby picture: the game server did not answer (npm run dev starts it).', String(err.message || err).split('\n')[0]);
+  }
+  await page.context().close();
+}
+
+const SCENES = { battle: sceneBattle, maps: sceneMaps, screens: sceneScreens };
+
+(async () => {
+  const names = process.argv.slice(2);
+  const unknown = names.filter((n) => !SCENES[n]);
+  if (unknown.length) {
+    console.error(`Unknown scene: ${unknown.join(', ')}. Scenes: ${Object.keys(SCENES).join(', ')}`);
+    process.exit(2);
+  }
+  fs.mkdirSync(OUT, { recursive: true });
+  const browser = await chromium.launch({ args: ['--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'] });
+  try {
+    for (const n of names.length ? names : Object.keys(SCENES)) await SCENES[n](browser);
+  } finally {
+    await browser.close();
+  }
+})().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

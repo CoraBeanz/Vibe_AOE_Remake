@@ -2,6 +2,7 @@
 
 import { MAX_PLAYERS } from './constants';
 import { FACTION_KEYS } from './defs';
+import { isKeepfall, keepfallStart, MODES } from './keepfall';
 import { autoMapSize, generateMap, MAP_TYPES } from './mapgen';
 import { marketStart } from './market';
 import {
@@ -29,6 +30,7 @@ export function defaultConfig(): GameConfig {
     reveal: false,
     concord: 0,
     timeLimit: 0,
+    mode: 'standard',
   };
 }
 
@@ -86,6 +88,7 @@ export function normalizeConfig(c: GameConfig): GameConfig {
     reveal: src.reveal === true,
     concord: minutesIn(src.concord, 3, 30),
     timeLimit: minutesIn(src.timeLimit, 10, 180),
+    mode: typeof src.mode === 'string' && Object.hasOwn(MODES, src.mode) ? src.mode : 'standard',
   };
 }
 
@@ -137,6 +140,11 @@ export function createGame(cfg: GameConfig): GameState {
   };
   initRuntime(state);
   for (const ws of waystones) spawnBuilding(state, 'waystone', -1, ws.tx, ws.ty, true);
+  if (isKeepfall(state)) {
+    // No hall and no villagers: a keep on every start (keepfall.ts).
+    keepfallStart(state, (tx, ty) => freeTileNear(state, tx, ty));
+    return state;
+  }
   for (const p of players) {
     const s = map.starts[p.id];
     const hall = spawnBuilding(state, 'hall', p.id, s.x - 2, s.y - 2, true);

@@ -159,6 +159,20 @@ Conquest is always on: destroy every building of every enemy team. Two more endi
 
 Conquest still ends a match early under either setting, and the end screen says which way the match was won. Bots do not play for Concord yet: they take waystones for the gold, as before, and neither guard a countdown nor march to break one. There is no wonder and no relic victory.
 
+## Keepfall, the battle mode (in progress)
+
+A second mode for nights when nobody wants a long match: no villagers, no gathering, no build orders. It is the owner's request for a mode in which soldiers arrive by themselves and the whole game is the fight. The rules are in the game; bots that play it and its own screens are being built, so for now it starts only from the address bar (`?quick=1&mode=keepfall`).
+
+- **Keeps muster by themselves.** Every player starts with one Keep and an outrider. A keep turns out one kind of soldier, for nothing, for as long as it stands, and its owner only chooses which kind. A soldier takes its price divided by a fixed pace to arrive (`musterTime()`), so a costly soldier comes slowly and a cheap one quickly: equal value arrives at equal speed, and the counters of the standard game decide fights here too. Changing the kind loses the work done on the soldier in hand, so answering the enemy costs a little time.
+- **A keep houses what it musters.** Each keep houses a fixed number of soldiers (`pop` of the keep). An army at that size stops growing until it loses someone, so a player cannot win by waiting.
+- **Kills bring the ages.** A player advances at fixed numbers of kills (`KEEPFALL_AGE_KILLS`), and with the age come all its soldiers and upgrades at once. Whoever is still behind at fixed minutes (`KEEPFALL_AGE_MINUTES`) advances anyway, so nobody is locked out of the late game and every match reaches siege.
+- **Waystones speed the muster.** Each waystone a player holds makes all their keeps faster (`KEEPFALL_WAYSTONE_PCT`). They are the thing to fight over before anybody can hurt a keep.
+- **Keeps fall to rams.** A keep's armour is above the attack of every soldier, so a full army with every upgrade needs minutes to bring one down while its garrison keeps arriving; six rams need under one. Rams come with the Citadel Age, and until then the fight is in the field.
+- **Spoils.** Whoever razes a finished keep is paid its stone (`KEEPFALL_SPOILS`), exactly the price of raising a keep of their own wherever they like. A raised keep builds itself, musters what the first keep musters, and houses as many soldiers again.
+- **Out without a keep.** A player with no keep left is out, whatever army they still have, and the last team with a keep wins.
+
+Why these rules: the pace rule keeps the roster's balance without a second set of numbers; ages by kills reward fighting early instead of hiding; the clock keeps a losing player in the game; and spoils turn a razed keep into momentum that the other side can see coming and answer. What is still open is in the roadmap: whether the side that takes the first keep always wins, how long matches last on each map, and what the bots should do.
+
 ## Bots
 
 Bots fill any seat, as allies or enemies, at four levels: Easy, Medium, Hard and Brutal. They issue the same commands a player does and, as the levels stand, none is given free resources, cheaper units or stronger soldiers. A higher level decides more often, grows a bigger economy and army, researches upgrades and adapts its army to what the enemy fields. From Medium up a bot spends what it gathers to a plan instead of banking it. Hard and Brutal weigh up the enemy army and the towers behind it before they attack; Brutal also pulls its archers back between volleys and calls its army home when its base is in danger (`LEVELS` in `src/sim/ai.ts`). Each bot favours archers, cavalry or infantry: usually the one its faction's bonuses suit, otherwise chosen at random per match.

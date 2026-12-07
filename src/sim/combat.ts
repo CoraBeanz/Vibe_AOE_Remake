@@ -3,6 +3,7 @@
 import { DT, K_BUILDING, K_UNIT, TICK_RATE } from './constants';
 import { BUILDINGS, Stats, UnitDef, UNITS } from './defs';
 import { dist, distToRect } from './dmath';
+import { keepRazed } from './keepfall';
 import { lineClear } from './path';
 import {
   areEnemies, blockFor, CELL, classesOfEntity, countBuildings, creditKill, ensureRegions, Entity, GameState,
@@ -234,6 +235,8 @@ export function killEntity(state: GameState, t: Entity, byId: number): void {
   }
   if (t.k === K_BUILDING) {
     setBuildingTiles(state, t, false);
+    // Keepfall: the stone of a razed keep goes to whoever razed it.
+    if (t.owner >= 0 && byOwner >= 0) keepRazed(state, t, byOwner);
     if (t.owner >= 0) checkDefeat(state, t.owner);
   }
 }

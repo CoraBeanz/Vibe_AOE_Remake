@@ -680,6 +680,53 @@ function makeBuildings(): Record<string, BuildingModel> {
     for (const sx of [-1, 1]) b.cyl(0.18, 0.18, 0.08, -0.5 + sx * 0.45, 0.18, 0.75, C.wood, 8, 0, Math.PI / 2);
     done('siegeyard', b, t, 2.0);
   }
+  // Keep (4x4), the stronghold of the Keepfall mode: a square curtain wall with a tower on each corner, a
+  // gateway in front and a tall donjon in the middle. It is the tallest building in the game, and the
+  // owner's colour is on the four tower roofs, a course round the donjon, the cloth over the gate and the banner.
+  {
+    const b = new GeoBuilder();
+    const t = new GeoBuilder(1);
+    b.box(3.76, 0.14, 3.76, 0, 0.07, 0, C.stoneDark);
+    // Curtain: back, two sides, and a front in two halves with a lintel over the gateway.
+    b.box(2.6, 1.1, 0.4, 0, 0.55, -1.5, C.stone);
+    for (const sx of [-1, 1]) {
+      b.box(0.4, 1.1, 2.6, sx * 1.5, 0.55, 0, C.stone);
+      b.box(0.85, 1.1, 0.4, sx * 0.875, 0.55, 1.5, C.stone);
+    }
+    b.box(0.9, 0.3, 0.4, 0, 0.95, 1.5, C.stone);
+    b.box(0.9, 0.8, 0.1, 0, 0.4, 1.56, C.woodDark); // doors
+    for (const y of [0.25, 0.58]) b.box(0.92, 0.06, 0.03, 0, y, 1.62, C.metalDark);
+    t.box(0.5, 0.42, 0.03, 0, 0.99, 1.72, TEAM);
+    for (const i of [-1, 0, 1]) {
+      for (const s of [-1, 1]) {
+        b.box(0.3, 0.2, 0.42, i * 0.62, 1.2, s * 1.5, C.stoneLight);
+        b.box(0.42, 0.2, 0.3, s * 1.5, 1.2, i * 0.62, C.stoneLight);
+      }
+    }
+    // Corner towers.
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        b.box(0.9, 1.9, 0.9, sx * 1.42, 0.95, sz * 1.42, C.stoneLight);
+        b.box(1.04, 0.2, 1.04, sx * 1.42, 1.95, sz * 1.42, C.stone);
+        t.pyramid(1.0, 0.75, sx * 1.42, 2.05, sz * 1.42, TEAM);
+      }
+    }
+    // Donjon.
+    b.box(1.7, 3.1, 1.7, 0, 1.55, -0.1, C.stoneLight);
+    b.box(1.9, 0.26, 1.9, 0, 3.17, -0.1, C.stone);
+    for (const sx of [-1, 0, 1]) {
+      for (const sz of [-1, 0, 1]) {
+        if (sx !== 0 || sz !== 0) b.box(0.34, 0.26, 0.34, sx * 0.78, 3.43, -0.1 + sz * 0.78, C.stone);
+      }
+    }
+    t.box(1.74, 0.16, 1.74, 0, 2.55, -0.1, TEAM);
+    for (const sx of [-1, 1]) {
+      b.box(0.14, 0.44, 0.04, sx * 0.4, 1.95, 0.76, C.metalDark); // arrow slits, front and sides
+      b.box(0.04, 0.44, 0.14, sx * 0.86, 1.95, -0.1, C.metalDark);
+    }
+    flag(t, b, 0, 3.3, -0.1, 1.25);
+    done('keep', b, t, 4.6);
+  }
   // Walls fill their tile from edge to edge, so that a line of them is one barrier whichever way it runs.
   // Palisade (1x1): three rows of sharpened stakes, bound with a band in the owner's colour.
   {

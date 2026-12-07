@@ -20,12 +20,12 @@
 // validateCommand() below does not know. When you add a variant to
 // `Command` in src/sim/commands.ts, add its case here too.
 
-import { BUILDINGS, CONCORD_CHOICES, FACTION_KEYS, MAP_TYPES, MAX_QUEUE, TECHS, TIME_LIMIT_CHOICES, UNITS } from '../sim';
+import { BUILDINGS, CONCORD_CHOICES, FACTION_KEYS, MAP_TYPES, MAX_QUEUE, MODES, TECHS, TIME_LIMIT_CHOICES, UNITS } from '../sim';
 import type { Command } from '../sim';
 import { isTradable, MARKET_MAX_LOTS, TRIBUTE_MAX, TRIBUTE_STEP } from '../sim';
 
 /** Bump when a message changes shape. Clients with another version are told to refresh. */
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
 
 export const MAX_SEATS = 8;
 export const MAX_SPECTATORS = 8;
@@ -89,6 +89,8 @@ export interface RoomConfig {
   concord: number;
   /** Time limit in minutes, one of TIME_LIMIT_CHOICES (0 = none). */
   timeLimit: number;
+  /** Game mode: a key of MODES ('standard' or 'keepfall'). */
+  mode: string;
 }
 
 export interface SpectatorState {
@@ -110,7 +112,7 @@ export interface RoomState {
 }
 
 export function defaultRoomConfig(): RoomConfig {
-  return { map: 'steppe', mapSize: 0, startRes: 1, popCap: 200, reveal: false, seed: 0, concord: 0, timeLimit: 0 };
+  return { map: 'steppe', mapSize: 0, startRes: 1, popCap: 200, reveal: false, seed: 0, concord: 0, timeLimit: 0, mode: 'standard' };
 }
 
 // ---------------------------------------------------------------------------
@@ -290,6 +292,14 @@ export function validateCommand(v: unknown): Command | null {
       const ids = idList(v.ids);
       return ids ? { t: v.t, ids } : null;
     }
+    case 'muster': {
+      // Keepfall: what the sender's keeps muster (the simulation checks the mode, the keeps and the age).
+      const ids = idList(v.ids);
+      return ids && own(UNITS, v.unit) ? { t: 'muster', ids, unit: v.unit } : null;
+    }
+    case 'raise':
+      // Keepfall: found a keep on a whole tile.
+      return isInt(v.tx, 0, 4096) && isInt(v.ty, 0, 4096) ? { t: 'raise', tx: v.tx, ty: v.ty } : null;
     case 'patrol': {
       const ids = idList(v.ids);
       if (!ids || !isCoord(v.x) || !isCoord(v.y)) return null;
@@ -494,6 +504,8 @@ export function parseClientMsg(raw: string): ClientMsg | null {
           return typeof v.v === 'number' && CONCORD_CHOICES.indexOf(v.v) >= 0 ? { t: 'cfg', k: 'concord', v: v.v } : null;
         case 'timeLimit':
           return typeof v.v === 'number' && TIME_LIMIT_CHOICES.indexOf(v.v) >= 0 ? { t: 'cfg', k: 'timeLimit', v: v.v } : null;
+        case 'mode':
+          return own(MODES, v.v) ? { t: 'cfg', k: 'mode', v: v.v } : null;
         default:
           return null;
       }

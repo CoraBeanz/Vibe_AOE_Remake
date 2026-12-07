@@ -5,6 +5,7 @@
 import { K_BUILDING, K_UNIT, MAX_QUEUE, RES_NAMES, RT_NONE, RT_TO_RES } from './constants';
 import { killEntity, checkDefeat, defeatPlayer, canAttack, canWalkTo } from './combat';
 import { BUILDINGS, MARKET_MAX_LOTS, techCost, TECHS, TRIBUTE_MAX, TRIBUTE_STEP, UNITS } from './defs';
+import { raiseKeep, setMuster } from './keepfall';
 import { builtMarket, isTradable, trade, tribute } from './market';
 import {
   blockFor, canAfford, canPlace, countBuildings, ensureRegions, Entity, GameState, nearestFreeTile, Order, pay, refund,
@@ -57,6 +58,10 @@ export type Command =
    * less the fee.
    */
   | { t: 'tribute'; to: number; res: number; amount: number }
+  /** Keepfall: the listed keeps muster `unit` from now on (a soldier the player's age allows). */
+  | { t: 'muster'; ids: number[]; unit: string }
+  /** Keepfall: found a keep on tile (tx,ty), paid from the spoils of razed keeps. It builds itself. */
+  | { t: 'raise'; tx: number; ty: number }
   /** Delete own units/buildings (an untouched foundation is refunded in full, a started one for its unbuilt share). */
   | { t: 'delete'; ids: number[] }
   | { t: 'resign' };
@@ -493,6 +498,8 @@ export function applyCommand(state: GameState, pid: number, c: Command): void {
       if (!num(c.id) || !num(c.idx)) return;
       const b = ownBuilding(state, pid, c.id);
       if (!b) return;
+      // What a keep musters cost nothing and is not a queue to cancel from (the `muster` command changes it).
+      if (BUILDINGS[b.type].muster) return;
       const idx = Math.floor(c.idx);
       const item = b.q[idx];
       if (!item) return;
@@ -550,6 +557,16 @@ export function applyCommand(state: GameState, pid: number, c: Command): void {
       }
       return;
     }
+    case 'muster': {
+      if (typeof c.unit !== 'string' || !Object.hasOwn(UNITS, c.unit)) return;
+      setMuster(state, pid, cleanIds(c.ids), c.unit);
+      return;
+    }
+    case 'raise': {
+      if (!num(c.tx) || !num(c.ty)) return;
+      raiseKeep(state, pid, Math.floor(c.tx), Math.floor(c.ty));
+      return;
+    }
     case 'delete': {
       for (const id of cleanIds(c.ids)) {
         const e = rt.byId.get(id);
@@ -563,7 +580,8 @@ export function applyCommand(state: GameState, pid: number, c: Command): void {
             const cost = st.cost;
             for (let r = 0; r < cost.length; r++) p.res[r] += Math.floor(cost[r] * left);
           }
-          for (const item of e.q) {
+          // (A keep's muster was never paid for.)
+          for (const item of BUILDINGS[e.type].muster ? [] : e.q) {
             if (item.u) refund(p, rt.stats[pid].types[item.u].cost);
             else if (item.tech) refund(p, techCost(TECHS[item.tech], rt.stats[pid].mods));
           }

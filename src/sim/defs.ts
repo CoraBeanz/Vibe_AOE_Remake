@@ -81,6 +81,11 @@ export interface BuildingDef {
   wall?: boolean;
   /** A gate: walkable for the owner's team, a wall to everyone else (blockFor() in state.ts). */
   gate?: boolean;
+  /**
+   * Musters soldiers by itself, for nothing, in a Keepfall match (keepfall.ts).
+   * It has no `trains` list: what it may muster is musterChoices().
+   */
+  muster?: boolean;
 }
 
 /** A stat or player-level modifier granted by a tech or a faction. */
@@ -553,6 +558,29 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     wall: true,
     gate: true,
   }),
+  // Keepfall only (keepfall.ts): never on a villager's build menu. Its armour is above the attack of
+  // every soldier with every upgrade, so each blow or arrow does the least damage there is: a full
+  // army needs minutes to bring a keep down and six rams need under one. A keep falls to rams, so
+  // nobody is out before the Citadel Age (tests/keepfall.test.ts holds this).
+  keep: B({
+    key: 'keep',
+    name: 'Keep',
+    desc: 'Musters soldiers by itself and houses them. Lose your last one and you are out; raze an enemy keep and its stone raises one of your own.',
+    size: 4,
+    cost: [0, 0, 0, 600],
+    time: 90,
+    hp: 5000,
+    armor: [20, 12],
+    los: 10,
+    pop: 40,
+    atk: 10,
+    range: 7,
+    reload: 1.2,
+    projSpeed: 10,
+    menu: -1,
+    age: 0,
+    muster: true,
+  }),
   waystone: B({
     key: 'waystone',
     name: 'Waystone',
@@ -691,6 +719,20 @@ export const BASE_CARRY = 10;
 
 /** Veterancy: kills needed for each rank. Each rank gives +1 attack and +8% max HP. */
 export const VET_KILLS = [3, 7, 14];
+
+// Keepfall, the mode without an economy (logic in keepfall.ts).
+/** Resource value a keep musters per second: a soldier takes its whole price divided by this, so equal value arrives at equal speed. */
+export const KEEPFALL_PACE = 14;
+/** Kills that take a player to the Banner, the Citadel and the Crown Age ... */
+export const KEEPFALL_AGE_KILLS = [25, 80, 180];
+/** ... and the minute of the match at which everybody still behind is taken there anyway. */
+export const KEEPFALL_AGE_MINUTES = [5, 10, 15];
+/** Each waystone a player holds speeds the muster of all their keeps by this percentage. */
+export const KEEPFALL_WAYSTONE_PCT = 10;
+/** Stone paid to the player who razes a finished keep: the price of one keep (BUILDINGS.keep.cost). */
+export const KEEPFALL_SPOILS = 600;
+/** What a keep musters until its owner chooses. */
+export const KEEPFALL_FIRST = 'militia';
 
 // Market (logic in market.ts). There is one market for the whole match: its
 // prices are the gold one lot of food, wood or stone is worth, and every

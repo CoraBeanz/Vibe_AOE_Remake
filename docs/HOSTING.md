@@ -55,7 +55,7 @@ You click through a few pages and Render does the rest from `render.yaml`. No te
 
 One thing to decide before step 2:
 
-- **Region.** `render.yaml` says `ohio`, a reasonable middle for North America. Render cannot move a service after it is created. If nearly everyone lives on the west coast, change `region` in `render.yaml` to `oregon` first; for Europe use `frankfurt`. The other choices are `virginia` and `singapore`.
+- **Region.** `render.yaml` says `virginia`, the US east coast, which is the repository owner's choice. Render cannot move a service after it is created, so change `region` in `render.yaml` before the first deploy if the players live elsewhere: `ohio` is a middle for North America, `oregon` the west coast, `frankfurt` Europe, and `singapore` is the fifth choice.
 
 Good to know:
 

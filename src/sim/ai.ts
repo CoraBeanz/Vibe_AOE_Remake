@@ -6,11 +6,13 @@
 // the same Commands a human would, through applyCommand().
 
 import { FOOD, GOLD, K_BUILDING, K_UNIT, RT_TO_RES, STONE, WOOD } from './constants';
+import { thinkKeepfall } from './ai_keepfall';
 import { botMarket, marketDue } from './ai_market';
 import { applyCommand } from './commands';
 import { findTarget } from './combat';
 import { BUILDINGS, techCost, TECHS, UNITS } from './defs';
 import { dist, randInt } from './dmath';
+import { isKeepfall } from './keepfall';
 import {
   areEnemies, blockedAt, canAfford, canPlace, ensureRegions, Entity, GameState, nearestFreeTile, Player,
 } from './state';
@@ -110,7 +112,7 @@ export const LEVELS: (Level | null)[] = [
   { think: 10, vils: 90, ageVils: [16, 27, 44], maxAge: 3, barracksAt: 10, armyFirst: 14, armyGrow: 10, armyMax: 120, firstAttack: 300, upgrades: true, prod: 6, counters: true, halls: [1, 2, 3, 3], micro: 4, judge: 1.25, patience: 12000, recall: 1.5, fort: 250, team: true, concede: true, sites: 3, batch: 2, towers: 1, thrift: true },
 ];
 
-interface AIState {
+export interface AIState {
   next: number;
   n: number; // decisions made
   style: number; // 0 archers, 1 cavalry, 2 infantry
@@ -218,7 +220,9 @@ export function updateAI(state: GameState): void {
     // A bug in a bot must not take the match down with it: the bot skips this
     // decision (identically on every peer) and the game goes on.
     try {
-      think(state, p, ai, lv);
+      // Keepfall has no economy to run: its bots have a brain of their own (ai_keepfall.ts).
+      if (isKeepfall(state)) thinkKeepfall(state, p, ai, lv);
+      else think(state, p, ai, lv);
     } catch (err) {
       state.rt.errors++;
       state.rt.lastError = `bot ${p.id}: ${String(err)}`;

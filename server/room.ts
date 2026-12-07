@@ -750,6 +750,7 @@ export class Room {
       reveal: this.cfg.reveal,
       concord: this.cfg.concord,
       timeLimit: this.cfg.timeLimit,
+      mode: this.cfg.mode,
     };
     let state: GameState;
     try {

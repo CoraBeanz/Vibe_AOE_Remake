@@ -12,11 +12,12 @@
 //     speed=N           game speed multiplier
 //     pop=N res=0..2    population cap and starting resources
 //     concord=N limit=N Concord countdown and time limit in minutes (both off unless given)
+//     mode=keepfall     the game mode (a key of MODES; standard unless given)
 //   ?room=CODE          open the multiplayer lobby for that room
 
 import './base.css';
 import './style.css';
-import { MAP_TYPES } from '../sim';
+import { MAP_TYPES, MODES } from '../sim';
 import { LocalDriver } from '../net/driver';
 import type { Driver } from '../net/driver';
 import {
@@ -137,6 +138,9 @@ function boot(): void {
     if (concord > 0) setup.concord = concord;
     const limit = Number(q.get('limit'));
     if (limit > 0) setup.timeLimit = limit;
+    // The quick start is always a standard match unless a mode is named.
+    const mode = q.get('mode');
+    setup.mode = mode && MODES[mode] ? mode : 'standard';
     const speed = Math.max(0.25, Math.min(16, Number(q.get('speed')) || 1));
     startSkirmish(setup, spectate, level, speed);
     return;
