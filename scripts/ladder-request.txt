@@ -5,14 +5,13 @@
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
 # The great beast after its first balance pass (docs/BALANCE.md, "The great beast: bots, ladders and the first
-# balance pass"). The third round answered one question (matches are not longer with the beast) and raised another:
-# in small matches the side that slays the beast first goes on to win far more often than not. Is that the reward
-# deciding the match, or does the beast only go to the side that was winning anyway? The same games again with a
-# kill that pays nothing (beastpay=0: the bots still go for it), which are the same games up to the first fall.
-teams=2v2 a=3 b=3 games=32 seed=1350 fa=cycle fb=cycle beastpay=0
-teams=4v4 a=3 b=3 games=24 seed=1250 fa=cycle fb=cycle beastpay=0
-# And the two sizes the third round did not play, each with the reward and without it.
-teams=1v1 a=3 b=3 games=32 seed=1450 fa=cycle fb=cycle
-teams=1v1 a=3 b=3 games=32 seed=1450 fa=cycle fb=cycle beastpay=0
-teams=3v3 a=3 b=3 games=24 seed=1750 fa=cycle fb=cycle
-teams=3v3 a=3 b=3 games=24 seed=1750 fa=cycle fb=cycle beastpay=0
+# balance pass"). The fourth round showed that the reward is worth winning: the side that slays the beast first
+# wins three games in four, and three in five when the kills pay nothing. Which half of the reward does that, the
+# food and gold or the boon? The same games again with each half alone (the lines without beastpay= and with
+# beastpay=0 were played in the third and fourth rounds).
+teams=2v2 a=3 b=3 games=32 seed=1350 fa=cycle fb=cycle beastpay=boon
+teams=2v2 a=3 b=3 games=32 seed=1350 fa=cycle fb=cycle beastpay=res
+teams=1v1 a=3 b=3 games=32 seed=1450 fa=cycle fb=cycle beastpay=boon
+teams=1v1 a=3 b=3 games=32 seed=1450 fa=cycle fb=cycle beastpay=res
+teams=3v3 a=3 b=3 games=24 seed=1750 fa=cycle fb=cycle beastpay=boon
+teams=3v3 a=3 b=3 games=24 seed=1750 fa=cycle fb=cycle beastpay=res

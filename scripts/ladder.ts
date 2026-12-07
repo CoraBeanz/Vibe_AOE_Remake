@@ -30,7 +30,8 @@
 //   beastpay=0         an experiment, not a way to play: a kill of the great beast pays nothing (the food and
 //                      gold are taken back in the tick they are paid, and the boon is not given), while the bots
 //                      go for it as before. Against the same line without it, this says what the reward does to
-//                      a match: the two play the same game up to the first fall
+//                      a match: the two play the same game up to the first fall. beastpay=boon pays the boon
+//                      alone and beastpay=res the food and gold alone, to tell the two halves of the reward apart
 //   quiet=1            print only the summary
 //
 // Example: is Hard clearly better than Medium?
@@ -63,8 +64,11 @@ const swap = (opt.swap ?? '1') === '1';
 const [shardI, shardN] = (opt.shard ?? '0/1').split('/').map(Number);
 const quiet = opt.quiet === '1';
 const keepfall = opt.mode === 'keepfall';
-/** beastpay=0: a kill of the great beast pays nothing (an experiment: what does the reward do to a match?). */
-const beastPay = opt.beastpay !== '0';
+/** beastpay=0, boon or res: a kill of the great beast pays nothing, or only half of what it pays (an experiment: what does the reward do to a match?). */
+const beastPay = opt.beastpay ?? '1';
+if (!['0', '1', 'boon', 'res'].includes(beastPay)) throw new Error('beastpay= is 0, boon or res');
+const payRes = beastPay === '1' || beastPay === 'res';
+const payBoon = beastPay === '1' || beastPay === 'boon';
 
 interface SideStats {
   ages: (number | null)[]; // minutes at which the side's first player reached age 1, 2, 3
@@ -228,17 +232,19 @@ function play(g: number): GameResult {
           if (ev.what === 'slain') fight.side = ev.team >= 0 ? order[ev.team] : '-';
           fight = null;
         }
-        if (!beastPay && ev.what === 'slain' && ev.team >= 0) {
-          // The reward was paid in this tick, after the bots had their turn: take it back before anyone spends it.
-          const pay = beastBounty(s.beast.slain - 1);
-          for (const p of s.players) {
-            if (p.team !== ev.team || p.defeated) continue;
-            p.res[FOOD] = Math.max(0, p.res[FOOD] - pay);
-            p.res[GOLD] = Math.max(0, p.res[GOLD] - pay);
-            p.score.gathered[FOOD] -= pay;
-            p.score.gathered[GOLD] -= pay;
+        if (ev.what === 'slain' && ev.team >= 0) {
+          if (!payRes) {
+            // The reward was paid in this tick, after the bots had their turn: take it back before anyone spends it.
+            const pay = beastBounty(s.beast.slain - 1);
+            for (const p of s.players) {
+              if (p.team !== ev.team || p.defeated) continue;
+              p.res[FOOD] = Math.max(0, p.res[FOOD] - pay);
+              p.res[GOLD] = Math.max(0, p.res[GOLD] - pay);
+              p.score.gathered[FOOD] -= pay;
+              p.score.gathered[GOLD] -= pay;
+            }
           }
-          s.beast.boon = -1;
+          if (!payBoon) s.beast.boon = -1;
         }
       } else if (fight && ev.t === 'death' && ev.k === K_UNIT && ev.by === WILD && ev.owner >= 0) fight.killed[sideOf[ev.owner]]++;
       if (ev.t === 'waystone' && ev.owner < 0) loss = { tick: s.tick, id: ev.id, prev: ev.prev };
@@ -433,7 +439,7 @@ if (withBeast.length) {
       const b = r.beast!.filter((f) => f.end === 'slain' && f.side === 'B').length;
       return a === b ? '' : a > b ? 'A' : 'B';
     };
-    if (!beastPay) console.log('   beastpay=0: in these games a kill paid nothing, and the bots went for it as if it did');
+    if (beastPay !== '1') console.log(`   beastpay=${beastPay}: in these games a kill paid ${payBoon ? 'the boon and no food or gold' : payRes ? 'food and gold and no boon' : 'nothing'}, and the bots went for it as if it paid in full`);
     console.log(`   of the ${told.length} decided games in which it fell, the side that slew it first won ${told.filter((r) => firstTo(r) === r.winner).length}, and the side that slew it more often won ${told.filter((r) => more(r) === r.winner).length} of ${told.filter((r) => more(r) !== '').length}`);
   }
 }
