@@ -6,7 +6,7 @@ import {
   K_BUILDING, K_UNIT, PLAYER_COLORS, RT_BERRY, RT_GOLD, RT_NONE, RT_STONE, RT_TREE, SimEvent, T_DIRT, T_GRASS, T_ROCK,
   T_SAND, T_VOID, T_WATER,
 } from '../sim';
-import { buildingVisible } from './render/world';
+import { buildingVisible } from './render';
 import type { GameSession } from './session';
 
 const TERRAIN_RGB: Record<number, [number, number, number]> = {
@@ -119,13 +119,13 @@ export class Minimap {
     } catch {
       // ignore
     }
-    s.renderer.rig.jump(p.x, p.y);
+    s.renderer.camera.jump(p.x, p.y);
   };
 
   private onMove = (e: PointerEvent) => {
     if (!this.dragging) return;
     const p = this.at(e);
-    this.s.renderer.rig.jump(p.x, p.y);
+    this.s.renderer.camera.jump(p.x, p.y);
   };
 
   private onUp = (e: PointerEvent) => {

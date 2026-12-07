@@ -30,6 +30,75 @@ export interface ShaderOpts {
   water?: boolean;
   /** Light every face as if it lay flat on the ground (thin two-sided ground detail). */
   upNormal?: boolean;
+  /**
+   * A figure: every vertex follows a bone, and every instance shows a frame of the figure's table of poses
+   * (see rig.ts). `tex` is that table; `two` blends two bones a vertex (loaded models), where built-in figures
+   * hang every vertex on one.
+   */
+  rig?: { tex: THREE.Texture; two: boolean };
+}
+
+// A figure's pose, in the vertex shader. The table of poses is a texture with one row a frame and three texels
+// a bone (the top three rows of the bone's matrix). The geometry says which bone a vertex follows (`hmSkin`:
+// bone, second bone, weight of the first) and the instance says which frame to show (`hmAnim`: frame, the frame
+// it is changing from, and how much of that one is left, 1 to 0).
+export const RIG_PARS = /* glsl */ `#ifdef HM_RIG
+uniform sampler2D hmBones;
+attribute vec3 hmSkin;
+attribute vec3 hmAnim;
+vec4 hmR0;
+vec4 hmR1;
+vec4 hmR2;
+void hmFetch( float bone, float frame, out vec4 r0, out vec4 r1, out vec4 r2 ) {
+  int x = int( bone + 0.5 ) * 3;
+  int y = int( frame + 0.5 );
+  r0 = texelFetch( hmBones, ivec2( x, y ), 0 );
+  r1 = texelFetch( hmBones, ivec2( x + 1, y ), 0 );
+  r2 = texelFetch( hmBones, ivec2( x + 2, y ), 0 );
+}
+void hmFrame( float frame, out vec4 r0, out vec4 r1, out vec4 r2 ) {
+  hmFetch( hmSkin.x, frame, r0, r1, r2 );
+  #ifdef HM_RIG2
+    vec4 s0;
+    vec4 s1;
+    vec4 s2;
+    hmFetch( hmSkin.y, frame, s0, s1, s2 );
+    r0 = mix( s0, r0, hmSkin.z );
+    r1 = mix( s1, r1, hmSkin.z );
+    r2 = mix( s2, r2, hmSkin.z );
+  #endif
+}
+void hmPose() {
+  hmFrame( hmAnim.x, hmR0, hmR1, hmR2 );
+  #ifdef HM_RIGX
+    if ( hmAnim.z > 0.0 ) {
+      vec4 f0;
+      vec4 f1;
+      vec4 f2;
+      hmFrame( hmAnim.y, f0, f1, f2 );
+      hmR0 = mix( hmR0, f0, hmAnim.z );
+      hmR1 = mix( hmR1, f1, hmAnim.z );
+      hmR2 = mix( hmR2, f2, hmAnim.z );
+    }
+  #endif
+}
+#endif`;
+
+/** After `beginnormal_vertex`: fetch the pose and turn the normal with it. */
+export const RIG_NORMAL = /* glsl */ `#include <beginnormal_vertex>
+#ifdef HM_RIG
+  hmPose();
+  objectNormal = vec3( dot( hmR0.xyz, objectNormal ), dot( hmR1.xyz, objectNormal ), dot( hmR2.xyz, objectNormal ) );
+#endif`;
+
+/** After `begin_vertex`: move the vertex with its bone. `fetch` is for shaders that have no normal stage. */
+export function rigVertex(fetch: boolean): string {
+  return /* glsl */ `#include <begin_vertex>
+#ifdef HM_RIG
+  ${fetch ? 'hmPose();' : ''}
+  vec4 hmV = vec4( transformed, 1.0 );
+  transformed = vec3( dot( hmR0, hmV ), dot( hmR1, hmV ), dot( hmR2, hmV ) );
+#endif`;
 }
 
 const VERT_PARS = /* glsl */ `#include <common>
@@ -42,7 +111,8 @@ uniform float hmTime;
 #endif
 #ifdef HM_TINT
 attribute float tint;
-#endif`;
+#endif
+${RIG_PARS}`;
 
 // The one place this patch depends on the exact text of a three.js shader chunk. If an upgrade of three changes
 // the line, say so loudly: without the replacement the team colour would tint whole buildings and units.
@@ -137,6 +207,25 @@ gl_FragColor.rgb = mix( fowDim, gl_FragColor.rgb, smoothstep( 0.46, 0.95, fowV )
 const FRAG_HAZE = /* glsl */ `#ifdef USE_FOG
   gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, smoothstep( fogNear, fogFar, vFogDepth ) * smoothstep( 0.03, 0.4, fowV ) );
 #endif`;
+
+/**
+ * The material a figure's shadow is drawn with: the plain depth material, posed like the figure. Without it the
+ * shadow of a walking or fallen soldier would be the shadow of the bind pose.
+ */
+export function rigDepthMaterial(rig: { tex: THREE.Texture; two: boolean }): THREE.MeshDepthMaterial {
+  const mat = new THREE.MeshDepthMaterial(); // as three's own shadow pass makes it
+  const defines: Record<string, number> = { HM_RIG: 1 };
+  if (rig.two) defines.HM_RIG2 = 1;
+  mat.defines = defines;
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.hmBones = { value: rig.tex };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\n${RIG_PARS}`)
+      .replace('#include <begin_vertex>', rigVertex(true));
+  };
+  mat.customProgramCacheKey = () => 'hm-rig-depth';
+  return mat;
+}
 
 /** A small tiling noise tile: fine grain in red, soft blotches in green. */
 function grainTexture(): THREE.DataTexture {
@@ -270,6 +359,12 @@ export class FogOfWar {
     const d: Record<string, number> = {};
     if (opts.tint) d.HM_TINT = 1;
     if (opts.upNormal) d.HM_UPNORMAL = 1;
+    if (opts.rig) {
+      d.HM_RIG = 1;
+      if (opts.rig.two) d.HM_RIG2 = 1;
+      // Easing from one clip into the next costs a second look at the table: not on the lowest setting.
+      if (this.fx > 0) d.HM_RIGX = 1;
+    }
     if (this.fx > 0) {
       d.HM_FX = 1;
       if (opts.wind) d.HM_WIND = 1;
@@ -291,9 +386,12 @@ export class FogOfWar {
       shader.uniforms.fowInv = uniforms.fowInv;
       shader.uniforms.hmTime = uniforms.hmTime;
       shader.uniforms.hmGrain = uniforms.hmGrain;
+      if (opts.rig) shader.uniforms.hmBones = { value: opts.rig.tex };
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', VERT_PARS)
         .replace('#include <color_vertex>', COLOR_VERTEX)
+        .replace('#include <beginnormal_vertex>', RIG_NORMAL)
+        .replace('#include <begin_vertex>', rigVertex(false))
         .replace('#include <project_vertex>', VERT_MAIN);
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', FRAG_PARS)

@@ -6,7 +6,9 @@
 // played by bots, runs the match ahead, and takes a picture whenever a bigger
 // fight than any before is on screen. Run it again after the look of the game
 // has changed; every run plays different matches (bot factions are random),
-// so look at the results before committing them.
+// so look at the results before committing them. The one picture that is not
+// of a match is the line-up of the units, which is the game's own figure lab
+// (/?lab=figures) drawing every unit's figure once.
 //
 //   npm run dev                       (in another terminal: the pages come from the dev server)
 //   node scripts/screenshots.cjs      (all scenes)
@@ -14,7 +16,7 @@
 //
 // Scenes: battle (hero.jpg, battle.jpg, siege.jpg, town.jpg), maps (map-<type>.jpg),
 //         screens (skirmish.jpg, lobby.jpg; the lobby needs the game server),
-//         keepfall (keepfall.jpg).
+//         keepfall (keepfall.jpg), units (units.jpg).
 // Environment: BASE (default http://localhost:5173), OUT (default docs/images),
 //              SCALE (device pixels per CSS pixel, default 1.5: 1920 x 1080 pictures), SEED (default 7).
 //
@@ -63,17 +65,20 @@ const ff = (page, ticks) => page.evaluate((n) => window.__hm.session.fastForward
 const minute = (page) => page.evaluate(() => window.__hm.session.state.tick / 1200);
 
 async function look(page, x, y, dist) {
-  await page.evaluate(([x, y, d]) => { const r = window.__hm.session.renderer.rig; r.jump(x, y); r.dist = d; }, [x, y, dist]);
+  await page.evaluate(([x, y, d]) => { const r = window.__hm.session.renderer.camera; r.jump(x, y); r.dist = d; }, [x, y, dist]);
   await sleep(SETTLE);
 }
 
-/** Show or hide everything that is drawn over the world (top bar, panels, minimap, alerts). */
+/**
+ * Show or hide everything that is drawn over the world (top bar, panels, minimap). The alerts in the middle of
+ * the screen are left out of every picture: one always arrives in the moment the picture is taken.
+ */
 async function hud(page, on) {
   await page.evaluate((on) => {
     const h = document.querySelector('.hud');
     if (h) h.style.visibility = on ? '' : 'hidden';
     const a = document.querySelector('.hud .alerts');
-    if (a) a.replaceChildren();
+    if (a) a.style.visibility = 'hidden';
   }, on);
 }
 
@@ -174,7 +179,6 @@ async function sceneBattle(browser) {
       log(`  minute ${f.minute.toFixed(1)}: ${n} of the player's own soldiers in a fight of ${b.mine.friends} against ${b.mine.enemies}`);
       await hud(page, true);
       await look(page, b.mine.x, b.mine.y, 29);
-      await hud(page, true); // clears the alerts that arrived while the camera settled
       await snap(page, 'battle');
       await page.evaluate(() => window.__hm.session.select([]));
     }
@@ -284,15 +288,29 @@ async function sceneKeepfall(browser) {
     top = f.best.size;
     log(`  minute ${f.minute.toFixed(1)}: ${f.best.friends} against ${f.best.enemies} at ${f.best.own ? 'a keep of the player\'s team' : 'an enemy keep'}`);
     // A little south of the keep, which lifts it clear of the panels along the bottom.
+    await hud(page, true);
     await look(page, f.best.x, f.best.y + 2, 36);
-    await hud(page, true); // clears the alerts that arrived while the camera settled
     await snap(page, 'keepfall');
   }
   if (!top) log('  no keepfall picture: no keep was fought over.');
   await page.context().close();
 }
 
-const SCENES = { battle: sceneBattle, maps: sceneMaps, screens: sceneScreens, keepfall: sceneKeepfall };
+/** units.jpg: every unit's figure once, standing ready, as the figure lab draws them. */
+async function sceneUnits(browser) {
+  log('units: the line-up of the figure lab');
+  const page = await newPage(browser);
+  // Five to a row: the people on foot, then the riders and the engines. 270 pixels a row fits the page's width.
+  await page.goto(`${BASE}/?lab=figures&parade=5&clip=idle&u=0.15&px=270&yaw=0.5&tilt=0.8`);
+  await page.waitForFunction(() => window.__lab, null, { timeout: 120000 });
+  await sleep(SETTLE);
+  const file = path.join(OUT, 'units.jpg');
+  await page.locator('canvas').screenshot({ path: file, type: 'jpeg', quality: 84 });
+  log(`  ${path.relative(process.cwd(), file)}`);
+  await page.context().close();
+}
+
+const SCENES = { battle: sceneBattle, maps: sceneMaps, screens: sceneScreens, keepfall: sceneKeepfall, units: sceneUnits };
 
 (async () => {
   const names = process.argv.slice(2);

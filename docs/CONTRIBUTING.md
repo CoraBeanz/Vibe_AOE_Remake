@@ -26,6 +26,8 @@ No editor setup is required. TypeScript is strict (`tsconfig.json`); there is no
 | The simulation (`src/sim`) | The test for that behaviour, by file or name: `npx vitest run tests/regress.test.ts -t "finding 2"`. Then a bot game: `npx tsx scripts/bench.ts 4 20 steppe 7`. |
 | Numbers in `src/sim/defs.ts` | The balance tools and tests described in [BALANCE.md](BALANCE.md). |
 | The client (`src/client`) | Your eyes. Hot reload shows most changes at once; quick-start addresses and the `window.__hm` console handle are listed in [CLAUDE.md](../CLAUDE.md#verifying-a-change). |
+| A unit's figure or the way it moves (`src/client/render/figures.ts`, `rig.ts`) | `npx vitest run tests/figures.test.ts`, then the figure lab: `/?lab=figures&unit=militia&sheet=8` shows every clip of one unit as a row of frozen moments. |
+| The renderer (`src/client/render`) | The same match before and after: `node scripts/renderstats.cjs medium` prints the draw calls and triangles of one frozen bot match. Low must not get dearer. |
 | The protocol or the server (`src/net`, `server`) | `npx vitest run tests/net.test.ts`, then two browser tabs in one room. Remember that a server restart drops every room. |
 | Before you push | `npm run typecheck && npm test && npm run build`, which is what CI runs. |
 
@@ -98,7 +100,7 @@ If it happens in a match of bots only, it can be reproduced exactly from the map
 - [ ] Simulation changes: no banned builtins, no new state outside `GameState`, new entity fields have a default in `blankEntity()` and are hashed if they matter. A bot game prints the same final hash twice.
 - [ ] New commands are in `validateCommand()`; new or changed messages are validated, rate limited, and come with a `PROTOCOL_VERSION` bump.
 - [ ] A bug fix has a regression test that failed before it.
-- [ ] Client changes were looked at in a browser, in a 4v4, at the default quality setting.
+- [ ] Client changes were looked at in a browser, in a 4v4, at the default quality setting. Renderer changes come with the figures of `scripts/renderstats.cjs` before and after.
 - [ ] No asset files, no new dependencies without a reason in the description, nothing borrowed from another game.
 - [ ] The documents that describe the changed behaviour are updated: the architecture, game design, balance or roadmap document, and `CLAUDE.md` if a rule, recipe or command changed.
 
