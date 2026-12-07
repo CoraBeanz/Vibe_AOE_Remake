@@ -8,7 +8,7 @@ Hearthmarch is an original 3D real-time strategy game that runs in the browser. 
 
 ## Play it
 
-You need [Node.js](https://nodejs.org) 20 or newer.
+You need [Node.js](https://nodejs.org) 22 or newer (22 is the version the project is built and tested on).
 
 ```bash
 git clone https://github.com/CoraBeanz/Vibe_AOE_Remake.git
@@ -39,12 +39,13 @@ Up to eight players per room, with bots filling empty seats. A dropped player ca
 | Q W E R T / A S D F G / Z X C V B | The command card buttons, laid out like the keyboard |
 | A, then left click | Attack-move |
 | S | Stop |
-| Ctrl+1…9, then 1…9 | Save and recall control groups (press twice to jump there) |
-| . and , | Next idle villager / all military units |
+| Ctrl+1…9, then 1…9 | Save and recall control groups (Shift+1…9 adds the selection to a group; press a number twice to jump there) |
+| . and , | Next idle villager (Shift+. selects all idle villagers) / all military units |
 | H or Home, Space | Jump to your Great Hall / to the last alert |
+| Tab (hold) | Show the players: teams, colours, factions and ages |
 | Arrow keys, screen edges, middle-drag, mouse wheel | Move and zoom the camera |
 | Delete | Destroy the selected unit or building |
-| Esc, F10, P | Cancel or menu / menu / pause |
+| Esc, F10, P or Pause | Cancel, deselect or menu / menu / pause |
 | Enter, Shift+Enter | Chat with everyone / with allies (multiplayer) |
 
 The full guide is in the game under **How to play**.
@@ -57,10 +58,12 @@ The full guide is in the game under **How to play**.
 - **Four factions** on one shared, readable unit roster: Valemark, Thornwood Clans, Solari League and Stormriders.
 - **Maps:** Highgrass Steppe (open grassland) and Gloamwood (dense forest with trails and chokepoints).
 - **Waystones:** standing stones that give gold and vision to whoever holds them.
-- **Bots** at four levels (Easy, Medium, Hard, Brutal). They play by the same rules and issue the same commands as a player.
+- **Bots** at four levels (Easy, Medium, Hard, Brutal). They act only through the same commands a player has.
 - **Multiplayer:** rooms, teams, chat, pause, reconnect, spectators.
 
 ## Develop
+
+New here, or an AI agent? Start with [CLAUDE.md](CLAUDE.md): commands, a map of the repository, the rules that keep multiplayer in step, and recipes for common changes. The longer documents are listed under [Documentation](#documentation).
 
 ```bash
 npm run dev         # game server on :8787 and the client with hot reload on :5173
@@ -85,14 +88,29 @@ Handy URLs while developing (on the dev client):
 | `src/net/` | The driver interface, the local (single-player) driver, the network driver and the wire protocol. |
 | `server/` | The game server: static files, rooms, authoritative simulation, WebSocket. |
 | `tests/` | Vitest suites for the simulation, regressions and networking. |
-| `scripts/` | Development tools (`dev.mjs`, `bench.ts`). |
-| `docs/` | Hosting guide and design research. |
+| `scripts/` | Development tools (`dev.mjs`, `bench.ts`) and balance tools. |
+| `docs/` | Architecture, game design, roadmap, contributing, hosting, balance and design research. |
 
 ### Two rules that matter most
 
 1. **The simulation must stay deterministic.** Multiplayer is lockstep: every client and the server run the same simulation from the same commands and compare hashes. Inside `src/sim` use only `+ - * /` and `Math.sqrt`, `floor`, `round`, `ceil`, `abs`, `min`, `max`, `imul`. No `Math.random`, `Math.sin`, `Math.cos`, `Math.pow`, `Date` or anything else that can differ between machines; `src/sim/dmath.ts` has deterministic replacements. A test enforces this.
 2. **Client and server must be built from the same commit.** A server and a page running different simulation code disagree every tick.
 
+The full set of rules, with reasons, is in [CLAUDE.md](CLAUDE.md#hard-rules) and under [Determinism rules](docs/ARCHITECTURE.md#determinism-rules).
+
+## Documentation
+
+| Document | What it is for |
+|---|---|
+| [CLAUDE.md](CLAUDE.md) | The starting point for contributors and AI agents: commands, repository map, hard rules, recipes, how to verify a change. `AGENTS.md` points to it. |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the simulation, the multiplayer protocol, the server and the client work. |
+| [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md) | What the game is and why: pillars, ages, counters, factions, waystones, deliberate differences from the genre. |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | What is done, in progress and planned, known limitations and technical debt. |
+| [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) | Setup, the edit and test loop, code style, testing with friends, reporting desyncs and balance problems, the pull request checklist. |
+| [docs/HOSTING.md](docs/HOSTING.md) | Running a server for friends. |
+| [docs/BALANCE.md](docs/BALANCE.md) | Balance method and findings. |
+| [docs/DESIGN_RESEARCH.md](docs/DESIGN_RESEARCH.md) | What players value in the genre, with sources, and the recommendations the roadmap draws on. |
+
 ## What is next
 
-Team-aware start positions and a third map that mixes open ground and forest, a balance pass from test play, fuller contributor documentation, and then new mechanics from [docs/DESIGN_RESEARCH.md](docs/DESIGN_RESEARCH.md): stances and patrol, walls and gates, a market and tribute, an auto-spawn battle mode, campaigns and a map set in space.
+Team-aware start positions and a third map that mixes open ground and forest, and a balance pass from test play. Then new mechanics from [docs/DESIGN_RESEARCH.md](docs/DESIGN_RESEARCH.md): stances and patrol, walls and gates, a market and tribute, an auto-spawn battle mode, campaigns and a map set in space. [docs/ROADMAP.md](docs/ROADMAP.md) has the full list with sizes and the files each item touches.

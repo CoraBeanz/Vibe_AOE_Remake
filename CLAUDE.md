@@ -1,0 +1,161 @@
+# CLAUDE.md
+
+Start here if you are an AI agent (or a person in a hurry) about to change this repository. `AGENTS.md` points to this file. If the code and this file disagree, the code is right: fix this file in the same change.
+
+## What this is
+
+Hearthmarch (working title) is an original 3D real-time strategy game that runs in the browser, in the spirit of the classic medieval "ages" RTS genre: villagers and a four-resource economy, four ages, armies with counters, team games with friends and bots. One deterministic simulation (`src/sim`) is shared by the browser client and a Node game server; multiplayer is server-clocked lockstep with hash checks and snapshot repair. There are no art or audio files: models are built in code, icons are rendered from the models, and sound is synthesised.
+
+## Commands
+
+| Task | Command |
+|---|---|
+| Install | `npm ci` |
+| Develop | `npm run dev`, then open <http://localhost:5173> (game server on 8787, Vite with hot reload on 5173) |
+| Type check | `npm run typecheck` |
+| All tests | `npm test` |
+| One test file | `npx vitest run tests/regress.test.ts` |
+| Tests by name | `npx vitest run tests/regress.test.ts -t "finding 3"` |
+| Production build | `npm run build` (client to `dist/client`, server to `dist/server/index.js`) |
+| Run the build | `npm start`, then open <http://localhost:8787> |
+| Headless bot game | `npx tsx scripts/bench.ts 8 60 gloamwood 11 3,3,3,3,2,2,2,2 teams=4v4` (arguments: header of `scripts/bench.ts`) |
+| Balance and map tools | `npx tsx scripts/arena.ts matrix` (controlled fights), `scripts/ladder.ts` (many bot games, summarised), `scripts/mapview.ts` (draws maps to an image, prints fairness figures). Arguments are in each file's header. |
+
+Use Node 22, as CI does. CI (`.github/workflows/ci.yml`) runs `npm ci`, type check, tests and build on every pull request and every push to `main`. The network tests use the WebSocket client built into Node 22.
+
+## Repository map
+
+| Path | What it holds |
+|---|---|
+| `src/sim/` | The deterministic simulation. No DOM, no Three.js, no Node APIs. `index.ts` is its public surface. |
+| `src/sim/defs.ts` | All game data (`UNITS`, `BUILDINGS`, `TECHS`, `FACTIONS`, gather rates) and `computePlayerStats()`. Every balance number lives here. |
+| `src/sim/state.ts` | `GameState`, `Entity`, `Player`, `Order`, `SimEvent`, `Runtime`, and helpers that spawn and place entities. |
+| `src/sim/step.ts`, `commands.ts` | The tick (`step`) and the only way to change the game from outside (`applyCommand`). |
+| `src/sim/units.ts`, `buildings.ts`, `combat.ts`, `move.ts`, `path.ts` | Unit orders, production and research, damage and projectiles, movement, A*. |
+| `src/sim/ai.ts`, `mapgen.ts`, `game.ts` | Bots, map generation (`MAP_TYPES`, `generateMap`), match setup (`createGame`). |
+| `src/sim/hash.ts`, `serialize.ts`, `vision.ts`, `dmath.ts` | State hash, snapshots, fog of war (derived, not hashed), deterministic maths and random numbers. |
+| `src/net/` | `driver.ts` (`Driver`, `LocalDriver`), `netdriver.ts` (`NetClient`, `NetDriver`), `protocol.ts` (messages, limits, validators). |
+| `server/` | Node game server: `index.ts` (entry, environment), `server.ts` (HTTP, WebSocket, rate limits), `room.ts` (lobby and authoritative match), `static.ts`, `util.ts`. |
+| `src/client/` | Browser game: `main.ts` (routing), `session.ts` (`GameSession`: frame loop, selection, command card), `hud.ts`, `input.ts`, `minimap.ts`, `menu.ts`, `lobby.ts`, `icons.ts`, `audio.ts`, `settings.ts`. |
+| `src/client/render/` | Three.js: `world.ts` (`WorldRenderer`), `models.ts` (procedural models), `fow.ts` (fog texture), `pool.ts` (instancing). |
+| `tests/` | Vitest suites, one file per area (`tests/*.test.ts`): simulation basics, regressions (one group per fixed finding), networking, balance invariants, and more as work lands. |
+| `scripts/` | `dev.mjs` (dev launcher), `bench.ts` (one headless bot game), balance tools `arena.ts`, `arena-lib.ts`, `ladder.ts`, and the map viewer `mapview.ts`. |
+| `docs/` | [ARCHITECTURE](docs/ARCHITECTURE.md) (how it works), [GAME_DESIGN](docs/GAME_DESIGN.md) (what the game is and why), [ROADMAP](docs/ROADMAP.md) (done, in progress, next, known weaknesses), [CONTRIBUTING](docs/CONTRIBUTING.md) (workflow for people), [HOSTING](docs/HOSTING.md), [BALANCE](docs/BALANCE.md) (balance method and findings), [DESIGN_RESEARCH](docs/DESIGN_RESEARCH.md) (sources behind the roadmap). |
+
+## Hard rules
+
+1. **`src/sim` must stay deterministic.** Every client and the server run the same simulation from the same commands and compare hashes; one differing bit desyncs the match. Inside `src/sim` use only `+ - * /` and `Math.sqrt`, `floor`, `round`, `ceil`, `abs`, `min`, `max`, `imul`. No `Math.random`, `sin`, `cos`, `atan2`, `pow`, `exp`, `log`, `hypot`, no `**`, no `Date`, no `performance.now`: `src/sim/dmath.ts` has the replacements (`dsin`, `dcos`, `dist`, `rand(state)`, `randInt`, `noise2`). Give every sort an id tie-break and never let the iteration order of a `Map`, `Set` or object decide an outcome. A test greps for the banned builtins (`tests/sim.test.ts`), but the rule is wider than the test. Full list with reasons: [Determinism rules](docs/ARCHITECTURE.md#determinism-rules).
+2. **`GameState` is plain data; `state.rt` is derived.** A snapshot (`serializeState`) must restore to a game that continues bit-identically, because reconnects, late joins and desync repair depend on it. Nothing outside `rt` may hold a class instance, `Map`, `Set` or function. Caches go in `rt` and must be rebuilt by `initRuntime()`. A new `Entity` field needs a default in `blankEntity()` and, if a divergence could hide in it, a line in `hashState()`.
+3. **The game changes only through commands.** Players, bots, the server and tests all call `applyCommand(state, playerId, command)`. It validates everything and never throws, because commands can come from a hostile client.
+4. **Every `Command` variant must also be in `validateCommand()` in `src/net/protocol.ts`.** The server drops commands it does not recognise, so a command that works in single-player silently does nothing in multiplayer.
+5. **Client and server run the same commit.** They execute the same simulation code, and different builds drift apart within ticks. The server turns away a page built from another bundle (error `version`); bump `PROTOCOL_VERSION` when a message or command changes shape.
+6. **The server trusts nothing a client sends.** Every frame goes through `parseClientMsg()` and a rate limit. A new message needs both.
+7. **Original content only.** Do not use the name, factions, units, maps, art, sounds, icons or interface look of any existing game. In code, documents and commit messages write "the classic medieval ages RTS genre", never a specific title.
+8. **No asset files.** Models are code (`src/client/render/models.ts`), icons are rendered from them (`src/client/icons.ts`), sound is synthesised (`src/client/audio.ts`). Do not add image, font, audio or model files.
+9. **Keep it light.** The game is played on ordinary laptops. Draw with the instanced `Pool`s, do not allocate per frame in the render path, and keep expensive effects behind the quality setting (`QUALITY` in `src/client/settings.ts`).
+10. **The default match is a 4v4** (`defaultSetup()` in `src/client/menu.ts`, eight seats in two teams in `server/room.ts`). Judge features and performance at that scale: eight players at the population cap.
+
+## Recipes
+
+Steps are in the order to make them. Numbers (stats, costs, rates) go in `src/sim/defs.ts` only.
+
+**Add a unit**
+
+1. Add an entry to `UNITS` in `src/sim/defs.ts` (fields: `UnitDef`). `classes` decide which bonuses and technologies apply to it.
+2. Put its key in the `trains` list of a building in `BUILDINGS`. The train button, hotkey, cost and tooltip appear by themselves.
+3. Give it a model under the same key in `makeUnits()` in `src/client/render/models.ts`. This is not optional: without one the unit is simulated but not drawn, its icon is a two-letter placeholder, and `WorldRenderer.pick()` throws when the pointer is near it.
+4. Teach the bots: `COMPOSITION` (and `LINE_TECHS` for an upgrade line) in `src/sim/ai.ts`, or they never train it.
+5. Add it to the counters text in `howToContent()` in `src/client/menu.ts`.
+6. Behaviour that is more than numbers goes in `src/sim/units.ts` or `combat.ts`. Check its match-ups with `scripts/arena.ts`.
+
+**Add a building**
+
+1. Add an entry to `BUILDINGS` in `defs.ts` (fields: `BuildingDef`). `menu` 0 puts it on the villagers' economy tab, 1 on the military tab, -1 makes it unbuildable. `dropoff`, `trains`, `techs`, `pop` and the attack fields switch on drop-off, production, research, housing and defensive fire.
+2. Give it a model under the same key in `makeBuildings()`.
+3. Teach the bots: the "Buildings" section of `think()` in `ai.ts`.
+4. New behaviour goes in `updateBuilding()` in `src/sim/buildings.ts`. A tab holds at most 14 buildings (slot 14 is Back).
+
+**Add a technology**
+
+1. Add an entry to `TECHS` in `defs.ts` (fields: `TechDef`). Each `Effect` is a `stat` change for `unit` keys or `cls` classes, a player-level `p` modifier, a `flag`, or a `rename`.
+2. Put its key in a building's `techs` list. The button appears by itself.
+3. A new `p` modifier needs a field in `PlayerMods`, a case in `computePlayerStats()` and code that reads it. A new `flag` needs code that reads `state.rt.stats[pid].mods.flags` (see `leadingShots` in `fireProjectile()`, `src/sim/combat.ts`).
+4. Bots research only what is listed in `ECO_TECHS`, `MIL_TECHS` or `LINE_TECHS` in `ai.ts`.
+5. Age-ups are special: their keys are hard-coded in `commandCard()` and their names are in `AGE_NAMES`.
+
+**Add a faction**
+
+1. Add an entry to `FACTIONS` in `defs.ts`. `effects` use the same `Effect` shape; `minAge` delays a bonus.
+2. Write `perks`, the text players read. Nothing checks it against `effects`.
+3. Nothing else is needed: menus, the lobby, protocol validation and the How to play page read `FACTIONS` and `FACTION_KEYS`. All factions share one roster; faction-only units do not exist yet.
+
+**Add a map type**
+
+1. Add an entry to `MAP_TYPES` in `src/sim/mapgen.ts` and generate it in `generateMap()`, using only `dmath` random numbers seeded from the config. Menus, the lobby, `?map=` and protocol validation read `MAP_TYPES`.
+2. A new terrain kind also needs a `T_*` constant in `constants.ts`, a decision in `terrainBlocks()` in `state.ts`, and colours in `TERRAIN_COLORS` (`render/world.ts`) and `TERRAIN_RGB` (`minimap.ts`).
+3. Check that starts are fair and everything is reachable (`scripts/mapview.ts`, the map tests), then watch bots play it with `scripts/bench.ts`.
+
+**Add a command**
+
+1. Add the variant to `Command` and a case to `applyCommand()` in `src/sim/commands.ts`. Check ownership with `ownUnits()` or `ownBuilding()` and reject bad input by returning.
+2. Add the same variant to `validateCommand()` in `src/net/protocol.ts`.
+3. If it introduces a new kind of unit order: `Order` in `state.ts`, a handler called from `updateUnit()` in `units.ts`, and `ORDER_CODE` and `mixOrder` in `hash.ts`.
+4. Send it from `GameSession` (`contextCommand()` for right-click, `commandCard()` for a button) with `this.send()`.
+5. Test the behaviour in `tests/regress.test.ts` or `sim.test.ts`, and the wire shape in the `protocol validation` group of `tests/net.test.ts`.
+6. Bump `PROTOCOL_VERSION`.
+
+**Add a HUD button or hotkey**
+
+1. Command card: return a `CmdButton` from `GameSession.commandCard()` in `src/client/session.ts`, with a `slot` from 0 to 14 (keys: `SLOT_KEYS` in `src/client/cmd.ts`) and an `icon` that is a unit, building or technology key, or a symbol drawn in `drawSymbols()` in `src/client/icons.ts`.
+2. Any other key: the `switch` on `e.code` in `src/client/input.ts`. List it in `HOTKEYS` in `menu.ts` and in the README controls table.
+3. Top bar and panels: plain DOM in `src/client/hud.ts`.
+
+**Change bot behaviour**
+
+1. Edit the matching section of `think()` in `src/sim/ai.ts` (sections are marked `// ----`). Differences between levels belong in `LEVELS`.
+2. Keep memory in `AIState`: plain data in `Player.aiState`, hashed and saved in snapshots.
+3. Act only through `cmd()`, which calls `applyCommand()`, and take random numbers only from `randInt(state, n)`.
+4. Check with `scripts/bench.ts`, `scripts/ladder.ts` and the `finding 4: bots` tests.
+
+**Add a network message**
+
+1. Add it to `ClientMsg` or `ServerMsg` in `src/net/protocol.ts`. A client message also needs a case in `parseClientMsg()` that validates every field.
+2. Handle it in `Room.handle()` in `server/room.ts` (match messages above the lobby gate, lobby messages below it) or in `enter()` in `server/server.ts`, and charge one of the `Bucket`s on `Connection`.
+3. Receive it in `NetClient.onFrame()` in `src/net/netdriver.ts`. If the game screen needs it, add an optional member to `Driver`, as `chat` and `requestPause` are.
+4. Bump `PROTOCOL_VERSION` and add a case to `tests/net.test.ts`.
+
+## Verifying a change
+
+- Run `npm run typecheck && npm test` before every commit. After a failure, re-run only the failing file or test name.
+- **Simulation:** run a bot game with `scripts/bench.ts`. It prints progress, timings and a final state hash. The same command line must print the same hash every time; if it does not, a determinism rule is broken.
+- **Client:** look at it. Start `npm run dev` and open a quick-start address (parameters are read in `boot()` in `src/client/main.ts`):
+  - `/?quick=1&teams=4v4&level=3&seed=7` starts a skirmish at once. `teams` is `1v1`, `2v2`, `3v3`, `4v4` or `ffa`; `bots=N` sets the number of bots in a free-for-all; `level` is 1 to 4.
+  - `/?quick=1&spectate=1&teams=4v4&reveal=1&speed=4` watches bots play. Also: `map=<MAP_TYPES key>`, `seed=N`, `pop=N`, `res=0|1|2`.
+  - `/?room=CODE` opens the multiplayer lobby on that room.
+  - In the console, `window.__hm` is `{ session, driver }`. `__hm.session.fastForward(6000)` runs a local game five minutes ahead. `__hm.session.renderer.stats()` returns draw calls and triangles. `__hm.driver.state.rt.errors` counts exceptions swallowed inside the simulation and must stay 0.
+- **Headless browser:** Playwright is not a dependency of this repository; cloud agent environments usually provide it. WebGL needs two flags: `chromium.launch({ args: ['--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'] })`. Software rendering gives about 10 frames a second, so use it to check that things appear and that the console is clean, never to judge performance.
+- **Multiplayer:** `tests/net.test.ts` plays real matches over real sockets in one process. For a manual check run `npm run build && npm start` and open two tabs on <http://localhost:8787>.
+
+## Pitfalls
+
+- **Coordinates.** Simulation `x, y` are in tiles on the ground plane; the renderer maps simulation `y` to world `z`. A tile index is `ty * map.w + tx`.
+- **Time.** Definitions in `defs.ts` are in seconds; entity timers (`cd`, `wind`) are in ticks. `TICK_RATE` is 20.
+- **Costs** are `[food, wood, gold, stone]` (indices `FOOD`, `WOOD`, `GOLD`, `STONE`).
+- **Teams** are 0-based in the simulation and 1-based in lobby seats. `state.winner` is a team id, -1 while the match runs and -2 for a draw.
+- **Ids, not references.** Entities spawned during a tick first act on the next tick, and dead entities are removed at the end of the tick. Keep ids across ticks and look them up in `state.rt.byId`.
+- **Swallowed errors.** `step()` catches exceptions from commands and bots and counts them in `state.rt.errors` (`rt.lastError` has the message). A test that only checks "did not crash" can hide a bug: assert that `rt.errors` is 0.
+- **Desyncs.** Hashes are compared every `HASH_EVERY` ticks. A mismatch shows as `out of sync at tick N` in the server log and the client receives a fresh snapshot. The cause is almost always a broken determinism rule or state that a snapshot does not carry.
+- **Two `MAX_IDS`.** The wire limit in `src/net/protocol.ts` is deliberately smaller than the simulation's in `src/sim/commands.ts`.
+- **Fog of war is client-side.** `Vision` is not part of the hashed state. Never read it from simulation code.
+- **Ports.** Development uses 8787 (server) and 5173 (Vite, which proxies `/ws` and `/api` to 8787). In development open 5173: port 8787 serves the last production build in `dist/client` if there is one, not your working tree.
+- **`dist/`** is build output, ignored by git. `npm start` serves whatever was built last.
+- **Browser storage keys** all start with `hm.` (`hm.settings`, `hm.skirmish`, `hm.name`, `hm.lastSeed`, `hm.net.seat`, `hm.net.last`).
+- **LAN play is plain http**, which is not a secure context: browser features that need https (the clipboard API, for example) must have a fallback, as the invite link in `src/client/lobby.ts` has.
+
+## Working agreement
+
+- Work on a branch and open a pull request to `main`. CI must pass before a merge. Merging is the repository owner's call: do not merge a pull request unless the owner has told you that you may.
+- Every fixed bug gets a regression test; `tests/regress.test.ts` groups them by finding.
+- When behaviour changes, update the document that describes it in the same pull request: structure in `docs/ARCHITECTURE.md`, mechanics in `docs/GAME_DESIGN.md`, balance findings in `docs/BALANCE.md`, plans and known weaknesses in `docs/ROADMAP.md`. Documents point to symbols; numbers stay in code.
+- New mechanics should come from, or be added to, `docs/ROADMAP.md`; the evidence behind them is in `docs/DESIGN_RESEARCH.md`.
+- Never commit `dist/` or `node_modules/`.
