@@ -558,8 +558,10 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     wall: true,
     gate: true,
   }),
-  // Keepfall only (keepfall.ts): never on a villager's build menu. Its armour is why soldiers alone
-  // do not bring one down: a keep falls to rams, so nobody is out before the Citadel Age.
+  // Keepfall only (keepfall.ts): never on a villager's build menu. Its armour is above the attack of
+  // every soldier with every upgrade, so each blow or arrow does the least damage there is: a full
+  // army needs minutes to bring a keep down and six rams need under one. A keep falls to rams, so
+  // nobody is out before the Citadel Age (tests/keepfall.test.ts holds this).
   keep: B({
     key: 'keep',
     name: 'Keep',
@@ -568,7 +570,7 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     cost: [0, 0, 0, 600],
     time: 90,
     hp: 5000,
-    armor: [8, 12],
+    armor: [20, 12],
     los: 10,
     pop: 40,
     atk: 10,

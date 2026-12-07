@@ -31,7 +31,7 @@ Parts of later recommendations that already exist: villagers per resource, the i
 
 ## In progress
 
-As of 7 December 2026, pull requests 1 to 7 are merged and nothing is in progress. When you start an item from "Next", say so here so two people do not build it twice.
+As of 7 December 2026, pull requests 1 to 8 are merged. In progress, in this order: the rest of Keepfall (item 5: bots, the setup screens, the keep's command card, a top bar without the economy, a balance pass from bot games), holding a dropped seat (item 6), and bots that fight over a Concord countdown (item 4). When you start an item from "Next", say so here so two people do not build it twice.
 
 ## Next
 
@@ -64,6 +64,8 @@ In rough order. Each is small enough to be one pull request or a short series.
 ### 5. Auto-spawn battle mode (R17), size M
 
 - **What:** a mode with no economy. Each player's keeps muster units on a timer up to a cap, kills advance the player's age, razing a keep grants builders, losing the last keep eliminates. The owner asked for a mode of this kind.
+- **Done so far (Keepfall):** the rules (`src/sim/keepfall.ts`, described in [GAME_DESIGN.md](GAME_DESIGN.md#keepfall-the-battle-mode-in-progress) and [ARCHITECTURE.md](ARCHITECTURE.md#game-modes-keepfall)), the `muster` and `raise` commands, the room setting, the keep and its model, tests (`tests/keepfall.test.ts`), and `?quick=1&mode=keepfall`. Spoils are stone that raises a keep, not builders.
+- **Left:** bots (`thinkKeepfall()` in `src/sim/ai_keepfall.ts` is empty); a Mode choice in the skirmish setup and the lobby; the keep's command card (one button per soldier it may muster, and Raise a Keep), its selection panel and a top bar that shows kills toward the next age instead of stockpiles; `mode=` for `scripts/bench.ts` and `scripts/ladder.ts`; a balance pass from bot games (do keeps really fall only to rams at every age, does the first keep to fall decide the match, how long is a 4v4 on each map); How to play and the README.
 - **Why:** a 15 to 25 minute game that isolates army control, for nights when nobody wants a long match.
 - **Files:** a mode setting in `GameConfig` and `RoomConfig`; the start state in `createGame()`; a keep in `defs.ts` with its spawn rule in `buildings.ts`; kill-based ageing next to `creditKill()`; an arena layout in `mapgen.ts`; an army-only branch in the bots; menus and lobby.
 - **Caution:** the research warns against many half-finished modes. Do this after the standard mode feels right.
