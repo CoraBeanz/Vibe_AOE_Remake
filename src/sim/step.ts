@@ -7,9 +7,11 @@ import { updateBuilding } from './buildings';
 import { decideWinner, updateProjectiles } from './combat';
 import { applyCommand, Command } from './commands';
 import { UNITS } from './defs';
+import { updateMarket } from './market';
 import { PATH_BUDGET } from './move';
-import { blockedAt, CELL, Entity, GameState } from './state';
+import { blockedAt, CELL, Entity, GameState, viewTeam } from './state';
 import { updateUnit } from './units';
+import { updateVictory } from './victory';
 
 export interface PlayerCommand {
   /** Player id issuing the command. */
@@ -27,6 +29,7 @@ export function step(state: GameState, commands: PlayerCommand[]): void {
   if (rt.shared.length > 0) rt.shared.length = 0;
 
   buildSpatial(state);
+  updateMarket(state);
 
   // A command can come from a hostile client: whatever it contains, it must
   // never stop the tick. applyCommand validates; the try/catch is the backstop.
@@ -90,6 +93,8 @@ export function step(state: GameState, commands: PlayerCommand[]): void {
   // Everyone who fell this tick is out before the result is decided, so two
   // sides losing their last building in the same tick draw.
   if (rt.defeats > 0) decideWinner(state);
+  // The other ways to win (Concord, Sundown), in matches that have them.
+  if (state.winner === -1) updateVictory(state);
 
   if (rt.anyDead) {
     rt.anyDead = false;
@@ -233,9 +238,10 @@ function separate(state: GameState): void {
     let ny = e.y + py * k;
     nx = nx < 0.3 ? 0.3 : nx > w - 0.3 ? w - 0.3 : nx;
     ny = ny < 0.3 ? 0.3 : ny > h - 0.3 ? h - 0.3 : ny;
-    if (blockedAt(state, e.x, e.y)) continue; // escaping a blocked tile: let pathing handle it
-    if (!blockedAt(state, nx, ny)) { e.x = nx; e.y = ny; }
-    else if (!blockedAt(state, nx, e.y)) e.x = nx;
-    else if (!blockedAt(state, e.x, ny)) e.y = ny;
+    const tv = viewTeam(state, e.owner); // a unit may be shoved onto its own team's gate, never onto anyone else's
+    if (blockedAt(state, e.x, e.y, tv)) continue; // escaping a blocked tile: let pathing handle it
+    if (!blockedAt(state, nx, ny, tv)) { e.x = nx; e.y = ny; }
+    else if (!blockedAt(state, nx, e.y, tv)) e.x = nx;
+    else if (!blockedAt(state, e.x, ny, tv)) e.y = ny;
   }
 }

@@ -7,6 +7,8 @@ import {
   ACT_ATTACK, ACT_BUILD, ACT_GATHER, ACT_MOVE, AGE_NAMES, AI_NAMES, BUILDINGS, Entity, FACTIONS, K_BUILDING, K_UNIT, PLAYER_COLORS, Player,
   RES_NAMES, RT_BERRY, RT_GOLD, RT_STONE, RT_TREE, STANCE_AGGRESSIVE, statsOf, TECHS, techTime, UNITS, maxHpOf,
 } from '../sim';
+import { buyCost, FOOD, MARKET_LOT, sellGain, STONE, TRIBUTE_FEE_PCT, TRIBUTE_STEP, WOOD } from '../sim';
+import { concordLeft, countHoldings, playerScore, TICK_RATE, timeLeft, WON_BY_CONCORD, WON_BY_TIME } from '../sim';
 import type { CmdButton, GameResult } from './cmd';
 import { SLOT_KEYS, STANCE_NAMES } from './cmd';
 import { clock, cssColor, el, esc, GLYPH, setClass, setText } from './dom';
@@ -18,6 +20,8 @@ const RES_KEYS = ['food', 'wood', 'gold', 'stone'];
 const ROMAN = ['I', 'II', 'III', 'IV'];
 /** Above this many selected entities the panel groups them by type. */
 const GROUP_ABOVE = 28;
+/** Steps of tribute a Shift-click sends. */
+const TRIBUTE_SHIFT = 5;
 const RES_TILE_NAMES: Record<number, string> = { [RT_TREE]: 'Tree', [RT_BERRY]: 'Berry Bush', [RT_GOLD]: 'Gold Ore', [RT_STONE]: 'Stone Outcrop' };
 const RES_TILE_ICON: Record<number, string> = { [RT_TREE]: 'wood', [RT_BERRY]: 'food', [RT_GOLD]: 'gold', [RT_STONE]: 'stone' };
 
@@ -54,6 +58,9 @@ export class Hud {
   private prodStrip!: HTMLElement;
   private alerts!: HTMLElement;
   private banner!: HTMLElement;
+  private concordEl!: HTMLElement;
+  private concordSig = '';
+  private limitEl!: HTMLElement;
   private selPanel!: HTMLElement;
   private cmdPanel!: HTMLElement;
   private cmdBtns: HTMLButtonElement[] = [];
@@ -95,6 +102,7 @@ export class Hud {
     this.buildBottom();
     this.buildChat();
     this.buildMenu();
+    this.buildTribute();
     // Clicks on the HUD must never fall through to the world, and must not start text selection.
     this.root.addEventListener('contextmenu', (e) => e.preventDefault());
     this.update();
@@ -137,11 +145,15 @@ export class Hud {
       this.s.selectNextIdleVillager(e.shiftKey);
     });
     this.clockEl = el('div', 'clock', '0:00', { title: 'Game time' });
+    const limit = this.s.state.config.timeLimit;
+    if (limit > 0) this.clockEl.title = `Game time. This match ends after ${limit} minutes: the team with the best score wins.`;
+    this.limitEl = el('div', 'time-left', '', { title: 'Time left. When it runs out, the team with the best score wins.' });
+    this.limitEl.hidden = true;
     this.perfEl = el('div', 'perf muted', '');
     const menuBtn = el('button', 'menu-btn', null, { title: 'Menu (F10)', type: 'button' });
     menuBtn.innerHTML = GLYPH.menu;
     menuBtn.addEventListener('click', () => this.toggleMenu());
-    top.appendChild(el('div', 'top-right', [this.idleBtn, this.clockEl, this.perfEl, menuBtn]));
+    top.appendChild(el('div', 'top-right', [this.idleBtn, this.clockEl, this.limitEl, this.perfEl, menuBtn]));
     this.root.appendChild(top);
 
     this.specRow = el('div', 'spec-row');
@@ -164,7 +176,9 @@ export class Hud {
       this.s.centerOn([b]);
       this.s.audio.play('select', 0.25);
     });
-    this.root.appendChild(el('div', 'top-stack', [this.specRow, this.prodStrip]));
+    this.concordEl = el('div', 'concord-bar');
+    this.concordEl.hidden = true;
+    this.root.appendChild(el('div', 'top-stack', [this.specRow, this.concordEl, this.prodStrip]));
     this.alerts = el('div', 'alerts');
     this.root.appendChild(this.alerts);
     this.banner = el('div', 'banner');
@@ -302,8 +316,10 @@ export class Hud {
     if (this.disposed) return;
     if (!this.playersEl.hidden) this.renderPlayers();
     this.updateTop();
+    this.updateVictory();
     this.updateSelection();
     this.updateCommands();
+    this.updateTribute();
     this.updateTooltip();
     this.updateBanner();
     this.expireToasts();
@@ -515,6 +531,7 @@ export class Hud {
         stats += this.stat('shield', `${Math.round(st.armorM)}/${Math.round(st.armorP)}`, 'Armour: melee / pierce');
         if (def.pop > 0) stats += this.stat('pop', `+${def.pop}`, 'Housing provided');
         body += `<div class="sel-stats">${stats}</div>`;
+        if (e.type === 'market') body += this.marketHtml();
         if (mine) {
           body += this.queueHtml(e);
           if (e.q.length === 0 && e.type === 'farm') {
@@ -616,6 +633,107 @@ export class Hud {
     }
   }
 
+  // ---- market: prices and tribute ------------------------------------------
+
+  /** What a lot of each traded resource sells and buys for now. One market serves the whole match, so anyone may read it. */
+  private marketHtml(): string {
+    const prices = this.s.state.market;
+    let html = '';
+    for (const r of [FOOD, WOOD, STONE]) {
+      const sell = sellGain(prices[r]);
+      const buy = buyCost(prices[r]);
+      html += `<span class="stat" title="${MARKET_LOT} ${RES_NAMES[r].toLowerCase()}: sells for ${sell} gold, costs ${buy} gold">`
+        + `<span class="glyph">${GLYPH[RES_KEYS[r]]}</span>${sell}<span class="muted">/</span>${buy}</span>`;
+    }
+    return `<div class="sel-stats market-prices"><span class="muted">Gold for ${MARKET_LOT}, sell / buy</span>${html}</div>`;
+  }
+
+  private tributeEl!: HTMLElement;
+  private tributeSig = '';
+  private tributeCells: { btn: HTMLElement; has: HTMLElement; pid: number; res: number }[] = [];
+
+  /** The tribute panel: one row of send buttons per ally, opened from the Market's command card (session.menu 'tribute'). */
+  private buildTribute(): void {
+    this.tributeEl = el('div', 'tribute hud-panel');
+    this.tributeEl.hidden = true;
+    this.tributeEl.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      const t = e.target as HTMLElement;
+      const s = this.s;
+      if (t.closest('.tribute-close')) {
+        s.menu = '';
+        this.update();
+        return;
+      }
+      const btn = t.closest<HTMLElement>('[data-to]');
+      const me = s.player;
+      if (!btn || !me) return;
+      const res = Number(btn.dataset.res);
+      if (me.res[res] < TRIBUTE_STEP) {
+        this.alert(`Not enough ${RES_NAMES[res].toLowerCase()}`, 'bad');
+        s.audio.play('deny', 0.4);
+        return;
+      }
+      s.send({ t: 'tribute', to: Number(btn.dataset.to), res, amount: TRIBUTE_STEP * (e.shiftKey ? TRIBUTE_SHIFT : 1) });
+      s.audio.play('click', 0.3);
+    });
+    this.root.appendChild(this.tributeEl);
+  }
+
+  private updateTribute(): void {
+    const s = this.s;
+    const me = s.player;
+    const open = s.menu === 'tribute' && !!me && this.card.some((b) => b.icon === 'tribute' && b.enabled);
+    if (!open || !me) {
+      // The Market is no longer selected, or the last ally has fallen.
+      if (s.menu === 'tribute') s.menu = '';
+      if (!this.tributeEl.hidden) {
+        this.tributeEl.hidden = true;
+        this.tooltip.style.bottom = '';
+      }
+      return;
+    }
+    const state = s.state;
+    const teams = state.rt.teams;
+    const allies = state.players.filter((p) => p.id !== me.id && teams[p.id] === teams[me.id] && !p.defeated);
+    const sig = allies.map((p) => `${p.id}:${p.color}:${p.name}`).join('|');
+    if (sig !== this.tributeSig) {
+      this.tributeSig = sig;
+      this.tributeCells = [];
+      const kids: HTMLElement[] = [
+        el('div', 'tribute-head', [el('span', null, 'Tribute'), el('button', 'tribute-close', '×', { type: 'button', title: 'Close (Esc)' })]),
+        el('div', 'tribute-note', `Click sends ${TRIBUTE_STEP}, Shift-click ${TRIBUTE_STEP * TRIBUTE_SHIFT}. ${TRIBUTE_FEE_PCT}% is lost on the road. The small figure is what the ally holds.`),
+      ];
+      for (const p of allies) {
+        const row = el('div', 'tribute-row');
+        for (let r = 0; r < RES_KEYS.length; r++) {
+          const has = el('small');
+          const btn = el('button', 'tribute-btn', [this.glyph(RES_KEYS[r]), el('b', null, `+${TRIBUTE_STEP}`), has], {
+            type: 'button', title: `Send ${RES_NAMES[r].toLowerCase()} to ${p.name}`,
+          });
+          btn.dataset.to = String(p.id);
+          btn.dataset.res = String(r);
+          this.tributeCells.push({ btn, has, pid: p.id, res: r });
+          row.appendChild(btn);
+        }
+        const swatch = el('i', 'swatch');
+        swatch.style.background = cssColor(PLAYER_COLORS[p.color]);
+        kids.push(el('div', 'tribute-ally', [el('div', 'tribute-name', [swatch, p.name]), row]));
+      }
+      this.tributeEl.replaceChildren(...kids);
+    }
+    for (const c of this.tributeCells) {
+      setText(c.has, String(Math.floor(state.players[c.pid].res[c.res])));
+      setClass(c.btn, 'off', me.res[c.res] < TRIBUTE_STEP);
+    }
+    if (this.tributeEl.hidden) {
+      this.tributeEl.hidden = false;
+      // The command card's tooltip moves above this panel while it is open.
+      this.tooltip.style.bottom = `${this.tributeEl.offsetHeight + 214}px`;
+    }
+  }
+
   // ---- command card -------------------------------------------------------
 
   private updateCommands(): void {
@@ -671,6 +789,52 @@ export class Hud {
       this.tooltip.innerHTML = html;
     }
     if (this.tooltip.hidden) this.tooltip.hidden = false;
+  }
+
+  // ---- Concord countdown, time limit ---------------------------------------
+
+  /** The Concord bar under the top bar and, late in a timed match, the time left beside the clock. */
+  private updateVictory(): void {
+    const s = this.s;
+    const state = s.state;
+    const running = state.winner === -1;
+    // Time limit: the last ten minutes count down beside the clock.
+    const left = running ? timeLeft(state) : -1;
+    const showLeft = left >= 0 && left <= 10 * 60 * TICK_RATE;
+    if (this.limitEl.hidden === showLeft) this.limitEl.hidden = !showLeft;
+    if (showLeft) {
+      setText(this.limitEl, `${clock(Math.ceil(left / TICK_RATE))} left`);
+      setClass(this.limitEl, 'urgent', left <= 60 * TICK_RATE);
+    }
+    // Concord: which team holds most Waystones, and how long until that wins the match.
+    const team = running && state.config.concord > 0 ? state.concord.team : -1;
+    let html = '';
+    let cls = 'concord-bar';
+    if (team >= 0) {
+      const teams = state.rt.teams;
+      let held = 0;
+      let total = 0;
+      for (const e of state.ents) {
+        if (e.type !== 'waystone') continue;
+        total++;
+        if (e.owner >= 0 && teams[e.owner] === team) held++;
+      }
+      const secs = Math.ceil(concordLeft(state) / TICK_RATE);
+      if (s.localPlayer >= 0) cls += team === s.team ? ' ours' : ' theirs';
+      if (secs <= 60) cls += ' urgent';
+      for (const p of state.players) {
+        if (p.team === team && !p.defeated) html += `<i class="swatch" style="background:${cssColor(PLAYER_COLORS[p.color])}"></i>`;
+      }
+      html += `<span class="concord-who">${esc(s.teamLabel(team))}</span><span>holds ${held} of ${total} Waystones</span>`
+        + `<span class="muted">·</span><span>Concord in</span><b>${clock(secs)}</b>`;
+    }
+    const sig = `${cls}|${html}`;
+    if (sig === this.concordSig) return;
+    this.concordSig = sig;
+    this.concordEl.hidden = team < 0;
+    this.concordEl.className = cls;
+    this.concordEl.innerHTML = html;
+    setClass(this.root, 'concord-on', team >= 0);
   }
 
   // ---- banners, alerts, chat ----------------------------------------------
@@ -857,18 +1021,22 @@ export class Hud {
     let sub = '';
     if (state.winner >= 0) {
       const names = state.players.filter((p) => p.team === state.winner).map((p) => p.name);
-      sub = `${names.join(', ')} ${names.length > 1 ? 'win' : 'wins'} the match.`;
-    } else if (state.winner === -2) sub = 'Nobody is left standing.';
+      // How it was won: by Concord, on score when the time ran out, or by conquest.
+      const how = state.wonBy === WON_BY_CONCORD ? `by Concord, holding most Waystones for ${state.config.concord} minutes`
+        : state.wonBy === WON_BY_TIME ? 'on score as the time runs out' : 'the match';
+      sub = `${names.join(', ')} ${names.length > 1 ? 'win' : 'wins'} ${how}.`;
+    } else if (state.winner === -2) sub = state.wonBy === WON_BY_TIME ? 'The time ran out with the best teams level on score.' : 'Nobody is left standing.';
     else if (res === 'lose') sub = s.resigned ? 'You resigned. Your team fights on without you.' : 'Your last building has fallen.';
+    const holdings = countHoldings(state);
     const rows = state.players.map((p) => {
       const won = state.winner >= 0 && p.team === state.winner;
       const gathered = Math.round(p.score.gathered.reduce((a, b) => a + b, 0));
       return `<tr class="${won ? 'won' : ''}${p.id === s.localPlayer ? ' me' : ''}"><td><i class="swatch" style="background:${cssColor(PLAYER_COLORS[p.color])}"></i>${esc(p.name)}</td>`
-        + `<td>${p.team + 1}</td><td>${ROMAN[p.age]}</td><td>${p.score.kills}</td><td>${p.score.lost}</td><td>${p.score.razed}</td><td>${gathered}</td></tr>`;
+        + `<td>${p.team + 1}</td><td>${ROMAN[p.age]}</td><td>${p.score.kills}</td><td>${p.score.lost}</td><td>${p.score.razed}</td><td>${gathered}</td><td>${playerScore(state, p, holdings)}</td></tr>`;
     }).join('');
     const panel = el('div', `panel end-panel ${res}`);
     panel.innerHTML = `<h1 class="title end-title">${title}</h1><p class="muted end-sub">${esc(sub)} Game time ${clock(s.gameSeconds())}.</p>`
-      + `<table class="score"><thead><tr><th>Player</th><th>Team</th><th>Age</th><th>Kills</th><th>Losses</th><th>Razed</th><th>Gathered</th></tr></thead><tbody>${rows}</tbody></table>`;
+      + `<table class="score"><thead><tr><th>Player</th><th>Team</th><th>Age</th><th>Kills</th><th>Losses</th><th>Razed</th><th>Gathered</th><th>Score</th></tr></thead><tbody>${rows}</tbody></table>`;
     const foot = el('div', 'row panel-foot');
     const watch = el('button', 'btn', state.winner === -1 ? 'Keep watching' : 'Look around', { type: 'button' });
     watch.addEventListener('click', () => { this.endOverlay?.remove(); this.endOverlay = null; this.updateBanner(); });

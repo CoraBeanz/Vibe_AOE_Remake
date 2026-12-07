@@ -12,23 +12,26 @@ Keep this file current. When work lands, move it to "Done" and delete whatever i
 |---|---|---|
 | Simulation | Deterministic tick, commands, snapshots, state hash; hardened after an independent review with one regression group per finding. | `src/sim`, `tests/sim.test.ts`, `tests/regress.test.ts` |
 | Economy | Four resources as map tiles, drop-off buildings, permanent farms, housing and a population cap, production queues, rally points. | `src/sim/units.ts`, `buildings.ts` |
-| Ages and content | Four ages, nine units, twelve buildings plus waystones, economy, unit-line and forge technologies, four factions on one roster. | `src/sim/defs.ts` |
+| Ages and content | Four ages, nine units, thirteen buildings plus three wall pieces and waystones, economy, unit-line and forge technologies, four factions on one roster. | `src/sim/defs.ts` |
 | Combat | Wind-up and reload, simulated projectiles, class bonuses and two armour types, splash, veterancy, attack-move, formation moves, queued orders. | `src/sim/combat.ts`, `units.ts`, `commands.ts` |
 | Unit control (R2) | Three stances per soldier (aggressive, defensive on a leash with a walk back to the post, hold position) and a patrol order, with command-card buttons that show the stance in force. | `STANCE_*` and `Entity.stance` in `src/sim/state.ts`, `acquire()`, `endAttack()` and `orderPatrol()` in `units.ts`, `stance` and `patrol` in `commands.ts`, `commandCard()` in `src/client/session.ts`, `tests/verbs.test.ts` |
+| Ways to win (R5) | Two optional endings beside conquest, both off by default: Concord (a team that holds most waystones starts a public countdown, dropped the moment the hold breaks) and a time limit decided on score, with a draw on equal scores. A bar under the top bar, the time left beside the clock, alerts and a horn, and an end screen that says how the match was won and shows the score. Set in the skirmish setup, the lobby or the quick-start address. | `src/sim/victory.ts`, `concord` and `timeLimit` in `GameConfig` and `RoomConfig`, `Hud.updateVictory()`, `tests/victory.test.ts` |
+| Market and tribute (R3) | A Market from the Banner Age: selling food, wood and stone for gold and buying them back, a lot at a time, on one price list for the whole match that every trade moves and that drifts back when left alone; the Market keeps a cut both ways. Tribute to an ally for a fee, from a panel at the Market, with an alert for the receiver. Bots that spend what they gather build a Market, sell a pile when they are short of gold and send an ally in need a share. | `market`, `MARKET_*` and `TRIBUTE_*` in `src/sim/defs.ts`, `src/sim/market.ts`, `trade` and `tribute` in `commands.ts`, `src/sim/ai_market.ts`, `marketCard()` in `src/client/session.ts`, `updateTribute()` in `hud.ts`, `tests/market.test.ts` |
+| Walls and gates (R10) | Palisade from the Hearth Age, stone wall and gate from the Banner Age, one tile each. A palisade or a wall is dragged out as a line with the count and the price beside the pointer, and is paid for and built segment by segment. A gate lets the owner's team through and nobody else, and can replace a finished segment. Soldiers attack a wall only when it is in their way, and then break in by themselves. Walls and gates do not keep a player in the game. | `palisade`, `wall` and `gate` in `src/sim/defs.ts`, the `wall` command and `wallLine()` in `commands.ts`, `blockFor()` and `viewTeam()` in `state.ts`, `canReach()` in `combat.ts`, `acquireWalled()` in `units.ts`, `updateWallLine()` in `src/client/session.ts`, `tests/walls.test.ts` |
 | Movement | Budgeted A*, shared group paths, path smoothing, unit separation, orders that always end. | `src/sim/path.ts`, `move.ts`, `step.ts` |
 | Maps | Three generated map types (open, dense forest, and a hybrid with wooded homes round an open centre), everything a player needs guaranteed reachable, team-aware start positions with sheltered and exposed seats, equal starting kits, waystones, automatic map size; property tests and a map viewer (R11). | `src/sim/mapgen.ts`, `tests/mapgen.test.ts`, `scripts/mapview.ts` |
 | Balance | Arena and ladder tools, a first pass over counters, pacing, factions and bot levels, and tests that pin the counter relations. | `scripts/arena.ts`, `scripts/ladder.ts`, `tests/balance.test.ts`, `docs/BALANCE.md` |
-| Bots | Four levels inside the simulation, acting only through commands. | `src/sim/ai.ts` |
+| Bots | Four levels inside the simulation, acting only through commands and with no free resources. From Medium up they spend what they gather to a plan, agree on one enemy as a team, help an ally whose town is attacked, trade and send tribute at the Market, and resign a game that is clearly lost; Hard and Brutal count towers and halls before they attack. | `LEVELS` and `think()` in `src/sim/ai.ts`, `src/sim/ai_market.ts`, `docs/BALANCE.md` |
 | Client | Procedural 3D models, instanced rendering, fog of war with remembered buildings, HUD with keyboard-grid command card, minimap, synthesised sound, quality settings, How to play. A graphics pass inside the same frame budget: varied ground with tufts, flowers and stumps, water coloured by depth, cloud shadows, wind, chimney and battle smoke, scaffolds, rally flags, arrow trails and toppling deaths, with the moving effects compiled out on Low. | `src/client`, `src/client/render` |
 | Multiplayer | Rooms with codes, eight seats, teams, bots in seats, chat (all and allies), map signals to allies (Alt+click), pause, reconnect to the same seat, late spectators, hash checks with snapshot repair, input validation and rate limits. | `src/net`, `server`, `tests/net.test.ts` |
 | Hosting | Single-process server that also serves the client; a container image verified with the real game (also behind TLS); Render Blueprint, Fly.io config; hosting guide. | `server`, `Dockerfile`, `render.yaml`, `fly.toml`, `docs/HOSTING.md` |
 | Process | CI on pull requests and `main`: type check, tests, build, and an image check when image inputs change. Design research with sources. | `.github/workflows/ci.yml`, `.github/workflows/docker.yml`, `docs/DESIGN_RESEARCH.md` |
 
-Parts of later recommendations that already exist: villagers per resource, the idle-villager button and the selection keys (R1); allied chat (R3); rejoining from a snapshot and pausing (R7); late spectators with full vision (R8); the rule that a foundation does not block until about a third built (R10); pathing regression tests and local order markers (R6).
+Parts of later recommendations that already exist: villagers per resource, the idle-villager button and the selection keys (R1); allied chat (R3); rejoining from a snapshot and pausing (R7); late spectators with full vision (R8); pathing regression tests and local order markers (R6).
 
 ## In progress
 
-As of 7 December 2026, pull requests 1 to 6 are merged. In progress: a second pass over the bots (`src/sim/ai.ts`: spending what they bank, clearer gaps between levels, allies that pick one target and help each other, conceding lost games), being checked in team games before it merges. When you start an item from "Next", say so here so two people do not build it twice.
+As of 7 December 2026, pull requests 1 to 7 are merged and nothing is in progress. When you start an item from "Next", say so here so two people do not build it twice.
 
 ## Next
 
@@ -40,11 +43,11 @@ In rough order. Each is small enough to be one pull request or a short series.
 - **Why:** the stances and the two-point patrol exist, but only people use them: bots never issue `stance` or `patrol`, so their defenders can still be baited. A patrol cannot follow a wall or go round a base, and nothing on the ground shows where a defensive unit will walk back to.
 - **Files:** the defence part of `think()` in `ai.ts`; the `patrol` variant of `Order` (`state.ts`), `orderPatrol()` in `units.ts` and `mixOrder` in `hash.ts` for waypoints; markers in `render/world.ts`; a default stance on production buildings (`buildings.ts`, a command, `commandCard()`).
 
-### 2. Team kit: tribute, shouts, kinds of signal (R3), size S
+### 2. Team kit: shouts, kinds of signal (R3), size S
 
-- **What:** sending resources to an ally for a fee; a dozen original numbered shouts; kinds of signal (attack here, defend here) on top of the single "look here" signal that exists.
+- **What:** a dozen original numbered shouts; kinds of signal (attack here, defend here) on top of the single "look here" signal that exists.
 - **Why:** coordination is the skill of team games, and silent teams are a common complaint in the research.
-- **Files:** signals are not simulation state: the `signal` message is relayed to the sender's team the way allied chat is (`protocol.ts`, `Room.handle()`, `NetClient.onFrame()`, `Driver.signal`, `Minimap.ping()`), and a kind would be one more field on it. Tribute is a new `Command` (`commands.ts`, `protocol.ts`) and a HUD panel (`hud.ts`). Shouts are chat macros with a synthesised voice (`hud.ts`, `audio.ts`).
+- **Files:** signals are not simulation state: the `signal` message is relayed to the sender's team the way allied chat is (`protocol.ts`, `Room.handle()`, `NetClient.onFrame()`, `Driver.signal`, `Minimap.ping()`), and a kind would be one more field on it. Shouts are chat macros with a synthesised voice (`hud.ts`, `audio.ts`).
 
 ### 3. Economy and production at a glance, the rest (R1), size S
 
@@ -52,11 +55,11 @@ In rough order. Each is small enough to be one pull request or a short series.
 - **Why:** shows what strong players track by habit and leaves acting on it manual.
 - **Files:** `hud.ts`, `session.ts`, `input.ts`, the overlay in `render/world.ts`.
 
-### 4. Ways to end and pace a match (R5), size S to M each
+### 4. Ways to end and pace a match, the rest (R5), size S to M each
 
-- **What:** Concord (a team holding most waystones starts a public countdown to victory that resets when the hold breaks); Sundown (an optional time cap with a score tiebreak); a truce timer; start variants.
-- **Why:** conquest-only team games can run very long, and map control should be a way to win. The countdown must be long enough to answer from across the map.
-- **Files:** options in `GameConfig` and `normalizeConfig()` (`state.ts`, `game.ts`) and in `RoomConfig` and its validation (`protocol.ts`, `room.ts`); lobby and skirmish controls (`lobby.ts`, `menu.ts`); the rule itself beside `updateWaystone()` and `decideWinner()`; new state in `hashState()`; a countdown in `hud.ts`; bots must contest waystones when a countdown runs (`ai.ts`).
+- **What:** bots that play for Concord (march on a waystone while an enemy countdown runs, guard their own while their team's does, and count the score near a time limit); a truce timer; start variants. Then what only play can settle: how long the countdown should be for each team size, whether "most" should ask for more than a bare majority on large maps, and the weights in the score.
+- **Why:** Concord and the time limit exist (see "Done"), but a bot neither defends a countdown nor breaks one, so against bots Concord goes to whoever happens to hold the stones. A truce protects the opening of a team game; start variants change how it opens.
+- **Files:** the army and defence sections of `think()` in `ai.ts`, reading `state.concord`, `concordLeft()` and `teamScores()`; a truce is one more option in `GameConfig` and `RoomConfig` and a check where attacks are ordered and targets are acquired (`commands.ts`, `units.ts`); start variants are options read by `createGame()` (`game.ts`) and `generateMap()`; the `SCORE_*` weights are in `victory.ts`.
 
 ### 5. Auto-spawn battle mode (R17), size M
 
@@ -71,11 +74,11 @@ In rough order. Each is small enough to be one pull request or a short series.
 - **Why:** long team games should not hang on one connection, and a server restart currently ends every match.
 - **Files:** the takeover must happen inside the simulation so every peer switches together: a command that only the server may issue (rejected by `validateCommand()` when it comes from a client, queued by `Room` the way `resign` is on forfeit); bot start-up mid-match in `updateAI()`; `Room.sweep()` and `Room.remove()`; autosave means writing `serializeState()` output and room state to disk and restoring it in `startServer()`.
 
-### 7. Walls and gates (R10), size M
+### 7. Walls and gates, the rest (R10), size S to M
 
-- **What:** palisade, stone wall and gate with drag placement, priced as a commitment.
-- **Why:** defence on open maps is the genre's other half. The fair-foundation rule is already in.
-- **Files:** definitions and models; placing a line of foundations (`confirmPlacement()` in `session.ts`, the `build` command); gates need blocking that depends on the team, and `rt.block` is one grid for everybody today (`state.ts`, `path.ts`, `move.ts`, `separate()`); bots must learn to attack through walls (`ai.ts`); map generation decides how easy each map is to wall.
+- **What:** bots that wall: a palisade across the open side of a town on the open map, a gate where their own villagers and army go through. A lock on a gate, so that the owner can shut allies out or leave it standing open. Wall prices and strengths from real games, and map generation that decides how much of a town each map leaves to be walled.
+- **Why:** walls and gates exist (see "Done"), but only people build them, so against bots a wall is a free advantage on defence. The prices are a first guess: in the arena ten Militia need more than three minutes for one stone segment, and nothing in the Banner Age brings one down faster.
+- **Files:** the "Buildings" section of `think()` in `ai.ts`, issuing the `wall` command along a line worked out from the map; a flag on the gate entity with a command and a button for the lock (`setBuildingTiles()` already opens a gate per team); `palisade`, `wall` and `gate` in `defs.ts`; `mapgen.ts` and `scripts/mapview.ts` for how open each start is.
 
 ### 8. Pathing and responsiveness as a tested pillar (R6), size M
 
@@ -99,7 +102,7 @@ In rough order. Each is small enough to be one pull request or a short series.
 | Faction identity (R19) | One unique unit, one ability and one team bonus per faction. | M to L | Needs per-faction availability in `defs.ts`, `commandCard()` and the bots. |
 | Thickets and ridgelines (R20) | Terrain that hides units or adds range. | M | Hiding is a display rule only (see the trust model in the architecture document). |
 | Homeward Horn and named veterans (R21) | A costly retreat order; names for top-rank veterans. | S to M | A command and an order; names in the HUD. |
-| Market | Buying and selling resources with moving prices; later, trade between allied markets. | S to M | The research supports it but warns that late gold must stay contested. |
+| Trade between markets | Carts that earn gold by travelling between allied Markets, as a late income that can be raided. | M | The Market and its prices exist (see "Done"). The research warns that late gold must stay contested, so the route has to be worth attacking. Needs a unit, an order and bots that guard the road. |
 | The Sundered Sky (R22) | A map of islands in the void joined by causeways, with its own events. The owner asked for a map set in space. | M | The `T_VOID` terrain kind and its colours already exist. Events need new simulation state. |
 | Campaign | Scripted scenarios with objectives. | L | Nothing exists: needs triggers, objectives and saved progress. The research rates co-op and one party mode above a long campaign for a group of friends. |
 | Water | Ships, fishing, water maps. | L | Water is impassable terrain today. Not in the research priorities. |
@@ -112,8 +115,11 @@ Behaviour a player or host will notice.
 - **A dropped player forfeits** after the grace period of unpaused time (`dropForfeitMs`). No bot takes the seat, and nobody can be removed during a match.
 - **Commands are delayed by the network.** A command takes effect one round trip plus up to a tick later; there is no prediction. Fine on a good connection, untested on a bad one.
 - **Fog of war is not secret.** Every client holds the full state, so a modified client, or a second tab watching as a spectator, sees everything.
-- **Conquest is the only victory condition,** so even team games can run long.
-- **Bots see the whole map.** Allied bots set out on a shared beat so their attacks arrive together, but they do not plan with each other or answer signals.
+- **Bots do not build walls or gates.** They break through a player's walls when those are in their way, but a human who walls in has a defence no bot has.
+- **A wall line is capped** at `WALL_MAX` segments per drag, and every segment is an entity: a map with a thousand segments about doubles the size of a snapshot and adds about half to the cost of a tick (figures in the architecture document).
+- **Stone walls are close to proof against soldiers.** Until rams and catapults arrive in the Citadel Age a finished stone wall holds almost anything out. Whether that is right for the open map is a playtest question.
+- **Bots do not play for Concord or for score.** They take waystones for the gold, as before: they neither guard their team's countdown nor march to break an enemy's, and they do not change their play as a time limit nears. Both endings are off by default, and a conquest-only team game can still run long.
+- **Bots see the whole map.** Allied bots agree on one enemy, set out on a shared beat and walk to an ally whose town is attacked, but they do not answer signals or requests from a human ally.
 - **Bots never change stance or patrol.** Their soldiers are always aggressive, so the defenders they leave at home can be baited.
 - **Late-game snapshots are large** (hundreds of kilobytes of JSON). Joining late, reconnecting or a desync repair may hitch on a slow machine.
 - **Repairing buildings is free.**

@@ -109,6 +109,9 @@ export function hashState(state: GameState): number {
   mix(state.seed);
   mix(state.nextId);
   mix(state.winner);
+  mix(state.wonBy);
+  mix(state.concord ? state.concord.team : -1);
+  mix(state.concord ? state.concord.since : 0);
   mix(state.ents.length);
   for (const p of state.players) {
     mixF(p.res[0]);
@@ -215,6 +218,8 @@ export function hashState(state: GameState): number {
     mix(pr.targetId);
     mixF(pr.splash);
   }
+  // Market prices.
+  if (state.market) for (let i = 0; i < state.market.length; i++) mix(state.market[i]);
   // Resources left on the map (what has been chopped or mined so far).
   const resA = state.map.resA;
   let r = 0x811c9dc5 | 0;

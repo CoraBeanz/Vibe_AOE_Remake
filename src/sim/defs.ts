@@ -73,6 +73,14 @@ export interface BuildingDef {
   invulnerable?: boolean;
   /** Max number a player may own (0 = unlimited). */
   limit?: number;
+  /**
+   * A wall segment (palisade, stone wall, gate): one tile of a barrier. It
+   * does not keep its owner in the game, and segments without `gate` are
+   * laid as a dragged line (the `wall` command).
+   */
+  wall?: boolean;
+  /** A gate: walkable for the owner's team, a wall to everyone else (blockFor() in state.ts). */
+  gate?: boolean;
 }
 
 /** A stat or player-level modifier granted by a tech or a faction. */
@@ -396,6 +404,17 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     los: 2,
     walkable: true,
   }),
+  market: B({
+    key: 'market',
+    name: 'Market',
+    desc: 'Sells food, wood and stone for gold and buys them back, at prices every trade in the match moves. Lets you send resources to allies.',
+    size: 3,
+    cost: [0, 160, 0, 0],
+    time: 35,
+    hp: 1200,
+    los: 6,
+    age: 1,
+  }),
   barracks: B({
     key: 'barracks',
     name: 'Barracks',
@@ -487,6 +506,51 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     techs: [],
     menu: 1,
     age: 2,
+  }),
+  // Walls are priced per tile: a line across an approach is a real share of
+  // an early stockpile, and stone that goes into a wall is not a tower.
+  palisade: B({
+    key: 'palisade',
+    name: 'Palisade',
+    desc: 'A fence of sharpened stakes. Drag to lay a line. Cheap and quick, and gone in moments once soldiers reach it.',
+    size: 1,
+    cost: [0, 5, 0, 0],
+    time: 7,
+    hp: 220,
+    armor: [0, 6],
+    los: 2,
+    menu: 1,
+    age: 0,
+    wall: true,
+  }),
+  wall: B({
+    key: 'wall',
+    name: 'Stone Wall',
+    desc: 'Drag to lay a line. Shrugs off arrows and blades for a long time; rams and catapults go through it.',
+    size: 1,
+    cost: [0, 0, 0, 8],
+    time: 12,
+    hp: 900,
+    armor: [6, 10],
+    los: 2,
+    menu: 1,
+    age: 1,
+    wall: true,
+  }),
+  gate: B({
+    key: 'gate',
+    name: 'Gate',
+    desc: 'Your team walks through, enemies do not. Build it in a gap, or on a finished wall segment of yours to replace it.',
+    size: 1,
+    cost: [0, 40, 0, 30],
+    time: 25,
+    hp: 1000,
+    armor: [6, 10],
+    los: 4,
+    menu: 1,
+    age: 1,
+    wall: true,
+    gate: true,
   }),
   waystone: B({
     key: 'waystone',
@@ -626,6 +690,30 @@ export const BASE_CARRY = 10;
 
 /** Veterancy: kills needed for each rank. Each rank gives +1 attack and +8% max HP. */
 export const VET_KILLS = [3, 7, 14];
+
+// Market (logic in market.ts). There is one market for the whole match: its
+// prices are the gold one lot of food, wood or stone is worth, and every
+// trade by anybody moves them.
+/** Resource units in one lot: all trading is in whole lots. */
+export const MARKET_LOT = 100;
+/** Price of a lot at the start of a match, by resource index (gold itself is not traded). */
+export const MARKET_START = [100, 100, 0, 130];
+/** Prices never leave this range. */
+export const MARKET_MIN = 20;
+export const MARKET_MAX = 300;
+/** Selling a lot lowers its price by this much; buying one raises it by as much. */
+export const MARKET_STEP = 3;
+/** A seller is paid this percentage of the price, a buyer pays this percentage: the gap is the market's cut. */
+export const MARKET_SELL_PCT = 70;
+export const MARKET_BUY_PCT = 130;
+/** Every so many seconds each price moves one point back towards its start. */
+export const MARKET_DRIFT_SECS = 15;
+/** Most lots one trade command may carry. */
+export const MARKET_MAX_LOTS = 5;
+/** Tribute to an ally: sent in steps of TRIBUTE_STEP up to TRIBUTE_MAX at a time; this percentage is lost on the way. */
+export const TRIBUTE_STEP = 100;
+export const TRIBUTE_MAX = 1000;
+export const TRIBUTE_FEE_PCT = 20;
 
 // ---------------------------------------------------------------------------
 // Stat resolution

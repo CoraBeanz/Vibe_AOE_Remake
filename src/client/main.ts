@@ -11,6 +11,7 @@
 //     spectate=1        every seat is a bot; you only watch
 //     speed=N           game speed multiplier
 //     pop=N res=0..2    population cap and starting resources
+//     concord=N limit=N Concord countdown and time limit in minutes (both off unless given)
 //   ?room=CODE          open the multiplayer lobby for that room
 
 import './base.css';
@@ -131,6 +132,11 @@ function boot(): void {
     if (pop >= 25 && pop <= 300) setup.popCap = pop;
     const res = q.get('res');
     if (res === '0' || res === '1' || res === '2') setup.startRes = Number(res);
+    // Optional ways to end the match, in minutes (the simulation clamps them: src/sim/victory.ts).
+    const concord = Number(q.get('concord'));
+    if (concord > 0) setup.concord = concord;
+    const limit = Number(q.get('limit'));
+    if (limit > 0) setup.timeLimit = limit;
     const speed = Math.max(0.25, Math.min(16, Number(q.get('speed')) || 1));
     startSkirmish(setup, spectate, level, speed);
     return;

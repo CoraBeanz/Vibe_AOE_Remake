@@ -3,9 +3,10 @@
 // bot levels), so new content shows up here without touching this file.
 
 import {
-  AGE_NAMES, AI_NAMES, FACTIONS, FACTION_KEYS, GameConfig, MAP_TYPES, MAX_PLAYERS, PLAYER_COLORS, PLAYER_COLOR_NAMES,
-  PlayerSetup, RES_NAMES, START_RES,
+  AGE_NAMES, AI_NAMES, CONCORD_CHOICES, FACTIONS, FACTION_KEYS, GameConfig, MAP_TYPES, MAX_PLAYERS, PLAYER_COLORS,
+  PLAYER_COLOR_NAMES, PlayerSetup, RES_NAMES, START_RES, TIME_LIMIT_CHOICES,
 } from '../sim';
+import { BUILDINGS, MARKET_LOT, MARKET_MAX_LOTS, TRIBUTE_FEE_PCT } from '../sim';
 import { cssColor, el } from './dom';
 import { loadJson, onSettings, Quality, QUALITY_NAMES, saveJson, settings, updateSettings } from './settings';
 import { getAudio } from './audio';
@@ -36,6 +37,10 @@ export interface SkirmishSetup {
   reveal: boolean;
   /** Empty = a new random seed every game. */
   seed: string;
+  /** Concord victory: minutes a team must hold most waystones to win; 0 = off. */
+  concord: number;
+  /** Time limit in minutes; 0 = none. */
+  timeLimit: number;
 }
 
 export type Preset = '1v1' | '2v2' | '3v3' | '4v4' | 'ffa';
@@ -97,6 +102,8 @@ export function defaultSetup(): SkirmishSetup {
     popCap: 200,
     reveal: false,
     seed: '',
+    concord: 0,
+    timeLimit: 0,
   };
 }
 
@@ -134,6 +141,8 @@ export function loadSetup(): SkirmishSetup {
   if (typeof j.popCap === 'number' && j.popCap >= 25 && j.popCap <= 300) out.popCap = j.popCap;
   if (typeof j.reveal === 'boolean') out.reveal = j.reveal;
   if (typeof j.seed === 'string' && /^\d{0,10}$/.test(j.seed)) out.seed = j.seed;
+  if (typeof j.concord === 'number' && CONCORD_CHOICES.indexOf(j.concord) >= 0) out.concord = j.concord;
+  if (typeof j.timeLimit === 'number' && TIME_LIMIT_CHOICES.indexOf(j.timeLimit) >= 0) out.timeLimit = j.timeLimit;
   return out;
 }
 
@@ -176,6 +185,8 @@ export function buildSkirmish(setup: SkirmishSetup, spectate = false, spectateLe
     startRes: setup.startRes,
     popCap: setup.popCap,
     reveal: setup.reveal,
+    concord: setup.concord,
+    timeLimit: setup.timeLimit,
   };
   return { config, localPlayer: spectate ? -1 : 0, seed };
 }
@@ -416,6 +427,13 @@ export function showSkirmishSetup(root: HTMLElement, actions: SkirmishActions): 
       setup.seed = seed.value;
     });
     rules.appendChild(field('Map seed', seed));
+    // Two optional ways for a match to end besides conquest (src/sim/victory.ts). Both are off unless chosen.
+    const concord = field('Concord victory', select('', CONCORD_CHOICES.map((m) => [String(m), m === 0 ? 'Off' : `${m} minutes`] as [string, string]), String(setup.concord), (v) => { setup.concord = Number(v); }));
+    concord.appendChild(el('span', 'res-hint', 'A team that holds most Waystones for this long wins.'));
+    rules.appendChild(concord);
+    const limit = field('Time limit', select('', TIME_LIMIT_CHOICES.map((m) => [String(m), m === 0 ? 'None' : `${m} minutes`] as [string, string]), String(setup.timeLimit), (v) => { setup.timeLimit = Number(v); }));
+    limit.appendChild(el('span', 'res-hint', 'When the time is up, the team with the best score wins.'));
+    rules.appendChild(limit);
     const rev = el('input');
     rev.type = 'checkbox';
     rev.checked = setup.reveal;
@@ -518,6 +536,9 @@ const HOTKEYS: [string, string][] = [
   ['S', 'Stop'],
   ['D, then left click', 'Patrol: to and fro between here and there, fighting what comes near, until the next order'],
   ['Z / X / C', 'Stance of the selected soldiers: aggressive (chase what they see) / defensive (a short way, then back to their post) / hold position (never leave the spot)'],
+  ['Palisade or Stone Wall chosen, then drag', 'Lay a line of segments from where you press to where you let go; the pointer shows how many and what they cost (Shift keeps the piece in hand, right click cancels)'],
+  ['Gate chosen, then click', 'Place a gate in a gap, or on a finished wall segment of yours to replace it'],
+  ['Q W E / A S D / Z, at a Market', 'Sell food, wood or stone for gold / buy them with gold (Shift: five lots) / open the tribute panel'],
   ['Ctrl+1…9', 'Save the selection as a group (Shift+1…9 adds to it)'],
   ['1…9', 'Recall a group (press twice to jump to it)'],
   ['.', 'Next idle villager (Shift+. selects all idle villagers)'],
@@ -595,8 +616,26 @@ export function howToContent(): HTMLElement {
   );
   section(
     basics,
+    'Walls and gates',
+    `Villagers can close ground off. On the military tab of the build menu, choose the ${BUILDINGS.palisade.name} (${AGE_NAMES[BUILDINGS.palisade.age]}) or the ${BUILDINGS.wall.name} (${AGE_NAMES[BUILDINGS.wall.age]}) and drag: a segment goes on every free tile from where you press to where you let go, and the pointer shows how many and what they cost. Trees, water and buildings on the line become part of the barrier. A ${BUILDINGS.palisade.name.toLowerCase()} is cheap and falls quickly; a ${BUILDINGS.wall.name.toLowerCase()} shrugs off blades and arrows and wants rams or catapults.`,
+    `A ${BUILDINGS.gate.name} lets your team through and nobody else. Place it in a gap, or on a finished segment of yours to replace it. Soldiers leave walls alone until one is in their way: order an attack-move into a walled town and they break in by themselves. Walls and gates do not keep you in the game once your other buildings are gone.`,
+  );
+  section(
+    basics,
     'Waystones',
     'Ancient standing stones dot the map. Keep units beside one, with no enemy near, and it becomes yours: it trickles gold and reveals the land around it. Enemies can take it back the same way.',
+  );
+  section(
+    basics,
+    'Other ways to win',
+    'A match can be set up with two more endings; both are off unless chosen in the match settings. Concord victory: a team that holds more than half of the Waystones starts a countdown that everyone sees, and wins when it runs out. Break that hold even for a moment and the countdown is off; it starts from the top if they get it back. The answer is to take a Waystone from them.',
+    'Time limit: when the time is up, the team with the best score wins, and equal scores are a draw. Score counts what you destroyed, built, trained, gathered and researched, your age, your people and buildings, and the Waystones you hold. The last ten minutes are counted down beside the game clock.',
+  );
+  section(
+    basics,
+    'Market and tribute',
+    `From the ${AGE_NAMES[BUILDINGS.market.age]} villagers can build a Market. Select it to sell food, wood or stone for gold (Q, W, E) or to buy them with gold (A, S, D), ${MARKET_LOT} at a time; hold Shift to trade ${MARKET_MAX_LOTS} lots. The whole match shares one set of prices: every sale lowers a price, every purchase raises it, and the market keeps a cut both ways, so it is a way out of a shortage, not an income.`,
+    `With a Market you can also send resources to an ally: press Z at the Market and click the amount under their name. ${TRIBUTE_FEE_PCT}% is lost on the road.`,
   );
 
   const controls = page('Controls');

@@ -176,6 +176,7 @@
 .lobby-check input { width: 16px; height: 16px; accent-color: var(--gold); }
 .lobby-check input:disabled { opacity: 0.55; }
 .lobby-mapdesc { margin: 10px 0 0; line-height: 1.45; min-height: 38px; }
+.lobby-endings { margin: 6px 0 0; line-height: 1.45; }
 .lobby-note { margin: 6px 0 0; font-size: 12px; }
 
 .lobby-chat { flex: 1; min-height: 150px; display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; }

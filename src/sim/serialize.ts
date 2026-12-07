@@ -3,6 +3,7 @@
 // step, and can double as a save game. The runtime (state.rt) is never
 // serialised: it is rebuilt by initRuntime().
 
+import { marketStart } from './market';
 import { GameState, initRuntime } from './state';
 
 function b64encode(bytes: Uint8Array): string {
@@ -62,6 +63,13 @@ export function deserializeState(json: string): GameState {
     rt: null as any,
   };
   state.events = [];
+  // A snapshot from before Concord and Sundown existed: both rules off, nothing counted down.
+  if (typeof state.wonBy !== 'number') state.wonBy = 0;
+  if (state.concord === null || typeof state.concord !== 'object') state.concord = { team: -1, since: 0 };
+  if (typeof state.config.concord !== 'number') state.config.concord = 0;
+  if (typeof state.config.timeLimit !== 'number') state.config.timeLimit = 0;
+  // A snapshot from before the market existed: prices start where a new match starts them.
+  if (!Array.isArray(state.market) || state.market.length !== marketStart().length) state.market = marketStart();
   initRuntime(state);
   return state;
 }

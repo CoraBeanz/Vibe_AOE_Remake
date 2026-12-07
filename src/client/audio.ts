@@ -45,6 +45,7 @@ const VOICES: Record<string, Voice> = {
   place: (c, o, t) => { noise(c, o, t, 0.12, 0.5, 'lowpass', 500); tone(c, o, t, 120, 0.1, 'sine', 0.4, -40); return 0.12; },
   done: (c, o, t) => { tone(c, o, t, 660, 0.12, 'sine', 0.22); tone(c, o, t + 0.09, 880, 0.18, 'sine', 0.22); return 0.27; },
   pop: (c, o, t) => { tone(c, o, t, 380, 0.07, 'sine', 0.25, 200); return 0.07; },
+  coin: (c, o, t) => { tone(c, o, t, 1319, 0.05, 'sine', 0.16); tone(c, o, t + 0.05, 1760, 0.13, 'sine', 0.16); return 0.18; },
   signal: (c, o, t) => { tone(c, o, t, 880, 0.09, 'sine', 0.22); tone(c, o, t + 0.11, 1175, 0.09, 'sine', 0.22); tone(c, o, t + 0.22, 880, 0.14, 'sine', 0.2); return 0.36; },
   bow: (c, o, t) => { noise(c, o, t, 0.09, 0.3, 'bandpass', 2400); tone(c, o, t, 300, 0.06, 'triangle', 0.12, -150); return 0.09; },
   clang: (c, o, t) => { tone(c, o, t, 1500 + Math.random() * 600, 0.09, 'square', 0.07); noise(c, o, t, 0.05, 0.2, 'highpass', 3000); return 0.09; },
@@ -54,6 +55,14 @@ const VOICES: Record<string, Voice> = {
   death: (c, o, t) => { tone(c, o, t, 260, 0.2, 'sawtooth', 0.09, -140); return 0.2; },
   alarm: (c, o, t) => { tone(c, o, t, 740, 0.14, 'square', 0.12); tone(c, o, t + 0.18, 740, 0.14, 'square', 0.12); tone(c, o, t + 0.36, 587, 0.22, 'square', 0.12); return 0.6; },
   fanfare: (c, o, t) => { [523, 659, 784, 1047].forEach((f, i) => tone(c, o, t + i * 0.11, f, 0.3, 'triangle', 0.2)); return 0.7; },
+  // A short horn call, low then a fourth up: a Concord countdown or the last minutes of a timed match.
+  horn: (c, o, t) => {
+    tone(c, o, t, 196, 0.5, 'sawtooth', 0.11, 5);
+    tone(c, o, t, 98, 0.5, 'triangle', 0.24);
+    tone(c, o, t + 0.36, 262, 0.75, 'sawtooth', 0.11, 6);
+    tone(c, o, t + 0.36, 131, 0.75, 'triangle', 0.24);
+    return 1.15;
+  },
 };
 
 export class Audio {

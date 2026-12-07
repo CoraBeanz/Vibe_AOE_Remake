@@ -119,6 +119,48 @@ function symbol(bg: string, draw: (ctx: CanvasRenderingContext2D) => void): Icon
   return { url: c.toDataURL('image/png'), badge: '' };
 }
 
+/** A gold coin, for the market symbols. */
+function coin(c: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+  c.fillStyle = '#9a7412';
+  c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#e9b62f';
+  c.beginPath(); c.arc(x, y, r - 2.5, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#ffd95e';
+  c.beginPath(); c.arc(x, y, r - 6.5, 0, Math.PI * 2); c.fill();
+}
+
+/** The traded resources as drawn on the market symbols, by their RES_NAMES name; each is about 30 across, centred on x, y. */
+const EMBLEMS: Record<string, (c: CanvasRenderingContext2D, x: number, y: number) => void> = {
+  // A red fruit with a leaf.
+  Food: (c, x, y) => {
+    c.fillStyle = '#e0564a';
+    c.beginPath(); c.arc(x, y + 3, 14, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = '#6b4a2a'; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(x, y - 9); c.lineTo(x + 3, y - 16); c.stroke();
+    c.fillStyle = '#6fbf4f';
+    c.beginPath(); c.ellipse(x + 10, y - 13, 7, 3.5, -0.5, 0, Math.PI * 2); c.fill();
+  },
+  // A log, cut end towards the viewer.
+  Wood: (c, x, y) => {
+    c.fillStyle = '#9b6a3c';
+    c.beginPath(); c.ellipse(x - 13, y, 6, 9, 0, 0, Math.PI * 2); c.fill();
+    c.fillRect(x - 13, y - 9, 24, 18);
+    c.fillStyle = '#d9aa6e';
+    c.beginPath(); c.ellipse(x + 11, y, 6, 9, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#9b6a3c';
+    c.beginPath(); c.ellipse(x + 11, y, 2.5, 4, 0, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = '#6e4826'; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(x - 10, y - 3); c.lineTo(x + 2, y - 3); c.moveTo(x - 8, y + 4); c.lineTo(x, y + 4); c.stroke();
+  },
+  // A cut block of stone.
+  Stone: (c, x, y) => {
+    c.fillStyle = '#aab0ba';
+    c.beginPath(); c.moveTo(x - 16, y + 12); c.lineTo(x - 12, y - 7); c.lineTo(x - 1, y - 14); c.lineTo(x + 13, y - 6); c.lineTo(x + 16, y + 12); c.closePath(); c.fill();
+    c.fillStyle = '#7f8792';
+    c.beginPath(); c.moveTo(x - 1, y - 14); c.lineTo(x + 13, y - 6); c.lineTo(x + 16, y + 12); c.lineTo(x + 3, y + 12); c.closePath(); c.fill();
+  },
+};
+
 function drawSymbols(): void {
   // Build (economy): a cottage.
   cache.set('buildEco', symbol('#3d6b3a', (c) => {
@@ -202,6 +244,33 @@ function drawSymbols(): void {
     c.beginPath(); c.moveTo(30, 64); c.lineTo(16, 64); c.lineTo(16, 50); c.stroke();
     c.fillStyle = '#d7a64a';
     c.beginPath(); c.arc(40, 40, 10, 0, Math.PI * 2); c.fill();
+  }));
+  // Market: the resource above, gold below, and an arrow for which way the trade goes.
+  for (const res in EMBLEMS) {
+    for (const buy of [false, true]) {
+      cache.set(`${buy ? 'buy' : 'sell'}${res}`, symbol(buy ? '#2f5d7a' : '#6b5a26', (c) => {
+        EMBLEMS[res](c, 50, 27);
+        coin(c, 22, 58, 12);
+        // The arrowhead sits between the two and points at what you receive.
+        const d = buy ? -1 : 1;
+        c.fillStyle = '#f1f4f8';
+        c.beginPath();
+        c.moveTo(36 - 9 * d, 44 + 9 * d); c.lineTo(36 + 9 * d, 44 + 1 * d); c.lineTo(36 - 1 * d, 44 - 9 * d);
+        c.closePath(); c.fill();
+      }));
+    }
+  }
+  // Tribute: a chest and an arrow away from it.
+  cache.set('tribute', symbol('#5a3f7a', (c) => {
+    c.fillStyle = '#8a5a30';
+    c.fillRect(14, 40, 38, 24);
+    c.fillStyle = '#a8703c';
+    c.beginPath(); c.moveTo(14, 40); c.quadraticCurveTo(33, 22, 52, 40); c.closePath(); c.fill();
+    c.fillStyle = '#e9b62f';
+    c.fillRect(14, 38, 38, 5); c.fillRect(29, 38, 8, 14);
+    c.strokeStyle = '#f1f4f8'; c.lineWidth = 6;
+    c.beginPath(); c.moveTo(50, 30); c.lineTo(66, 14); c.stroke();
+    c.beginPath(); c.moveTo(54, 13); c.lineTo(67, 13); c.lineTo(67, 26); c.stroke();
   }));
   // Back: a return arrow.
   cache.set('back', symbol('#3b4050', (c) => {

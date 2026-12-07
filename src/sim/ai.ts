@@ -6,6 +6,7 @@
 // the same Commands a human would, through applyCommand().
 
 import { FOOD, GOLD, K_BUILDING, K_UNIT, RT_TO_RES, STONE, WOOD } from './constants';
+import { botMarket, marketDue } from './ai_market';
 import { applyCommand } from './commands';
 import { findTarget } from './combat';
 import { BUILDINGS, techCost, TECHS, UNITS } from './defs';
@@ -707,6 +708,7 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
       if (has('barracks') === 0) { if (vils.length >= lv.barracksAt) next = 'barracks'; }
       else if (p.age >= 1) {
         if (has(first) === 0) next = first;
+        else if (marketDue(p.age, has('market'), over)) next = 'market';
         else if (has('hall') < lv.halls[Math.min(3, p.age)] && vils.length >= 22) next = 'hall';
         else if (lv.upgrades && has('forge') === 0 && army.length >= 4) next = 'forge';
         else if (has(second) === 0 && (army.length >= 6 || p.res[GOLD] - hold[GOLD] > 300)) next = second;
@@ -733,6 +735,9 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
       else if (has('tower') < p.age * lv.towers && p.res[STONE] >= 150 && spare(costOf('tower'))) tryBuild('tower', homeX, homeY, 5, 12, 1);
     }
   }
+
+  // ---- Market: sell a pile for gold, buy what has run out, help an ally in need (ai_market.ts).
+  if (thrift) botMarket(state, p, bl.market, hold);
 
   // ---- Research.
   const planned = Math.min(lv.armyMax, lv.armyFirst + ai.wave * lv.armyGrow + 6);

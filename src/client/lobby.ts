@@ -10,7 +10,9 @@
 // leads to the same room.
 
 import './lobby.css';
-import { AI_NAMES, FACTIONS, FACTION_KEYS, MAP_TYPES, PLAYER_COLOR_NAMES, PLAYER_COLORS } from '../sim';
+import {
+  AI_NAMES, CONCORD_CHOICES, FACTIONS, FACTION_KEYS, MAP_TYPES, PLAYER_COLOR_NAMES, PLAYER_COLORS, TIME_LIMIT_CHOICES,
+} from '../sim';
 import type { Driver } from '../net/driver';
 import { NetClient, rememberedRoom } from '../net/netdriver';
 import {
@@ -132,6 +134,15 @@ function setText(e: HTMLElement, text: string): void {
 function show(e: HTMLElement, on: boolean): void {
   const want = on ? '' : 'none';
   if (e.style.display !== want) e.style.display = want;
+}
+
+/** One line on how this match can end besides conquest, for the settings panel. */
+function endingsText(concord: number, limit: number): string {
+  const parts: string[] = [];
+  if (concord > 0) parts.push(`A team that holds most Waystones for ${concord} minutes in a row wins.`);
+  if (limit > 0) parts.push(`After ${limit} minutes the team with the best score wins.`);
+  if (parts.length > 0) return parts.join(' ');
+  return 'Won by conquest only. Concord lets a team win by holding most Waystones; a time limit ends the match on score.';
 }
 
 function cssColor(slot: number): string {
@@ -458,6 +469,9 @@ class RoomView implements View {
   private readonly mapSize: HTMLSelectElement;
   private readonly startRes: HTMLSelectElement;
   private readonly popCap: HTMLSelectElement;
+  private readonly concord: HTMLSelectElement;
+  private readonly timeLimit: HTMLSelectElement;
+  private readonly endings: HTMLElement;
   private readonly reveal: HTMLInputElement;
   private readonly seed: HTMLInputElement;
   private readonly settingsNote: HTMLElement;
@@ -613,6 +627,14 @@ class RoomView implements View {
       POP_CAPS.map((n) => [String(n), String(n)] as [string, string]),
       (v) => send({ t: 'cfg', k: 'popCap', v: Number(v) }),
     );
+    this.concord = select(
+      CONCORD_CHOICES.map((n) => [String(n), n === 0 ? 'Off' : `${n} minutes`] as [string, string]),
+      (v) => send({ t: 'cfg', k: 'concord', v: Number(v) }),
+    );
+    this.timeLimit = select(
+      TIME_LIMIT_CHOICES.map((n) => [String(n), n === 0 ? 'None' : `${n} minutes`] as [string, string]),
+      (v) => send({ t: 'cfg', k: 'timeLimit', v: Number(v) }),
+    );
     this.seed = h('input');
     this.seed.type = 'text';
     this.seed.inputMode = 'numeric';
@@ -640,10 +662,13 @@ class RoomView implements View {
       field('Population limit', this.popCap),
       field('Map seed', this.seed),
       revealField,
+      field('Concord victory', this.concord),
+      field('Time limit', this.timeLimit),
     );
     this.mapDesc = h('p', 'muted lobby-mapdesc');
+    this.endings = h('p', 'muted lobby-endings');
     this.settingsNote = h('p', 'muted lobby-note', 'Only the host can change these.');
-    settings.append(grid, this.mapDesc, this.settingsNote);
+    settings.append(grid, this.mapDesc, this.endings, this.settingsNote);
     right.append(settings);
 
     const chat = h('div', 'panel lobby-chat');
@@ -736,10 +761,15 @@ class RoomView implements View {
     setValue(this.mapSize, String(cfg.mapSize));
     setValue(this.startRes, String(cfg.startRes));
     setValue(this.popCap, String(cfg.popCap));
+    setValue(this.concord, String(cfg.concord));
+    setValue(this.timeLimit, String(cfg.timeLimit));
+    setText(this.endings, endingsText(cfg.concord, cfg.timeLimit));
     setValue(this.seed, cfg.seed ? String(cfg.seed) : '');
     if (this.reveal.checked !== cfg.reveal) this.reveal.checked = cfg.reveal;
     const canEdit = host && lobby && online;
-    for (const e of [this.map, this.mapSize, this.startRes, this.popCap, this.seed, this.reveal]) e.disabled = !canEdit;
+    for (const e of [this.map, this.mapSize, this.startRes, this.popCap, this.seed, this.reveal, this.concord, this.timeLimit]) {
+      e.disabled = !canEdit;
+    }
     setText(
       this.mapDesc,
       cfg.map === RANDOM

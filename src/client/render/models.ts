@@ -619,6 +619,43 @@ function makeBuildings(): Record<string, BuildingModel> {
     b.box(0.25, 0.2, 0.2, 0.75, 0.1, 0.85, C.woodDark);
     done('forge', b, t, 2.2, [0.85, 2.16, -0.8]);
   }
+  // Market (3x3): an open trading hall on a paved yard, with two stalls under striped awnings out front.
+  {
+    const b = new GeoBuilder();
+    const t = new GeoBuilder(1);
+    b.box(2.7, 0.1, 2.7, 0, 0.05, 0, C.stoneDark);
+    b.box(2.3, 0.04, 2.3, 0, 0.11, 0, C.stone);
+    // The hall: a roof on posts, open on every side.
+    for (const sx of [-1, 1]) for (const z of [-1.05, 0.05]) b.box(0.13, 1.25, 0.13, sx * 1.05, 0.72, z, C.woodDark);
+    for (const z of [-1.05, 0.05]) b.box(2.25, 0.1, 0.1, 0, 1.33, z, C.woodDark);
+    for (const sx of [-1, 1]) b.box(0.1, 0.1, 1.2, sx * 1.05, 1.33, -0.5, C.woodDark);
+    t.roof(1.55, 0.6, 2.55, 0, 1.38, -0.5, TEAM, Math.PI / 2);
+    flag(t, b, 0, 1.95, -0.5, 0.6);
+    // Goods under the roof: a trading table, barrels, crates and sacks.
+    b.box(1.0, 0.07, 0.5, 0, 0.52, -0.45, C.woodLight);
+    for (const sx of [-1, 1]) b.box(0.07, 0.4, 0.4, sx * 0.4, 0.32, -0.45, C.wood);
+    b.box(0.16, 0.1, 0.16, 0.2, 0.6, -0.45, C.gold);
+    for (const z of [-0.85, -0.5]) b.cyl(0.16, 0.16, 0.38, -0.8, 0.31, z, C.wood, 8);
+    b.box(0.42, 0.32, 0.42, 0.75, 0.28, -0.8, C.woodLight);
+    b.box(0.3, 0.26, 0.3, 0.72, 0.57, -0.82, C.wood);
+    b.ball(0.17, 0.72, 0.24, -0.35, C.cloth, 0, 0.8);
+    // Two stalls: a counter with wares, and an awning that slopes to the front in team colour and plain cloth.
+    for (const sx of [-1, 1]) {
+      const x = sx * 0.72;
+      b.box(0.95, 0.38, 0.38, x, 0.31, 0.82, C.wood);
+      for (const px of [-0.5, 0.5]) {
+        b.box(0.06, 1.0, 0.06, x + px, 0.62, 0.52, C.woodDark);
+        b.box(0.06, 0.72, 0.06, x + px, 0.48, 1.18, C.woodDark);
+      }
+      for (let i = 0; i < 4; i++) {
+        (i % 2 ? b : t).box(0.27, 0.035, 0.74, x - 0.405 + i * 0.27, 0.98, 0.85, i % 2 ? C.cloth : TEAM, 0, 0.4);
+      }
+    }
+    for (const [dx, color] of [[-0.25, C.berry], [0, 0xe0a030], [0.25, C.crop]] as const) b.ball(0.085, -0.72 + dx, 0.56, 0.82, color);
+    b.box(0.26, 0.1, 0.24, 0.55, 0.55, 0.82, C.cloth);
+    b.box(0.22, 0.14, 0.22, 0.9, 0.57, 0.82, C.leather);
+    done('market', b, t, 2.0);
+  }
   // Watchtower (1x1)
   {
     const b = new GeoBuilder();
@@ -642,6 +679,50 @@ function makeBuildings(): Record<string, BuildingModel> {
     b.box(0.8, 0.1, 1.0, -0.5, 0.25, 0.75, C.woodLight);
     for (const sx of [-1, 1]) b.cyl(0.18, 0.18, 0.08, -0.5 + sx * 0.45, 0.18, 0.75, C.wood, 8, 0, Math.PI / 2);
     done('siegeyard', b, t, 2.0);
+  }
+  // Walls fill their tile from edge to edge, so that a line of them is one barrier whichever way it runs.
+  // Palisade (1x1): three rows of sharpened stakes, bound with a band in the owner's colour.
+  {
+    const b = new GeoBuilder();
+    const t = new GeoBuilder(1);
+    const tones = [C.wood, C.woodLight, C.woodDark];
+    for (let i = 0; i < 9; i++) {
+      const x = ((i % 3) - 1) * 0.33;
+      const z = (Math.floor(i / 3) - 1) * 0.33;
+      const hgt = 0.8 + ((i * 5) % 4) * 0.06;
+      const col = tones[(i * 2 + Math.floor(i / 3)) % 3];
+      b.cyl(0.165, 0.165, hgt, x, hgt / 2, z, col, 5, 0, 0, true);
+      b.cone(0.165, 0.26, x, hgt + 0.13, z, shade(col, 1.1), 5, 0, true);
+    }
+    t.box(1.0, 0.07, 1.0, 0, 0.56, 0, TEAM);
+    done('palisade', b, t, 1.3);
+  }
+  // Stone wall (1x1): a block with a merlon on each corner; a course in the owner's colour runs under them.
+  {
+    const b = new GeoBuilder();
+    const t = new GeoBuilder(1);
+    b.box(1.0, 0.95, 1.0, 0, 0.475, 0, C.stoneLight);
+    b.box(1.0, 0.16, 1.0, 0, 0.08, 0, C.stoneDark);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(0.3, 0.24, 0.3, sx * 0.35, 1.07, sz * 0.35, C.stone);
+    t.box(1.02, 0.08, 1.02, 0, 0.8, 0, TEAM);
+    done('wall', b, t, 1.5);
+  }
+  // Gate (1x1): four piers under a heavy lintel, doors between them on every side, the owner's cloth above each.
+  {
+    const b = new GeoBuilder();
+    const t = new GeoBuilder(1);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(0.3, 1.55, 0.3, sx * 0.35, 0.775, sz * 0.35, C.stoneLight);
+    b.box(1.0, 0.34, 1.0, 0, 1.72, 0, C.stone);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(0.26, 0.2, 0.26, sx * 0.37, 1.99, sz * 0.37, C.stoneDark);
+    b.box(0.82, 1.4, 0.82, 0, 0.7, 0, C.woodDark);
+    b.box(0.84, 0.07, 0.84, 0, 0.45, 0, C.metalDark);
+    b.box(0.84, 0.07, 0.84, 0, 1.05, 0, C.metalDark);
+    for (const sg of [-1, 1]) {
+      t.box(0.34, 0.3, 0.03, 0, 1.72, sg * 0.51, TEAM);
+      t.box(0.03, 0.3, 0.34, sg * 0.51, 1.72, 0, TEAM);
+    }
+    flag(t, b, 0, 1.89, 0, 0.75);
+    done('gate', b, t, 2.7);
   }
   // Waystone (2x2): ring of standing stones around a floating crystal.
   {
