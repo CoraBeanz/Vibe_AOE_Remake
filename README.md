@@ -47,6 +47,7 @@ Up to eight players per room, with bots filling empty seats. A dropped player ca
 | Delete | Destroy the selected unit or building |
 | Esc, F10, P or Pause | Cancel, deselect or menu / menu / pause |
 | Enter, Shift+Enter | Chat with everyone / with allies (multiplayer) |
+| Alt+click, or N | Signal the spot under the pointer to your allies (multiplayer) |
 
 The full guide is in the game under **How to play**.
 
@@ -56,7 +57,7 @@ The full guide is in the game under **How to play**.
 - **Four ages:** Hearth, Banner, Citadel and Crown, each unlocking buildings, units and upgrades.
 - **Combat with micro:** every attack has a wind-up and a reload, arrows and stones are real projectiles that can be dodged, and units earn ranks for kills. Spears beat cavalry, cavalry beats archers, archers beat slow infantry, siege beats buildings.
 - **Four factions** on one shared, readable unit roster: Valemark, Thornwood Clans, Solari League and Stormriders.
-- **Maps:** Highgrass Steppe (open grassland) and Gloamwood (dense forest with trails and chokepoints).
+- **Maps:** Highgrass Steppe (open grassland), Gloamwood (dense forest with trails and chokepoints) and Marchwood (wooded homes round an open heartland). Teammates start side by side and every player gets the same starting resources.
 - **Waystones:** standing stones that give gold and vision to whoever holds them.
 - **Bots** at four levels (Easy, Medium, Hard, Brutal). They act only through the same commands a player has.
 - **Multiplayer:** rooms, teams, chat, pause, reconnect, spectators.
@@ -113,4 +114,4 @@ The full set of rules, with reasons, is in [CLAUDE.md](CLAUDE.md#hard-rules) and
 
 ## What is next
 
-Team-aware start positions and a third map that mixes open ground and forest, and a balance pass from test play. Then new mechanics from [docs/DESIGN_RESEARCH.md](docs/DESIGN_RESEARCH.md): stances and patrol, walls and gates, a market and tribute, an auto-spawn battle mode, campaigns and a map set in space. [docs/ROADMAP.md](docs/ROADMAP.md) has the full list with sizes and the files each item touches.
+New mechanics from [docs/DESIGN_RESEARCH.md](docs/DESIGN_RESEARCH.md): stances and patrol, walls and gates, a market and tribute, an auto-spawn battle mode, campaigns and a map set in space. [docs/ROADMAP.md](docs/ROADMAP.md) has the full list with sizes and the files each item touches.

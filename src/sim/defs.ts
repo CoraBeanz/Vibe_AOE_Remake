@@ -609,9 +609,9 @@ export const FACTIONS: Record<string, FactionDef> = {
     name: 'Stormriders',
     motto: 'Outrun the thunder.',
     desc: 'Horse lords of the open steppe who strike before you are ready.',
-    perks: ['Cavalry +10% speed', 'Outriders cost 25% less', 'Stables build 40% faster'],
+    perks: ['Cavalry +5% speed', 'Outriders cost 25% less', 'Stables build 40% faster'],
     effects: [
-      { cls: ['cavalry'], stat: 'speed', mul: 1.1 },
+      { cls: ['cavalry'], stat: 'speed', mul: 1.05 },
       { unit: ['scout'], stat: 'cost', mul: 0.75 },
       { unit: ['stable'], stat: 'time', mul: 0.6 },
     ],
