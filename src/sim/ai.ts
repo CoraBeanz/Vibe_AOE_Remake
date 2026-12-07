@@ -72,7 +72,8 @@ export interface Level {
    * CONCEDE_TICKS without a break (never before CONCEDE_AFTER, and never
    * while a human ally is still playing). Without this a beaten bot with
    * towers, villagers and no gold left on either side cannot be finished
-   * off: arrows and javelins do not bring buildings down.
+   * off: arrows and javelins do not bring buildings down. In Keepfall the
+   * measure is keeps (KF_LOST in ai_keepfall.ts).
    */
   concede: boolean;
   /** Foundations it keeps in progress at once. */

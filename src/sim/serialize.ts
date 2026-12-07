@@ -72,6 +72,8 @@ export function deserializeState(json: string): GameState {
   if (typeof state.config.mode !== 'string') state.config.mode = 'standard';
   // A snapshot from before the market existed: prices start where a new match starts them.
   if (!Array.isArray(state.market) || state.market.length !== marketStart().length) state.market = marketStart();
+  // A snapshot from before Keepfall's ages followed the first player there: nobody is on record as first.
+  if (!Array.isArray(state.kfAges) || state.kfAges.length !== 3) state.kfAges = [0, 0, 0];
   // A snapshot from before regents existed: nobody's seat is held by one.
   for (const p of state.players) if (typeof p.regent !== 'boolean') p.regent = false;
   initRuntime(state);

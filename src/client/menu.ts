@@ -6,7 +6,7 @@ import {
   AGE_NAMES, AI_NAMES, CONCORD_CHOICES, FACTIONS, FACTION_KEYS, GameConfig, MAP_TYPES, MAX_PLAYERS, PLAYER_COLORS,
   PLAYER_COLOR_NAMES, PlayerSetup, RES_NAMES, START_RES, TIME_LIMIT_CHOICES,
 } from '../sim';
-import { BUILDINGS, MARKET_LOT, MARKET_MAX_LOTS, MODE_KEYS, MODES, TRIBUTE_FEE_PCT, UNITS } from '../sim';
+import { BUILDINGS, KEEPFALL_FOLLOW, MARKET_LOT, MARKET_MAX_LOTS, MODE_KEYS, MODES, TRIBUTE_FEE_PCT, UNITS } from '../sim';
 import { cssColor, el } from './dom';
 import { loadJson, onSettings, Quality, QUALITY_NAMES, saveJson, settings, updateSettings } from './settings';
 import { getAudio } from './audio';
@@ -674,12 +674,13 @@ export function howToContent(): HTMLElement {
     kf,
     'Keeps muster by themselves',
     `Nobody gathers and nobody trains. You start with one ${BUILDINGS.keep.name} and an outrider. The keep turns out soldiers for nothing, one after another, for as long as it stands: select it and choose which kind on its command card. A costly soldier takes longer to arrive than a cheap one, so the counters of the standard game hold here too. Changing the kind loses the work on the soldier in hand.`,
-    'Each keep houses a fixed number of soldiers. When your army fills them the keep waits until someone falls, so sitting at home does not make you stronger.',
+    `Each keep houses a fixed number of soldiers. When your army fills them the keep waits until someone falls, so sitting at home does not make you stronger. A ${UNITS.ram.name.toLowerCase()} needs room too: if a keep holds one back, disband a soldier or two (select one and press Delete).`,
   );
   section(
     kf,
     'Kills bring the ages',
-    `Every enemy soldier you kill counts toward the next age; the top bar shows how many you have and how many you need. Whoever is still behind when the clock reaches the time shown there advances anyway. With an age come all its soldiers and upgrades at once, and from the ${AGE_NAMES[UNITS.ram.age]} the ${UNITS.ram.name.toLowerCase()}.`,
+    `Every enemy soldier you kill counts toward the next age; the top bar shows how many you have and how many you need. With an age come all its soldiers and upgrades at once, and from the ${AGE_NAMES[UNITS.ram.age]} the ${UNITS.ram.name.toLowerCase()}.`,
+    `Being first is worth a head start, not the match: ${KEEPFALL_FOLLOW} seconds after the first player reaches an age, everyone has it, and the clock brings each age to all at a fixed minute whatever the kills. The top bar shows the time it comes to you, and an alert names whoever got there first.`,
   );
   section(
     kf,

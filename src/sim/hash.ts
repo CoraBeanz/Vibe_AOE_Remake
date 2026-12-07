@@ -113,6 +113,8 @@ export function hashState(state: GameState): number {
   mix(state.wonBy);
   mix(state.concord ? state.concord.team : -1);
   mix(state.concord ? state.concord.since : 0);
+  // Keepfall: when each age was first reached. Mixed in that mode only, where alone it is kept.
+  if (state.config.mode === 'keepfall' && state.kfAges) for (let i = 0; i < state.kfAges.length; i++) mix(state.kfAges[i]);
   mix(state.ents.length);
   for (const p of state.players) {
     mixF(p.res[0]);

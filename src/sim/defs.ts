@@ -724,7 +724,9 @@ export const VET_KILLS = [3, 7, 14];
 /** Resource value a keep musters per second: a soldier takes its whole price divided by this, so equal value arrives at equal speed. */
 export const KEEPFALL_PACE = 14;
 /** Kills that take a player to the Banner, the Citadel and the Crown Age ... */
-export const KEEPFALL_AGE_KILLS = [25, 80, 180];
+export const KEEPFALL_AGE_KILLS = [20, 60, 130];
+/** ... the seconds after the first player of the match gets there at which everybody else follows ... */
+export const KEEPFALL_FOLLOW = 90;
 /** ... and the minute of the match at which everybody still behind is taken there anyway. */
 export const KEEPFALL_AGE_MINUTES = [5, 10, 15];
 /** Each waystone a player holds speeds the muster of all their keeps by this percentage. */

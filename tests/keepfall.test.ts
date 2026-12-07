@@ -1,13 +1,14 @@
 // Keepfall, the mode without an economy (src/sim/keepfall.ts): keeps that
-// muster soldiers by themselves, ages from kills or the clock, spoils for a
-// razed keep and a keep raised with them. These are the core rules; a match
+// muster soldiers by themselves, ages from kills, in the steps of the first
+// player there or by the clock, spoils for a razed keep and a keep raised
+// with them. These are the core rules; a match
 // of idle human players is enough to see all of them.
 
 import { describe, expect, it } from 'vitest';
 import {
   applyCommand, BUILDINGS, canPlace, Command, createGame, defaultConfig, deserializeState, Entity, GameState, hashState, isKeepfall,
-  K_BUILDING, K_UNIT, KEEPFALL_AGE_KILLS, KEEPFALL_AGE_MINUTES, KEEPFALL_FIRST, KEEPFALL_SPOILS, KEEPFALL_WAYSTONE_PCT,
-  keepfallProgress, MODE_KEYS, MODES, musterChoices, musterOf, musterPace, musterTime, normalizeConfig, serializeState, SimEvent,
+  K_BUILDING, K_UNIT, KEEPFALL_AGE_KILLS, KEEPFALL_AGE_MINUTES, KEEPFALL_FIRST, KEEPFALL_FOLLOW, KEEPFALL_SPOILS,
+  KEEPFALL_WAYSTONE_PCT, keepfallAgeDue, keepfallProgress, MODE_KEYS, MODES, musterChoices, musterOf, musterPace, musterTime, normalizeConfig, serializeState, SimEvent,
   spawnUnit, step, STONE, TECHS, TICK_RATE,
 } from '../src/sim';
 import { parseClientMsg, validateCommand } from '../src/net/protocol';
@@ -213,7 +214,7 @@ describe('keepfall: ages', () => {
   it('kills bring the next age, with every technology of it and no age-up of the future', () => {
     const s = game();
     run(s, 5);
-    expect(keepfallProgress(s, 0)).toEqual({ kills: 0, need: KEEPFALL_AGE_KILLS[0], atTick: KEEPFALL_AGE_MINUTES[0] * MINUTE });
+    expect(keepfallProgress(s, 0)).toEqual({ kills: 0, need: KEEPFALL_AGE_KILLS[0], atTick: KEEPFALL_AGE_MINUTES[0] * MINUTE, first: 0 });
     s.players[0].score.kills = KEEPFALL_AGE_KILLS[0] - 1;
     run(s, 2);
     expect(s.players[0].age).toBe(0);
@@ -243,6 +244,104 @@ describe('keepfall: ages', () => {
     expect(s.players.map((p) => p.age)).toEqual([1, 1]);
     expect(keepfallProgress(s, 0).need).toBe(KEEPFALL_AGE_KILLS[1]);
     expect(keepfallProgress(s, 0).atTick).toBe(KEEPFALL_AGE_MINUTES[1] * MINUTE);
+    // It came to both at once, so nobody was ahead: the record of who was first holds the tick all the same.
+    expect(s.kfAges).toEqual([KEEPFALL_AGE_MINUTES[0] * MINUTE, 0, 0]);
+  });
+
+  it('everyone follows the first player into an age a fixed time later', () => {
+    const s = game([0, 1, 1]);
+    run(s, 5);
+    s.players[0].score.kills = KEEPFALL_AGE_KILLS[0];
+    run(s, 1);
+    const at = s.tick;
+    expect(s.players.map((p) => p.age)).toEqual([1, 0, 0]);
+    expect(s.kfAges).toEqual([at, 0, 0]);
+    // The others can read when it comes to them, and who is behind is told that somebody is there.
+    const due = at + KEEPFALL_FOLLOW * TICK_RATE;
+    expect(due).toBeLessThan(KEEPFALL_AGE_MINUTES[0] * MINUTE);
+    expect(keepfallAgeDue(s, 0)).toBe(due);
+    expect(keepfallProgress(s, 1)).toEqual({ kills: 0, need: KEEPFALL_AGE_KILLS[0], atTick: due, first: at });
+    // The first player's own next age has no leader yet: kills or the clock.
+    expect(keepfallProgress(s, 0)).toEqual({ kills: KEEPFALL_AGE_KILLS[0], need: KEEPFALL_AGE_KILLS[1], atTick: KEEPFALL_AGE_MINUTES[1] * MINUTE, first: 0 });
+    run(s, due - s.tick - 1);
+    expect(s.players.map((p) => p.age)).toEqual([1, 0, 0]);
+    const events = run(s, 1);
+    expect(s.tick).toBe(due);
+    expect(s.players.map((p) => p.age)).toEqual([1, 1, 1]);
+    expect(events.filter((e) => e.t === 'age')).toEqual([{ t: 'age', owner: 1, age: 1 }, { t: 'age', owner: 2, age: 1 }]);
+    // Following is not being first: the record stands.
+    expect(s.kfAges).toEqual([at, 0, 0]);
+    expect(s.players[1].techs.age2).toBe(true);
+    expect(s.rt.errors).toBe(0);
+  });
+
+  it('a follower is never more than that time behind, even two ages back, and the clock still comes first when it is nearer', () => {
+    const s = game([0, 1]);
+    run(s, 5);
+    // Player 0 runs through two ages within a minute.
+    s.players[0].score.kills = KEEPFALL_AGE_KILLS[0];
+    run(s, 1);
+    const banner = s.tick;
+    run(s, 40 * TICK_RATE);
+    s.players[0].score.kills = KEEPFALL_AGE_KILLS[1];
+    run(s, 1);
+    const citadel = s.tick;
+    expect(s.players.map((p) => p.age)).toEqual([2, 0]);
+    expect(s.kfAges).toEqual([banner, citadel, 0]);
+    run(s, banner + KEEPFALL_FOLLOW * TICK_RATE - s.tick);
+    expect(s.players[1].age).toBe(1);
+    run(s, citadel + KEEPFALL_FOLLOW * TICK_RATE - s.tick - 1);
+    expect(s.players[1].age).toBe(1);
+    run(s, 1);
+    expect(s.players[1].age).toBe(2);
+    // The Crown Age: the first player gets there shortly before the clock would bring it to everyone.
+    const clock = KEEPFALL_AGE_MINUTES[2] * MINUTE;
+    run(s, clock - 10 * TICK_RATE - s.tick);
+    s.players[0].score.kills = KEEPFALL_AGE_KILLS[2];
+    run(s, 1);
+    expect(s.players.map((p) => p.age)).toEqual([3, 2]);
+    expect(keepfallAgeDue(s, 2)).toBe(clock);
+    expect(keepfallProgress(s, 1).atTick).toBe(clock);
+    run(s, clock - s.tick);
+    expect(s.players.map((p) => p.age)).toEqual([3, 3]);
+    // In the last age there is nothing left to wait for.
+    expect(keepfallProgress(s, 1)).toEqual({ kills: 0, need: 0, atTick: 0, first: 0 });
+    expect(s.rt.errors).toBe(0);
+  });
+
+  it('who was first is part of the state: it is hashed, a snapshot carries it, and an old snapshot has nobody on record', () => {
+    const s = game([0, 1]);
+    run(s, 5);
+    s.players[0].score.kills = KEEPFALL_AGE_KILLS[0];
+    run(s, 30 * TICK_RATE);
+    const t = deserializeState(serializeState(s));
+    expect(t.kfAges).toEqual(s.kfAges);
+    expect(hashState(t)).toBe(hashState(s));
+    // Both go on to the same tick at which player 1 follows.
+    run(s, KEEPFALL_FOLLOW * TICK_RATE);
+    run(t, KEEPFALL_FOLLOW * TICK_RATE);
+    expect(t.players[1].age).toBe(1);
+    expect(hashState(t)).toBe(hashState(s));
+    // A difference in the record is a difference in the hash ...
+    const h = hashState(s);
+    s.kfAges[1] = 77;
+    expect(hashState(s)).not.toBe(h);
+    s.kfAges[1] = 0;
+    expect(hashState(s)).toBe(h);
+    // ... and a snapshot from before the record existed loads with nobody on it: ages come by kills and the clock.
+    const raw = JSON.parse(serializeState(s));
+    delete raw.kfAges;
+    const old = deserializeState(JSON.stringify(raw));
+    expect(old.kfAges).toEqual([0, 0, 0]);
+    expect(keepfallProgress(old, 1).atTick).toBe(KEEPFALL_AGE_MINUTES[1] * MINUTE);
+  });
+
+  it('a standard match keeps no such record', () => {
+    const s = game([0, 1], 'standard');
+    s.players[0].score.kills = KEEPFALL_AGE_KILLS[2];
+    run(s, 40);
+    expect(s.players[0].age).toBe(0);
+    expect(s.kfAges).toEqual([0, 0, 0]);
   });
 });
 

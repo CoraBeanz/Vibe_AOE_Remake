@@ -9,7 +9,7 @@ import {
 } from '../sim';
 import { buyCost, FOOD, MARKET_LOT, sellGain, STONE, TRIBUTE_FEE_PCT, TRIBUTE_STEP, WOOD } from '../sim';
 import { concordLeft, countHoldings, playerScore, TICK_RATE, timeLeft, WON_BY_CONCORD, WON_BY_TIME } from '../sim';
-import { isKeepfall, KEEPFALL_WAYSTONE_PCT, keepfallProgress, musterOf, musterPace, musterTime } from '../sim';
+import { isKeepfall, KEEPFALL_FOLLOW, KEEPFALL_WAYSTONE_PCT, keepfallProgress, musterOf, musterPace, musterTime } from '../sim';
 import type { CmdButton, GameResult } from './cmd';
 import { SLOT_KEYS, STANCE_NAMES } from './cmd';
 import { clock, cssColor, el, esc, GLYPH, setClass, setText } from './dom';
@@ -498,8 +498,11 @@ export class Hud {
     const atSecs = top || pr.atTick <= state.tick ? -1 : Math.ceil(pr.atTick / TICK_RATE);
     setText(kf.ageAt, atSecs >= 0 ? `by ${clock(atSecs)}` : '');
     const next = AGE_NAMES[p.age + 1] ?? '';
+    // Nobody is behind for long: an age follows the first player there by a fixed time, and the clock brings it at the latest.
     const tip = top ? `Kills: ${pr.kills}. The ${AGE_NAMES[p.age]} is the last age.`
-      : `Kills toward the ${next}: ${pr.kills} of ${pr.need}.${atSecs >= 0 ? ` If you are still behind at ${clock(atSecs)}, it comes anyway.` : ''}`;
+      : `Kills toward the ${next}: ${pr.kills} of ${pr.need}.${atSecs < 0 ? ''
+        : pr.first > 0 ? ` Another player is there already: it comes to you at ${clock(atSecs)}.`
+          : ` It comes to everyone ${KEEPFALL_FOLLOW} seconds after the first player gets there, and at ${clock(atSecs)} at the latest.`}`;
     if (kf.killsChip.title !== tip) kf.killsChip.title = tip;
     const pace = musterPace(state, p.id);
     setText(kf.paceN, `+${Math.round((pace - 1) * 100)}%`);

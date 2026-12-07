@@ -369,6 +369,12 @@ export interface GameState {
   wonBy: number;
   /** Concord countdown: the team that holds most waystones (-1 = nobody) and the tick since which it has. */
   concord: { team: number; since: number };
+  /**
+   * Keepfall: the tick at which the first player of the match reached the
+   * Banner, the Citadel and the Crown Age (0 = nobody has yet). Everyone else
+   * follows KEEPFALL_FOLLOW seconds later (keepfall.ts). All zero in a standard match.
+   */
+  kfAges: number[];
   rt: Runtime;
 }
 
