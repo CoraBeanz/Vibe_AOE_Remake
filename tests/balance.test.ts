@@ -11,7 +11,9 @@
 // BALANCE_PRINT=1 npx vitest run tests/balance.test.ts   prints every measured value.
 
 import { describe, expect, it } from 'vitest';
-import { createGame, defaultConfig, FARM_RATE, FOOD, GATHER_RATE, K_UNIT, step, UNITS } from '../src/sim';
+import {
+  createGame, defaultConfig, FARM_RATE, FOOD, GATHER_RATE, GOLD, K_UNIT, spawnUnit, step, STONE, UNITS,
+} from '../src/sim';
 import { LEVELS } from '../src/sim/ai';
 import { fight, score, Side, siege } from '../scripts/arena-lib';
 
@@ -19,6 +21,8 @@ const PRINT = process.env.BALANCE_PRINT === '1';
 const note = (what: string, value: unknown): void => {
   if (PRINT) console.log(`${what}: ${typeof value === 'number' ? value : JSON.stringify(value)}`);
 };
+
+const dist = (ax: number, ay: number, bx: number, by: number): number => Math.hypot(ax - bx, ay - by);
 
 const BANNER = 1;
 const CITADEL = 2;
@@ -179,6 +183,17 @@ describe('bots', () => {
       expect(hi.firstAttack).toBeLessThanOrEqual(lo.firstAttack);
     }
     for (let i = 1; i <= 4; i++) expect(Object.keys(LEVELS[i]!)).not.toContain('bonus');
+    // Easy plays the plain game, to the end. From Medium up the bots spend what
+    // they gather, play as a team and give up a lost game; Hard and Brutal also
+    // weigh up a fight (and the towers behind it) before they take it.
+    const [, easy, medium, hard, brutal] = LEVELS;
+    expect(easy!.thrift || easy!.team || easy!.concede || easy!.upgrades || easy!.judge > 0).toBe(false);
+    expect(medium!.team && hard!.team && brutal!.team).toBe(true);
+    expect(medium!.concede && hard!.concede && brutal!.concede).toBe(true);
+    expect(medium!.thrift && hard!.thrift && brutal!.thrift).toBe(true);
+    expect(hard!.judge).toBeGreaterThan(0);
+    expect(brutal!.judge).toBeGreaterThanOrEqual(hard!.judge);
+    expect(hard!.fort).toBeGreaterThan(0);
   });
   it('a Hard bot out-develops an Easy one within ten minutes', () => {
     const cfg = defaultConfig();
@@ -201,5 +216,111 @@ describe('bots', () => {
     const got = s.players.map((p) => p.score.gathered.reduce((a, b) => a + b, 0));
     note('gathered at 10 min', got);
     expect(got[0] / vils[0]).toBeLessThan((got[1] / vils[1]) * 1.6);
+  });
+  it('a Hard bot takes its villagers off gold and stone it has no use for', () => {
+    // The first balance pass found bots banking about 1,400 by minute 15, most
+    // of it gold from waystones they could not spend in the Banner Age and
+    // stone that only towers and halls use. A thrifty level stops mining both
+    // when the pile is big enough, and puts those villagers on food and wood.
+    const cfg = defaultConfig();
+    cfg.seed = 3;
+    cfg.mapType = 'steppe';
+    cfg.players = [
+      { name: 'Hard', team: 0, color: 0, faction: 'valemark', ai: 3 },
+      { name: 'Easy', team: 1, color: 1, faction: 'valemark', ai: 1 },
+    ];
+    const s = createGame(cfg);
+    const p = s.players[0];
+    let checked = 0;
+    let worstStone = 0;
+    for (let i = 1; i <= 20 * 60 * 20 && s.winner === -1; i++) {
+      step(s, []);
+      if (i % 600 !== 0 || i < 20 * 60 * 6) continue;
+      const on = [0, 0, 0, 0];
+      for (const e of s.ents) {
+        if (e.k === K_UNIT && !e.dead && e.owner === 0 && e.type === 'villager' && e.order && e.order.t === 'gather') on[e.order.res]++;
+      }
+      // In the Banner Age nothing it saves for costs more than 300 gold: with 700 banked, mining more is waste.
+      if (p.age === 1 && p.res[GOLD] >= 700) { checked++; expect(on[GOLD]).toBeLessThanOrEqual(2); }
+      if (p.res[STONE] >= 330) expect(on[STONE]).toBeLessThanOrEqual(1);
+      if (p.res[STONE] > worstStone) worstStone = p.res[STONE];
+    }
+    note('Banner Age samples with 700 gold banked', checked);
+    note('largest stone pile in 20 minutes', worstStone);
+    expect(s.rt.errors).toBe(0);
+    expect(checked).toBeGreaterThan(0);
+    // A bot that keeps four percent of its villagers on stone whatever it holds is past 450 by minute 14.
+    expect(worstStone).toBeLessThan(420);
+  });
+  it('allied bots agree on one enemy and come to an ally whose town is attacked', () => {
+    const cfg = defaultConfig();
+    cfg.seed = 5;
+    cfg.mapType = 'steppe';
+    cfg.players = [
+      { name: 'Hard 1', team: 0, color: 0, faction: 'valemark', ai: 3 },
+      { name: 'Hard 2', team: 0, color: 1, faction: 'valemark', ai: 3 },
+      { name: 'Idle 1', team: 1, color: 2, faction: 'valemark', ai: 0 },
+      { name: 'Idle 2', team: 1, color: 3, faction: 'valemark', ai: 0 },
+    ];
+    const s = createGame(cfg);
+    for (let i = 0; i < 20 * 120; i++) step(s, []);
+    // The first bot in seat order picks for the team; its ally reads the pick.
+    const focus = (s.players[0].aiState as { focus: number }).focus;
+    note('common target after two minutes', focus);
+    expect(focus === 2 || focus === 3).toBe(true);
+    // Player 0 has soldiers at home; eight enemy swordsmen walk into player 1's town.
+    const home = s.ents.find((e) => e.owner === 0 && e.type === 'hall')!;
+    const ally = s.ents.find((e) => e.owner === 1 && e.type === 'hall')!;
+    note('tiles between the allied halls', Math.round(dist(home.x, home.y, ally.x, ally.y)));
+    const mine: number[] = [];
+    for (let i = 0; i < 8; i++) mine.push(spawnUnit(s, 'militia', 0, home.x + 5 + (i % 4) * 0.7, home.y + 5 + Math.floor(i / 4) * 0.7).id);
+    for (let i = 0; i < 8; i++) spawnUnit(s, 'militia', 2, ally.x + 5 + (i % 4) * 0.7, ally.y + 5 + Math.floor(i / 4) * 0.7);
+    for (let i = 0; i < 60; i++) step(s, []);
+    let marching = 0;
+    for (const id of mine) {
+      const u = s.rt.byId.get(id);
+      const o = u && u.order;
+      if (o && o.t === 'move' && o.am && dist(o.x, o.y, ally.x, ally.y) < 20) marching++;
+    }
+    note('soldiers of player 0 marching to the ally', marching);
+    expect(marching).toBeGreaterThanOrEqual(5);
+    expect(s.rt.errors).toBe(0);
+  });
+  it('a beaten bot resigns, but never while a human ally is still playing', () => {
+    // Late in a game, a bot whose side has had under two fifths of the other
+    // side's army and under three fifths of its population for eight minutes
+    // gives up, so a contained bot does not have to be hunted down hall by hall.
+    const late = (25 + 8) * 60 * 20;
+    const play = (withAlly: boolean) => {
+      const cfg = defaultConfig();
+      cfg.seed = 9;
+      cfg.mapType = 'steppe';
+      cfg.players = [{ name: 'Hard', team: 0, color: 0, faction: 'valemark', ai: 3 }];
+      if (withAlly) cfg.players.push({ name: 'Ally', team: 0, color: 1, faction: 'valemark', ai: 0 });
+      cfg.players.push({ name: 'Foe', team: 1, color: 2, faction: 'valemark', ai: 0 });
+      const s = createGame(cfg);
+      const foe = cfg.players.length - 1;
+      const hall = s.ents.find((e) => e.owner === foe && e.type === 'hall')!;
+      for (let i = 0; i < 30; i++) spawnUnit(s, 'militia', foe, hall.x + 4 + (i % 10) * 0.7, hall.y + 4 + Math.floor(i / 10) * 0.7);
+      s.tick = late; // the rule does not apply in the first 25 minutes
+      for (let i = 0; i < 130; i++) step(s, []); // it takes stock on every tenth decision
+      const ai = s.players[0].aiState as { lost: number };
+      const noticed = ai.lost;
+      ai.lost = late - 8 * 60 * 20; // as if it had looked this bad for eight minutes already
+      for (let i = 0; i < 300 && s.winner === -1; i++) step(s, []);
+      expect(s.rt.errors).toBe(0);
+      return { s, noticed, lost: ai.lost };
+    };
+    const alone = play(false);
+    note('bot alone against 30 swordsmen: noticed at tick, defeated, winner', [alone.noticed, alone.s.players[0].defeated, alone.s.winner]);
+    expect(alone.noticed).toBeGreaterThanOrEqual(late);
+    expect(alone.s.players[0].defeated).toBe(true);
+    expect(alone.s.winner).toBe(1);
+    const allied = play(true);
+    note('bot with a human ally: noticed, lost since, defeated, winner', [allied.noticed, allied.lost, allied.s.players[0].defeated, allied.s.winner]);
+    expect(allied.noticed).toBe(0);
+    expect(allied.lost).toBe(0);
+    expect(allied.s.players[0].defeated).toBe(false);
+    expect(allied.s.winner).toBe(-1);
   });
 });

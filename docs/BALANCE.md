@@ -97,15 +97,73 @@ From 60-game ladders between neighbouring bot levels on all three maps:
 
 ### Bots
 
-Bots get no resource bonus at any level. Levels differ in economy size, number of halls and production buildings, whether they research upgrades and build counters, whether their archers hit and run, and whether they judge a fight before taking it and pull back from one they are losing (`LEVELS` in `src/sim/ai.ts`).
+Bots get no resource bonus at any level. Levels differ in economy size, number of halls and production buildings, whether they research upgrades and build counters, whether their archers hit and run, whether they judge a fight before taking it and pull back from one they are losing, and, since the bot pass below, whether they spend to a plan, play as a team and give up a lost game (`LEVELS` in `src/sim/ai.ts`).
 
-| Pairing (60 games each, factions mirrored) | Stronger level wins |
-|---|---|
-| Brutal against Hard | 73% |
-| Hard against Medium | 73% |
-| Medium against Easy | 85% |
+| Pairing (1v1, factions mirrored, all three maps) | Pass one (60 games each) | After the bot pass (40 games each) |
+|---|---|---|
+| Brutal against Hard | 73% | 82% (33 of 40) |
+| Hard against Medium | 73% | 80% (32 of 40) |
+| Medium against Easy | 85% | 95% (38 of 40) |
 
-Bot games end: one game in 180 ran out the 75-minute limit.
+With 40 games a result is good to about 13 points either way. Medium against Easy did not move with this pass: on the same 40 games the pass-one bot code wins 39. Pass one's 85 percent was measured on other seeds, and why the two samples differ is not known, so read that step as somewhere between 85 and 95 percent.
+
+#### The bot pass (7 December 2026)
+
+Pass one left three bot problems open: bots banked about 1,400 resources by minute 15, the upper levels were too close together, and allied bots did nothing for each other. Everything below is in `src/sim/ai.ts` and is switched by a field of `LEVELS`. Easy has none of the new fields set and plays exactly as before: 40 Medium against Easy games came out the same, game for game, with the pass-one bot code and with the new code before Medium was given `thrift`.
+
+**Why bots banked.** In 24 Hard mirror games the bank at minute 15 was 1,456, but 868 of it was gold and 346 stone. Food and wood, which every purchase needs, stood at about 120 each. Three causes:
+
+1. Gold arrives whether the bot can use it or not: waystones pay it, and miners stayed on it. In the Banner Age gold buys nothing without food and wood.
+2. A few villagers mined stone all game. Only towers and halls use stone, so more than 700 lay unused by minute 25.
+3. While a bot saved for the next age, `spare()` added the whole price of the age to every other purchase. For about a quarter of the minutes between 6 and 26 the bot bought nothing while holding close to 2,000.
+
+**Spending to a plan (`thrift`: Medium, Hard, Brutal).**
+
+- A purchase is checked resource by resource against what is set aside (`hold`, `claim()`), so food saved for an age no longer blocks a house that costs wood.
+- Set aside: the next villager, a little wood for the next house, the first production building of the bot's style (farms wait for it), the next building it wants, the next age, and the first upgrade that is waiting.
+- Villagers follow what the bot can use. The split counts only stock beyond what is set aside, and miners leave gold and stone the bot has no use for.
+- When food and wood pile up while every building of a kind is busy, it adds a production building, up to the level's `prod`.
+- The army is no longer capped at the size of the next wave. From the Banner Age the bot trains up to `armyMax`, and a surplus goes into the unit it suits: gold into archers and lancers, food and wood without gold into spearmen and skirmishers.
+- Military upgrades wait for an army worth upgrading (`UPGRADE_ARMY`).
+- A bot that is clearly outnumbered (`PRESSED`) stops saving for an age and for upgrades and trains soldiers. Without this the thrifty Hard lost to Medium's first wave: it met seven soldiers.
+- From its second wave on the bot keeps gold for rams, so an army of javelins does not end up in front of buildings it cannot bring down.
+
+**Counting forts (`fort`: Hard, Brutal).** When a bot that judges fights weighs up an attack, each enemy tower and hall now counts as so much army. Before, it counted soldiers only and walked into towers.
+
+**A wave that could never leave.** `launchSize()` grows with every wave. Late in a long game it grew past what the population cap leaves for soldiers, and a Brutal bot sat at home with 108 soldiers while its enemy had three houses left. A bot now also sets out when its army is full.
+
+**Team play (`team`: Medium, Hard, Brutal).**
+
+- One target. Shortly before each `TEAM_BEAT` (`FOCUS_WINDOW`) the first bot of the team in seat order picks one enemy, by how far it is from the team and what defends it, and keeps the pick unless another is clearly better. Its allies read the pick (`AIState.focus`) and all waves go there.
+- Help. Soldiers standing at home go to an allied hall that is under attack, from further away than before, and while a bot's wave is away its reserve goes.
+- A real attack on an ally (`RAID_WORTH`) comes first: the bot deals with it before it sets out on its own wave.
+
+**Giving up (`concede`: Medium, Hard, Brutal).** Late in a game (`CONCEDE_AFTER`), once only two teams are left, a bot whose side has had a far smaller army and population than the other side for `CONCEDE_TICKS` without a break resigns. It never does while a human ally is still playing. The reason is under "Games end" below.
+
+**What it did to the bank.** Average over 40 games (24 for pass one), as food / wood / gold / stone:
+
+| | Minute 15 | Minute 25 | Soldiers at minute 25 |
+|---|---|---|---|
+| Hard, pass one | 1,456 (120 / 121 / 868 / 346) | 1,375 (180 / 171 / 292 / 732) | 26 |
+| Hard, now | 1,050 (130 / 209 / 544 / 167) | 949 (177 / 263 / 177 / 332) | 49 |
+| Brutal, pass one | 1,349 (48 / 86 / 957 / 259) | 2,530 (390 / 497 / 556 / 1,087) | not recorded |
+| Brutal, now | 1,158 (180 / 171 / 652 / 155) | 1,826 (389 / 689 / 292 / 456) | 62 |
+
+The pass-one rows are from mirror games, the new ones from Brutal against Hard. Hard's bank fell by about 30 percent, Brutal's by 14 percent at minute 15 and 28 percent at minute 25. The better measure is what was bought with it: a Hard bot has nearly twice the soldiers at minute 25 with a slightly larger economy (65 villagers, was 60), and the thrifty Hard beat the pass-one Hard in 25 of 39 games (64 percent). What is still banked: gold that piles up during the Banner Age, when little can use it (about 550 at minute 15), and, for Brutal, everything it gathers after it reaches the population cap around minute 25 to 30.
+
+**Tried and dropped.**
+
+- Spending whatever is there, with nothing set aside: 12 wins in 39 against the old Hard. Cheap spearmen ate the wood and the archery range was never built.
+- Upgrades as soon as they are affordable: twice the upgrades and half the soldiers at minute 15; 22 of 40.
+- Standing down from ageing whenever the enemy has the larger army: the bot never advanced; 27 of 40 against Medium. `PRESSED` is set well below an even fight for that reason.
+
+**Medium.** With `thrift` for Hard and Brutal only, Hard beat Medium in 75 of 80 games: too big a step. With it Medium loses to Hard in 32 of 40 and beats Easy in 38 of 40 (39 without it, on the same games), so Medium has it too. Lowering Medium's `armyMax` as well changed neither result (33 and 38 of 40) and was dropped.
+
+**Team games.** Six 4v4 games of Hard against Hard, one side with `team` and one without, on all three maps: the side that plays as a team won 4 of the 5 that ended (38 to 45 minutes, median 40). In 2v2 it went the other way: the team side won 1 of 4, and 0 of 3 in an earlier trial. Seven games prove little, but the losses look alike: as many soldiers trained, far more lost. The likely cause is help that trickles in: while a bot's wave is away, its reserve goes to an ally's hall as soon as any enemy unit is near it, four soldiers at a time in front of a full wave. The tests pin the mechanism (`tests/balance.test.ts`: allies agree on one enemy, soldiers at home march to an ally's hall under attack), not that it wins.
+
+One of the six 4v4 games did not end within 100 minutes. Each side lost one player by minute 45, the gold ran out, and three bots a side traded spearmen and skirmishers evenly from then on (about 6,200 kills each). `concede` does nothing for an even game. Hard against Hard with `team` on both sides, the default team game, is slower than pass one: of 6 games 5 ended, after 50 to 58 minutes (median 51; pass one 36 to 76, median 44), and one was still going at 100 minutes. Both games that did not end were on Gloamwood. The requirement that 4v4 games end and do not get longer is not met; see the open questions.
+
+**Games end, when one side is ahead.** When the gold on a map is gone neither side can build rams or catapults, and bot armies turn into skirmishers and spearmen. Skirmishers win that field but are slow against buildings: in the arena 40 of them need three minutes for a hall that 40 spearmen take in 42 seconds. So a bot that has won the fighting can fail to take the town. Brutal against Hard ran into the 75-minute limit that way in 4 of 40 games, all on Marchwood. With `concede` the same 40 games all end (median 38.5 minutes, longest 58). The 36 that had a winner keep the same winner, so no bot gave up a game it would have won, and 30 of the 40 end sooner because the loser resigns instead of being razed hall by hall. No ladder row in this pass has a simulation error.
 
 ### Factions
 
@@ -129,9 +187,12 @@ Pooled over the two runs after the change (236 decided games), every faction is 
 - Are lancers too strong late for anyone who cannot afford spears in time? The matrix says spears answer them; games may say otherwise.
 - Does kiting with archers feel rewarding without feeling mandatory?
 - Is the Great Hall's defensive fire right against early pressure in team games, where two players can rush one?
-- Are 4v4 games too long with conquest as the only way to win? Bots finish them in about 45 minutes, but one of eight took 76.
-- Bots bank about 1,400 resources by minute 15 instead of spending them. That makes bots weaker than their economy and hides the value of economic bonuses in every bot test.
-- Brutal and Hard are 73 percent apart from the level below, short of the 85 percent target. Is Hard hard enough for good players, and is Easy easy enough for newcomers?
+- Even team games can fail to end, and 4v4 games between Hard bots got longer (median 50 minutes, was 44). Once the gold is mined out there is no siege, bot armies are mostly skirmishers, which are slow against buildings, and bots sit on tens of thousands of food and wood with armies of 20 to 70 because their production buildings are capped (`prod`): 2 of 12 4v4 games were still going after 100 minutes, both on Gloamwood (in pass one eight of eight ended, the longest after 76). Resigning helps only when one side is clearly ahead. To try: bots that add production and switch to spearmen and scouts when they are rich and out of gold; no delay of a bot's own wave when an ally is attacked; and another way to win (Concord and Sundown in `docs/ROADMAP.md`).
+- Do allied bots help or hurt each other? In 4v4 the side that plays as a team won 4 of 5; in 2v2 it won 1 of 7. Watch what the reserve does when an ally is attacked, and whether being the one enemy all four bots pick is any fun.
+- Bots from Medium up resign a game they have clearly lost. Does that feel right, or do players want to take the last hall?
+- Easy lost 38 of 40 games to Medium here (85 percent of 60 in pass one). Is the step from Easy to Medium too big for someone who has just learned to beat Easy, and is Hard hard enough for good players?
+- The faction table above was measured with pass-one bots. Bots that spend their gold may favour the Solari gold bonus: repeat the faction ladder.
+- Bots still hold about 550 gold at minute 15 that they cannot use yet, still lose villagers to raids without reacting, and Brutal has nothing to buy once it reaches the population cap.
 
 ## How to continue
 
