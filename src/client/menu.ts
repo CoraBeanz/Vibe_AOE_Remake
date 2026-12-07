@@ -7,6 +7,7 @@ import {
   PLAYER_COLOR_NAMES, PlayerSetup, RES_NAMES, START_RES, TIME_LIMIT_CHOICES,
 } from '../sim';
 import { BUILDINGS, KEEPFALL_FOLLOW, MARKET_LOT, MARKET_MAX_LOTS, MODE_KEYS, MODES, TRIBUTE_FEE_PCT, UNITS } from '../sim';
+import { BEAST, BEAST_BOUNTY, BEAST_RETURN, BEAST_WAKE, MEND_SHARE } from '../sim';
 import { cssColor, el } from './dom';
 import { loadJson, onSettings, Quality, QUALITY_NAMES, saveJson, settings, updateSettings } from './settings';
 import { getAudio } from './audio';
@@ -671,6 +672,13 @@ export function howToContent(): HTMLElement {
     basics,
     'Waystones',
     'Ancient standing stones dot the map. Keep units beside one, with no enemy near, and it becomes yours: it trickles gold and reveals the land around it. Enemies can take it back the same way.',
+  );
+  section(
+    basics,
+    'The great beast',
+    `In a match with the great beast, the ${UNITS[BEAST].name} sleeps inside a ring of standing stones round the Waystone at the middle of the map, and wakes ${BEAST_WAKE / 60} minutes in. The chip in the top bar tells everyone when it wakes and how it is; a click on it looks at the lair.`,
+    'Awake, it harms nobody until someone orders an attack on it, and it can be fought only from inside the ring: archers have to step in too. Wounded, it goes for whoever is nearest inside the ring, it outruns a horse, and it never leaves the ring. Once nobody is left inside it walks back to its place and mends fast, and when it is whole again the fight so far counts for nothing. So come with an army, not a raiding party, and stay until it is done.',
+    `When it falls, the team that did most of the damage (not the one that struck last) is paid ${BEAST_BOUNTY} food and ${BEAST_BOUNTY} gold for each of its players. Until the beast returns, ${BEAST_RETURN / 60} minutes later, that team's soldiers also mend ${Math.round(MEND_SHARE * 100)}% of their health a second once they have been out of battle for a while. It comes back awake, with half of its first health more every time. A fight with it is shown to everyone, so expect company.`,
   );
   section(
     basics,

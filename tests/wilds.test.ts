@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import {
   applyCommand, BEAST, BEAST_ASLEEP, BEAST_AWAKE, BEAST_BOUNTY, BEAST_GONE, BEAST_GROWTH, BEAST_HEAL, BEAST_RETURN,
   BEAST_ROUSED, BEAST_WAKE, beastLeader, beastOf, beastPhase, BUILDINGS, canAttack, canPlace, createGame,
-  defaultConfig, deserializeState, Entity, FACTIONS, FOOD, GameState, generateMap, GOLD, hashState, hasWilds, inLair,
+  defaultConfig, deserializeState, Entity, FACTIONS, FOOD, GameState, generateMap, GOLD, hashState, hasWilds, inLair, isAsleep,
   K_BUILDING, K_UNIT, LAIR_R, MAP_TYPES, maxHpOf, MEND_AFTER, MEND_SHARE, normalizeConfig, PlayerCommand, refreshStats,
   RT_NONE, serializeState, SimEvent, spawnBuilding, spawnUnit, Stats, statsOf, step, T_DIRT, T_WATER, TECHS, TICK_RATE,
   UNITS, WILD,
@@ -144,6 +144,9 @@ describe('the beast asleep and awake', () => {
     const m = put(s, 'militia', 0, 6.5);
     expect(inLair(s, m.x, m.y)).toBe(true);
     expect(canAttack(s, m, beast)).toBe(false);
+    // (The screens show a sleeper lying down. Nobody else ever sleeps.)
+    expect(isAsleep(s, beast)).toBe(true);
+    expect(isAsleep(s, m)).toBe(false);
     applyCommand(s, 0, { t: 'attack', ids: [m.id], id: beast.id });
     expect(m.order).toBe(null);
     const wakeTick = BEAST_WAKE * TICK_RATE;
@@ -154,6 +157,7 @@ describe('the beast asleep and awake', () => {
     }
     expect(woke).toBe(wakeTick);
     expect(beastPhase(s)).toBe(BEAST_AWAKE);
+    expect(isAsleep(s, beast)).toBe(false);
     // It slept through it all where it lay.
     expect(beast.hp).toBe(maxHpOf(s, beast));
     expect(Math.abs(beast.x - s.beast.hx) + Math.abs(beast.y - s.beast.hy)).toBe(0);
@@ -293,8 +297,14 @@ describe('fighting the beast', () => {
     expect(v.dead).toBe(false);
     expect(beast.hp).toBe(before);
     expect(until(s, 400, () => v.dead)).toBeGreaterThan(0);
-    // Whole again: awake and calm, and what team 0 did to it is forgotten.
-    expect(until(s, 600, () => beastPhase(s) === BEAST_AWAKE)).toBeGreaterThan(0);
+    // Whole again: awake and calm, and what team 0 did to it is forgotten. Everybody is told, once.
+    let told = 0;
+    expect(until(s, 600, () => {
+      told += beastEvents(s).filter((e) => e.what === 'whole').length;
+      return beastPhase(s) === BEAST_AWAKE;
+    })).toBeGreaterThan(0);
+    expect(told).toBe(1);
+    expect(beastEvents(s).map((e) => e.what)).toEqual(['whole']);
     expect(beast.hp).toBe(max);
     expect(s.beast.hurt).toBe(0);
     expect(s.beast.dmg.every((d) => d === 0)).toBe(true);

@@ -16,7 +16,7 @@
 
 import type { Figure, FigureTool } from './figure';
 import { C, GeoBuilder, liteGeometry, shade, TEAM } from './geo';
-import { aim, bake, BoneDef, ClipDef, cross3, ease, face, key, moveTo, placeOf, Pose, reach, Rig, TAU, track, turnOf, V3 } from './rig';
+import { aim, bake, BoneDef, ClipDef, cross3, ease, face, key, mix3, moveTo, placeOf, Pose, reach, Rig, TAU, track, turnOf, V3 } from './rig';
 
 const PI = Math.PI;
 const HALF = Math.PI / 2;
@@ -1273,6 +1273,230 @@ function catapult(): Figure {
   return { ...m.done(), rig, baked: bake(rig, clips), two: false, flat: true, height: 1.2, kind: 'engine', stride: R * HALF, carry: null, tools: {} };
 }
 
+// ---------------------------------------------------------------- the great beast
+
+/** The Cairnback's coat, the darker hair of its fringe and mane, its horns, its eyes, the moss on its stones. */
+const HIDE = 0x54463a;
+const HIDE_DARK = 0x382e28;
+const HORN = 0xd9cdb0;
+const EMBER = 0xf5a623;
+const MOSS = 0x64803d;
+
+/** Where the legs of the beast hang from its body (y, z) and how high the joint in the middle is. */
+const B_FORE = { y: 0.7, z: 0.26, knee: 0.36 };
+const B_HIND = { y: 0.7, z: -0.68, knee: 0.36 };
+/** The four legs: bones, side, and when in a bound each one lands (the hind pair, then the fore pair). */
+const BEAST_LEGS = [
+  { up: 'hl', lo: 'hlo', x: 0.34, at: B_HIND, front: false, phase: 0 },
+  { up: 'hr', lo: 'hro', x: -0.34, at: B_HIND, front: false, phase: 0.12 },
+  { up: 'fl', lo: 'flo', x: 0.33, at: B_FORE, front: true, phase: 0.5 },
+  { up: 'fr', lo: 'fro', x: -0.33, at: B_FORE, front: true, phase: 0.62 },
+];
+type BeastLeg = (typeof BEAST_LEGS)[number];
+/** Its charge: how far a foot travels on the ground, what part of a bound it is down, how high it lifts. */
+const BOUND = { step: 0.5, duty: 0.4, lift: 0.14 };
+/** It stands with its legs a little bent: the body this far below where straight legs would hold it. */
+const SQUAT = 0.05;
+/** Lying on its belly, the body is this far down. */
+const LIE = 0.39;
+
+/**
+ * Put the beast's feet down, each on its own place under the body or where `to` says (model space). Standing, a
+ * fore leg folds at the knee, which points forward, and a hind leg at the hock, which points back; with `splay`
+ * 1 the joints point out to the sides instead, as they do under a beast that lies on its belly. Set the body first.
+ */
+function beastFeet(p: Pose, to?: (l: BeastLeg) => V3, splay = 0): void {
+  for (const l of BEAST_LEGS) {
+    const f = l.front ? 1 : -1;
+    const pole = mix3([0, 0, f], [l.x > 0 ? 0.9 : -0.9, 0.45, 0.25 * f], splay);
+    reach(p, l.up, l.lo, 0, to ? to(l) : [l.x, 0, l.at.z], turnOf(p, 'body', pole), l.front ? 1 : -1);
+  }
+}
+
+/** Where a foot lies when the beast is down: the fore legs stretched out ahead, the hind legs drawn up beside the belly. */
+const lying = (l: BeastLeg): V3 => (l.front ? [l.x * 1.25, 0, l.at.z + 0.38] : [l.x * 1.5, 0, l.at.z + 0.22]);
+
+/**
+ * The Cairnback: a great shaggy beast that carries its head low, with standing stones grown into its back.
+ * Lying asleep it is a cairn on a mound, which is what it is taken for until it gets up.
+ */
+function cairnback(): Figure {
+  const defs: BoneDef[] = [
+    ['body', null, 0, 0.78, -0.2],
+    ['neck', 'body', 0, 0.92, 0.32],
+    ['bhead', 'neck', 0, 0.8, 0.64],
+    ['jaw', 'bhead', 0, 0.52, 0.72],
+    // The eyes are a bone of their own so that a clip can shut them (a size of nothing).
+    ['eyes', 'bhead', 0, 0.78, 0.8],
+    ['tail', 'body', 0, 0.98, -0.84],
+  ];
+  for (const l of BEAST_LEGS) defs.push([l.up, 'body', l.x, l.at.y, l.at.z], [l.lo, l.up, l.x, l.at.knee, l.at.z]);
+  const rig = new Rig(defs);
+  const m = new Mesh(rig);
+
+  // Barrel, the fringe that hangs under it, the hump over the shoulders, the rump.
+  m.on('body').taper(0.8, 1.2, 0.92, 1.28, 0.56, 0, 0.8, -0.21, HIDE);
+  m.on('body').taper(0.56, 0.96, 0.8, 1.2, 0.14, 0, 0.45, -0.21, HIDE_DARK);
+  m.on('body').taper(0.92, 0.8, 0.6, 0.5, 0.34, 0, 1.25, 0.02, HIDE);
+  m.on('body').taper(0.9, 0.64, 0.62, 0.4, 0.2, 0, 1.18, -0.59, HIDE);
+  // A slab of rock over each shoulder.
+  for (const sx of [-1, 1]) m.on('body').box(0.1, 0.36, 0.42, sx * 0.5, 0.98, 0.14, C.stoneDark, 0, 0, -sx * 0.2);
+  // Neck and mane.
+  m.on('neck').box(0.58, 0.5, 0.44, 0, 0.86, 0.48, HIDE, 0, 0.4);
+  m.on('neck').box(0.24, 0.2, 0.5, 0, 1.2, 0.38, HIDE_DARK, 0, 0.55);
+  // Head: a blunt skull, a muzzle that points at the ground ahead, a brow of rock.
+  m.on('bhead').box(0.5, 0.42, 0.36, 0, 0.72, 0.76, HIDE, 0, 0.5);
+  m.on('bhead').taper(0.4, 0.3, 0.3, 0.2, 0.4, 0, 0.58, 0.96, HIDE_DARK, 0, 2.0);
+  m.on('bhead').box(0.46, 0.1, 0.3, 0, 0.96, 0.86, C.stoneDark, 0, 0.5);
+  m.on('jaw').box(0.3, 0.08, 0.38, 0, 0.4, 0.9, HIDE_DARK, 0, 0.32);
+  for (const sx of [-1, 1]) {
+    // Horns: out from the skull, then up and forward to a point.
+    m.on('bhead').taper(0.13, 0.13, 0.1, 0.1, 0.28, sx * 0.36, 0.93, 0.8, shade(HORN, 0.8), 0, 0, -sx * 1.1);
+    m.on('bhead').taper(0.1, 0.1, 0.025, 0.025, 0.32, sx * 0.532, 1.111, 0.898, HORN, 0, 0.7, -sx * 0.3);
+    m.on('eyes').plate(0.1, 0.07, sx * 0.256, 0.78, 0.8, EMBER, sx * HALF);
+    m.fine('bhead').box(0.1, 0.07, 0.14, sx * 0.3, 0.86, 0.66, HIDE_DARK, 0, 0, -sx * 0.5);
+    m.fine('jaw').taper(0.06, 0.06, 0.02, 0.02, 0.16, sx * 0.17, 0.5, 1.0, HORN, 0, 0.3);
+  }
+  m.on('tail').taper(0.05, 0.05, 0.11, 0.11, 0.42, 0, 0.79, -0.89, HIDE_DARK, 0, 0.26);
+  m.fine('tail').box(0.13, 0.15, 0.13, 0, 0.57, -0.95, HIDE_DARK);
+  for (const l of BEAST_LEGS) {
+    const a = l.at;
+    m.on(l.up).taper(0.2, 0.24, 0.27, l.front ? 0.4 : 0.48, a.y - a.knee + 0.12, l.x, (a.y + a.knee) / 2 + 0.04, a.z, HIDE);
+    m.on(l.lo).taper(0.19, 0.21, 0.2, 0.23, a.knee - 0.06, l.x, a.knee / 2 + 0.05, a.z, HIDE);
+    m.on(l.lo).box(0.25, 0.1, 0.3, l.x, 0.05, a.z + 0.03, HIDE_DARK);
+    m.fine(l.lo).box(0.21, 0.05, 0.07, l.x, 0.03, a.z + 0.2, HORN);
+  }
+  // The stones in its back: the tallest on the hump, two that carry a third across them, two on the rump.
+  m.on('body').taper(0.24, 0.17, 0.16, 0.11, 0.6, 0.06, 1.66, 0.02, C.stone, 0, -0.06, 0.07);
+  m.on('body').taper(0.18, 0.14, 0.12, 0.1, 0.4, -0.2, 1.5, 0.18, C.stoneLight, 0, 0.12, -0.16);
+  m.on('body').taper(0.2, 0.16, 0.13, 0.1, 0.5, 0.22, 1.3, -0.34, C.stoneDark, 0, -0.12, 0.1);
+  m.on('body').taper(0.17, 0.15, 0.12, 0.1, 0.42, -0.2, 1.27, -0.4, C.stone, 0, 0, -0.08);
+  m.on('body').box(0.64, 0.09, 0.22, 0.01, 1.56, -0.37, C.stoneLight, 0, 0, 0.165);
+  m.on('body').taper(0.22, 0.16, 0.15, 0.1, 0.48, 0.02, 1.48, -0.64, C.stone, 0, -0.18, 0);
+  m.on('body').taper(0.14, 0.12, 0.09, 0.08, 0.28, -0.24, 1.36, -0.74, C.stoneDark, 0, 0, -0.2);
+  // Moss where the stones stand, and rubble between them.
+  m.fine('body').box(0.3, 0.03, 0.24, -0.1, 1.432, -0.1, MOSS);
+  m.fine('body').box(0.26, 0.03, 0.2, 0.16, 1.292, -0.52, MOSS);
+  m.fine('body').box(0.3, 0.03, 0.16, 0.08, 1.62, -0.37, MOSS, 0, 0, 0.165);
+  m.fine('body').box(0.13, 0.03, 0.1, 0.08, 1.965, 0, shade(MOSS, 0.85));
+  m.fine('body').gem(0.07, 0.3, 1.12, -0.12, C.stone, 0.8);
+  m.fine('body').gem(0.06, -0.33, 1.11, -0.18, C.stoneDark, 0.8);
+  m.fine('body').gem(0.08, 0.24, 1.31, 0.14, C.stoneLight, 0.7);
+
+  /** Legs, body and head of one bound of its charge at the moment t: the hind pair lands, then the fore pair. */
+  const bound = (p: Pose, t: number) => {
+    const a = t * TAU;
+    // The forehand rises as the hind legs drive and comes down onto the fore legs.
+    p.shift('body', 0, -0.11 + 0.02 * cos(a - 0.05 * TAU), 0).turn('body', -0.05 * cos(a - 0.3 * TAU), 0, 0.02 * sin(a));
+    beastFeet(p, (l) => {
+      let ph = t - l.phase;
+      ph -= Math.floor(ph);
+      // A foot on the ground goes back at the speed of the ground (`BOUND.step / BOUND.duty` a bound).
+      if (ph < BOUND.duty) return [l.x, 0, l.at.z + BOUND.step * (0.5 - ph / BOUND.duty)];
+      const k = (ph - BOUND.duty) / (1 - BOUND.duty);
+      return [l.x, BOUND.lift * sin(k * PI), l.at.z + BOUND.step * (ease(0, 1, k) - 0.5)];
+    });
+    p.turn('neck', 0.1 + 0.08 * cos(a - 0.55 * TAU)).turn('bhead', -0.04 - 0.07 * cos(a - 0.55 * TAU));
+    p.turn('tail', 0.75 + 0.15 * sin(2 * a), 0, 0.1 * sin(a));
+  };
+
+  const clips: Record<string, ClipDef> = {
+    // Standing over its lair: it breathes, its head swings slowly from side to side, it snorts, its tail flicks.
+    idle: {
+      secs: 5,
+      loop: true,
+      pose: (t, p) => {
+        const b = sin(t * TAU);
+        const sway = sin(t * TAU + 1.2);
+        const snort = ease(0.52, 0.58, t) - ease(0.62, 0.72, t);
+        const swish = ease(0.08, 0.14, t) - ease(0.36, 0.42, t);
+        p.shift('body', 0.012 * sway, -SQUAT + 0.012 * b, 0).turn('body', 0.01 * b, 0, 0.012 * sway);
+        beastFeet(p);
+        p.turn('neck', 0.05 * b - 0.16 * snort, 0.2 * sin(t * TAU + 2.2)).turn('bhead', -0.03 * b + 0.1 * snort, 0.12 * sin(t * TAU + 2.2));
+        p.turn('jaw', 0.3 * snort);
+        p.turn('tail', 0.06, 0, 0.4 * swish * sin(t * TAU * 8));
+      },
+    },
+    walk: { secs: 0.65, loop: true, pose: (t, p) => bound(p, t) },
+    // It sits back on its haunches and rears, roaring; comes down with its whole weight; and gathers itself.
+    attack: {
+      secs: 1.8,
+      loop: false,
+      strike: 0.44,
+      pose: (t, p) => {
+        const up = key(t, 0, 0, 0.3, 1, 0.44, 0, 1, 0);
+        const down = ease(0.36, 0.44, t) * (1 - ease(0.5, 0.9, t));
+        const roar = ease(0.08, 0.24, t) * (1 - ease(0.4, 0.46, t));
+        p.shift('body', 0, -SQUAT + 0.1 * up - 0.09 * down, -0.1 * up + 0.14 * down).turn('body', -0.62 * up + 0.1 * down);
+        beastFeet(p, (l) => {
+          const ground: V3 = [l.x, 0, l.at.z];
+          if (!l.front) return ground;
+          // The fore feet leave the ground with the body and paw the air, one after the other.
+          const paw = 0.09 * sin(t * TAU * 3 + (l.x > 0 ? 0 : PI));
+          return mix3(ground, placeOf(p, 'body', [l.x * 1.1, 0.36, l.at.z + 0.14 + paw]), up);
+        });
+        p.turn('neck', -0.3 * up + 0.5 * down).turn('bhead', -0.25 * up + 0.2 * down);
+        p.turn('jaw', 0.55 * roar);
+        p.turn('tail', 0.3 + 0.5 * up, 0, 0.3 * sin(t * TAU * 3) * (1 - down));
+      },
+    },
+    // It staggers, its legs go from under it and it comes down on its belly, the head last: a cairn again.
+    die: {
+      secs: 1.7,
+      loop: false,
+      pose: (t, p) => {
+        const stagger = ease(0, 0.2, t) * (1 - ease(0.3, 0.55, t));
+        const fall = ease(0.22, 0.6, t);
+        const settle = sin(PI * ease(0.6, 0.85, t));
+        const head = ease(0.45, 0.8, t);
+        p.shift('body', 0.05 * fall, -SQUAT - (LIE - SQUAT) * fall + 0.03 * settle, 0);
+        p.turn('body', 0.06 * stagger, 0.08 * fall, 0.07 * stagger * sin(t * TAU * 3) + 0.14 * fall);
+        beastFeet(p, (l) => mix3([l.x, 0, l.at.z], l.front ? [l.x * 1.5, 0, l.at.z + 0.3] : [l.x * 1.7, 0, l.at.z - 0.06], fall), fall);
+        p.turn('neck', -0.3 * stagger + 0.04 * head, 0.3 * head).turn('bhead', -0.2 * stagger, 0.1 * head, 0.45 * head);
+        p.turn('jaw', 0.45 * stagger + 0.18 * head);
+        p.turn('tail', 0.5 * stagger + 0.1 * fall, 0, 0.3 * stagger * sin(t * TAU * 4));
+        p.size('eyes', 1 - ease(0.66, 0.8, t));
+      },
+    },
+    // Asleep on its belly, legs folded, head on the ground, eyes shut: only the slow breath gives it away.
+    sleep: {
+      secs: 6,
+      loop: true,
+      pose: (t, p) => {
+        const b = sin(t * TAU);
+        p.shift('body', 0, -LIE + 0.014 * b, 0).turn('body', -0.012 * b);
+        beastFeet(p, lying, 1);
+        p.turn('neck', -0.05 + 0.015 * b, 0.25).turn('bhead', 0.02, 0.2, 0.12);
+        p.turn('tail', 0.12, 0, 0.5);
+        p.size('eyes', 0);
+      },
+    },
+    // Waking: the eyes open, the head comes up, the fore legs push it up, then the hind legs; it shakes itself and roars.
+    rise: {
+      secs: 1.9,
+      loop: false,
+      pose: (t, p) => {
+        const up = ease(0.2, 0.62, t);
+        const front = ease(0.18, 0.42, t) * (1 - ease(0.42, 0.68, t));
+        const shake = ease(0.6, 0.68, t) * (1 - ease(0.78, 1, t));
+        const roar = ease(0.58, 0.7, t) * (1 - ease(0.84, 0.96, t));
+        const rest = 1 - ease(0.04, 0.3, t);
+        p.shift('body', 0, -LIE + (LIE - SQUAT) * up, 0).turn('body', -0.24 * front, 0, 0.06 * shake * sin(t * TAU * 9));
+        const step = ease(0.24, 0.6, t);
+        beastFeet(p, (l) => {
+          const k = mix3(lying(l), [l.x, 0, l.at.z], step);
+          return [k[0], 0.07 * sin(PI * step), k[2]];
+        }, 1 - step);
+        p.turn('neck', -0.05 * rest - 0.3 * front - 0.28 * roar, 0.25 * rest).turn('bhead', 0.02 * rest - 0.2 * roar, 0.2 * rest, 0.12 * rest);
+        p.turn('jaw', 0.55 * roar);
+        p.turn('tail', 0.12 + 0.4 * roar, 0, 0.5 * rest + 0.3 * shake * sin(t * TAU * 9));
+        p.size('eyes', t < 0.08 ? 0 : 1);
+      },
+    },
+  };
+  return { ...m.done(), rig, baked: bake(rig, clips), two: false, flat: true, height: 2.05, kind: 'beast', stride: BOUND.step / BOUND.duty, carry: null, tools: {} };
+}
+
 /** Every unit's figure, by its key in UNITS. */
 export function makeFigures(): Record<string, Figure> {
   return {
@@ -1285,5 +1509,6 @@ export function makeFigures(): Record<string, Figure> {
     knight: knight(),
     ram: ram(),
     catapult: catapult(),
+    cairnback: cairnback(),
   };
 }

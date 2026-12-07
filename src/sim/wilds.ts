@@ -42,6 +42,8 @@ export const BEAST_BOUNTY = 300;
  */
 export const MEND_AFTER = 15;
 export const MEND_SHARE = 0.02;
+/** What the screens call the boon. */
+export const BOON_NAME = 'Cairnblood';
 /** Ticks between two looks of the roused beast at who is nearest. */
 const BEAST_SCAN = 10;
 
@@ -114,6 +116,12 @@ export function beastPhase(state: GameState): number {
 export function beastOf(state: GameState): Entity | undefined {
   const b = state.beast;
   return b && b.id !== 0 ? state.rt.byId.get(b.id) : undefined;
+}
+
+/** Is this unit asleep? Only the beast ever is, before it first wakes. The screens show a sleeper lying down. */
+export function isAsleep(state: GameState, e: Entity): boolean {
+  const b = state.beast;
+  return b.on && e.id === b.id && b.due > 0;
 }
 
 /**
@@ -251,6 +259,7 @@ export function updateWilds(state: GameState): void {
       if (e.hp >= max) {
         b.hurt = 0;
         for (let i = 0; i < b.dmg.length; i++) b.dmg[i] = 0;
+        state.events.push({ t: 'beast', what: 'whole', team: -1 });
       }
     }
   }

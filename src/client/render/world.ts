@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
-  ACT_BUILD, ACT_GATHER, ACT_MOVE, BUILDINGS, Entity, GameState, K_BUILDING, K_UNIT, maxHpOf, PLAYER_COLORS,
+  ACT_BUILD, ACT_GATHER, ACT_MOVE, BUILDINGS, Entity, GameState, isAsleep, K_BUILDING, K_UNIT, maxHpOf, PLAYER_COLORS,
   RT_BERRY, RT_GOLD, RT_NONE, RT_STONE, RT_TREE, SimEvent, statsOf, T_DIRT, T_GRASS, T_ROCK, T_SAND, T_VOID, T_WATER,
   TICK_RATE, UNITS, Vision, FOOD, WOOD, GOLD,
 } from '../../sim';
@@ -30,6 +30,10 @@ const UNIT_SCALE = 1.25;
 const CLIP_FADE = 0.14;
 /** A unit on the move that has not got anywhere for this long stands instead of walking on the spot. */
 const WALK_GRACE = 0.12;
+/** How a unit of each kind takes a blow: how far it leans back (radians) and how far it is knocked back (tiles). */
+const FLINCH: Record<Figure['kind'], readonly [lean: number, back: number]> = {
+  foot: [0.3, 0.09], rider: [0.16, 0.09], engine: [0.06, 0.09], beast: [0.02, 0.02],
+};
 /**
  * Beyond this camera distance units are drawn without their fine parts: hands, straps and ropes are under two
  * pixels there. The camera looks down on everything from about the same distance, so one switch does for all.
@@ -120,6 +124,9 @@ interface FigureDraw extends FigureLook {
   farm: BakedClip;
   forage: BakedClip;
   build: BakedClip;
+  /** Lying asleep, and getting up from it: the standing clip for a figure that has neither. */
+  sleep: BakedClip;
+  rise: BakedClip;
 }
 
 interface Marker {
@@ -407,6 +414,8 @@ export class WorldRenderer implements WorldView {
         farm: clipOf(fig, 'farm'),
         forage: clipOf(fig, 'forage'),
         build: clipOf(fig, 'build'),
+        sleep: clipOf(fig, 'sleep'),
+        rise: clipOf(fig, 'rise'),
       };
     }
     for (const key in this.models.buildings) {
@@ -1261,9 +1270,11 @@ export class WorldRenderer implements WorldView {
         if (!model) continue;
         if (blobs) this.blob(x + 0.05, z - 0.04, UNITS[e.type].radius * 1.4 + 0.1);
         const maxHp = maxHpOf(state, e);
-        if (selected) this.ring(x, z, UNITS[e.type].radius * 1.7 + 0.12, e.owner === f.localPlayer ? 0x7dff8a : mine ? 0xffe066 : 0xff5a4d);
+        // What belongs to nobody is nobody's enemy: its ring and its bar are the yellow of neutral things.
+        const wild = e.owner < 0;
+        if (selected) this.ring(x, z, UNITS[e.type].radius * 1.7 + 0.12, e.owner === f.localPlayer ? 0x7dff8a : mine || wild ? 0xffe066 : 0xff5a4d);
         if (selected || e.hp < maxHp) {
-          this.bars.push({ x, y: model.height * UNIT_SCALE + 0.15, z, frac: e.hp / maxHp, w: 26, kind: mine ? 0 : 1, rank: e.rank });
+          this.bars.push({ x, y: model.height * UNIT_SCALE + 0.15, z, frac: e.hp / maxHp, w: wild ? 64 : 26, kind: wild ? 2 : mine ? 0 : 1, rank: e.rank });
         }
       } else {
         if (e.x + e.size < minX || e.x - e.size > maxX || e.y + e.size < minZ || e.y - e.size > maxZ) continue;
@@ -1433,7 +1444,13 @@ export class WorldRenderer implements WorldView {
       }
     }
     const sy = built ? 1 : 0.06 + 0.94 * frac;
-    this.m1.makeScale(1, sy, 1);
+    if (this.models.buildings[type].turns) {
+      // Where it stands decides which way it is turned and how tall it is.
+      this.m1.makeRotationY(hash2(Math.floor(x), Math.floor(z), 7) * Math.PI * 2);
+      this.m1.scale(this.v1.set(1, sy * (0.82 + 0.36 * hash2(Math.floor(z), Math.floor(x), 19)), 1));
+    } else {
+      this.m1.makeScale(1, sy, 1);
+    }
     this.m1.setPosition(x, 0, z);
     pool.add(this.m1, color);
   }
@@ -1486,8 +1503,9 @@ export class WorldRenderer implements WorldView {
     if (!r) {
       // Units of a kind do not breathe in step: each starts its idle clip somewhere else.
       const u = (e.id * 0.137) % 1;
-      const f = frameOf(fd.idle, u);
-      r = { angle: target, lx: x, lz: z, stamp: this.stamp, hp: e.hp, hit: 0, still: 1, clip: fd.idle, u, frame: f, from: f, fade: 0 };
+      const first = isAsleep(this.state, e) ? fd.sleep : fd.idle;
+      const f = frameOf(first, u);
+      r = { angle: target, lx: x, lz: z, stamp: this.stamp, hp: e.hp, hit: 0, still: 1, clip: first, u, frame: f, from: f, fade: 0 };
       this.rs.set(e.id, r);
     }
     r.stamp = this.stamp;
@@ -1518,7 +1536,11 @@ export class WorldRenderer implements WorldView {
     let clip: BakedClip;
     let u: number;
     let work = false;
-    if (e.wind > 0) {
+    if (isAsleep(this.state, e)) {
+      // A sleeper lies still whatever its timers say.
+      clip = fd.sleep;
+      u = (was === clip ? r.u : (e.id * 0.137) % 1) + dt / clip.secs;
+    } else if (e.wind > 0) {
       clip = atk;
       u = atk.strike * Math.min(1, Math.max(0, 1 - (e.wind - alpha) / windupTicks));
     } else if (e.cd > 0 && sinceHit < recover) {
@@ -1541,6 +1563,10 @@ export class WorldRenderer implements WorldView {
           : o.res === WOOD ? 0xc9a06a : o.res === GOLD ? 0xf2c63a : o.res === FOOD ? 0x86b24a : 0xb9bcc0;
         this.chips(x, z, r.angle, chip);
       }
+    } else if (fd.rise !== fd.idle && fd.sleep !== fd.idle && (was === fd.sleep || (was === fd.rise && r.u < 1))) {
+      // Woken, it gets up before it stands (unless it has to fight or move at once).
+      clip = fd.rise;
+      u = was === clip ? r.u + dt / clip.secs : 0;
     } else {
       clip = fd.idle;
       u = (was === clip ? r.u : (e.id * 0.137) % 1) + dt / clip.secs;
@@ -1560,9 +1586,10 @@ export class WorldRenderer implements WorldView {
     const hit = r.hit;
     const base = this.m1;
     base.makeRotationY(r.angle);
-    if (hit > 0) base.multiply(this.m2.makeRotationX(-hit * (fig.kind === 'engine' ? 0.06 : fig.kind === 'rider' ? 0.16 : 0.3)));
+    const flinch = FLINCH[fig.kind];
+    if (hit > 0) base.multiply(this.m2.makeRotationX(-hit * flinch[0]));
     base.scale(this.v1.set(UNIT_SCALE, UNIT_SCALE, UNIT_SCALE));
-    const back = hit * 0.09;
+    const back = hit * flinch[1];
     base.setPosition(x - Math.sin(r.angle) * back, 0, z - Math.cos(r.angle) * back);
     const tint = hit > 0 ? this.colHit.setHex(color).lerp(WHITE, hit * 0.6) : color;
     fd.pool.add(base, tint, frame, r.from, r.fade);
@@ -1587,15 +1614,17 @@ export class WorldRenderer implements WorldView {
       if (d.k === K_UNIT) {
         const fd = this.figs[d.type];
         if (!fd) continue;
-        // The figure plays its death, lies a moment while its colours fade, then sinks into the ground.
+        // The figure plays its death, lies a moment while its colours fade, then sinks into the ground. A great
+        // beast lies longer and has further to sink.
         const die = fd.die;
-        const lie = die.secs + 0.6;
-        if (d.t > lie + 1.2) continue;
+        const great = fd.fig.kind === 'beast';
+        const lie = die.secs + (great ? 3 : 0.6);
+        if (d.t > lie + (great ? 2.4 : 1.2)) continue;
         this.dying[keep++] = d;
-        if (this.outOfView(d.x, d.z, 1)) continue;
+        if (this.outOfView(d.x, d.z, great ? 3 : 1)) continue;
         const lands = die.secs * 0.6;
-        if (d.t >= lands && d.t - dt < lands) this.dust(d.x, d.z, 3, 0.3, 0xb9ab8e);
-        const sink = Math.max(0, d.t - lie) * fd.fig.height * 0.6;
+        if (d.t >= lands && d.t - dt < lands) this.dust(d.x, d.z, great ? 14 : 3, great ? 1.3 : 0.3, 0xb9ab8e);
+        const sink = Math.max(0, d.t - lie) * fd.fig.height * (great ? 0.5 : 0.6);
         this.m1.makeRotationY(d.angle);
         this.m1.scale(this.v1.set(UNIT_SCALE, UNIT_SCALE, UNIT_SCALE));
         this.m1.setPosition(d.x, -sink, d.z);
@@ -1802,8 +1831,11 @@ export class WorldRenderer implements WorldView {
       const p = this.project(e.x, model.height * UNIT_SCALE * 0.45, e.y);
       if (!p) continue;
       const d = Math.hypot(p.x - sx, (p.y - sy) * 0.75);
-      const lim = Math.max(12, (UNITS[e.type].radius * UNIT_SCALE + 0.22) * pxPerTile);
-      if (d < lim && d < bestD) { bestD = d; best = e; }
+      const body = UNITS[e.type].radius * UNIT_SCALE * pxPerTile;
+      const lim = Math.max(12, body + 0.22 * pxPerTile);
+      // The nearest by what is left to its edge, not to its middle: something big is not lost behind the small
+      // things that stand round it, and a click on one of those still finds it.
+      if (d < lim && d - body < bestD) { bestD = d - body; best = e; }
     }
     if (best) return { kind: 'unit', entity: best, x: ground.x, y: ground.y };
     // March the ray from above the tallest object down to the ground.

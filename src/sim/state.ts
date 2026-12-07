@@ -284,10 +284,11 @@ export type SimEvent =
   /** A regent took over `player`'s seat (`on`), or handed it back to them. */
   | { t: 'regent'; player: number; on: boolean }
   /**
-   * The great beast: it woke; `team` drew first blood on it while it was whole; it was slain and `team` has
-   * the reward; it is back in its lair and the boon of `team` (-1: nobody had it) is over.
+   * The great beast: it woke; `team` drew first blood on it while it was whole; left alone, it is whole again
+   * and what each team did to it is forgotten; it was slain and `team` has the reward; it is back in its lair
+   * and the boon of `team` (-1: nobody had it) is over.
    */
-  | { t: 'beast'; what: 'wake' | 'roused' | 'slain' | 'back'; team: number }
+  | { t: 'beast'; what: 'wake' | 'roused' | 'whole' | 'slain' | 'back'; team: number }
   | { t: 'note'; player: number; msg: string };
 
 export interface Runtime {

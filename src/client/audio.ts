@@ -63,6 +63,14 @@ const VOICES: Record<string, Voice> = {
     tone(c, o, t + 0.36, 131, 0.75, 'triangle', 0.24);
     return 1.15;
   },
+  // The great beast: a growl that drops, over a rumble.
+  roar: (c, o, t) => {
+    tone(c, o, t, 92, 1.1, 'sawtooth', 0.2, -42);
+    tone(c, o, t + 0.04, 138, 0.9, 'sawtooth', 0.09, -70);
+    tone(c, o, t, 46, 1.2, 'triangle', 0.3, -12);
+    noise(c, o, t, 1.0, 0.4, 'lowpass', 420);
+    return 1.25;
+  },
 };
 
 export class Audio {

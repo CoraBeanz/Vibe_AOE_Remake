@@ -10,6 +10,7 @@ import {
 import { buyCost, FOOD, MARKET_LOT, sellGain, STONE, TRIBUTE_FEE_PCT, TRIBUTE_STEP, WOOD } from '../sim';
 import { concordLeft, countHoldings, playerScore, TICK_RATE, timeLeft, WON_BY_CONCORD, WON_BY_TIME } from '../sim';
 import { isKeepfall, KEEPFALL_FOLLOW, KEEPFALL_WAYSTONE_PCT, keepfallProgress, musterOf, musterPace, musterTime } from '../sim';
+import { BEAST, BEAST_ASLEEP, BEAST_AWAKE, BEAST_BOUNTY, BEAST_GONE, BEAST_NONE, BEAST_ROUSED, beastLeader, beastOf, beastPhase, BOON_NAME, WILD } from '../sim';
 import type { CmdButton, GameResult } from './cmd';
 import { SLOT_KEYS, STANCE_NAMES } from './cmd';
 import { clock, cssColor, el, esc, GLYPH, setClass, setText } from './dom';
@@ -65,6 +66,11 @@ export class Hud {
   private banner!: HTMLElement;
   private concordEl!: HTMLElement;
   private concordSig = '';
+  /** The great beast: its chip in the top bar and the bar of a fight with it (built for every match, shown in one that has it). */
+  private beastChip!: HTMLButtonElement;
+  private beastN!: HTMLElement;
+  private beastEl!: HTMLElement;
+  private beastSig = '';
   private limitEl!: HTMLElement;
   private selPanel!: HTMLElement;
   private cmdPanel!: HTMLElement;
@@ -182,12 +188,19 @@ export class Hud {
     this.limitEl = el('div', 'time-left', '', { title: 'Time left. When it runs out, the team with the best score wins.' });
     this.limitEl.hidden = true;
     this.perfEl = el('div', 'perf muted', '');
+    // The great beast: when it wakes, how it is, when it is back. A click looks at its lair.
+    this.beastN = el('span', 'beast-n', '');
+    this.beastChip = el('button', 'beast-chip', [el('span', `ic ic-${BEAST}`), this.beastN], { type: 'button' });
+    this.beastChip.hidden = true;
+    this.beastChip.addEventListener('pointerdown', (e) => {
+      if (e.button === 0) this.s.lookAtLair();
+    });
     const menuBtn = el('button', 'menu-btn', null, { title: 'Menu (F10)', type: 'button' });
     menuBtn.innerHTML = GLYPH.menu;
     menuBtn.addEventListener('click', () => this.toggleMenu());
     // Nobody is a villager in Keepfall.
     this.idleBtn.hidden = keepfall;
-    top.appendChild(el('div', 'top-right', [this.idleBtn, this.clockEl, this.limitEl, this.perfEl, menuBtn]));
+    top.appendChild(el('div', 'top-right', [this.beastChip, this.idleBtn, this.clockEl, this.limitEl, this.perfEl, menuBtn]));
     this.root.appendChild(top);
 
     this.specRow = el('div', 'spec-row');
@@ -212,7 +225,9 @@ export class Hud {
     });
     this.concordEl = el('div', 'concord-bar');
     this.concordEl.hidden = true;
-    this.root.appendChild(el('div', 'top-stack', [this.specRow, this.concordEl, this.prodStrip]));
+    this.beastEl = el('div', 'beast-bar');
+    this.beastEl.hidden = true;
+    this.root.appendChild(el('div', 'top-stack', [this.specRow, this.concordEl, this.beastEl, this.prodStrip]));
     this.alerts = el('div', 'alerts');
     this.root.appendChild(this.alerts);
     this.banner = el('div', 'banner');
@@ -352,6 +367,7 @@ export class Hud {
     if (!this.playersEl.hidden) this.renderPlayers();
     this.updateTop();
     this.updateVictory();
+    this.updateBeast();
     this.updateSelection();
     this.updateCommands();
     this.updateTribute();
@@ -521,7 +537,7 @@ export class Hud {
   }
 
   private ownerTag(e: Entity): string {
-    if (e.owner < 0) return '<span class="sel-owner muted">Neutral</span>';
+    if (e.owner < 0) return `<span class="sel-owner muted">${e.owner === WILD ? 'The wilds' : 'Neutral'}</span>`;
     const p = this.s.state.players[e.owner];
     return `<span class="sel-owner"><i class="swatch" style="background:${cssColor(PLAYER_COLORS[p.color])}"></i>${esc(p.name)}</span>`;
   }
@@ -574,9 +590,42 @@ export class Hud {
     return `<div class="sel-single"><div class="sel-portrait"><span class="ic ic-${e.type}${this.pc(e.owner)}"></span></div><div class="sel-info">`
       + `<div class="sel-name">${esc(st.name)}${rank}${this.ownerTag(e)}</div>${this.hpBar(e.hp, max)}`
       + `<div class="sel-stats">${stats}</div>`
-      + `<div class="sel-task">${mine ? esc(this.taskOf(e)) : ''}${e.kills > 0 ? `${mine ? ' · ' : ''}${e.kills} kills` : ''}</div>`
+      + (def.wild ? this.beastNotes()
+        : `<div class="sel-task">${mine ? esc(this.taskOf(e)) : ''}${e.kills > 0 ? `${mine ? ' · ' : ''}${e.kills} kills` : ''}</div>`)
       + (bonus ? `<div class="sel-task muted">${esc(bonus)}</div>` : '')
       + '</div></div>';
+  }
+
+  /** The great beast's panel: what it is doing, who has done what to it, and what slaying it pays. */
+  private beastNotes(): string {
+    const s = this.s;
+    const state = s.state;
+    const phase = beastPhase(state);
+    // One line each: the whole of it is on the chip in the top bar and in How to play.
+    let line = 'Awake. Fight it from inside its ring of stones.';
+    if (phase === BEAST_ASLEEP) line = `Asleep until ${clock(Math.ceil(state.beast.due / TICK_RATE))}. Nothing can harm it yet.`;
+    else if (phase === BEAST_ROUSED) line = 'Wounded: it fights whoever is inside its ring.';
+    let html = `<div class="sel-task">${esc(line)}</div>`;
+    const shares = this.beastShares();
+    if (shares) html += `<div class="sel-task">${shares}</div>`;
+    return html + `<div class="sel-task muted">To the team that hurts it most: ${BEAST_BOUNTY} food and gold a player, and ${BOON_NAME}.</div>`;
+  }
+
+  /** What each team has done to the beast since it was last whole, the most first: "Your team 62% · Team 2 38%". */
+  private beastShares(): string {
+    const s = this.s;
+    const dmg = s.state.beast.dmg;
+    let total = 0;
+    for (const d of dmg) total += d;
+    if (total <= 0) return '';
+    const lead = beastLeader(s.state);
+    const teams: number[] = [];
+    for (let t = 0; t < dmg.length; t++) if (dmg[t] > 0) teams.push(t);
+    teams.sort((a, b) => dmg[b] - dmg[a] || a - b);
+    return teams.map((t) => {
+      const cls = `beast-share${t === lead ? ' lead' : ''}${s.localPlayer >= 0 ? (t === s.team ? ' ours' : ' theirs') : ''}`;
+      return `<span class="${cls}">${esc(s.teamLabel(t))} ${Math.round((dmg[t] / total) * 100)}%</span>`;
+    }).join('<span class="muted"> · </span>');
   }
 
   private queueHtml(b: Entity): string {
@@ -632,6 +681,9 @@ export class Hud {
       if (e.owner >= 0) line = `Held by ${state.players[e.owner].name}: trickles gold and reveals the land around it.`;
       if (e.capBy >= 0 && e.cap > 0 && e.cap < 100 && e.capBy !== e.owner) line = `Being claimed by ${state.players[e.capBy].name}: ${Math.round(e.cap)}%`;
       body = `<div class="sel-task">${esc(line)}</div>`;
+    } else if (e.type === 'cairn') {
+      body = `<div class="sel-task">One of the ring round the lair of the ${esc(UNITS[BEAST].name)}.</div>`
+        + '<div class="sel-task muted">The beast is fought from inside the ring, and never leaves it.</div>';
     } else if (!this.s.inView(e)) {
       // A building remembered under the fog: its present condition is not known.
       body = '<div class="sel-task muted">Last seen here. Scout it again to learn its condition.</div>';
@@ -955,6 +1007,74 @@ export class Hud {
     this.concordEl.className = cls;
     this.concordEl.innerHTML = html;
     setClass(this.root, 'concord-on', team >= 0);
+  }
+
+  // ---- the great beast -----------------------------------------------------
+
+  /**
+   * The beast's chip in the top bar (when it wakes, how it is, when it is back) and, under the top bar, the bar
+   * of a fight with it (its health and what each team has done) or of the boon it left. Every player sees the same.
+   */
+  private updateBeast(): void {
+    const s = this.s;
+    const state = s.state;
+    const phase = beastPhase(state);
+    if (phase === BEAST_NONE) return;
+    const b = state.beast;
+    const name = UNITS[BEAST].name;
+    const left = clock(Math.max(0, Math.ceil((b.due - state.tick) / TICK_RATE)));
+    const at = clock(Math.ceil(b.due / TICK_RATE));
+    const side = (team: number) => (s.localPlayer < 0 || team < 0 ? '' : team === s.team ? ' ours' : ' theirs');
+    let chip = '';
+    let tip = '';
+    let cls = 'beast-chip';
+    let bar = '';
+    let barCls = 'beast-bar';
+    if (phase === BEAST_ASLEEP) {
+      chip = left;
+      cls += ' asleep';
+      tip = `The ${name} sleeps in its lair at the middle of the map and wakes at ${at}. Nothing can harm it before then.`;
+    } else if (phase === BEAST_AWAKE) {
+      chip = 'Awake';
+      cls += ' awake';
+      tip = `The ${name} is awake. Send soldiers into its ring of stones to fight it. The team that hurts it most is paid ${BEAST_BOUNTY} food and ${BEAST_BOUNTY} gold a player, and its soldiers mend out of battle until the beast returns.`;
+    } else if (phase === BEAST_ROUSED) {
+      const e = beastOf(state);
+      const max = e ? maxHpOf(state, e) : 1;
+      const hp = e ? Math.max(0, e.hp) : 0;
+      const pct = Math.max(0, Math.min(100, Math.round((hp / max) * 100)));
+      chip = `${pct}%`;
+      cls += ' roused';
+      tip = `The ${name} is wounded and fights whoever stands inside its ring. Left alone it mends, and the fight so far is forgotten.`;
+      barCls += side(beastLeader(state));
+      bar = `<span class="ic ic-${BEAST}"></span><span class="beast-name">${esc(name)}</span><span class="beast-hp"><i style="width:${pct}%"></i></span><b>${Math.ceil(hp)}</b>`
+        + `<span class="muted">·</span>${this.beastShares()}`;
+    } else if (phase === BEAST_GONE) {
+      chip = left;
+      cls += ` gone${side(b.boon)}`;
+      tip = `The ${name} was slain. It is back in its lair at ${at}, tougher than before`
+        + (b.boon >= 0 ? `; until then ${BOON_NAME} mends the soldiers of the team that slew it when they are out of battle.` : '.');
+      if (b.boon >= 0) {
+        barCls += side(b.boon);
+        bar = `<span class="ic ic-${BEAST}"></span><span class="beast-name">${BOON_NAME}</span>`;
+        for (const p of state.players) {
+          if (p.team === b.boon && !p.defeated) bar += `<i class="swatch" style="background:${cssColor(PLAYER_COLORS[p.color])}"></i>`;
+        }
+        bar += `<span class="concord-who">${esc(s.teamLabel(b.boon))}</span><span>mends out of battle</span>`
+          + `<span class="muted">·</span><span>the beast returns in</span><b>${left}</b>`;
+      }
+    }
+    const sig = `${cls}|${chip}|${barCls}|${bar}`;
+    if (sig === this.beastSig) return;
+    this.beastSig = sig;
+    this.beastChip.hidden = false;
+    this.beastChip.className = cls;
+    if (this.beastChip.title !== tip) this.beastChip.title = tip;
+    setText(this.beastN, chip);
+    this.beastEl.hidden = bar === '';
+    this.beastEl.className = barCls;
+    this.beastEl.innerHTML = bar;
+    setClass(this.root, 'beast-on', bar !== '');
   }
 
   // ---- banners, alerts, chat ----------------------------------------------

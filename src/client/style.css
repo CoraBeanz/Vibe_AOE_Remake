@@ -249,6 +249,45 @@
 .concord-bar.theirs.urgent b { color: #ff8b7d; }
 /* Toasts make room while the bar shows. */
 .hud.concord-on .alerts { top: 152px; }
+
+/* ---- the great beast: its chip in the top bar, and the bar of a fight with it or of its boon ---- */
+.beast-chip {
+  display: flex; align-items: center; gap: 5px; height: 30px; padding: 0 9px 0 3px; border-radius: 8px; cursor: pointer; white-space: nowrap;
+  background: rgba(255, 255, 255, 0.055); border: 1px solid transparent; color: var(--muted); font: inherit; font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.beast-chip[hidden] { display: none; }
+.beast-chip:hover { background: rgba(255, 255, 255, 0.14); }
+.beast-chip .ic { width: 26px; height: 26px; }
+.beast-chip.asleep .ic, .beast-chip.gone .ic { opacity: 0.55; filter: grayscale(0.7); }
+.beast-chip.awake { color: var(--gold-2); border-color: var(--gold); background: rgba(226, 182, 89, 0.16); }
+.beast-chip.roused { color: #ff8b7d; border-color: var(--bad); background: rgba(239, 106, 91, 0.16); animation: hud-pulse 1s ease-in-out infinite; }
+.beast-chip.gone.ours { color: var(--good); }
+.beast-chip.gone.theirs { color: #ff8b7d; }
+/* The bar looks like the Concord bar and sits under it. */
+.beast-bar {
+  align-self: center; display: flex; align-items: center; gap: 6px; max-width: min(640px, 96vw); height: 30px; padding: 0 14px 0 8px;
+  border-radius: 8px; white-space: nowrap; font-weight: 600; text-shadow: 0 1px 2px #000;
+  background: rgba(10, 13, 19, 0.9); border: 1px solid var(--gold);
+}
+.beast-bar[hidden] { display: none; }
+.beast-bar:not([hidden]) + .prod-strip, .concord-bar:not([hidden]) + .beast-bar[hidden] + .prod-strip { margin-top: -36px; }
+.beast-bar .ic { flex: none; width: 24px; height: 24px; }
+.beast-bar .swatch { flex: none; width: 12px; height: 12px; border-radius: 3px; margin-right: 0; }
+.beast-bar b { font-variant-numeric: tabular-nums; color: var(--gold-2); }
+.beast-name { font-family: var(--display); color: var(--gold-2); }
+.beast-hp { flex: none; width: 110px; height: 8px; border-radius: 4px; overflow: hidden; background: rgba(255, 255, 255, 0.14); }
+.beast-hp i { display: block; height: 100%; background: #e8c84a; }
+.beast-bar.ours { border-color: var(--good); }
+.beast-bar.theirs { border-color: var(--bad); }
+.beast-bar.ours .concord-who { color: var(--good); }
+.beast-bar.theirs .concord-who { color: #ff8b7d; }
+.beast-share { color: var(--muted); }
+.beast-share.lead { color: var(--text); font-weight: 700; }
+.beast-share.lead.ours { color: var(--good); }
+.beast-share.lead.theirs { color: #ff8b7d; }
+.hud.beast-on .alerts { top: 152px; }
+.hud.concord-on.beast-on .alerts { top: 188px; }
 .time-left {
   padding: 2px 8px; border-radius: 6px; white-space: nowrap; font-weight: 700; font-variant-numeric: tabular-nums;
   color: var(--gold-2); background: rgba(226, 182, 89, 0.14);

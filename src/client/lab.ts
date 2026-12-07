@@ -52,7 +52,7 @@ export function figureLab(root: HTMLElement, q: URLSearchParams): void {
   const SPACING_X = 1.5 * gap;
   const SPACING_Z = 1.9 * gap;
   /** Tiles side by side that a figure of each kind needs in a line-up. */
-  const ROOM = { foot: 1.5, rider: 2.0, engine: 2.4 };
+  const ROOM = { foot: 1.5, rider: 2.0, engine: 2.4, beast: 4.2 };
 
   const cells: Cell[] = [];
   let cols = 0;

@@ -7,8 +7,10 @@
 // only has to be turned into the same thing.
 //
 // The clips a figure must have are `idle`, `walk`, `attack` and `die`.
-// It may also have `carry` (walking with a load) and the work clips `chop`,
-// `mine`, `farm`, `forage` and `build`; the renderer falls back to what there is.
+// It may also have `carry` (walking with a load), the work clips `chop`,
+// `mine`, `farm`, `forage` and `build`, and `sleep` and `rise` for a unit the
+// simulation says is asleep (the great beast, see `isAsleep()` in the
+// simulation's wilds.ts); the renderer falls back to what there is.
 // A clip may name a tool: a small mesh the figure brings, shown only while that clip plays.
 
 import * as THREE from 'three';
@@ -38,8 +40,8 @@ export interface Figure {
   flat: boolean;
   /** Height of the health bar above the ground, in model units. */
   height: number;
-  /** How it carries itself: a walker flinches and leans, a rider less, an engine hardly at all. */
-  kind: 'foot' | 'rider' | 'engine';
+  /** How it carries itself: a walker flinches and leans, a rider less, an engine hardly at all, a great beast not at all. */
+  kind: 'foot' | 'rider' | 'engine' | 'beast';
   /** Ground the figure covers in one pass of its walk clip, in model units, so that feet and wheels do not slide. */
   stride: number;
   /** Where a carried load sits: a bone, and the load's place in model space in the bind pose. Null if it never carries. */
@@ -70,6 +72,8 @@ export const CLIP_FALLBACK: Record<string, string[]> = {
   farm: ['farm', 'chop', 'attack', 'idle'],
   forage: ['forage', 'farm', 'chop', 'attack', 'idle'],
   build: ['build', 'chop', 'attack', 'idle'],
+  sleep: ['sleep', 'idle'],
+  rise: ['rise', 'idle'],
 };
 
 /** A figure's clip for a purpose, or the nearest thing it has. */
