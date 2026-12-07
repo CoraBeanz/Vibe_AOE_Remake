@@ -137,6 +137,7 @@ export function createGame(cfg: GameConfig): GameState {
     winner: -1,
     wonBy: 0,
     concord: { team: -1, since: 0 },
+    kfAges: [0, 0, 0],
     rt: null as any,
   };
   initRuntime(state);

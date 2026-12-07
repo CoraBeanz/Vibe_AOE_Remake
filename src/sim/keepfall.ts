@@ -7,8 +7,11 @@
 // hold here too. Each waystone a player holds speeds their keeps up.
 //
 // Ages come from fighting: a player advances at the kill counts of
-// KEEPFALL_AGE_KILLS, or at the minutes of KEEPFALL_AGE_MINUTES if they are
-// still behind by then, and with the age come every unit and upgrade of it.
+// KEEPFALL_AGE_KILLS, and with the age come every unit and upgrade of it.
+// Nobody is left behind for long: KEEPFALL_FOLLOW seconds after the first
+// player of the match reaches an age everybody has it, and at the minutes of
+// KEEPFALL_AGE_MINUTES it comes whatever the kills. So being first is worth
+// a known stretch of better soldiers, and no more than that.
 //
 // Keeps are proof against soldiers and fall to rams. The player who razes a
 // finished keep is paid KEEPFALL_SPOILS stone, the price of raising one of
@@ -19,8 +22,8 @@
 
 import { DT, K_BUILDING, STONE, TICK_RATE } from './constants';
 import {
-  BUILDINGS, KEEPFALL_AGE_KILLS, KEEPFALL_AGE_MINUTES, KEEPFALL_FIRST, KEEPFALL_PACE, KEEPFALL_SPOILS,
-  KEEPFALL_WAYSTONE_PCT, TECHS, UNITS,
+  BUILDINGS, KEEPFALL_AGE_KILLS, KEEPFALL_AGE_MINUTES, KEEPFALL_FIRST, KEEPFALL_FOLLOW, KEEPFALL_PACE,
+  KEEPFALL_SPOILS, KEEPFALL_WAYSTONE_PCT, TECHS, UNITS,
 } from './defs';
 import {
   areEnemies, canAfford, canPlace, Entity, GameState, maxHpOf, pay, refreshStats, SOLID_AT, solidify, spawnBuilding,
@@ -130,8 +133,25 @@ export interface KeepfallProgress {
   kills: number;
   /** Kills that bring the next age (0 in the Crown Age). */
   need: number;
-  /** Tick at which the next age comes whatever the kills (0 in the Crown Age). */
+  /**
+   * Tick at which the next age comes whatever the kills (0 in the Crown Age):
+   * KEEPFALL_FOLLOW seconds after the first player got there, and the clock's
+   * minute at the latest.
+   */
   atTick: number;
+  /** Tick at which the first player of the match reached that age (0: nobody has yet, or the Crown Age). */
+  first: number;
+}
+
+/**
+ * The tick at which everyone still in age `age` (0 to 2) is taken to the
+ * next whatever their kills: the clock's minute, or KEEPFALL_FOLLOW seconds
+ * after the first player of the match got there, whichever comes sooner.
+ */
+export function keepfallAgeDue(state: GameState, age: number): number {
+  const clock = KEEPFALL_AGE_MINUTES[age] * 60 * TICK_RATE;
+  const first = state.kfAges[age];
+  return first > 0 ? Math.min(clock, first + KEEPFALL_FOLLOW * TICK_RATE) : clock;
 }
 
 export function keepfallProgress(state: GameState, pid: number): KeepfallProgress {
@@ -140,7 +160,8 @@ export function keepfallProgress(state: GameState, pid: number): KeepfallProgres
   return {
     kills: p.score.kills,
     need: top ? 0 : KEEPFALL_AGE_KILLS[p.age],
-    atTick: top ? 0 : KEEPFALL_AGE_MINUTES[p.age] * 60 * TICK_RATE,
+    atTick: top ? 0 : keepfallAgeDue(state, p.age),
+    first: top ? 0 : state.kfAges[p.age],
   };
 }
 
@@ -192,11 +213,16 @@ export function updateKeepfall(state: GameState): void {
   for (let i = 0; i < players.length; i++) pace[i] /= 100;
 
   if (state.winner !== -1) return;
+  // Ages: by kills, or with everybody else once the first player has been there KEEPFALL_FOLLOW seconds, or by
+  // the clock (keepfallAgeDue()).
+  const firstAt = state.kfAges;
   for (let i = 0; i < players.length; i++) {
     const p = players[i];
     if (p.defeated) continue;
-    while (p.age < KEEPFALL_AGE_KILLS.length
-      && (p.score.kills >= KEEPFALL_AGE_KILLS[p.age] || state.tick >= KEEPFALL_AGE_MINUTES[p.age] * 60 * TICK_RATE)) advance(state, i);
+    while (p.age < KEEPFALL_AGE_KILLS.length && (p.score.kills >= KEEPFALL_AGE_KILLS[p.age] || state.tick >= keepfallAgeDue(state, p.age))) {
+      if (firstAt[p.age] === 0) firstAt[p.age] = state.tick;
+      advance(state, i);
+    }
   }
   for (let i = 0; i < ents.length; i++) {
     const b = ents[i];

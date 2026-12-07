@@ -5,8 +5,11 @@
 // Like every bot code it acts only through commands (applyCommand), keeps its
 // memory in the plain AIState, and takes random numbers only from dmath.
 //
-// A Keepfall bot makes four kinds of decision, each in its own section below:
+// A Keepfall bot makes five kinds of decision, each in its own section below:
 //
+// - Giving up (from Medium up): a team that has had a third of the enemy's
+//   keeps or fewer for a minute and a half resigns, as a player would,
+//   unless a person on the team plays on.
 // - What its keeps muster. Soldiers cost nothing but time, so the mix is the
 //   whole strategy: a share of the army's value for every kind (by the bot's
 //   style and age, and from Hard up against what the enemy fields), rams from
@@ -15,8 +18,9 @@
 // - Spoils: stone from a razed keep raises a keep of its own at once, beside
 //   its first keep on the side away from the enemy.
 // - Defence: rams or a real force at one of its keeps bring the army home,
-//   and its melee soldiers go for the rams first. From Hard up it also goes to
-//   an ally's keep under attack.
+//   and its melee soldiers go for the rams first. From Medium up it also goes
+//   to an ally's keep under attack (four armies at one keep bring it down
+//   without rams unless its team comes).
 // - The army. Before it has rams it fights in the field and for the
 //   waystones, and keeps out of reach of enemy keeps, which cannot be hurt
 //   without rams. With enough rams it sets out on the team's beat at the
@@ -74,6 +78,10 @@ const KF_GROUP = 5;
 const KF_OVER = 0.3;
 /** Weight of the answer to what the enemy fields, against the bot's own mix of 1 (counters only). */
 const KF_COUNTER = 1.5;
+/** A bot that gives up (Level.concede) does so when the enemy team has this many times its own team's keeps or more ... */
+const KF_LOST = 3;
+/** ... and has had for this long (ticks: a minute and a half) without a break. */
+const KF_LOST_TICKS = 1800;
 
 /**
  * The share of army value a bot wants in each kind of soldier, by style (0
@@ -165,6 +173,27 @@ export function thinkKeepfall(state: GameState, p: Player, ai: AIState, lv: Leve
     }
   }
   if (myKeeps.length === 0) return; // nothing left to play for (the player is out at the end of this tick)
+
+  // ---- A lost game: give up, as a player would (Level.concede). Keeps are the whole economy here, so a team
+  // with a third of the enemy's keeps is out-mustered three to one, and razing its last keeps one by one decides
+  // nothing. Never while a person on the team plays on, and never as a regent, whose seat is a person's.
+  if (lv.concede && !p.regent) {
+    let human = false;
+    const alive: boolean[] = [];
+    for (const q of state.players) {
+      if (q.defeated) continue;
+      alive[rt.teams[q.id]] = true;
+      if ((q.ai === 0 || q.regent) && rt.teams[q.id] === myTeam) human = true;
+    }
+    let sides = 0; // while three or more teams are left, being behind the leader is not being beaten
+    for (let t = 0; t < alive.length; t++) if (alive[t]) sides++;
+    if (human || sides !== 2 || (myKeeps.length + allyKeeps.length) * KF_LOST > foeKeeps.length) ai.lost = 0;
+    else if (ai.lost === 0) ai.lost = state.tick;
+    else if (state.tick - ai.lost >= KF_LOST_TICKS) {
+      cmd({ t: 'resign' });
+      return;
+    }
+  }
   // Home is the oldest finished keep (ids grow, so the lowest), else the oldest keep rising.
   let home = myKeeps[0];
   for (const b of myKeeps) if ((b.built && !home.built) || (b.built === home.built && b.id < home.id)) home = b;
@@ -380,7 +409,7 @@ export function thinkKeepfall(state: GameState, p: Player, ai: AIState, lv: Leve
       if (d < doorD || (ram && !door)) { doorD = d; door = e; }
       continue;
     }
-    if (!judge) continue;
+    if (!lv.team) continue;
     for (const b of allyKeeps) {
       const da = dist(e.x, e.y, b.x, b.y);
       if (da < KF_DOOR || (ram && da < KF_RAM_ALARM)) {
@@ -393,6 +422,26 @@ export function thinkKeepfall(state: GameState, p: Player, ai: AIState, lv: Leve
     }
   }
   const atDoor = door !== null && (alarmRams.length > 0 || doorFoe >= KF_RAID || naive);
+
+  // ---- Room for rams. A keep at the population cap holds a finished ram until somebody falls, and an army
+  // that nobody fights would wait for ever with no way to hurt a keep. So, as a player would, the bot disbands
+  // its cheapest soldiers to let the ram out (not Easy, which marches without rams and makes room that way).
+  if (!naive && !ai.attacking && !atDoor && p.age >= 2) {
+    let need = p.pop - room;
+    for (const b of myKeeps) if (b.built && b.stall && musterOf(b) === 'ram') need += UNITS.ram.pop;
+    if (need > 0) {
+      const spare = army.slice().sort((a, b) => worthOf(state, a) - worthOf(state, b) || a.id - b.id);
+      const gone: number[] = [];
+      for (let i = 0; i < spare.length && need > 0; i++) {
+        gone.push(spare[i].id);
+        need -= UNITS[spare[i].type].pop;
+      }
+      if (gone.length > 0) {
+        cmd({ t: 'delete', ids: gone });
+        return; // the army is counted again at the next decision
+      }
+    }
+  }
 
   // ---- Army helpers.
   const ids = (list: Entity[]) => list.map((u) => u.id);
@@ -610,7 +659,7 @@ export function thinkKeepfall(state: GameState, p: Player, ai: AIState, lv: Leve
   const pinned = door !== null && atDoor && (alarmRams.length > 0 || doorFoe * 3 > myWorth);
   if (besieging || pinned) {
     // The reserve of a team player goes to an ally's keep under a real attack; otherwise it waits.
-    if (besieging && judge && allyAt && allyFoe >= KF_RAID && !atDoor && reserve.length >= 4) killRams(reserve, allyRams, allyAt);
+    if (besieging && lv.team && allyAt && allyFoe >= KF_RAID && !atDoor && reserve.length >= 4) killRams(reserve, allyRams, allyAt);
     runScout(state, pid, ai, scout, stones, foeKeeps, myTeam);
     return;
   }
@@ -651,7 +700,7 @@ export function thinkKeepfall(state: GameState, p: Player, ai: AIState, lv: Leve
     together = joining || ready * 2 >= bots;
   }
   if (joining) siegeReady = true;
-  if (judge && allyAt && allyFoe >= KF_RAID && army.length >= 5) {
+  if (lv.team && allyAt && allyFoe >= KF_RAID && army.length >= 5) {
     // An ally's keep is under a real attack and ours is not: go and help.
     killRams(army, allyRams, allyAt);
     kf.px = -1;

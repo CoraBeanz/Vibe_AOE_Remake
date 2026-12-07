@@ -249,7 +249,7 @@ Both are off by default. The length of the countdown, whether "most" should mean
 
 So a countdown now needs a team that holds the map, and an even Concord match between bots runs as long as a conquest one. Whether that is the right length, or Concord should be a quicker way out for the stronger side (a shorter countdown, or a hold that bots press harder), is a question for play.
 
-One thing to watch. In the Hard against Hard ladder the team in the first four seats won all five maps that were decided with Concord on, and one of the five decided without it. Five maps cannot tell a lean from chance (a fair coin does that once in sixteen tries, counting both sides), nothing in the rules or in `ai_concord.ts` reads a team's number, and 18 distinct 2v2 games showed no lean: the first seats won 6 of the 14 that were decided (`scripts/ladder.ts teams=2v2 a=3 b=3 games=18 seed=300 concord=6 minutes=45 fa=cycle fb=cycle`). A 4v4 ladder of distinct games (`fa=cycle fb=cycle`) is the check still to make; if it leans the same way, something in the order bots act in is deciding Concord games.
+One thing that was watched. In the Hard against Hard ladder the team in the first four seats won all five maps that were decided with Concord on, and one of the five decided without it. Five maps cannot tell a lean from chance (a fair coin does that once in sixteen tries, counting both sides), nothing in the rules or in `ai_concord.ts` reads a team's number, and 18 distinct 2v2 games showed no lean: the first seats won 6 of the 14 that were decided (`scripts/ladder.ts teams=2v2 a=3 b=3 games=18 seed=300 concord=6 minutes=45 fa=cycle fb=cycle`). The check on distinct 4v4 games settles it: in 24 games with Concord on (`teams=4v4 a=3 b=3 games=24 seed=960 concord=10 fa=cycle fb=cycle`, on GitHub) the first seats won 6 of the 20 that were decided, and in the same 24 games without Concord 9 of 19. So the five maps were chance, and the seats decide nothing. The same ladders say again what the first ones said about length: 47.5 minutes on average with Concord and 48.7 without, four of the twenty won by Concord, and of 978 countdowns soldiers ended 850.
 
 ## Open questions for playtesters
 
@@ -287,3 +287,65 @@ One thing to watch. In the Hard against Hard ladder the team in the first four s
 - **Factions.** A twelve-game 2v2 ladder of Hard bots with different factions on the two sides (`fa=cycle fb=cycle`) had Valemark win 9 of 12 and Stormriders 8 of 12, Thornwood 4 and Solari 3: too few games to judge, but the order is the one to watch in the full ladder (infantry and cavalry bonuses may count for more when soldiers cost nothing but time).
 
 **Next.** Run the full ladders on GitHub (`scripts/ladder-request.txt`): `teams=4v4 mode=keepfall games=12 minutes=50`, the same with `a=3 b=2` and with `a=2 b=1`, `teams=1v1 mode=keepfall a=3 b=2 games=12`, and `teams=2v2 mode=keepfall fa=cycle fb=cycle games=24`.
+
+## Keepfall: second pass
+
+**Method.** Bot games again, now in numbers that can carry a decision: every figure below is from 4v4 games between Hard bots in which the two sides have different factions (`scripts/ladder.ts teams=4v4 mode=keepfall a=3 b=3 fa=cycle fb=cycle minutes=50`), so no game is the mirror of another. A Keepfall game takes five to twelve seconds to play, so these ladders run on a developer's machine. Read from each game: its length, the share of games inside the 15 to 25 minutes aimed at, the minute the first keep fell, the time from then to the end, whether both sides razed a keep, and how often the side whose first player reached an age before the other side's won.
+
+**Where the first rules stood (72 games).** 27.0 minutes on average (median 25.3, longest 49.1), 46 percent of games inside the window. The first keep fell at minute 16.5 and the game went on for 10.4 more. Both sides razed a keep in 12 percent of games. The side first to the Banner Age won 70 percent, first to the Citadel Age 74 percent (by then 1.9 minutes ahead on average), first to the Crown Age 86 percent. In one traced game a single player reached the Crown Age at minute 10.6 while everyone else waited for the clock at minute 15, with four to six waystones in hand.
+
+**One number at a time (24 games each, the same seeds; the first rules on those seeds: 26.7 minutes, 46 percent, 75 percent for the side first to the Citadel Age).**
+
+| Change | Minutes | In the window | First keep falls | From then to the end | Both sides razed a keep | First to the Citadel Age won |
+|---|---|---|---|---|---|---|
+| Keep with 3,500 hit points | 26.1 | 70% | 15.9 | 10.1 | 13% | 74% |
+| The clock at 4, 8 and 12 minutes | 27.7 | 39% | 16.2 | 11.5 | 13% | 71% |
+| Spoils of 300 stone, half a keep | 27.3 | 38% | 16.8 | 10.5 | 21% | 71% |
+| A waystone worth 5 percent | 28.7 | 33% | 17.5 | 11.3 | 21% | 79% |
+| A pace of 18 | 26.7 | 50% | 15.5 | 11.2 | 8% | 75% |
+| A keep that houses 30 | 29.6 | 12% | 17.1 | 12.5 | 21% | 62% |
+| Ages at 20, 60 and 130 kills | 23.9 | 71% | 14.7 | 9.1 | 0% | 95% |
+| Ages for the whole team, kills pooled | 26.6 | 45% | 16.5 | 10.1 | 9% | 71% |
+| The same at 20, 55 and 110 kills a head | 21.6 | 88% | 13.1 | 8.4 | 0% | 96% |
+| Everyone follows the first player 120 s later | 27.9 | 42% | 16.3 | 11.6 | 21% | 58% |
+| ... 90 s later | 26.5 | 50% | 15.6 | 10.9 | 25% | 54% |
+| ... 60 s later | 27.1 | 41% | 15.1 | 12.0 | 14% | 68% |
+| 90 s later, and ages at 20, 60 and 130 kills | 23.8 | 71% | 13.1 | 10.6 | 17% | 81% |
+| 60 s later, and ages at 20, 60 and 130 kills | 24.5 | 67% | 13.9 | 10.6 | 21% | 48% |
+
+Samples of 24 are coarse (a share near one half is good to about ten points either way), but the table reads the same way on every line. The numbers of the keep, the waystones, the spoils and the pace move a match by a minute or not at all. Fewer kills for an age shorten it by three minutes and hand it to whoever is first (95 percent). What bounds that is letting everyone follow the first player after a fixed time. The two together were played again on 48 more games each: with 90 seconds, 24.3 minutes, 72 percent in the window, and the side first to the Citadel Age won 63 percent (43 of 68); with 60 seconds, 24.5 minutes, 72 percent, and 51 percent (36 of 70).
+
+**The change.** `KEEPFALL_FOLLOW = 90`: ninety seconds after the first player of the match reaches an age, everyone has it; and `KEEPFALL_AGE_KILLS` from 25, 80 and 180 to 20, 60 and 130. Ninety and not sixty because being first should stay worth something: at sixty the side that was first won no more often than the other. The top bar and an alert tell every player when an age comes to them.
+
+**Three faults of the bots that these ladders found, all fixed in the same change.**
+
+- **A standstill.** Two full armies with no rams could wait at home for ever: a keep at the population cap holds a finished ram until somebody falls, and bots that have nothing to fight for lose nobody. It was rare while one player ran ahead in age, and it showed in several of the variants above as games without a winner (and in `tests/keepfall_bots.test.ts`, where a small match stopped ending). A bot now disbands its cheapest soldiers to let a waiting ram out.
+- **The tail.** After the first keep fell a match went on for ten minutes while the loser's keeps were razed one by one. From Medium up a bot now resigns when the enemy team has had three times its own team's keeps for a minute and a half, unless a person on its team plays on.
+- **Easy beat Medium in every 4v4 game** (12 of 12, on the first rules and on the new ones alike). Easy walks at the nearest keep at minute four, and in a 4v4 two or three Easy armies arrive at the same keep, where four armies bring a keep down without rams in about a minute. Medium fought alone at its own door while its allies stood at home. From Medium up a bot now goes to an ally whose keep is under a real attack, which was Hard's habit only.
+
+**Where the rules stand now.**
+
+| Ladder | Games | Result | Minutes | In the window |
+|---|---|---|---|---|
+| 4v4, Hard against Hard | 72 | 36 to 36 | 21.8 (median 19.9, 14.0 to 45.2) | 75% |
+| 4v4, Brutal against Hard | 12 | 8 to 4 | 21.6 | 67% |
+| 4v4, Hard against Medium | 48 | 31 to 16, one without a winner in 50 minutes | 21.0 | 83% |
+| 4v4, Medium against Easy | 12 | 10 to 2 | 23.6 | 67% |
+| 2v2, Hard against Hard | 12 | 6 to 6 | 15.6 | 33% |
+| 2v2, Hard against Medium | 12 | 10 to 2 | 12.9 | 0% |
+| 2v2, Medium against Easy | 12 | 10 to 2 | 17.9 | 75% |
+| 1v1, Hard against Hard | 12 | 6 to 6 | 14.0 | 42% |
+| 1v1, Medium against Medium | 12 | 5 to 7 | 14.5 | 42% |
+| 1v1, Medium against Easy | 12 | 8 to 4 | 13.8 | 25% |
+
+Forty-eight of the 72 games between Hard bots were played again on GitHub (`teams=4v4 mode=keepfall a=3 b=3 games=48 seed=301 fa=cycle fb=cycle minutes=50`) and came out the same to the last figure: 26 to 22, 22.5 minutes on average, 14.0 to 45.2.
+
+In the 72 games between Hard bots the first keep fell at minute 14.3 and the match ended 7.5 minutes later; the side first to the Banner Age won 61 percent, first to the Citadel Age 67 percent (1.1 minutes ahead on average), first to the Crown Age 80 percent. Every level beats the one below it at every size that was played. The one game without a winner was a real war: both sides razed keeps and lost players from minute 11 to minute 39.
+
+**Still open.**
+
+- **Losing the first keep is still losing the match.** Both sides razed a keep in 18 percent of the 72 games (12 percent before). A player with one keep is out when it falls and the razer gains a second; half the spoils changed nothing. A second keep for every player at the start is the change left to try, and it changes the opening.
+- **1v1 and 2v2 are short**, 13 to 16 minutes, because the first keep to fall is the last one or nearly so. That may be right for a small match; people will say.
+- **Factions** in Keepfall have not been measured beyond the twelve games of the first pass.
+- **People.** All of this is bots against bots. A person can disband soldiers with the Delete key, but nothing tells them that a ram is waiting for room except the keep's own panel.
+

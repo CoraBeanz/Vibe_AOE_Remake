@@ -63,7 +63,7 @@ Teammates start side by side, and every player gets the same starting resources.
 
 <p align="center"><img src="docs/images/keepfall.jpg" alt="Keepfall: two enemy armies storm the player's keep while an ally comes to its aid. The top bar counts keeps, kills, spoils and soldiers, and the command card picks which soldier the keep musters" width="100%"></p>
 
-For a fight without an economy, choose **Keepfall** under Mode in the skirmish setup or in a room. Every player starts with a keep that musters soldiers by itself, and you only pick which kind. Kills bring the ages, Waystones speed the muster, and keeps fall to rams. Razing a keep pays for raising one of your own; lose your last keep and you are out.
+For a fight without an economy, choose **Keepfall** under Mode in the skirmish setup or in a room. Every player starts with a keep that musters soldiers by itself, and you only pick which kind. Kills bring the ages, and being first is a head start, not the match: ninety seconds after the first player reaches an age, everyone has it. Waystones speed the muster, and keeps fall to rams. Razing a keep pays for raising one of your own; lose your last keep and you are out. A match between Hard bots takes about twenty minutes.
 
 ### What is in it
 
@@ -75,7 +75,7 @@ For a fight without an economy, choose **Keepfall** under Mode in the skirmish s
 - **Waystones:** standing stones that give gold and vision to whoever holds them.
 - **Market and tribute:** sell food, wood and stone for gold or buy them back on one price list the whole match shares and every trade moves; send resources to an ally for a fee.
 - **Ways to win:** conquest, and two endings a match can switch on: Concord (hold most Waystones through a countdown that everyone sees) and a time limit decided on score.
-- **Keepfall:** the battle mode above, a match of keeps and armies with no villagers at all. Bots play it at all four levels.
+- **Keepfall:** the battle mode above, a match of keeps and armies with no villagers at all. Bots play it at all four levels, and from Medium up they resign a match that is lost.
 - **Bots** at four levels (Easy, Medium, Hard, Brutal). They act only through the same commands a player has and get no free resources. From Medium up they pick one enemy as a team, come to an ally's aid, trade at the Market and resign a lost game. In a Concord match they march to break an enemy countdown (Easy wakes up in its last two minutes), and from Medium up they guard their own Waystones and claim the ones on their side of the map.
 - **Multiplayer:** rooms, teams, chat, pause, reconnect, spectators. When a player's connection drops, a bot holds their seat within seconds and hands it back the moment they return, so nobody's team plays a town short. One deterministic simulation runs on every player's machine and on the server, which compares them and repairs a client that drifts.
 
@@ -191,4 +191,4 @@ The full set of rules, with reasons, is in [CLAUDE.md](CLAUDE.md#hard-rules) and
 
 ## What is next
 
-Bots that wall their towns and use stances, and a balance pass of Keepfall. Then three ideas from the people who play it: a great beast in its lair that a team has to set out to slay for a reward everyone can see coming, small guarded camps with a modest, known prize, and heroes as an optional setting. After that, campaigns and a map set in space, with more from [docs/DESIGN_RESEARCH.md](docs/DESIGN_RESEARCH.md). [docs/ROADMAP.md](docs/ROADMAP.md) has the full list with sizes and the files each item touches.
+Better-looking units, with the art kept apart from the rules so that models, or the whole renderer, can be swapped. Then three ideas from the people who play it: a great beast in its lair that a team has to set out to slay for a reward everyone can see coming, small guarded camps with a modest, known prize, and heroes as an optional setting. After that, bots that wall their towns and use stances, campaigns and a map set in space, with more from [docs/DESIGN_RESEARCH.md](docs/DESIGN_RESEARCH.md). [docs/ROADMAP.md](docs/ROADMAP.md) has the full list with sizes and the files each item touches.

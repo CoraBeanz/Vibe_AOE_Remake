@@ -37,7 +37,7 @@ Use Node 22, as CI does. CI (`.github/workflows/ci.yml`) runs `npm ci`, type che
 | `src/sim/victory.ts` | The optional endings: the Concord countdown, the time limit, and the score (`updateVictory`, `playerScore`). |
 | `src/sim/market.ts`, `ai_market.ts` | The Market: the match's shared price list (`state.market`), trades and tribute; and what bots do with it. |
 | `src/sim/ai_concord.ts` | What bots of the standard game do in a Concord match: break an enemy countdown, guard their team's waystones, claim the ones on their side (`concordDuty()`, called from `think()`). |
-| `src/sim/keepfall.ts`, `ai_keepfall.ts` | Keepfall, the mode without an economy (`GameConfig.mode`): keeps that muster soldiers by themselves, ages from kills, spoils and raised keeps; and the bots of that mode (`thinkKeepfall()`). |
+| `src/sim/keepfall.ts`, `ai_keepfall.ts` | Keepfall, the mode without an economy (`GameConfig.mode`): keeps that muster soldiers by themselves, ages from kills that everyone follows the first player into, spoils and raised keeps; and the bots of that mode (`thinkKeepfall()`). |
 | `src/sim/hash.ts`, `serialize.ts`, `vision.ts`, `dmath.ts` | State hash, snapshots, fog of war (derived, not hashed), deterministic maths and random numbers. |
 | `src/net/` | `driver.ts` (`Driver`, `LocalDriver`), `netdriver.ts` (`NetClient`, `NetDriver`), `protocol.ts` (messages, limits, validators). |
 | `server/` | Node game server: `index.ts` (entry, environment), `server.ts` (HTTP, WebSocket, rate limits), `room.ts` (lobby and authoritative match), `static.ts`, `util.ts`. |

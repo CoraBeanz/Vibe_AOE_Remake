@@ -1,13 +1,14 @@
 // The bots of Keepfall (src/sim/ai_keepfall.ts): they choose what their keeps
 // muster, take waystones, bring rams to an enemy keep from the Citadel Age,
-// raise a keep with the spoils, finish a match, and can take over a seat in
-// the middle of one. The rules themselves are tested in keepfall.test.ts.
+// raise a keep with the spoils, finish a match, give up one that is lost,
+// and can take over a seat in the middle of one. The rules themselves are
+// tested in keepfall.test.ts.
 
 import { describe, expect, it } from 'vitest';
 import type { AIState } from '../src/sim/ai';
 import {
-  createGame, defaultConfig, deserializeState, Entity, GameState, hashState, K_BUILDING, K_UNIT, KEEPFALL_FIRST,
-  musterOf, serializeState, step, TICK_RATE, WON_BY_CONQUEST,
+  canPlace, createGame, defaultConfig, deserializeState, Entity, GameState, hashState, K_BUILDING, K_UNIT, KEEPFALL_AGE_KILLS,
+  KEEPFALL_FIRST, musterOf, serializeState, spawnBuilding, spawnUnit, step, TICK_RATE, UNITS, WON_BY_CONQUEST,
 } from '../src/sim';
 
 const MINUTE = 60 * TICK_RATE;
@@ -85,6 +86,58 @@ describe('keepfall bots', () => {
     expect(s.rt.errors).toBe(0);
   });
 
+  it('a full army that nobody fights makes room for its rams instead of waiting for ever', () => {
+    // A Hard bot in the Citadel Age with a house full of militia, and an enemy who never comes.
+    const s = game([3, 0], [0, 1], 4);
+    const p = s.players[0];
+    p.score.kills = KEEPFALL_AGE_KILLS[1];
+    runUntil(s, 5);
+    expect(p.age).toBe(2);
+    const k = keeps(s, 0)[0];
+    for (let i = 0; p.pop < p.popCap; i++) spawnUnit(s, 'militia', 0, k.x - 6 + (i % 12), k.y + 5 + Math.floor(i / 12));
+    expect(p.pop).toBe(p.popCap);
+    const rams = () => s.ents.filter((e) => e.k === K_UNIT && e.owner === 0 && e.type === 'ram' && !e.dead).length;
+    const disbanded: string[] = [];
+    const got = runUntil(s, MINUTE, () => {
+      for (const ev of s.events) if (ev.t === 'death' && ev.owner === 0 && ev.k === K_UNIT && ev.by < 0) disbanded.push(ev.type);
+      return rams() >= 1;
+    });
+    // The keep's first ram is out within the minute, though nobody fell in a fight: two militia made room for it.
+    expect(got).toBe(true);
+    expect(s.players[1].score.kills).toBe(0);
+    expect(disbanded).toEqual(new Array(UNITS.ram.pop).fill('militia'));
+    expect(p.pop).toBe(p.popCap);
+    expect(s.rt.errors).toBe(0);
+  });
+
+  it('from Medium up a bot goes to an ally whose keep is under a real attack; Easy stays at home', () => {
+    /** A bot of `level` with a dozen soldiers, an ally who does nothing, and a dozen enemies at the ally's keep. */
+    const helpers = (level: number): number => {
+      const s = game([level, 0, 0], [0, 0, 1], 4);
+      const mine = keeps(s, 0)[0];
+      const ally = keeps(s, 1)[0];
+      for (let i = 0; i < 12; i++) spawnUnit(s, 'militia', 0, mine.x - 3 + (i % 6), mine.y + 4 + Math.floor(i / 6));
+      for (let i = 0; i < 12; i++) spawnUnit(s, 'militia', 2, ally.x - 3 + (i % 6), ally.y + 5 + Math.floor(i / 6));
+      let most = 0;
+      runUntil(s, 20 * TICK_RATE, () => {
+        // Soldiers of the bot on their way to the fight at the ally's keep, or already in it.
+        const going = s.ents.filter((u) => {
+          if (u.k !== K_UNIT || u.owner !== 0 || u.dead || u.type !== 'militia') return false;
+          const o = u.order;
+          const near = (x: number, y: number) => Math.abs(x - ally.x) + Math.abs(y - ally.y) < 24;
+          return near(u.x, u.y) || (!!o && o.t === 'move' && near(o.x, o.y));
+        }).length;
+        most = Math.max(most, going);
+        return false;
+      });
+      expect(s.rt.errors).toBe(0);
+      return most;
+    };
+    expect(helpers(2)).toBeGreaterThanOrEqual(10);
+    expect(helpers(3)).toBeGreaterThanOrEqual(10);
+    expect(helpers(1)).toBe(0);
+  });
+
   it('a bot switched on in the middle of a match takes the seat as it finds it', () => {
     const s = game([0, 0], [0, 1], 4);
     runUntil(s, 6 * MINUTE);
@@ -125,5 +178,71 @@ describe('keepfall bots', () => {
     for (const p of s.players) expect((p.aiState as AIState | null)?.kf).toBeUndefined();
     expect(keeps(s, 0)).toHaveLength(0);
     expect(s.rt.errors).toBe(0);
+  });
+});
+
+/** Finished keeps for player `pid`, placed around their first one, until they have `n`. */
+function giveKeeps(s: GameState, pid: number, n: number): void {
+  const k = keeps(s, pid)[0];
+  for (let d = 7; d < 60 && keeps(s, pid).length < n; d++) {
+    for (const [dx, dy] of [[d, 0], [-d, 0], [0, d], [0, -d]]) {
+      if (keeps(s, pid).length < n && canPlace(s, 'keep', k.tx + dx, k.ty + dy)) spawnBuilding(s, 'keep', pid, k.tx + dx, k.ty + dy, true);
+    }
+  }
+  expect(keeps(s, pid).length).toBe(n);
+}
+
+describe('keepfall bots: giving up', () => {
+  // The bots give up when the enemy team has three times their team's keeps, and has had for a minute and a half.
+  const LOST = 90 * TICK_RATE;
+
+  it('a team with a third of the enemy\'s keeps resigns after a minute and a half, not sooner', () => {
+    const s = game([3, 2, 3, 3], [0, 0, 1, 1], 8);
+    giveKeeps(s, 2, 5); // six keeps against two
+    runUntil(s, LOST - 20);
+    expect(s.players.map((p) => p.defeated)).toEqual([false, false, false, false]);
+    expect((s.players[0].aiState as AIState).lost).toBeGreaterThan(0);
+    runUntil(s, 60);
+    expect(s.players.map((p) => p.defeated)).toEqual([true, true, false, false]);
+    expect(s.winner).toBe(1);
+    expect(s.wonBy).toBe(WON_BY_CONQUEST);
+    expect(s.rt.errors).toBe(0);
+  });
+
+  it('five keeps against two is not lost yet, and the count starts again when the keeps come back', () => {
+    const s = game([3, 3, 3, 3], [0, 0, 1, 1], 8);
+    giveKeeps(s, 2, 4); // five against two
+    runUntil(s, LOST + 60);
+    expect(s.players.some((p) => p.defeated)).toBe(false);
+    expect((s.players[0].aiState as AIState).lost).toBe(0);
+    giveKeeps(s, 2, 5); // six against two: lost ...
+    runUntil(s, LOST / 2);
+    expect((s.players[0].aiState as AIState).lost).toBeGreaterThan(0);
+    giveKeeps(s, 0, 2); // ... until six against three
+    runUntil(s, LOST);
+    expect((s.players[0].aiState as AIState).lost).toBe(0);
+    expect(s.players.some((p) => p.defeated)).toBe(false);
+    expect(s.winner).toBe(-1);
+    expect(s.rt.errors).toBe(0);
+  });
+
+  it('Easy plays on, and so does a bot beside a person or beside a seat a regent holds for one', () => {
+    const easy = game([1, 1, 3, 3], [0, 0, 1, 1], 8);
+    giveKeeps(easy, 2, 5);
+    runUntil(easy, LOST + 200);
+    expect(easy.players.some((p) => p.defeated)).toBe(false);
+
+    const person = game([0, 3, 3, 3], [0, 0, 1, 1], 8);
+    giveKeeps(person, 2, 5);
+    runUntil(person, LOST + 200);
+    expect(person.players.some((p) => p.defeated)).toBe(false);
+
+    const regent = game([0, 3, 3, 3], [0, 0, 1, 1], 8);
+    giveKeeps(regent, 2, 5);
+    step(regent, [{ p: 0, c: { t: 'regent', level: 3 } }]);
+    expect(regent.players[0].regent).toBe(true);
+    runUntil(regent, LOST + 200);
+    expect(regent.players.some((p) => p.defeated)).toBe(false);
+    expect(easy.rt.errors + person.rt.errors + regent.rt.errors).toBe(0);
   });
 });

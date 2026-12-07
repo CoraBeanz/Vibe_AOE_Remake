@@ -15,7 +15,8 @@ import { Input } from './input';
 import { Minimap } from './minimap';
 import { buildingVisible, FrameInput, Ghost, PickResult, WallPreview, WorldRenderer } from './render/world';
 import { WALL_MAX, wallLine } from '../sim';
-import { isKeepfall, musterChoices, musterOf, musterPace, musterTime } from '../sim';
+import { isKeepfall, keepfallAgeDue, musterChoices, musterOf, musterPace, musterTime } from '../sim';
+import { clock } from './dom';
 import { onSettings, QUALITY, settings } from './settings';
 
 export type { CmdButton, GameResult } from './cmd';
@@ -270,6 +271,35 @@ export class GameSession {
   /** True once the final result (not just our own defeat) has been shown. */
   private decided = false;
 
+  /** Keepfall: the tick and age of the last "first to an age" that was announced (see keepfallAge()). */
+  private kfAgeSaid = -1;
+
+  /**
+   * Keepfall: an age is news once, when the first player of the match gets
+   * there, because everyone else follows at a known time (keepfallAgeDue()).
+   * The player's own age is always told, since it comes with everything in it.
+   */
+  private keepfallAge(owner: number, age: number, state: GameState): void {
+    const me = this.localPlayer;
+    const name = AGE_NAMES[age];
+    // The first of this tick's events for an age that nobody had before this tick.
+    const key = state.tick * 8 + age;
+    const first = state.kfAges[age - 1] === state.tick && this.kfAgeSaid !== key;
+    if (first) this.kfAgeSaid = key;
+    // Is that player alone ahead, or did the age come to everyone at once (the clock)?
+    const ahead = first && state.players.some((q) => !q.defeated && q.age < age);
+    const due = clock(Math.ceil(keepfallAgeDue(state, age - 1) / TICK_RATE));
+    if (owner === me) {
+      this.hud.alert(ahead ? `You are first to the ${name}: its soldiers and upgrades are yours alone until ${due}.`
+        : `You have reached the ${name}: new soldiers and upgrades!`, 'good');
+      this.audio.play('fanfare', 0.6);
+    } else if (ahead) {
+      this.hud.alert(`${state.players[owner].name} is first to the ${name}: everyone else has it by ${due}.`, 'info');
+    } else if (first && me < 0) {
+      this.hud.alert(`The ${name} has come to everyone.`, 'info');
+    }
+  }
+
   private resultFor(winner: number): GameResult {
     if (winner === -2) return 'draw';
     if (this.localPlayer < 0) return 'over';
@@ -302,9 +332,10 @@ export class GameSession {
         }
         break;
       case 'age':
-        if (ev.owner === me) {
-          // In Keepfall an age comes with everything in it: say what that means for the keeps.
-          this.hud.alert(this.keepfall ? `You have reached the ${AGE_NAMES[ev.age]}: new soldiers and upgrades!` : `You have reached the ${AGE_NAMES[ev.age]}!`, 'good');
+        if (this.keepfall) {
+          this.keepfallAge(ev.owner, ev.age, state);
+        } else if (ev.owner === me) {
+          this.hud.alert(`You have reached the ${AGE_NAMES[ev.age]}!`, 'good');
           this.audio.play('fanfare', 0.6);
         } else {
           this.hud.alert(`${state.players[ev.owner].name} reached the ${AGE_NAMES[ev.age]}.`, 'info');
