@@ -4,12 +4,14 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# The first seats and Concord (docs/BALANCE.md, "One thing to watch"): in the mirrored 4v4 ladder the first seats won
-# all five decided maps with Concord on. These games are all different (the two sides have different factions, so a
-# swapped game is not the mirror of the one before): do the first seats still win more than their share?
-teams=4v4 a=3 b=3 games=24 seed=960 concord=10 fa=cycle fb=cycle
-# The same twenty-four games without Concord, to compare with.
-teams=4v4 a=3 b=3 games=24 seed=960 fa=cycle fb=cycle
-# Keepfall's second balance pass (docs/BALANCE.md): 48 of the 72 games between Hard bots that the notes quote, played
-# again here so that the figures can be read from a public run.
-teams=4v4 mode=keepfall a=3 b=3 games=48 seed=301 fa=cycle fb=cycle minutes=50
+# The great beast, now that the bots go for it (docs/BALANCE.md, "The great beast"): when does it fall, to whom, at
+# what price, and does the side that takes it go on to win?
+teams=4v4 a=3 b=3 games=24 seed=1200 fa=cycle fb=cycle
+# The same twenty-four games without the beast, to compare how long the games are and who wins them.
+teams=4v4 a=3 b=3 games=24 seed=1200 fa=cycle fb=cycle wilds=0
+# Smaller teams: the beast is as strong there and pays every player the same. What does it look like in a 2v2 and a 1v1?
+teams=2v2 a=3 b=3 games=16 seed=1300 fa=cycle fb=cycle
+teams=1v1 a=3 b=3 games=16 seed=1400 fa=cycle fb=cycle
+# Do the levels still stand in order with the beast in the game? Hard against Medium, and Brutal against Hard.
+teams=4v4 a=3 b=2 games=12 seed=1500
+teams=4v4 a=4 b=3 games=12 seed=1600

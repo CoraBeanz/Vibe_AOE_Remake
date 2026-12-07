@@ -24,6 +24,8 @@
 //                      every game also reports its countdowns: who started them, how long they ran, what ended them
 //   mode=keepfall      game mode (a MODES key; default standard). A Keepfall game also reports when the first keep
 //                      fell and the first player was out, the keeps each side razed and raised, and its peak soldiers
+//   wilds=0            no great beast (the default is a match with one, as the menus have it). With the beast every
+//                      game also reports its fights: who began each, how long it took, what it cost, who was paid
 //   quiet=1            print only the summary
 //
 // Example: is Hard clearly better than Medium?
@@ -32,7 +34,7 @@
 //   npx tsx scripts/ladder.ts teams=4v4 mode=keepfall games=4 shard=0/2
 import { appendFileSync, readFileSync } from 'node:fs';
 import {
-  AGE_NAMES, AI_NAMES, createGame, defaultConfig, FACTION_KEYS, hashState, K_UNIT, MAP_TYPES, step, teamScores, WON_BY_CONCORD, WON_BY_TIME,
+  AGE_NAMES, AI_NAMES, createGame, defaultConfig, FACTION_KEYS, hashState, K_UNIT, MAP_TYPES, step, teamScores, WILD, WON_BY_CONCORD, WON_BY_TIME,
 } from '../src/sim';
 
 const opt: Record<string, string> = {};
@@ -80,6 +82,19 @@ interface ConcordRun {
    */
   end: string;
 }
+/** One fight with the great beast: from its first wound to its fall, or to its being whole again. */
+interface BeastFight {
+  /** The side that began it; once the beast has fallen, the side that was paid for it ('-': nobody). */
+  side: string;
+  /** Minute of the first wound, and the seconds the fight took. */
+  start: number;
+  secs: number;
+  /** 'slain', 'left' (it was let go and mended), or 'open' (the match ended first). */
+  end: string;
+  /** Soldiers alive on each side when it began, and the units of each side the beast killed in it. */
+  army: Record<string, number>;
+  killed: Record<string, number>;
+}
 interface GameResult {
   g: number;
   map: string;
@@ -103,6 +118,8 @@ interface GameResult {
   hash: number;
   /** Keepfall: minute the first finished keep fell and the first player was out (null: never), and by side: keeps razed, keeps raised, most soldiers at once. */
   kf?: { firstRazed: number | null; firstOut: number | null; razed: Record<string, number>; raised: Record<string, number>; peakSoldiers: Record<string, number> };
+  /** In a match with the great beast: its fights, in order. */
+  beast?: BeastFight[];
 }
 
 function play(g: number): GameResult {
@@ -183,10 +200,24 @@ function play(g: number): GameResult {
     return soldiers > 0 || scouts > 2 ? 'soldiers' : scouts > 0 ? 'scout' : vils > 0 ? 'villagers' : 'other';
   };
   const kf = { firstRazed: null as number | null, firstOut: null as number | null, razed: { A: 0, B: 0 } as Record<string, number>, raised: { A: 0, B: 0 } as Record<string, number>, peakSoldiers: { A: 0, B: 0 } as Record<string, number> };
+  // The great beast: a fight runs from its first wound to its fall, or until it has been let go and is whole again.
+  const fights: BeastFight[] = [];
+  let fight: BeastFight | null = null;
   const maxTicks = minutes * 1200;
   while (s.tick < maxTicks && s.winner === -1) {
     step(s, []);
     for (const ev of s.events) {
+      if (ev.t === 'beast') {
+        if (ev.what === 'roused') {
+          fight = { side: ev.team >= 0 ? order[ev.team] : '-', start: s.tick / 1200, secs: 0, end: 'open', army: census().army, killed: { A: 0, B: 0 } };
+          fights.push(fight);
+        } else if (fight && (ev.what === 'slain' || ev.what === 'whole')) {
+          fight.secs = (s.tick / 1200 - fight.start) * 60;
+          fight.end = ev.what === 'slain' ? 'slain' : 'left';
+          if (ev.what === 'slain') fight.side = ev.team >= 0 ? order[ev.team] : '-';
+          fight = null;
+        }
+      } else if (fight && ev.t === 'death' && ev.k === K_UNIT && ev.by === WILD && ev.owner >= 0) fight.killed[sideOf[ev.owner]]++;
       if (ev.t === 'waystone' && ev.owner < 0) loss = { tick: s.tick, id: ev.id, prev: ev.prev };
       else if (ev.t === 'concord' && ev.what === 'reset' && run) {
         run.ran = s.tick / 1200 - run.start;
@@ -242,12 +273,14 @@ function play(g: number): GameResult {
     run.ran = s.tick / 1200 - run.start;
     if (s.wonBy === WON_BY_CONCORD) run.end = 'won';
   }
+  if (fight) fight.secs = (s.tick / 1200 - fight.start) * 60;
   const ts = teamScores(s);
   const end = census();
   return {
     g, map, seed, swapped, winner, minutes: s.tick / 1200, A: stats.A, B: stats.B, errors: s.rt.errors, lastError: s.rt.lastError, idleVils,
     wonBy: s.wonBy, runs, score: { [order[0]]: ts[0], [order[1]]: ts[1] }, armyEnd: end.army, hash: hashState(s),
     ...(keepfall ? { kf } : {}),
+    ...(s.beast.on ? { beast: fights } : {}),
   };
 }
 
@@ -255,6 +288,10 @@ const fmtAges = (a: (number | null)[]) => a.map((x) => (x === null ? '-' : x.toF
 const fmtTrained = (t: Record<string, number>) => Object.keys(t).sort((x, y) => t[y] - t[x]).map((k) => `${k} ${t[k]}`).join(', ');
 const fmtMin = (x: number | null | undefined) => (x === null || x === undefined ? '-' : `${x.toFixed(1)}m`);
 const fmtRuns = (rs: ConcordRun[]) => (rs.length ? rs.map((c) => `${c.side}@${c.start.toFixed(1)}m ran ${c.ran.toFixed(1)}m ${c.end}`).join('; ') : 'no countdown');
+const other = (w: string) => (w === 'A' ? 'B' : 'A');
+const fmtFights = (fs: BeastFight[]) => (fs.length
+  ? fs.map((f) => `${f.side}@${f.start.toFixed(1)}m ${f.end} in ${f.secs.toFixed(0)}s, soldiers ${f.army.A}/${f.army.B}, killed ${f.killed.A}/${f.killed.B}`).join('; ')
+  : 'left alone');
 const WON_BY = ['conquest', 'Concord', 'the time limit'];
 const results: GameResult[] = [];
 const label = `A=${AI_NAMES[levelA]}(${fa}) vs B=${AI_NAMES[levelB]}(${fb}), ${sizes.join('v')}, maps ${maps.join(',')}`;
@@ -267,6 +304,7 @@ const line = (r: GameResult): string =>
   + (opt.concord || opt.limit ? ` | won by ${WON_BY[r.wonBy]}, score ${r.score.A}/${r.score.B}, soldiers at end ${r.armyEnd.A}/${r.armyEnd.B}` : '')
   + (opt.concord ? ` | countdowns: ${fmtRuns(r.runs)}` : '')
   + (r.kf ? ` | first keep fell ${fmtMin(r.kf.firstRazed)}, first out ${fmtMin(r.kf.firstOut)} | keeps razed ${r.kf.razed.A}/${r.kf.razed.B} raised ${r.kf.raised.A}/${r.kf.raised.B} | peak soldiers ${r.kf.peakSoldiers.A}/${r.kf.peakSoldiers.B}` : '')
+  + (r.beast ? ` | beast: ${fmtFights(r.beast)}` : '')
   + ` | hash ${r.hash}`;
 if (opt.in) {
   // Games played elsewhere (the shards of one ladder, each with its own out= file): gather them, in game order.
@@ -330,7 +368,6 @@ if (opt.concord) {
   console.log(`   how they ended: ${Object.keys(ends).sort().map((k) => `${k} ${ends[k]}`).join(', ') || '-'}${broken.length ? `; a broken countdown had run ${mean(broken.map((c) => c.ran)).toFixed(1)} min on average, ${Math.max(...broken.map((c) => c.ran)).toFixed(1)} at most` : ''}`);
   const cw = decided.filter((r) => r.wonBy === WON_BY_CONCORD);
   if (cw.length) {
-    const other = (w: string) => (w === 'A' ? 'B' : 'A');
     console.log(`   the ${cw.length} Concord wins: the winner had the higher score in ${cw.filter((r) => r.score[r.winner] > r.score[other(r.winner)]).length}, more soldiers alive in ${cw.filter((r) => r.armyEnd[r.winner] > r.armyEnd[other(r.winner)]).length}`);
   }
 }
@@ -341,6 +378,27 @@ if (kfs.length) {
   const outs = kfs.map((k) => k.firstOut).filter((x): x is number => x !== null);
   console.log(`   Keepfall: first keep fell at minute ${firsts.length ? `${mean(firsts).toFixed(1)} on average (earliest ${Math.min(...firsts).toFixed(1)})` : '-'}; first player out at ${outs.length ? `${mean(outs).toFixed(1)} (earliest ${Math.min(...outs).toFixed(1)})` : '-'}`);
   console.log(`   keeps razed A ${kfs.reduce((a, k) => a + k.razed.A, 0)} B ${kfs.reduce((a, k) => a + k.razed.B, 0)}, raised A ${kfs.reduce((a, k) => a + k.raised.A, 0)} B ${kfs.reduce((a, k) => a + k.raised.B, 0)}; both sides razed a keep in ${kfs.filter((k) => k.razed.A > 0 && k.razed.B > 0).length} of ${kfs.length} games; most soldiers on a side at once ${Math.max(0, ...kfs.map((k) => Math.max(k.peakSoldiers.A, k.peakSoldiers.B)))}`);
+}
+const withBeast = results.filter((r) => r.beast);
+if (withBeast.length) {
+  // The great beast: how often and when it falls, what a kill costs, whether the other side had a say, and
+  // whether the side that takes it goes on to win.
+  const all = withBeast.flatMap((r) => r.beast!);
+  const falls = all.filter((f) => f.end === 'slain' && (f.side === 'A' || f.side === 'B'));
+  const firsts = withBeast.map((r) => r.beast!.find((f) => f.end === 'slain')).filter((f): f is BeastFight => !!f);
+  console.log(`   the great beast fell in ${firsts.length} of ${withBeast.length} games (${falls.length} falls: A ${falls.filter((f) => f.side === 'A').length}, B ${falls.filter((f) => f.side === 'B').length})${firsts.length ? `; the first fall at minute ${mean(firsts.map((f) => f.start + f.secs / 60)).toFixed(1)} on average (earliest ${Math.min(...firsts.map((f) => f.start + f.secs / 60)).toFixed(1)})` : ''}; ${all.length} fights begun, ${all.filter((f) => f.end === 'left').length} let go`);
+  if (falls.length) {
+    const ratio = falls.filter((f) => f.army[other(f.side)] > 0).map((f) => f.army[f.side] / f.army[other(f.side)]);
+    console.log(`   a kill took ${mean(falls.map((f) => f.secs)).toFixed(0)} s on average (${Math.min(...falls.map((f) => f.secs)).toFixed(0)} to ${Math.max(...falls.map((f) => f.secs)).toFixed(0)}) and the beast killed ${mean(falls.map((f) => f.killed[f.side])).toFixed(1)} of the side that was paid, ${mean(falls.map((f) => f.killed[other(f.side)])).toFixed(1)} of the other; the side that was paid had ${mean(ratio).toFixed(2)} times the other's soldiers when the fight began`);
+    const told = withBeast.filter((r) => (r.winner === 'A' || r.winner === 'B') && r.beast!.some((f) => f.end === 'slain' && (f.side === 'A' || f.side === 'B')));
+    const firstTo = (r: GameResult) => r.beast!.find((f) => f.end === 'slain' && (f.side === 'A' || f.side === 'B'))!.side;
+    const more = (r: GameResult) => {
+      const a = r.beast!.filter((f) => f.end === 'slain' && f.side === 'A').length;
+      const b = r.beast!.filter((f) => f.end === 'slain' && f.side === 'B').length;
+      return a === b ? '' : a > b ? 'A' : 'B';
+    };
+    console.log(`   of the ${told.length} decided games in which it fell, the side that slew it first won ${told.filter((r) => firstTo(r) === r.winner).length}, and the side that slew it more often won ${told.filter((r) => more(r) === r.winner).length} of ${told.filter((r) => more(r) !== '').length}`);
+  }
 }
 const errs = results.filter((r) => r.errors > 0).length;
 if (errs) console.log(`   games with simulation errors: ${errs}`);

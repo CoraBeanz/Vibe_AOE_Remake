@@ -393,6 +393,8 @@ export interface BeastFightOptions {
   micro?: 'none' | 'edge' | 'bait';
   /** Print the state of the fight every 5 seconds. */
   trace?: boolean;
+  /** Called once with the match, the army and the beast, just before the order to attack is given. */
+  onStart?: (state: GameState, army: Entity[], beast: Entity) => void;
 }
 
 export interface BeastFightResult {
@@ -473,6 +475,7 @@ export function beastFight(army: BeastArmy, opts: BeastFightOptions = {}): Beast
     value += unitValue(statsOf(s, bait).cost, 1);
   }
   const alive = (): number[] => all.filter((u) => !u.dead).map((u) => u.id);
+  if (opts.onStart) opts.onStart(s, all, beast);
   let cmds: PlayerCommand[] = [{ p: 0, c: { t: 'attack', ids: alive(), id: beast.id } }];
   let tick = 0;
   for (; tick < maxTicks; tick++) {
