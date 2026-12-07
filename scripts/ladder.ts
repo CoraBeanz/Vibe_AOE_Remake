@@ -17,6 +17,8 @@
 //   swap=1             side A takes the first seats in even games and the last seats in odd ones (0 = always first)
 //   shard=0/2          play only the games whose number % 2 is 0: run "shard=0/2" and "shard=1/2" side by side
 //   out=FILE           append one JSON line per game to FILE
+//   in=FILE,FILE       play nothing: read the games from files written with out= and print them and the summary
+//                      (give the same arguments as the run that wrote them: the summary's headings come from them)
 //   pop=200 res=1      population cap and starting resources
 //   concord=10 limit=90  a Concord countdown and a time limit, in minutes (both off unless given). With a Concord
 //                      every game also reports its countdowns: who started them, how long they ran, what ended them
@@ -24,9 +26,9 @@
 //
 // Example: is Hard clearly better than Medium?
 //   npx tsx scripts/ladder.ts a=3 b=2 games=20
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, readFileSync } from 'node:fs';
 import {
-  AGE_NAMES, AI_NAMES, createGame, defaultConfig, FACTION_KEYS, K_UNIT, MAP_TYPES, step, teamScores, WON_BY_CONCORD, WON_BY_TIME,
+  AGE_NAMES, AI_NAMES, createGame, defaultConfig, FACTION_KEYS, hashState, K_UNIT, MAP_TYPES, step, teamScores, WON_BY_CONCORD, WON_BY_TIME,
 } from '../src/sim';
 
 const opt: Record<string, string> = {};
@@ -92,6 +94,8 @@ interface GameResult {
   /** Team score and soldiers alive at the end, by side. */
   score: Record<string, number>;
   armyEnd: Record<string, number>;
+  /** Hash of the final state: the same game on any machine must end on the same one. */
+  hash: number;
 }
 
 function play(g: number): GameResult {
@@ -224,7 +228,7 @@ function play(g: number): GameResult {
   const end = census();
   return {
     g, map, seed, swapped, winner, minutes: s.tick / 1200, A: stats.A, B: stats.B, errors: s.rt.errors, lastError: s.rt.lastError, idleVils,
-    wonBy: s.wonBy, runs, score: { [order[0]]: ts[0], [order[1]]: ts[1] }, armyEnd: end.army,
+    wonBy: s.wonBy, runs, score: { [order[0]]: ts[0], [order[1]]: ts[1] }, armyEnd: end.army, hash: hashState(s),
   };
 }
 
@@ -235,20 +239,28 @@ const WON_BY = ['conquest', 'Concord', 'the time limit'];
 const results: GameResult[] = [];
 const label = `A=${AI_NAMES[levelA]}(${fa}) vs B=${AI_NAMES[levelB]}(${fb}), ${sizes.join('v')}, maps ${maps.join(',')}`;
 if (!quiet) console.log(`ladder: ${label}, ${games} games from seed ${seed0}, cap ${minutes} min`);
-for (let g = 0; g < games; g++) {
-  if (g % shardN !== shardI) continue;
-  const r = play(g);
-  results.push(r);
-  if (opt.out) appendFileSync(opt.out, JSON.stringify({ label, ...r }) + '\n');
-  if (!quiet) {
-    console.log(
-      `g${g} ${r.map} seed ${r.seed}${r.swapped ? ' (swapped)' : ''}: ${r.winner === 'none' ? 'NO WINNER' : r.winner === 'draw' ? 'draw' : r.winner + ' wins'} at ${r.minutes.toFixed(1)}m`
-      + ` | ages A ${fmtAges(r.A.ages)} B ${fmtAges(r.B.ages)} | vils@10 ${r.A.vils10.toFixed(0)}/${r.B.vils10.toFixed(0)} @20 ${r.A.vils20.toFixed(0)}/${r.B.vils20.toFixed(0)}`
-      + ` | ${r.A.factions.join('+')} v ${r.B.factions.join('+')} | peak army ${r.A.peakArmy.toFixed(0)}/${r.B.peakArmy.toFixed(0)} pop ${r.A.peakPop}/${r.B.peakPop} | float@15 ${r.A.float15.toFixed(0)}/${r.B.float15.toFixed(0)}`
-      + ` | A trained ${fmtTrained(r.A.trained)} | B trained ${fmtTrained(r.B.trained)}${r.errors ? ` | SIM ERRORS ${r.errors}: ${r.lastError}` : ''}${r.idleVils > 3 ? ` | idle villagers at end ${r.idleVils}` : ''}`
-      + (opt.concord || opt.limit ? ` | won by ${WON_BY[r.wonBy]}, score ${r.score.A}/${r.score.B}, soldiers at end ${r.armyEnd.A}/${r.armyEnd.B}` : '')
-      + (opt.concord ? ` | countdowns: ${fmtRuns(r.runs)}` : ''),
-    );
+const line = (r: GameResult): string =>
+  `g${r.g} ${r.map} seed ${r.seed}${r.swapped ? ' (swapped)' : ''}: ${r.winner === 'none' ? 'NO WINNER' : r.winner === 'draw' ? 'draw' : r.winner + ' wins'} at ${r.minutes.toFixed(1)}m`
+  + ` | ages A ${fmtAges(r.A.ages)} B ${fmtAges(r.B.ages)} | vils@10 ${r.A.vils10.toFixed(0)}/${r.B.vils10.toFixed(0)} @20 ${r.A.vils20.toFixed(0)}/${r.B.vils20.toFixed(0)}`
+  + ` | ${r.A.factions.join('+')} v ${r.B.factions.join('+')} | peak army ${r.A.peakArmy.toFixed(0)}/${r.B.peakArmy.toFixed(0)} pop ${r.A.peakPop}/${r.B.peakPop} | float@15 ${r.A.float15.toFixed(0)}/${r.B.float15.toFixed(0)}`
+  + ` | A trained ${fmtTrained(r.A.trained)} | B trained ${fmtTrained(r.B.trained)}${r.errors ? ` | SIM ERRORS ${r.errors}: ${r.lastError}` : ''}${r.idleVils > 3 ? ` | idle villagers at end ${r.idleVils}` : ''}`
+  + (opt.concord || opt.limit ? ` | won by ${WON_BY[r.wonBy]}, score ${r.score.A}/${r.score.B}, soldiers at end ${r.armyEnd.A}/${r.armyEnd.B}` : '')
+  + (opt.concord ? ` | countdowns: ${fmtRuns(r.runs)}` : '')
+  + ` | hash ${r.hash}`;
+if (opt.in) {
+  // Games played elsewhere (the shards of one ladder, each with its own out= file): gather them, in game order.
+  for (const file of opt.in.split(',')) {
+    for (const text of readFileSync(file, 'utf8').split('\n')) if (text.trim()) results.push(JSON.parse(text) as GameResult);
+  }
+  results.sort((x, y) => x.g - y.g);
+  if (!quiet) for (const r of results) console.log(line(r));
+} else {
+  for (let g = 0; g < games; g++) {
+    if (g % shardN !== shardI) continue;
+    const r = play(g);
+    results.push(r);
+    if (opt.out) appendFileSync(opt.out, JSON.stringify({ label, ...r }) + '\n');
+    if (!quiet) console.log(line(r));
   }
 }
 const n = results.length;

@@ -1,0 +1,101 @@
+name: Ladder
+
+# Plays bot ladders (scripts/ladder.ts) on GitHub's machines. A balance ladder
+# of 4v4 games takes a quarter of an hour of four cores, which is too long to
+# sit through on a developer's machine or in an agent's session.
+#
+# Ask for one by pushing a change to scripts/ladder-request.txt on any branch
+# but main (one ladder per line: the arguments of scripts/ladder.ts), or with
+# "Run workflow" on the Actions page. Every ladder is spread over up to five
+# jobs that play four games at a time. Read the result in the "report" job:
+# its log lists every game, and the page of the run shows each summary.
+# A game with an error inside the simulation fails the run.
+
+on:
+  push:
+    branches-ignore: [main]
+    paths:
+      - scripts/ladder-request.txt
+  workflow_dispatch:
+    inputs:
+      args:
+        description: 'Arguments of scripts/ladder.ts, for example: teams=4v4 a=3 b=2 games=12 seed=100'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# A new request on a branch replaces the one still running there.
+concurrency:
+  group: ladder-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      count: ${{ steps.plan.outputs.count }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: plan
+        run: node scripts/ladder-ci.mjs plan
+        env:
+          LADDER_ARGS: ${{ inputs.args }}
+
+  play:
+    needs: plan
+    if: needs.plan.outputs.count != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    name: play ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/ladder-ci.mjs play
+        env:
+          LADDER: ${{ matrix.ladder }}
+          JOB: ${{ matrix.job }}
+          JOBS: ${{ matrix.jobs }}
+          LADDER_ARGS: ${{ matrix.args }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ladder-${{ matrix.ladder }}-${{ matrix.job }}
+          path: ladder-out/
+          if-no-files-found: ignore
+          retention-days: 30
+
+  report:
+    needs: [plan, play]
+    if: always() && needs.plan.outputs.count != '0' && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          path: ladder-out
+          pattern: ladder-*
+          merge-multiple: true
+      - run: node scripts/ladder-ci.mjs report
+        env:
+          LADDER_PLAN: ${{ needs.plan.outputs.matrix }}
