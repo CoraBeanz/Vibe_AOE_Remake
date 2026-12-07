@@ -111,6 +111,12 @@ export class Input {
       return;
     }
     if (e.button !== 0) return;
+    if (e.altKey && !s.placing && !s.targeting) {
+      // Alt+click: point at this place for the team.
+      const g = s.renderer.groundAt(p.x, p.y);
+      if (g) s.sendSignal(g.x, g.y);
+      return;
+    }
     if (s.placing) {
       s.confirmPlacement(e.shiftKey);
       s.hud.update();
@@ -252,6 +258,7 @@ export class Input {
 
   private onBlur = () => {
     this.held.clear();
+    this.s.hud.showPlayers(false);
     this.winX = -1;
     this.winY = -1;
     this.drag = null;
@@ -272,6 +279,8 @@ export class Input {
 
   private onKeyUp = (e: KeyboardEvent) => {
     this.held.delete(e.code);
+    if (e.code === 'Tab') this.s.hud.showPlayers(false);
+    if ((e.code === 'AltLeft' || e.code === 'AltRight') && !this.s.hud.typing && !this.typingInto(e.target)) e.preventDefault();
   };
 
   private onKeyDown = (e: KeyboardEvent) => {
@@ -287,6 +296,11 @@ export class Input {
       return;
     }
     if (this.typingInto(e.target)) return;
+    // A bare Alt press would hand the keyboard to the browser's menu after an Alt+click or Alt+digit.
+    if (code === 'AltLeft' || code === 'AltRight') {
+      e.preventDefault();
+      return;
+    }
     const mod = e.ctrlKey || e.metaKey || e.altKey;
 
     // Camera keys are tracked as held; everything else acts once per press.
@@ -355,12 +369,19 @@ export class Input {
         return;
       case 'Tab':
         e.preventDefault();
+        hud.showPlayers(true); // held: who is who
         return;
       case 'KeyH':
       case 'Home':
         e.preventDefault();
         s.selectHall();
         return;
+      case 'KeyN': {
+        // The same as Alt+click, for desktops where Alt+click moves the window.
+        const g = s.renderer.groundAt(this.mouseX, this.mouseY);
+        if (g) s.sendSignal(g.x, g.y);
+        return;
+      }
       case 'Period':
         e.preventDefault();
         s.selectNextIdleVillager(e.shiftKey);

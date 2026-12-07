@@ -24,7 +24,7 @@ import { BUILDINGS, FACTION_KEYS, MAP_TYPES, MAX_QUEUE, TECHS, UNITS } from '../
 import type { Command } from '../sim';
 
 /** Bump when a message changes shape. Clients with another version are told to refresh. */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 export const MAX_SEATS = 8;
 export const MAX_SPECTATORS = 8;
@@ -149,6 +149,8 @@ export type ClientMsg =
   /** State hash after tick n. */
   | { t: 'hash'; n: number; h: number }
   | { t: 'pause'; on: boolean }
+  /** Point at a place on the map (in tiles) for the sender's team. Like allied chat, it never touches the simulation. */
+  | { t: 'signal'; x: number; y: number }
   /** on: send me the running match (a `game` snapshot, then ticks). off: stop sending ticks. */
   | { t: 'view'; on: boolean }
   /** Latency probe; answered with `pong` carrying the same id. */
@@ -183,6 +185,8 @@ export type ServerMsg =
   /** Tick n was executed with these commands, as [player, command] pairs in order. */
   | { t: 'tick'; n: number; c?: [number, Command][] }
   | { t: 'pause'; on: boolean; by: string }
+  /** Player `p` (an index into state.players, always on the receiver's team) points at this place on the map. */
+  | { t: 'signal'; p: number; x: number; y: number }
   /** The match has a result (state.winner). The room returns to its lobby shortly after. */
   | { t: 'over'; winner: number }
   | { t: 'pong'; id: number };
@@ -190,6 +194,7 @@ export type ServerMsg =
 export type GameMsg = Extract<ServerMsg, { t: 'game' }>;
 export type TickMsg = Extract<ServerMsg, { t: 'tick' }>;
 export type ChatMsg = Extract<ServerMsg, { t: 'chat' }>;
+export type SignalMsg = Extract<ServerMsg, { t: 'signal' }>;
 
 // ---------------------------------------------------------------------------
 // Validation (runs on the server for every client frame)
@@ -469,6 +474,8 @@ export function parseClientMsg(raw: string): ClientMsg | null {
       return isInt(v.n, 0, MAX_ID) && isInt(v.h, 0, 0xffffffff) ? { t: 'hash', n: v.n, h: v.h } : null;
     case 'pause':
       return typeof v.on === 'boolean' ? { t: 'pause', on: v.on } : null;
+    case 'signal':
+      return isCoord(v.x) && isCoord(v.y) ? { t: 'signal', x: v.x, y: v.y } : null;
     case 'view':
       return typeof v.on === 'boolean' ? { t: 'view', on: v.on } : null;
     case 'ping':

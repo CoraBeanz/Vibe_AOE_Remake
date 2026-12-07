@@ -12,6 +12,8 @@ export interface Driver {
   /** True when the game clock is controlled here (single-player): pause and speed are allowed. */
   readonly local: boolean;
   paused: boolean;
+  /** Multiplayer only: the name of whoever paused the match, '' when unknown or not paused. */
+  pausedBy?: string;
   speed: number;
   /** Queue a command from the local player. */
   send(c: Command): void;
@@ -23,6 +25,8 @@ export interface Driver {
   update(nowMs: number, onStep: (state: GameState) => void): number;
   /** Human-readable connection problem, or '' when fine. */
   status(): string;
+  /** Multiplayer only: true when status() reports something that will not mend by waiting (the room is gone, the link is closed). */
+  stuck?: boolean;
   dispose(): void;
   /** Multiplayer only: send a chat line to everyone in the game, or with `allies` to the sender's team only. */
   chat?(text: string, allies?: boolean): void;
@@ -32,6 +36,10 @@ export interface Driver {
    * game itself ("Dana lost connection.").
    */
   onChat?: (from: string, text: string, color: number) => void;
+  /** Multiplayer only: point at a place on the map (in tiles) for the local player's team. */
+  signal?(x: number, y: number): void;
+  /** Multiplayer only: the session sets this to show a team mate's (or our own) signal. `player` indexes state.players. */
+  onSignal?: (player: number, x: number, y: number) => void;
   /** Multiplayer only: round-trip latency to the server in ms, if known. */
   ping?(): number;
   /**

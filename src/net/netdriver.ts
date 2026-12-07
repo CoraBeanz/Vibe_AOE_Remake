@@ -19,7 +19,7 @@ import { deserializeState, hashState, step, TICK_RATE } from '../sim';
 import type { Command, GameState, PlayerCommand, SimEvent } from '../sim';
 import type { Driver } from './driver';
 import { cleanCode, HASH_EVERY, PROTOCOL_VERSION } from './protocol';
-import type { ChatMsg, ClientMsg, ErrorCode, GameMsg, RoomState, SeatState, ServerMsg, TickMsg } from './protocol';
+import type { ChatMsg, ClientMsg, ErrorCode, GameMsg, RoomState, SeatState, ServerMsg, SignalMsg, TickMsg } from './protocol';
 
 const TICK_MS = 1000 / TICK_RATE;
 /** Queue depth above which ticks are executed as fast as the frame budget allows. */
@@ -28,6 +28,12 @@ const BURST_DEPTH = 8;
 const BURST_BUDGET_MS = 12;
 /** Ticks executed per frame at most when not catching up (covers very low frame rates). */
 const MAX_STEPS = 6;
+/**
+ * A frame this long (below about 11 frames a second) cannot look smooth
+ * whatever we do, so the jitter buffer is skipped: everything that has
+ * arrived is played at once, which keeps orders responsive on slow machines.
+ */
+const SLOW_FRAME_MS = 90;
 /** Queued ticks beyond which the queue is dropped and a snapshot requested instead (a hidden tab). */
 const MAX_BACKLOG = 400;
 /** This many desync repairs within REPAIR_WINDOW_MS and the player is told about it. */
@@ -36,6 +42,8 @@ const REPAIR_WINDOW_MS = 30000;
 const NO_COMMANDS: PlayerCommand[] = [];
 
 const PING_MS = 2000;
+/** The ping shown is the quickest of this many recent round trips. */
+const RTT_SAMPLES = 6;
 /** Unanswered pings after which the socket is treated as dead. */
 const MAX_MISSED_PINGS = 4;
 const CONNECT_TIMEOUT_MS = 8000;
@@ -200,6 +208,7 @@ export class NetClient {
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private connectTimer: ReturnType<typeof setTimeout> | null = null;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
+  private rttSamples: number[] = [];
   private pingId = 0;
   private pingAt = 0;
   private missed = 0;
@@ -447,8 +456,13 @@ export class NetClient {
         return;
       case 'pong':
         if (m.id === this.pingId) {
-          const d = perfNow() - this.pingAt;
-          this.rtt = this.rtt < 0 ? d : this.rtt * 0.7 + d * 0.3;
+          // The reply waits for the page's current frame to finish before it is
+          // seen here, which on a slow machine adds far more than the network
+          // does. The quickest of the last few samples is the honest figure.
+          const r = this.rttSamples;
+          r.push(perfNow() - this.pingAt);
+          if (r.length > RTT_SAMPLES) r.shift();
+          this.rtt = Math.min(...r);
         }
         return;
       case 'welcome':
@@ -473,6 +487,9 @@ export class NetClient {
       case 'chat':
         this.driver?.showChat(m);
         this.onChat?.(m);
+        return;
+      case 'signal':
+        this.driver?.showSignal(m);
         return;
       case 'game':
         this.onGameMsg(m);
@@ -559,9 +576,12 @@ export class NetDriver implements Driver {
   readonly local = false;
   /** Mirrors the server: true while someone has paused the match. */
   paused: boolean;
+  /** Name of whoever paused the match, while it is paused. */
+  pausedBy = '';
   /** Unused in network games (the server owns the clock). */
   speed = 1;
   onChat?: (from: string, text: string, color: number) => void;
+  onSignal?: (player: number, x: number, y: number) => void;
 
   /** Which of the room's matches this is. */
   readonly match: number;
@@ -595,6 +615,7 @@ export class NetDriver implements Driver {
     this.state = deserializeState(m.snap);
     this.localPlayer = m.you;
     this.paused = m.paused;
+    this.pausedBy = m.paused ? m.by : '';
     this.lastTickRx = perfNow();
     this.startAt = this.lastTickRx + m.startIn;
   }
@@ -629,10 +650,13 @@ export class NetDriver implements Driver {
     if (depth > 0) {
       const t0 = perfNow();
       let steps = 0;
+      const drain = dt >= SLOW_FRAME_MS;
+      // A slow frame may spend up to a third of itself on the simulation.
+      const budget = drain ? Math.max(BURST_BUDGET_MS, dt * 0.33) : BURST_BUDGET_MS;
       for (;;) {
         depth = this.q.length - this.qi;
         if (depth === 0) break;
-        const burst = depth > BURST_DEPTH;
+        const burst = drain || depth > BURST_DEPTH;
         if (!burst) {
           if (this.acc < TICK_MS) break;
           this.acc -= TICK_MS;
@@ -640,7 +664,7 @@ export class NetDriver implements Driver {
         this.stepOne(onStep);
         if (this.failed || this.stale) break;
         steps++;
-        if (burst ? perfNow() - t0 > BURST_BUDGET_MS : steps >= MAX_STEPS) break;
+        if (burst ? perfNow() - t0 > budget : steps >= MAX_STEPS) break;
       }
       if (this.qi > 64 || this.qi === this.q.length) {
         this.q = this.qi === this.q.length ? [] : this.q.slice(this.qi);
@@ -651,6 +675,11 @@ export class NetDriver implements Driver {
     const limit = this.q.length - this.qi === 0 ? TICK_MS : TICK_MS * 3;
     if (this.acc > limit) this.acc = limit;
     return Math.min(1, this.acc / TICK_MS);
+  }
+
+  /** True when status() reports something that waiting will not mend: the screen should offer the way out. */
+  get stuck(): boolean {
+    return this.failed !== '' || this.superseded || this.client.state === 'closed';
   }
 
   status(): string {
@@ -692,6 +721,12 @@ export class NetDriver implements Driver {
 
   requestPause(on: boolean): void {
     this.client.send({ t: 'pause', on });
+  }
+
+  /** Point at a place on the map for the team. It comes back through onSignal, to the sender too. */
+  signal(x: number, y: number): void {
+    if (this.localPlayer < 0 || !(x === x) || !(y === y)) return;
+    this.client.send({ t: 'signal', x, y });
   }
 
   // --- Called by NetClient ---------------------------------------------------
@@ -739,6 +774,7 @@ export class NetDriver implements Driver {
     this.state = next;
     this.localPlayer = m.you;
     this.paused = m.paused;
+    this.pausedBy = m.paused ? m.by : '';
     this.q = [];
     this.qi = 0;
     this.acc = 0;
@@ -749,6 +785,7 @@ export class NetDriver implements Driver {
   }
 
   setPaused(on: boolean, by: string): void {
+    this.pausedBy = on ? by : '';
     if (this.paused === on) return;
     this.paused = on;
     this.lastTickRx = perfNow();
@@ -762,6 +799,13 @@ export class NetDriver implements Driver {
   showChat(m: ChatMsg): void {
     if (this.disposed) return;
     this.onChat?.(m.allies ? `${m.from} (allies)` : m.from, m.text, m.color);
+  }
+
+  showSignal(m: SignalMsg): void {
+    if (this.disposed) return;
+    const { p, x, y } = m;
+    if (!Number.isInteger(p) || !this.state.players[p] || typeof x !== 'number' || typeof y !== 'number' || !(x === x) || !(y === y)) return;
+    this.onSignal?.(p, x, y);
   }
 
   /** The match cannot continue on this machine; status() reports why. */

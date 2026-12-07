@@ -45,6 +45,7 @@ const VOICES: Record<string, Voice> = {
   place: (c, o, t) => { noise(c, o, t, 0.12, 0.5, 'lowpass', 500); tone(c, o, t, 120, 0.1, 'sine', 0.4, -40); return 0.12; },
   done: (c, o, t) => { tone(c, o, t, 660, 0.12, 'sine', 0.22); tone(c, o, t + 0.09, 880, 0.18, 'sine', 0.22); return 0.27; },
   pop: (c, o, t) => { tone(c, o, t, 380, 0.07, 'sine', 0.25, 200); return 0.07; },
+  signal: (c, o, t) => { tone(c, o, t, 880, 0.09, 'sine', 0.22); tone(c, o, t + 0.11, 1175, 0.09, 'sine', 0.22); tone(c, o, t + 0.22, 880, 0.14, 'sine', 0.2); return 0.36; },
   bow: (c, o, t) => { noise(c, o, t, 0.09, 0.3, 'bandpass', 2400); tone(c, o, t, 300, 0.06, 'triangle', 0.12, -150); return 0.09; },
   clang: (c, o, t) => { tone(c, o, t, 1500 + Math.random() * 600, 0.09, 'square', 0.07); noise(c, o, t, 0.05, 0.2, 'highpass', 3000); return 0.09; },
   chop: (c, o, t) => { noise(c, o, t, 0.07, 0.35, 'lowpass', 900); return 0.07; },

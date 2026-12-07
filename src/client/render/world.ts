@@ -84,7 +84,7 @@ interface Particle {
 }
 
 interface Marker {
-  x: number; z: number; t: number; color: number;
+  x: number; z: number; t: number; color: number; life: number;
 }
 
 interface Bar {
@@ -590,9 +590,9 @@ export class WorldRenderer {
     }
   }
 
-  /** Flash a ring on the ground where a command was issued. */
-  addMarker(x: number, z: number, color: number): void {
-    this.markers.push({ x, z, t: 0, color });
+  /** Flash a ring on the ground where a command was issued. With a `life` of seconds it keeps pulsing: a team signal. */
+  addMarker(x: number, z: number, color: number, life = 0.45): void {
+    this.markers.push({ x, z, t: 0, color, life });
   }
 
   // -------------------------------------------------------------------------
@@ -1022,11 +1022,22 @@ export class WorldRenderer {
     let keep = 0;
     for (const m of this.markers) {
       m.t += dt;
-      if (m.t > 0.45) continue;
-      const s = 0.2 + (1 - m.t / 0.45) * 0.7;
-      this.m1.makeScale(s, 1, s);
-      this.m1.setPosition(m.x, 0.06, m.z);
-      this.markerPool.add(this.m1, m.color);
+      if (m.t > m.life) continue;
+      if (m.life > 1) {
+        // A team signal: a steady ring in the sender's colour and a white one pulsing outwards, easy to find from far out.
+        this.m1.makeScale(1.2, 1, 1.2);
+        this.m1.setPosition(m.x, 0.08, m.z);
+        this.markerPool.add(this.m1, m.color);
+        const s = 1.2 + ((m.t * 1.3) % 1) * 2.6;
+        this.m1.makeScale(s, 1, s);
+        this.m1.setPosition(m.x, 0.07, m.z);
+        this.markerPool.add(this.m1, 0xffffff);
+      } else {
+        const s = 0.2 + (1 - m.t / m.life) * 0.7;
+        this.m1.makeScale(s, 1, s);
+        this.m1.setPosition(m.x, 0.06, m.z);
+        this.markerPool.add(this.m1, m.color);
+      }
       this.markers[keep++] = m;
     }
     this.markers.length = keep;

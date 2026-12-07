@@ -28,6 +28,8 @@ interface Ping {
   x: number;
   y: number;
   t: number;
+  /** Set for a team signal (the sender's colour); undefined for an alert. */
+  color?: string;
 }
 
 export class Minimap {
@@ -102,6 +104,10 @@ export class Minimap {
       return;
     }
     if (e.button !== 0) return;
+    if (e.altKey && !s.targeting) {
+      s.sendSignal(p.x, p.y); // Alt+click: point at this place for the team
+      return;
+    }
     if (s.targeting) {
       s.confirmTarget({ kind: 'ground', x: p.x, y: p.y }, e.shiftKey);
       s.hud.update();
@@ -131,9 +137,9 @@ export class Minimap {
     }
   };
 
-  /** Flash a ring at a map position (alerts). */
-  ping(x: number, y: number): void {
-    this.pings.push({ x, y, t: performance.now() });
+  /** Flash a ring at a map position: an alert, or with a PLAYER_COLORS slot a team signal in that colour. */
+  ping(x: number, y: number, colorSlot = -1): void {
+    this.pings.push({ x, y, t: performance.now(), color: colorSlot >= 0 ? this.colors[colorSlot] : undefined });
     if (this.pings.length > 8) this.pings.shift();
   }
 
@@ -211,29 +217,51 @@ export class Minimap {
     const players = state.players;
     const colors = this.colors;
     const neutral = '#e8e2d0';
+    const minB = Math.round(3 * dpr);
     for (const e of state.ents) {
       if (e.k !== K_BUILDING || e.dead) continue;
       const mine = e.owner >= 0 && teams[e.owner] === team;
       if (!mine && !buildingVisible(vision, e.tx, e.ty, e.size)) continue;
       ctx.fillStyle = e.owner >= 0 ? colors[players[e.owner].color] : neutral;
-      const size = Math.max(3, e.size * sc);
+      if (e.type === 'waystone') {
+        // Waystones are objectives: a diamond with a dark rim, in the holder's colour.
+        const r = Math.max(4 * dpr, 1.9 * sc);
+        const x = e.x * sc;
+        const y = e.y * sc;
+        ctx.beginPath();
+        ctx.moveTo(x, y - r);
+        ctx.lineTo(x + r, y);
+        ctx.lineTo(x, y + r);
+        ctx.lineTo(x - r, y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+        ctx.lineWidth = dpr;
+        ctx.stroke();
+        continue;
+      }
+      const size = Math.max(minB, e.size * sc);
       ctx.fillRect(e.x * sc - size / 2, e.y * sc - size / 2, size, size);
     }
     for (const g of s.ghosts.values()) {
       if (buildingVisible(vision, g.tx, g.ty, g.size)) continue; // drawn live above
       ctx.fillStyle = g.owner >= 0 ? colors[players[g.owner].color] : neutral;
       ctx.globalAlpha = 0.7;
-      const size = Math.max(3, g.size * sc);
+      const size = Math.max(minB, g.size * sc);
       ctx.fillRect(g.x * sc - size / 2, g.y * sc - size / 2, size, size);
       ctx.globalAlpha = 1;
     }
-    const dot = Math.max(2, Math.round(1.3 * sc));
-    for (const e of state.ents) {
-      if (e.k !== K_UNIT || e.dead) continue;
-      const mine = e.owner >= 0 && teams[e.owner] === team;
-      if (!mine && !vision.isVisible(e.x, e.y)) continue;
-      ctx.fillStyle = e.owner >= 0 ? colors[players[e.owner].color] : neutral;
-      ctx.fillRect(Math.round(e.x * sc - dot / 2), Math.round(e.y * sc - dot / 2), dot, dot);
+    // Units: our side first, then everyone else on top, so an enemy in a crowd is never hidden.
+    const dot = Math.max(Math.round(2.4 * dpr), Math.round(1.4 * sc));
+    for (let pass = 0; pass < 2; pass++) {
+      for (const e of state.ents) {
+        if (e.k !== K_UNIT || e.dead) continue;
+        const mine = e.owner >= 0 && teams[e.owner] === team;
+        if (mine !== (pass === 0)) continue;
+        if (!mine && !vision.isVisible(e.x, e.y)) continue;
+        ctx.fillStyle = e.owner >= 0 ? colors[players[e.owner].color] : neutral;
+        ctx.fillRect(Math.round(e.x * sc - dot / 2), Math.round(e.y * sc - dot / 2), dot, dot);
+      }
     }
 
     // The camera's view of the ground.
@@ -255,13 +283,25 @@ export class Minimap {
       let keep = 0;
       for (const p of this.pings) {
         const age = (now - p.t) / 1000;
-        if (age > 3.2) continue;
+        if (age > (p.color ? 6 : 3.2)) continue;
         this.pings[keep++] = p;
         const phase = (age * 1.4) % 1;
-        ctx.strokeStyle = `rgba(255,90,70,${(1 - phase).toFixed(2)})`;
+        const x = p.x * sc;
+        const y = p.y * sc;
+        if (p.color) {
+          // A team signal: a steady dot in the sender's colour under a white ring, so it cannot be taken for an alert.
+          ctx.fillStyle = p.color;
+          ctx.strokeStyle = 'rgba(0,0,0,0.8)';
+          ctx.lineWidth = dpr;
+          ctx.beginPath();
+          ctx.arc(x, y, 3.5 * dpr, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.strokeStyle = `rgba(255,255,255,${(1 - phase).toFixed(2)})`;
+        } else ctx.strokeStyle = `rgba(255,90,70,${(1 - phase).toFixed(2)})`;
         ctx.lineWidth = 2 * dpr;
         ctx.beginPath();
-        ctx.arc(p.x * sc, p.y * sc, (3 + phase * 14) * dpr, 0, Math.PI * 2);
+        ctx.arc(x, y, (3 + phase * 14) * dpr, 0, Math.PI * 2);
         ctx.stroke();
       }
       this.pings.length = keep;
