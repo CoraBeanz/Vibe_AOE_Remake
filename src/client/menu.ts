@@ -7,7 +7,7 @@ import {
   PLAYER_COLOR_NAMES, PlayerSetup, RES_NAMES, START_RES, TIME_LIMIT_CHOICES,
 } from '../sim';
 import { BUILDINGS, KEEPFALL_FOLLOW, MARKET_LOT, MARKET_MAX_LOTS, MODE_KEYS, MODES, TRIBUTE_FEE_PCT, UNITS } from '../sim';
-import { BEAST, BEAST_BOUNTY, BEAST_RETURN, BEAST_WAKE, MEND_SHARE } from '../sim';
+import { BEAST, beastBounty, beastHealth, BEAST_RETURN, BEAST_WAKE, MEND_SHARE } from '../sim';
 import { cssColor, el } from './dom';
 import { loadJson, onSettings, Quality, QUALITY_NAMES, saveJson, settings, updateSettings } from './settings';
 import { getAudio } from './audio';
@@ -49,6 +49,9 @@ export interface SkirmishSetup {
 }
 
 /** What the setup screens say about the wilds. */
+/** The great beast's health in a match whose largest team has `size` players, once it has fallen `slain` times. */
+const beastHp = (size: number, slain: number) => beastHealth(UNITS[BEAST].hp, size, slain);
+
 export const WILDS_HINT = `The ${UNITS[BEAST].name} wakes in its lair at the middle of the map, ${BEAST_WAKE / 60} minutes in. The team that slays it is paid in food and gold, and its soldiers mend out of battle until the beast is back. (A map set too small for the lair has no beast.)`;
 
 export type Preset = '1v1' | '2v2' | '3v3' | '4v4' | 'ffa';
@@ -679,7 +682,8 @@ export function howToContent(): HTMLElement {
     'The great beast',
     `In a match with the great beast, the ${UNITS[BEAST].name} sleeps inside a ring of standing stones round the Waystone at the middle of the map, and wakes ${BEAST_WAKE / 60} minutes in. The chip in the top bar tells everyone when it wakes and how it is; a click on it looks at the lair.`,
     'Awake, it harms nobody until someone orders an attack on it, and it can be fought only from inside the ring: archers have to step in too. Wounded, it goes for whoever is nearest inside the ring, it outruns a horse, and it never leaves the ring. Once nobody is left inside it walks back to its place and mends fast, and when it is whole again the fight so far counts for nothing. So come with an army, not a raiding party, and stay until it is done.',
-    `When it falls, the team that did most of the damage (not the one that struck last) is paid ${BEAST_BOUNTY} food and ${BEAST_BOUNTY} gold for each of its players. Until the beast returns, ${BEAST_RETURN / 60} minutes later, that team's soldiers also mend ${Math.round(MEND_SHARE * 100)}% of their health a second once they have been out of battle for a while. It comes back awake, with half of its first health more every time. A fight with it is shown to everyone, so expect company.`,
+    `When it falls, the team that did most of the damage (not the one that struck last) is paid ${beastBounty(0)} food and ${beastBounty(0)} gold for each of its players. Until the beast returns, ${BEAST_RETURN / 60} minutes later, that team's soldiers also mend ${Math.round(MEND_SHARE * 100)}% of their health a second once they have been out of battle for a while. A fight with it is shown to everyone, so expect company.`,
+    `The beast is as big as the teams of the match, and it comes back awake, tougher and worth more every time. In a 4v4 it has ${beastHp(4, 0)} health the first time, ${beastHp(4, 1)} the second and ${beastHp(4, 2)} the third, and pays ${beastBounty(1)} and then ${beastBounty(2)} of each a player. A 2v2 begins with a beast of ${beastHp(2, 0)} and a duel with one of ${beastHp(1, 0)}. The chip in the top bar always says what the beast has and what it pays.`,
     'Bots weigh it up as a team of people would. Easy bots never go for it. From Medium up they go when their armies together are enough, gather beside the ring first, and walk away from a fight that is lost. Hard and Brutal bots go only when the enemy could not take the kill from them, and they march on the lair when an enemy team fights the beast with too few soldiers to hold them off as well. Allied bots tell you when they gather for it. Send your own soldiers at the beast first and they come straight in, if your armies together are enough.',
   );
   section(

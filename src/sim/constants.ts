@@ -56,8 +56,15 @@ export const NEUTRAL = -1;
 export const WILD = -2;
 /** Radius of the great beast's lair, the ring of standing stones round the middle of the map, in tiles. */
 export const LAIR_R = 8.5;
+/**
+ * The great beast's health follows the match (beastHealth() in state.ts). The health in UNITS is that of the
+ * first beast of a match whose largest team has BEAST_TEAM players. For every player more or fewer in that
+ * team the beast has BEAST_SEAT of that health more or less: a duel's beast has less than half of it.
+ */
+export const BEAST_TEAM = 4;
+export const BEAST_SEAT = 0.1875;
 /** Every time the great beast comes back after being slain, it has this share of its first health more. */
-export const BEAST_GROWTH = 0.5;
+export const BEAST_GROWTH = 1.5;
 
 export const MAX_PLAYERS = 8;
 export const MAX_QUEUE = 15;

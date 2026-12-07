@@ -2,14 +2,16 @@
 //
 // Every rule that makes going for the beast a plan and not a gamble is pinned here: when it wakes, that
 // nothing fights it by accident, that it can be fought only from inside its ring, that it cannot be cheated
-// from the ring's edge or led a dance, who gets the reward, and that a match without wilds has none of it.
+// from the ring's edge or led a dance, who gets the reward, that it is as big as the teams of the match and
+// tougher and worth more every time it returns, and that a match without wilds has none of it.
 // The lair itself is checked on every map type and team layout, and the last group fights the beast with
 // real armies, so that a change to its numbers that makes it a pushover or a wall shows up here.
 
 import { describe, expect, it } from 'vitest';
 import {
   applyCommand, BEAST, BEAST_ASLEEP, BEAST_AWAKE, BEAST_BOUNTY, BEAST_GONE, BEAST_GROWTH, BEAST_HEAL, BEAST_RETURN,
-  BEAST_ROUSED, BEAST_WAKE, beastLeader, beastOf, beastPhase, BUILDINGS, canAttack, canPlace, createGame,
+  BEAST_ROUSED, BEAST_TEAM, BEAST_WAKE, beastBounty, beastHealth, beastLeader, beastOf, beastPhase, BOUNTY_GROWTH, BUILDINGS,
+  canAttack, canPlace, createGame,
   defaultConfig, deserializeState, Entity, FACTIONS, FOOD, GameState, generateMap, GOLD, hashState, hasWilds, inLair, isAsleep,
   K_BUILDING, K_UNIT, LAIR_R, MAP_TYPES, maxHpOf, MEND_AFTER, MEND_SHARE, normalizeConfig, PlayerCommand, refreshStats,
   RT_NONE, serializeState, SimEvent, spawnBuilding, spawnUnit, Stats, statsOf, step, T_DIRT, T_WATER, TECHS, TICK_RATE,
@@ -85,7 +87,10 @@ describe('the lair of a new match', () => {
     const beast = beastOf(s)!;
     expect(beast.type).toBe(BEAST);
     expect(beast.owner).toBe(WILD);
-    expect(beast.hp).toBe(UNITS[BEAST].hp);
+    // A duel: the beast of teams of one.
+    expect(b.size).toBe(1);
+    expect(beast.hp).toBe(beastHealth(UNITS[BEAST].hp, 1, 0));
+    expect(beast.hp).toBe(maxHpOf(s, beast));
     expect(Math.abs(beast.x - b.hx) + Math.abs(beast.y - b.hy)).toBe(0);
     expect(inLair(s, beast.x, beast.y)).toBe(true);
     // The ring is centred on the middle waystone...
@@ -102,6 +107,43 @@ describe('the lair of a new match', () => {
     // No player has a beast in their numbers.
     for (const p of s.players) expect(p.pop).toBe(6);
     expect(s.rt.errors).toBe(0);
+  });
+
+  it('holds a beast as big as the largest team of the match', () => {
+    const base = UNITS[BEAST].hp;
+    // The health in UNITS is that of a 4v4's beast; every seat fewer in the largest team takes the same share off.
+    expect(beastHealth(base, BEAST_TEAM, 0)).toBe(base);
+    const step1 = beastHealth(base, 4, 0) - beastHealth(base, 3, 0);
+    expect(step1).toBeGreaterThan(0);
+    expect(beastHealth(base, 3, 0) - beastHealth(base, 2, 0)).toBe(step1);
+    expect(beastHealth(base, 2, 0) - beastHealth(base, 1, 0)).toBe(step1);
+    // One army must find the beast of a duel within its reach, and still no pushover: between a quarter
+    // and a half of the beast that four armies come for.
+    expect(beastHealth(base, 1, 0)).toBeGreaterThan(base / 4);
+    expect(beastHealth(base, 1, 0)).toBeLessThan(base / 2);
+    // [the teams of the seats, the largest team]
+    const cases: [number[], number][] = [
+      [[0, 1], 1],
+      [[0, 1, 2, 3], 1], // everybody for themselves
+      [[0, 0, 1, 1], 2],
+      [[0, 0, 0, 1, 1, 1], 3],
+      [[0, 0, 0, 1], 3], // uneven teams: the larger one counts
+      [[0, 0, 0, 0, 1, 1, 1, 1], 4],
+    ];
+    for (const [teams, size] of cases) {
+      const s = match(true, teams);
+      expect(s.beast.on, teams.join()).toBe(true);
+      expect(s.beast.size, teams.join()).toBe(size);
+      const beast = beastOf(s)!;
+      expect(maxHpOf(s, beast), teams.join()).toBe(beastHealth(base, size, 0));
+      expect(beast.hp, teams.join()).toBe(maxHpOf(s, beast));
+    }
+    // It is counted when the match begins and stays: a team that loses a player does not shrink the beast.
+    const s = match(true, [0, 0, 1, 1]);
+    step(s, [{ p: 1, c: { t: 'resign' } }, { p: 3, c: { t: 'resign' } }]);
+    expect(s.players[1].defeated).toBe(true);
+    expect(s.beast.size).toBe(2);
+    expect(maxHpOf(s, beastOf(s)!)).toBe(beastHealth(base, 2, 0));
   });
 
   it('is not there in a match without wilds, in Keepfall, or on a map too small for it', () => {
@@ -484,6 +526,42 @@ describe('the reward', () => {
     expect(a.hp).toBe(40);
     expect(s.rt.errors).toBe(0);
   });
+
+  it('is tougher and worth more every time it has fallen, by amounts that are known beforehand', () => {
+    const s = match(true, [0, 0, 1, 1]);
+    const base = UNITS[BEAST].hp;
+    const a = put(s, 'knight', 0, LAIR_R + 6);
+    const b = put(s, 'knight', 2, LAIR_R + 6, 3.1);
+    let beast = wake(s);
+    // Three falls: to team 0, to team 1, to team 0 again.
+    for (let fall = 0; fall < 3; fall++) {
+      const full = maxHpOf(s, beast);
+      expect(full, `fall ${fall}`).toBe(beastHealth(base, 2, fall));
+      expect(full, `fall ${fall}`).toBe(Math.round(beastHealth(base, 2, 0) * (1 + BEAST_GROWTH * fall)));
+      expect(beast.hp).toBe(full);
+      const pay = beastBounty(fall);
+      expect(pay, `fall ${fall}`).toBe(Math.round(BEAST_BOUNTY * (1 + BOUNTY_GROWTH * fall)));
+      const team = fall % 2;
+      const res = s.players.map((p) => p.res.slice());
+      hurt(s, team === 0 ? a : b, full);
+      expect(beast.dead).toBe(true);
+      expect(s.beast.slain).toBe(fall + 1);
+      for (const p of s.players) {
+        expect(p.res[FOOD] - res[p.id][FOOD], `fall ${fall}, player ${p.id}`).toBe(p.team === team ? pay : 0);
+        expect(p.res[GOLD] - res[p.id][GOLD], `fall ${fall}, player ${p.id}`).toBe(p.team === team ? pay : 0);
+      }
+      const back = s.beast.due;
+      while (s.tick < back) step(s, []);
+      beast = beastOf(s)!;
+      expect(beast).toBeDefined();
+    }
+    // The growth is a real one: the beast that returns is more than twice the first, and its reward grows
+    // more slowly than it does (the boon is the same every time).
+    expect(beastHealth(base, 4, 1)).toBeGreaterThan(2 * base);
+    expect(beastBounty(1)).toBeGreaterThan(beastBounty(0));
+    expect(beastBounty(1) / beastBounty(0)).toBeLessThan(beastHealth(base, 4, 1) / base);
+    expect(s.rt.errors).toBe(0);
+  });
 });
 
 describe('the ring', () => {
@@ -564,6 +642,24 @@ describe('snapshots, hashes and old states', () => {
     expect(hashState(a)).not.toBe(h);
     a.beast.boon = -1;
     expect(hashState(a)).toBe(h);
+    a.beast.size += 1;
+    expect(hashState(a)).not.toBe(h);
+    a.beast.size -= 1;
+    a.beast.slain += 1;
+    expect(hashState(a)).not.toBe(h);
+    a.beast.slain -= 1;
+    expect(hashState(a)).toBe(h);
+  });
+
+  it('a state saved before the beast was as big as the teams loads with the beast of a 4v4', () => {
+    const s = fight();
+    const raw = JSON.parse(serializeState(s));
+    delete raw.beast.size;
+    const t = deserializeState(JSON.stringify(raw));
+    expect(t.beast.size).toBe(BEAST_TEAM);
+    expect(maxHpOf(t, beastOf(t)!)).toBe(UNITS[BEAST].hp);
+    for (let i = 0; i < 40; i++) step(t, []);
+    expect(t.rt.errors).toBe(0);
   });
 
   it('a state saved before there were wilds loads as a match without them', () => {
@@ -747,16 +843,31 @@ describe('a whole match with wilds', () => {
       cfg.players = [0, 0, 1, 1].map((team, i) => ({ name: `B${i}`, team, color: i, faction: FAC[i % FAC.length], ai: 3 }));
       const s = createGame(cfg);
       const until14 = 14 * 60 * TICK_RATE;
-      while (s.tick < until14 && s.winner === -1) step(s, []);
+      // Nothing of a bot's goes for the beast by itself: if it is wounded in these two minutes awake, it is
+      // by a team whose bots have called a hunt for it (tests/beast_bots.test.ts has the hunt itself).
+      const hunting: number[] = [];
+      let roused = 0;
+      while (s.tick < until14 && s.winner === -1) {
+        step(s, []);
+        for (const ev of beastEvents(s)) {
+          if (ev.what === 'hunt') hunting.push(ev.team);
+          if (ev.what === 'roused') {
+            roused++;
+            expect(hunting.includes(ev.team), `${type}: wounded by team ${ev.team} at tick ${s.tick} without a hunt`).toBe(true);
+          }
+        }
+      }
       expect(s.rt.errors, `${type}: ${s.rt.lastError}`).toBe(0);
-      const beast = beastOf(s)!;
-      expect(beast, type).toBeDefined();
-      // Bots do not go for it yet, and nothing of theirs does by itself: twelve minutes asleep, two awake, whole.
-      expect(beastPhase(s), type).toBe(BEAST_AWAKE);
-      expect(beast.hp, type).toBe(maxHpOf(s, beast));
+      const beast = beastOf(s);
+      if (roused === 0) {
+        // Twelve minutes asleep, two awake, and whole.
+        expect(beast, type).toBeDefined();
+        expect(beastPhase(s), type).toBe(BEAST_AWAKE);
+        expect(beast!.hp, type).toBe(maxHpOf(s, beast!));
+        expect(s.ents.some((e) => e.k === K_UNIT && e.owner === WILD), type).toBe(true);
+      }
       // Nobody has built in the ring (the waystone in its middle can be anybody's by now).
       expect(s.ents.filter((e) => e.k === K_BUILDING && e.type !== 'waystone' && e.owner >= 0 && inLair(s, e.x, e.y)).length, type).toBe(0);
-      expect(s.ents.some((e) => e.k === K_UNIT && e.owner === WILD), type).toBe(true);
     }
   });
 });

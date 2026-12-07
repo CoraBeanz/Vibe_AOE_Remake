@@ -124,6 +124,7 @@ export function hashState(state: GameState): number {
     mix(beast.hurt);
     mix(beast.boon);
     mix(beast.slain);
+    mix(beast.size);
     for (let i = 0; i < beast.dmg.length; i++) mixF(beast.dmg[i]);
   }
   mix(state.ents.length);

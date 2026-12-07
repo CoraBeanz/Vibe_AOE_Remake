@@ -12,16 +12,19 @@
 //   - While nobody stands inside the ring it goes back to its place and mends fast. Once it is whole, what
 //     each team did to it is forgotten: it cannot be worn down over a whole match, nor from the ring's edge.
 //   - When it falls, the team that did most of the damage since it was last whole has the reward, whoever
-//     struck the last blow: BEAST_BOUNTY food and gold for each of its players, and the boon (Cairnblood),
+//     struck the last blow: food and gold for each of its players (beastBounty()), and the boon (Cairnblood),
 //     which lasts until the beast is back in its lair BEAST_RETURN later: the team's units mend when out
-//     of a fight. It comes back awake, and BEAST_GROWTH tougher every time.
+//     of a fight.
+//   - It comes back awake, BEAST_GROWTH tougher every time, and worth BOUNTY_GROWTH more.
+//   - It is as big as the teams of the match: its health follows the largest team (Beast.size, beastHealth()
+//     in state.ts), so that a duel has a beast for one army and a 4v4 a beast for four.
 //
 // The beast is a unit owned by WILD. Nobody is its enemy as areEnemies() means it, so no unit, tower or stray
 // shot goes for it by itself; canAttack() in combat.ts is where attacking it and being attacked by it are
 // allowed (wildFight() below). It moves and strikes with ordinary orders, which units.ts gives it from
 // beastWants(). Its state is GameState.beast, plain data that is hashed and saved with the rest.
 
-import { FOOD, GOLD, K_UNIT, LAIR_R, MAX_PLAYERS, NEUTRAL, TICK_RATE, WILD } from './constants';
+import { BEAST_TEAM, FOOD, GOLD, K_UNIT, LAIR_R, MAX_PLAYERS, NEUTRAL, TICK_RATE, WILD } from './constants';
 import { UNITS } from './defs';
 import { Beast, CELL, Entity, GameConfig, GameState, maxHpOf, spawnBuilding, spawnUnit } from './state';
 
@@ -33,8 +36,10 @@ export const BEAST_WAKE = 12 * 60;
 export const BEAST_RETURN = 10 * 60;
 /** The share of its health a wounded beast mends every second while nobody stands inside its ring. */
 export const BEAST_HEAL = 0.05;
-/** Food, and as much gold, for every player of the team that slew it. */
+/** Food, and as much gold, for every player of the team that slays it the first time. */
 export const BEAST_BOUNTY = 300;
+/** Every time it has been slain, the reward for the next time is this share of the first reward bigger. */
+export const BOUNTY_GROWTH = 0.5;
 /**
  * The boon. A unit of the team that holds it mends MEND_SHARE of its health a second (at least 1) once
  * its last cry of "under attack" is MEND_AFTER seconds old. Such a cry is raised at most every five seconds
@@ -69,6 +74,14 @@ export interface Lair {
   stones: { tx: number; ty: number }[];
 }
 
+/**
+ * What every player of the team is paid, in food and as much again in gold, for slaying a beast that has
+ * fallen `slain` times before. The screens show it before the fight, like the beast's health.
+ */
+export function beastBounty(slain: number): number {
+  return Math.round(BEAST_BOUNTY * (1 + BOUNTY_GROWTH * slain));
+}
+
 /** Does a match with this config have wilds? Keepfall never has, whatever the config says. */
 export function hasWilds(config: GameConfig): boolean {
   return config.wilds === true && config.mode !== 'keepfall';
@@ -76,7 +89,7 @@ export function hasWilds(config: GameConfig): boolean {
 
 /** The beast of a match that has none. */
 export function noBeast(): Beast {
-  return { on: false, x: 0, y: 0, hx: 0, hy: 0, id: 0, due: 0, hurt: 0, dmg: [], boon: -1, slain: 0 };
+  return { on: false, x: 0, y: 0, hx: 0, hy: 0, id: 0, due: 0, hurt: 0, dmg: [], boon: -1, slain: 0, size: BEAST_TEAM };
 }
 
 /** Put the lair and the sleeping beast on the map of a new match. */
@@ -90,9 +103,17 @@ export function placeBeast(state: GameState, lair: Lair): void {
   if (d > 0.01) { e.dx = dx / d; e.dy = dy / d; }
   const dmg: number[] = [];
   for (let i = 0; i < MAX_PLAYERS; i++) dmg.push(0);
+  // The beast is as big as the largest team that can come for it, counted now and for the whole match.
+  const seats: number[] = [];
+  let size = 1;
+  for (const p of state.players) {
+    seats[p.team] = (seats[p.team] || 0) + 1;
+    if (seats[p.team] > size) size = seats[p.team];
+  }
   state.beast = {
-    on: true, x: lair.x, y: lair.y, hx: lair.hx, hy: lair.hy, id: e.id, due: BEAST_WAKE * TICK_RATE, hurt: 0, dmg, boon: -1, slain: 0,
+    on: true, x: lair.x, y: lair.y, hx: lair.hx, hy: lair.hy, id: e.id, due: BEAST_WAKE * TICK_RATE, hurt: 0, dmg, boon: -1, slain: 0, size,
   };
+  e.hp = maxHpOf(state, e);
 }
 
 /** Is the point inside the ring of stones? */
@@ -215,12 +236,13 @@ export function beastSlain(state: GameState, t: Entity, byOwner: number): void {
   if (!b.on || b.id !== t.id) return;
   const team = beastLeader(state, byOwner >= 0 ? state.rt.teams[byOwner] : -1);
   if (team >= 0) {
+    const pay = beastBounty(b.slain);
     for (const p of state.players) {
       if (p.team !== team || p.defeated) continue;
-      p.res[FOOD] += BEAST_BOUNTY;
-      p.res[GOLD] += BEAST_BOUNTY;
-      p.score.gathered[FOOD] += BEAST_BOUNTY;
-      p.score.gathered[GOLD] += BEAST_BOUNTY;
+      p.res[FOOD] += pay;
+      p.res[GOLD] += pay;
+      p.score.gathered[FOOD] += pay;
+      p.score.gathered[GOLD] += pay;
     }
   }
   b.id = 0;
@@ -245,7 +267,7 @@ export function updateWilds(state: GameState): void {
       // Back in its lair, awake; the boon of its last fall is over.
       const e = spawnUnit(state, BEAST, WILD, b.hx, b.hy);
       b.id = e.id;
-      e.hp = maxHpOf(state, e); // tougher than the last time: BEAST_GROWTH
+      e.hp = maxHpOf(state, e); // tougher than the last time: BEAST_GROWTH (beastHealth())
       state.events.push({ t: 'beast', what: 'back', team: b.boon });
       b.boon = -1;
     }

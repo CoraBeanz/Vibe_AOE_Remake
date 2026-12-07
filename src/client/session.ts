@@ -16,7 +16,7 @@ import { Minimap } from './minimap';
 import { buildingVisible, createWorldView, FrameInput, Ghost, PickResult, WallPreview, WorldView } from './render';
 import { WALL_MAX, wallLine } from '../sim';
 import { isKeepfall, keepfallAgeDue, musterChoices, musterOf, musterPace, musterTime } from '../sim';
-import { BEAST_AWAKE, BEAST_BOUNTY, beastLeader, beastPhase, isAsleep, WILD } from '../sim';
+import { BEAST_AWAKE, beastBounty, beastLeader, beastPhase, isAsleep, WILD } from '../sim';
 import { clock } from './dom';
 import { onSettings, QUALITY, settings } from './settings';
 
@@ -466,14 +466,16 @@ export class GameSession {
         } else if (ev.what === 'whole') {
           this.hud.alert(`The ${name} is whole again: the fight so far is forgotten.`, 'info');
         } else if (ev.what === 'slain') {
-          const prize = `${BEAST_BOUNTY} food and ${BEAST_BOUNTY} gold each`;
+          // The fall has been counted by now: what was paid is the reward of the time before.
+          const pay = beastBounty(Math.max(0, state.beast.slain - 1));
+          const prize = `${pay} food and ${pay} gold each`;
           this.hud.alert(ours
             ? `Your team has slain the ${name}: ${prize}, and your soldiers mend out of battle until it returns.`
             : ev.team >= 0 ? `${who} has slain the ${name}: ${prize}, and its soldiers mend out of battle until it returns.`
               : `The ${name} has fallen.`, tone);
           this.audio.play(ours ? 'fanfare' : 'horn', 0.6);
         } else {
-          this.hud.alert(`The ${name} is back in its lair, tougher than before.${ev.team >= 0 ? (ours ? ' Your soldiers no longer mend.' : ` ${who} no longer mends.`) : ''}`, 'info');
+          this.hud.alert(`The ${name} is back in its lair, tougher than before and worth more.${ev.team >= 0 ? (ours ? ' Your soldiers no longer mend.' : ` ${who} no longer mends.`) : ''}`, 'info');
           this.audio.play('roar', 0.6);
         }
         if (ev.what !== 'whole') {

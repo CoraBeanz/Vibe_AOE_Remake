@@ -35,7 +35,7 @@ import type { Command } from './commands';
 import { UNITS, UnitDef } from './defs';
 import { dist } from './dmath';
 import { blockedAt, Entity, GameState, Player, statsOf } from './state';
-import { BEAST_BOUNTY } from './wilds';
+import { beastBounty } from './wilds';
 import type { AIState, Level } from './ai';
 
 /** A bot's memory of the hunt: plain data in Player.aiState (hashed, in snapshots), created at its first decision with the beast awake. */
@@ -404,7 +404,7 @@ function leadHunt(state: GameState, p: Player, lv: Level, hunt: HuntMemory, play
   let other = 0;
   for (let t = 0; t < b.dmg.length; t++) if (t !== myTeam && b.dmg[t] > other) other = b.dmg[t];
   const winnable = (b.dmg[myTeam] || 0) + beast.hp > other;
-  const reward = 2 * BEAST_BOUNTY * seats;
+  const reward = 2 * beastBounty(b.slain) * seats;
   const fair = (o: Odds, slack: number): boolean => o.falls && o.lost <= play.loss * o.worth * slack && o.lost <= play.pay * reward * slack;
   const rival = foe >= FOE_MIN;
   /** Could an enemy take the kill away? Not if what is left of the party afterwards is a match for the strongest enemy team. */

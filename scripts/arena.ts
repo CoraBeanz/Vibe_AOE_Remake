@@ -7,10 +7,12 @@
 //   npx tsx scripts/arena.ts duel <unitA> <unitB> [age=1] [techs=none|all] [budget=1200] [countA=N] [countB=N]
 //       [microA=..] [microB=..] [ageA=..] [ageB=..] [techsA=..] [techsB=..] [factionA=..] [factionB=..] [rankA=N] [rankB=N]
 //   npx tsx scripts/arena.ts siege <unit> <building> [count=10] [age=2] [techs=none|all] [ownerAge=2] [ownerTechs=none|all]
-//   npx tsx scripts/arena.ts beast <unit>:<count>[,<unit>:<count>..] [age=1] [techs=none|all] [faction=key] [micro=none|edge|bait] [max=300] [trace=1]
+//   npx tsx scripts/arena.ts beast <unit>:<count>[,<unit>:<count>..] [age=1] [techs=none|all] [faction=key] [micro=none|edge|bait] [max=300] [trace=1] [size=4] [falls=0]
 //       An army sent at the great beast (src/sim/wilds.ts) from outside its ring: does the beast fall, how
 //       long does it take, and what does it cost. `micro` tries the two tricks the ring's rules are there
 //       to make pointless: shooting from the edge of the ring, and an outrider that draws the beast off.
+//       `size` is the largest team of the match the beast is from (it is as big as the teams: 4 is the
+//       beast of a 4v4, 1 that of a duel) and `falls` how often it has been slain before (it returns tougher).
 //
 // Notes: "equal value" counts food + wood + gold + stone (goldw=1.5 weights gold higher). Fights are
 // deterministic; change budget or gap to see how robust a result is.
@@ -53,7 +55,7 @@ if (mode === 'duel') {
   }
   const r = beastFight(
     { units, age: num('age', 1), techs: techsOf(opt.techs), faction: opt.faction ?? 'none' },
-    { maxSeconds: num('max', 300), micro: (opt.micro ?? 'none') as 'none' | 'edge' | 'bait', trace: opt.trace === '1' },
+    { maxSeconds: num('max', 300), micro: (opt.micro ?? 'none') as 'none' | 'edge' | 'bait', trace: opt.trace === '1', size: num('size', 4), falls: num('falls', 0) },
   );
   const list = (o: Record<string, number>) => Object.keys(o).map((k) => `${o[k]} ${k}`).join(', ') || 'nobody';
   console.log(

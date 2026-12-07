@@ -10,7 +10,7 @@ import {
 import { buyCost, FOOD, MARKET_LOT, sellGain, STONE, TRIBUTE_FEE_PCT, TRIBUTE_STEP, WOOD } from '../sim';
 import { concordLeft, countHoldings, playerScore, TICK_RATE, timeLeft, WON_BY_CONCORD, WON_BY_TIME } from '../sim';
 import { isKeepfall, KEEPFALL_FOLLOW, KEEPFALL_WAYSTONE_PCT, keepfallProgress, musterOf, musterPace, musterTime } from '../sim';
-import { BEAST, BEAST_ASLEEP, BEAST_AWAKE, BEAST_BOUNTY, BEAST_GONE, BEAST_NONE, BEAST_ROUSED, beastLeader, beastOf, beastPhase, BOON_NAME, WILD } from '../sim';
+import { BEAST, BEAST_ASLEEP, BEAST_AWAKE, beastBounty, BEAST_GONE, beastHealth, BEAST_NONE, BEAST_ROUSED, beastLeader, beastOf, beastPhase, BOON_NAME, WILD } from '../sim';
 import type { CmdButton, GameResult } from './cmd';
 import { SLOT_KEYS, STANCE_NAMES } from './cmd';
 import { clock, cssColor, el, esc, GLYPH, setClass, setText } from './dom';
@@ -608,7 +608,7 @@ export class Hud {
     let html = `<div class="sel-task">${esc(line)}</div>`;
     const shares = this.beastShares();
     if (shares) html += `<div class="sel-task">${shares}</div>`;
-    return html + `<div class="sel-task muted">To the team that hurts it most: ${BEAST_BOUNTY} food and gold a player, and ${BOON_NAME}.</div>`;
+    return html + `<div class="sel-task muted">To the team that hurts it most: ${beastBounty(state.beast.slain)} food and gold a player, and ${BOON_NAME}.</div>`;
   }
 
   /** What each team has done to the beast since it was last whole, the most first: "Your team 62% · Team 2 38%". */
@@ -1025,6 +1025,10 @@ export class Hud {
     const left = clock(Math.max(0, Math.ceil((b.due - state.tick) / TICK_RATE)));
     const at = clock(Math.ceil(b.due / TICK_RATE));
     const side = (team: number) => (s.localPlayer < 0 || team < 0 ? '' : team === s.team ? ' ours' : ' theirs');
+    // What the beast that is there, or the one that comes next, has and pays: both are fixed, and both are said.
+    const full = beastHealth(UNITS[BEAST].hp, b.size, b.slain);
+    const pay = beastBounty(b.slain);
+    const worth = `${pay} food and ${pay} gold a player`;
     let chip = '';
     let tip = '';
     let cls = 'beast-chip';
@@ -1033,11 +1037,11 @@ export class Hud {
     if (phase === BEAST_ASLEEP) {
       chip = left;
       cls += ' asleep';
-      tip = `The ${name} sleeps in its lair at the middle of the map and wakes at ${at}. Nothing can harm it before then.`;
+      tip = `The ${name} sleeps in its lair at the middle of the map and wakes at ${at}. Nothing can harm it before then. It has ${full} health, and the team that slays it is paid ${worth}.`;
     } else if (phase === BEAST_AWAKE) {
       chip = 'Awake';
       cls += ' awake';
-      tip = `The ${name} is awake. Send soldiers into its ring of stones to fight it. The team that hurts it most is paid ${BEAST_BOUNTY} food and ${BEAST_BOUNTY} gold a player, and its soldiers mend out of battle until the beast returns.`;
+      tip = `The ${name} is awake, with ${full} health. Send soldiers into its ring of stones to fight it. The team that hurts it most is paid ${worth}, and its soldiers mend out of battle until the beast returns.`;
     } else if (phase === BEAST_ROUSED) {
       const e = beastOf(state);
       const max = e ? maxHpOf(state, e) : 1;
@@ -1052,8 +1056,8 @@ export class Hud {
     } else if (phase === BEAST_GONE) {
       chip = left;
       cls += ` gone${side(b.boon)}`;
-      tip = `The ${name} was slain. It is back in its lair at ${at}, tougher than before`
-        + (b.boon >= 0 ? `; until then ${BOON_NAME} mends the soldiers of the team that slew it when they are out of battle.` : '.');
+      tip = `The ${name} was slain. It is back in its lair at ${at} with ${full} health, and worth ${worth}`
+        + (b.boon >= 0 ? `. Until then ${BOON_NAME} mends the soldiers of the team that slew it when they are out of battle.` : '.');
       if (b.boon >= 0) {
         barCls += side(b.boon);
         bar = `<span class="ic ic-${BEAST}"></span><span class="beast-name">${BOON_NAME}</span>`;
