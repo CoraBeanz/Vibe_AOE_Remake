@@ -18,13 +18,15 @@
 //   shard=0/2          play only the games whose number % 2 is 0: run "shard=0/2" and "shard=1/2" side by side
 //   out=FILE           append one JSON line per game to FILE
 //   pop=200 res=1      population cap and starting resources
+//   concord=10 limit=90  a Concord countdown and a time limit, in minutes (both off unless given). With a Concord
+//                      every game also reports its countdowns: who started them, how long they ran, what ended them
 //   quiet=1            print only the summary
 //
 // Example: is Hard clearly better than Medium?
 //   npx tsx scripts/ladder.ts a=3 b=2 games=20
 import { appendFileSync } from 'node:fs';
 import {
-  AGE_NAMES, AI_NAMES, createGame, defaultConfig, FACTION_KEYS, K_UNIT, MAP_TYPES, step,
+  AGE_NAMES, AI_NAMES, createGame, defaultConfig, FACTION_KEYS, K_UNIT, MAP_TYPES, step, teamScores, WON_BY_CONCORD, WON_BY_TIME,
 } from '../src/sim';
 
 const opt: Record<string, string> = {};
@@ -59,6 +61,18 @@ interface SideStats {
   kills: number;
   lost: number;
 }
+/** One Concord countdown: which side held most waystones, when it began, how long it ran and what ended it. */
+interface ConcordRun {
+  side: string;
+  /** Minute it started, and minutes it ran. */
+  start: number;
+  ran: number;
+  /**
+   * 'won' (it ran out), 'open' (the match ended another way first), or what took the waystone that broke it:
+   * 'soldiers', 'scout' (one or two outriders by themselves), 'villagers', or 'defeat' (the player holding it fell).
+   */
+  end: string;
+}
 interface GameResult {
   g: number;
   map: string;
@@ -71,6 +85,13 @@ interface GameResult {
   errors: number;
   lastError: string;
   idleVils: number;
+  /** How the match was won: 0 conquest (or no winner), 1 Concord, 2 the time limit (GameState.wonBy). */
+  wonBy: number;
+  /** Every Concord countdown of the match, in order. */
+  runs: ConcordRun[];
+  /** Team score and soldiers alive at the end, by side. */
+  score: Record<string, number>;
+  armyEnd: Record<string, number>;
 }
 
 function play(g: number): GameResult {
@@ -91,6 +112,8 @@ function play(g: number): GameResult {
   cfg.mapType = map;
   if (opt.pop) cfg.popCap = Number(opt.pop);
   if (opt.res) cfg.startRes = Number(opt.res);
+  if (opt.concord) cfg.concord = Number(opt.concord);
+  if (opt.limit) cfg.timeLimit = Number(opt.limit);
   cfg.players = [];
   const sideOf: string[] = [];
   const first = swapped ? 'B' : 'A';
@@ -123,10 +146,42 @@ function play(g: number): GameResult {
     }
     return { vils, army };
   };
+  // Concord countdowns: a waystone that goes neutral is remembered, so a broken countdown can say what broke it.
+  const runs: ConcordRun[] = [];
+  let run: ConcordRun | null = null;
+  let loss = { tick: -100, id: 0, prev: -1 };
+  const brokenBy = (holder: number): string => {
+    if (s.tick - loss.tick > 10) return 'other';
+    if (loss.prev >= 0 && s.players[loss.prev].defeated) return 'defeat';
+    const stone = s.rt.byId.get(loss.id);
+    if (!stone) return 'other';
+    let soldiers = 0;
+    let scouts = 0;
+    let vils = 0;
+    for (const e of s.ents) {
+      if (e.k !== K_UNIT || e.dead || e.owner < 0 || s.players[e.owner].team === holder) continue;
+      const dx = e.x - stone.x;
+      const dy = e.y - stone.y;
+      if (dx * dx + dy * dy > 36) continue;
+      if (e.type === 'villager') vils++;
+      else if (e.type === 'scout') scouts++;
+      else soldiers++;
+    }
+    return soldiers > 0 || scouts > 2 ? 'soldiers' : scouts > 0 ? 'scout' : vils > 0 ? 'villagers' : 'other';
+  };
   const maxTicks = minutes * 1200;
   while (s.tick < maxTicks && s.winner === -1) {
     step(s, []);
     for (const ev of s.events) {
+      if (ev.t === 'waystone' && ev.owner < 0) loss = { tick: s.tick, id: ev.id, prev: ev.prev };
+      else if (ev.t === 'concord' && ev.what === 'reset' && run) {
+        run.ran = s.tick / 1200 - run.start;
+        run.end = brokenBy(ev.team);
+        run = null;
+      } else if (ev.t === 'concord' && ev.what === 'start') {
+        run = { side: order[ev.team], start: s.tick / 1200, ran: 0, end: 'open' };
+        runs.push(run);
+      }
       if (ev.t === 'age') {
         const st = stats[sideOf[ev.owner]];
         if (st.ages[ev.age - 1] === null) st.ages[ev.age - 1] = s.tick / 1200;
@@ -161,13 +216,22 @@ function play(g: number): GameResult {
   let winner: GameResult['winner'] = 'none';
   if (s.winner === -2) winner = 'draw';
   else if (s.winner >= 0) winner = order[s.winner] as 'A' | 'B';
+  if (run) {
+    run.ran = s.tick / 1200 - run.start;
+    if (s.wonBy === WON_BY_CONCORD) run.end = 'won';
+  }
+  const ts = teamScores(s);
+  const end = census();
   return {
     g, map, seed, swapped, winner, minutes: s.tick / 1200, A: stats.A, B: stats.B, errors: s.rt.errors, lastError: s.rt.lastError, idleVils,
+    wonBy: s.wonBy, runs, score: { [order[0]]: ts[0], [order[1]]: ts[1] }, armyEnd: end.army,
   };
 }
 
 const fmtAges = (a: (number | null)[]) => a.map((x) => (x === null ? '-' : x.toFixed(1))).join('/');
 const fmtTrained = (t: Record<string, number>) => Object.keys(t).sort((x, y) => t[y] - t[x]).map((k) => `${k} ${t[k]}`).join(', ');
+const fmtRuns = (rs: ConcordRun[]) => (rs.length ? rs.map((c) => `${c.side}@${c.start.toFixed(1)}m ran ${c.ran.toFixed(1)}m ${c.end}`).join('; ') : 'no countdown');
+const WON_BY = ['conquest', 'Concord', 'the time limit'];
 const results: GameResult[] = [];
 const label = `A=${AI_NAMES[levelA]}(${fa}) vs B=${AI_NAMES[levelB]}(${fb}), ${sizes.join('v')}, maps ${maps.join(',')}`;
 if (!quiet) console.log(`ladder: ${label}, ${games} games from seed ${seed0}, cap ${minutes} min`);
@@ -181,7 +245,9 @@ for (let g = 0; g < games; g++) {
       `g${g} ${r.map} seed ${r.seed}${r.swapped ? ' (swapped)' : ''}: ${r.winner === 'none' ? 'NO WINNER' : r.winner === 'draw' ? 'draw' : r.winner + ' wins'} at ${r.minutes.toFixed(1)}m`
       + ` | ages A ${fmtAges(r.A.ages)} B ${fmtAges(r.B.ages)} | vils@10 ${r.A.vils10.toFixed(0)}/${r.B.vils10.toFixed(0)} @20 ${r.A.vils20.toFixed(0)}/${r.B.vils20.toFixed(0)}`
       + ` | ${r.A.factions.join('+')} v ${r.B.factions.join('+')} | peak army ${r.A.peakArmy.toFixed(0)}/${r.B.peakArmy.toFixed(0)} pop ${r.A.peakPop}/${r.B.peakPop} | float@15 ${r.A.float15.toFixed(0)}/${r.B.float15.toFixed(0)}`
-      + ` | A trained ${fmtTrained(r.A.trained)} | B trained ${fmtTrained(r.B.trained)}${r.errors ? ` | SIM ERRORS ${r.errors}: ${r.lastError}` : ''}${r.idleVils > 3 ? ` | idle villagers at end ${r.idleVils}` : ''}`,
+      + ` | A trained ${fmtTrained(r.A.trained)} | B trained ${fmtTrained(r.B.trained)}${r.errors ? ` | SIM ERRORS ${r.errors}: ${r.lastError}` : ''}${r.idleVils > 3 ? ` | idle villagers at end ${r.idleVils}` : ''}`
+      + (opt.concord || opt.limit ? ` | won by ${WON_BY[r.wonBy]}, score ${r.score.A}/${r.score.B}, soldiers at end ${r.armyEnd.A}/${r.armyEnd.B}` : '')
+      + (opt.concord ? ` | countdowns: ${fmtRuns(r.runs)}` : ''),
     );
   }
 }
@@ -217,5 +283,23 @@ const fk = Object.keys(fw).sort();
 if (fk.length) console.log(`   by faction (wins/games): ${fk.map((f) => `${f} ${fw[f][0]}/${fw[f][1]} (${(100 * fw[f][0] / fw[f][1]).toFixed(0)}%)`).join(', ')}`);
 // Seat effect: how often the side in the first seats won.
 if (swap && decided.length) console.log(`   first seats won ${decided.filter((r) => (r.winner === 'A') !== r.swapped).length} of ${decided.length} decided games`);
+if (opt.concord || opt.limit) {
+  console.log(`   won by: ${WON_BY.map((w, i) => `${w} ${decided.filter((r) => r.wonBy === i).length}`).join(', ')}${wins('draw') ? `, drawn at the time limit ${results.filter((r) => r.winner === 'draw' && r.wonBy === WON_BY_TIME).length}` : ''}`);
+}
+if (opt.concord) {
+  // Countdowns: how many each side started, when the first one came, and what ended the ones that did not run out.
+  const all = results.flatMap((r) => r.runs);
+  const ends: Record<string, number> = {};
+  for (const c of all) ends[c.end] = (ends[c.end] ?? 0) + 1;
+  const firsts = results.filter((r) => r.runs.length > 0).map((r) => r.runs[0].start);
+  const broken = all.filter((c) => c.end !== 'won' && c.end !== 'open');
+  console.log(`   Concord of ${opt.concord} min: ${all.length} countdowns in ${firsts.length} of ${n} games (A ${all.filter((c) => c.side === 'A').length}, B ${all.filter((c) => c.side === 'B').length})${firsts.length ? `, the first at minute ${mean(firsts).toFixed(1)} on average (earliest ${Math.min(...firsts).toFixed(1)})` : ''}`);
+  console.log(`   how they ended: ${Object.keys(ends).sort().map((k) => `${k} ${ends[k]}`).join(', ') || '-'}${broken.length ? `; a broken countdown had run ${mean(broken.map((c) => c.ran)).toFixed(1)} min on average, ${Math.max(...broken.map((c) => c.ran)).toFixed(1)} at most` : ''}`);
+  const cw = decided.filter((r) => r.wonBy === WON_BY_CONCORD);
+  if (cw.length) {
+    const other = (w: string) => (w === 'A' ? 'B' : 'A');
+    console.log(`   the ${cw.length} Concord wins: the winner had the higher score in ${cw.filter((r) => r.score[r.winner] > r.score[other(r.winner)]).length}, more soldiers alive in ${cw.filter((r) => r.armyEnd[r.winner] > r.armyEnd[other(r.winner)]).length}`);
+  }
+}
 const errs = results.filter((r) => r.errors > 0).length;
 if (errs) console.log(`   games with simulation errors: ${errs}`);
