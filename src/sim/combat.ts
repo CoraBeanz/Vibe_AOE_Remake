@@ -5,7 +5,7 @@ import { BUILDINGS, Stats, UnitDef, UNITS } from './defs';
 import { dist, distToRect } from './dmath';
 import { keepRazed } from './keepfall';
 import { lineClear } from './path';
-import { beastHit, beastSlain, wildFight } from './wilds';
+import { wildFight, wildHit, wildSlain } from './wilds';
 import {
   areEnemies, blockFor, CELL, classesOfEntity, countBuildings, creditKill, ensureRegions, Entity, GameState,
   setBuildingTiles, STANCE_DEFENSIVE, STANCE_HOLD, statsOf, viewTeam,
@@ -167,8 +167,8 @@ export function applyDamage(
   for (const c in srcStats.bonus) if (classes.indexOf(c) >= 0) dmg += srcStats.bonus[c];
   const armor = atkType === 'melee' ? ts.armorM : atkType === 'pierce' ? ts.armorP : 0;
   dmg = Math.max(1, dmg - armor);
-  // (The great beast keeps count of who hurt it.)
-  if (t.owner === WILD) beastHit(state, t, srcOwner, dmg);
+  // (The wilds keep count of who hurt them: the great beast, and the guards of a camp.)
+  if (t.owner === WILD) wildHit(state, t, srcOwner, dmg);
   t.hp -= dmg;
   if (state.tick - t.hitT > 100) {
     t.hitT = state.tick;
@@ -181,7 +181,7 @@ export function applyDamage(
   // Retaliate: idle military units fight back.
   if (t.k === K_UNIT && !t.order && t.queue.length === 0) {
     const td = UNITS[t.type];
-    // (A creature of the wilds picks its own fights: beastWants().)
+    // (A creature of the wilds picks its own fights: wildWants().)
     if (td.atk > 0 && !td.canGather && !td.wild) {
       const src = state.rt.byId.get(srcId);
       // (An attacker inside our minimum range cannot be shot back at.)
@@ -239,7 +239,7 @@ export function killEntity(state: GameState, t: Entity, byId: number): void {
       for (const item of t.q) if (item.tech) delete p.researching[item.tech];
     }
   }
-  if (t.owner === WILD) beastSlain(state, t, byOwner);
+  if (t.owner === WILD) wildSlain(state, t, byOwner);
   if (t.k === K_BUILDING) {
     setBuildingTiles(state, t, false);
     // Keepfall: the stone of a razed keep goes to whoever razed it.
@@ -377,7 +377,7 @@ export function updateProjectiles(state: GameState): void {
           const cell = rt.cells[cy * rt.cw + cx];
           for (let j = 0; j < cell.length; j++) {
             const t = cell[j];
-            // (A stone lobbed at the great beast hurts it too; one lobbed at somebody beside it does not.)
+            // (A stone lobbed at a creature of the wilds hurts it too; one lobbed at somebody beside it does not.)
             if (t.dead || !(areEnemies(state, p.owner, t.owner) || (t.owner === WILD && t.id === p.targetId))) continue;
             const d = t.k === K_BUILDING
               ? distToRect(p.tx, p.ty, t.tx, t.ty, t.tx + t.size, t.ty + t.size)

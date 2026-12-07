@@ -342,6 +342,25 @@ export const UNITS: Record<string, UnitDef> = {
     armor: [2, 4],
     wild: true,
   }),
+  // A guard of a camp (wilds.ts has the rules of the camps; these are only its numbers). Three of them hold
+  // a den: a handful of the first soldiers a player has can clear one, and pays for it with some of them.
+  cairnling: U({
+    key: 'cairnling',
+    name: 'Cairnling',
+    desc: 'One of the lesser kin of the Cairnback, with its first stone on its back. It guards its den and never leaves it.',
+    classes: ['beast'],
+    time: 0,
+    pop: 0,
+    hp: 130,
+    speed: 1.8,
+    radius: 0.45,
+    los: 6,
+    atk: 8,
+    reload: 2,
+    windup: 0.5,
+    armor: [1, 2],
+    wild: true,
+  }),
 };
 
 const B = (d: Partial<BuildingDef> & { key: string; name: string; size: number }): BuildingDef => ({
@@ -620,6 +639,26 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     key: 'cairn',
     name: 'Standing Stone',
     desc: 'One of the stones of the Cairnback\'s ring. The beast can be fought only from inside the ring, and nothing can be built there.',
+    size: 1,
+    hp: 9999,
+    los: 0,
+    menu: -1,
+    invulnerable: true,
+  }),
+  den: B({
+    key: 'den',
+    name: 'Cairnling Den',
+    desc: 'Cairnlings drag what they find into dens like this one and guard it. Whoever clears a den of its guards has the hoard.',
+    size: 2,
+    hp: 9999,
+    los: 0,
+    menu: -1,
+    invulnerable: true,
+  }),
+  denstone: B({
+    key: 'denstone',
+    name: 'Den Stone',
+    desc: 'One of the stones round a Cairnling den. Its guards can be fought only from inside the ring, and nothing can be built there.',
     size: 1,
     hp: 9999,
     los: 0,

@@ -46,6 +46,8 @@ export interface SkirmishSetup {
   mode: string;
   /** The wilds: the great beast in its lair at the middle of the map (not in Keepfall). */
   wilds: boolean;
+  /** The guarded camps: a den with its guards for every player (not in Keepfall). */
+  camps: boolean;
 }
 
 /** What the setup screens say about the wilds. */
@@ -117,6 +119,7 @@ export function defaultSetup(): SkirmishSetup {
     timeLimit: 0,
     mode: MODE_KEYS[0],
     wilds: true,
+    camps: true,
   };
 }
 
@@ -158,6 +161,7 @@ export function loadSetup(): SkirmishSetup {
   if (typeof j.timeLimit === 'number' && TIME_LIMIT_CHOICES.indexOf(j.timeLimit) >= 0) out.timeLimit = j.timeLimit;
   if (typeof j.mode === 'string' && MODE_KEYS.indexOf(j.mode) >= 0) out.mode = j.mode;
   if (typeof j.wilds === 'boolean') out.wilds = j.wilds;
+  if (typeof j.camps === 'boolean') out.camps = j.camps;
   return out;
 }
 
@@ -213,6 +217,7 @@ export function buildSkirmish(setup: SkirmishSetup, spectate = false, spectateLe
     timeLimit: setup.timeLimit,
     mode: setup.mode,
     wilds: setup.wilds,
+    camps: setup.camps,
   };
   return { config, localPlayer: spectate ? -1 : 0, seed };
 }

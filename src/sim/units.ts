@@ -13,7 +13,7 @@ import {
   blockedAt, blockFor, ensureRegions, Entity, GameState, maxHpOf, nearestFreeTile, Order, removeResource, SOLID_AT, solidify,
   STANCE_AGGRESSIVE, STANCE_DEFENSIVE, STANCE_HOLD, statsOf, viewTeam,
 } from './state';
-import { beastWants, inLair } from './wilds';
+import { onWildGround, wildPlace, wildWants } from './wilds';
 
 /** How many times a move order re-plans (a partial path, or no progress) before the unit gives up. */
 const MOVE_RETRIES = 6;
@@ -86,21 +86,22 @@ function wildMind(state: GameState, e: Entity): boolean {
   const o = e.order;
   // A blow it has begun is finished, whoever has come nearer or stepped away meanwhile.
   if (e.wind > 0 && o && o.t === 'attack') return true;
-  const want = beastWants(state, e);
+  const want = wildWants(state, e);
   if (want < 0) return false;
+  const place = wildPlace(state, e);
+  if (!place) return true;
   if (want > 0) {
     if (!o || o.t !== 'attack' || o.id !== want) {
       setOrder(state, e, { t: 'attack', id: want, auto: true });
       // (The leash of a target it picked itself is measured from here: the middle of its ring.)
-      e.ox = state.beast.x;
-      e.oy = state.beast.y;
+      e.ox = place.gx;
+      e.oy = place.gy;
     }
     return true;
   }
   // Nobody to fight: back to its place.
   if (o && o.t === 'attack') setOrder(state, e, null);
-  const b = state.beast;
-  if (!e.order && dist(e.x, e.y, b.hx, b.hy) > 0.6) setOrder(state, e, { t: 'move', x: b.hx, y: b.hy });
+  if (!e.order && dist(e.x, e.y, place.x, place.y) > 0.6) setOrder(state, e, { t: 'move', x: place.x, y: place.y });
   return true;
 }
 
@@ -113,7 +114,7 @@ function wildPress(state: GameState, e: Entity, t: Entity, go: number): void {
   if (len < 1e-6 || go <= 0) return;
   const nx = e.x + ((t.x - e.x) / len) * go;
   const ny = e.y + ((t.y - e.y) / len) * go;
-  if (blockedAt(state, nx, ny, -1) || !inLair(state, nx, ny)) return;
+  if (blockedAt(state, nx, ny, -1) || !onWildGround(state, e, nx, ny)) return;
   e.x = nx;
   e.y = ny;
 }
@@ -367,16 +368,16 @@ function orderAttack(state: GameState, e: Entity, o: Extract<Order, { t: 'attack
   const d = targetDist(e, t);
   const ranged = def.range > 0;
   const reach = reachOf(def, stats, t);
-  // (The great beast can be fought only from inside its ring: whoever is sent at it walks in first.)
-  const inRange = (d <= reach || (e.wind > 0 && d <= reach + 1)) && (t.owner !== WILD || inLair(state, e.x, e.y));
+  // (A creature of the wilds can be fought only from inside its ring: whoever is sent at it walks in first.)
+  const inRange = (d <= reach || (e.wind > 0 && d <= reach + 1)) && (t.owner !== WILD || onWildGround(state, t, e.x, e.y));
   if (inRange) {
     e.path = null;
     e.pw = false;
     e.stuck = 0;
     face(e, t.x, t.y);
     e.act = ACT_ATTACK;
-    // The great beast stays on its prey while it rears for the blow, so that nothing dodges it by running;
-    // but it does not follow anything out of its ring.
+    // A creature of the wilds stays on its prey while it rears for the blow, so that nothing dodges it by
+    // running; but it does not follow anything out of its ring.
     if (def.wild && d > reach - WILD_PRESS) wildPress(state, e, t, Math.min(stats.speed * DT, d - (reach - WILD_PRESS)));
     if (ranged && d < def.minRange) {
       // Too close to shoot.
@@ -426,7 +427,7 @@ function orderAttack(state: GameState, e: Entity, o: Extract<Order, { t: 'attack
     if (++e.fail > 8 && targetDist(e, t) > reach + 0.5) endAttack(state, e, o);
   } else {
     trackStuck(e, stats.speed);
-    // (A press round the great beast is no reason to give up: nothing would send the unit at it again.)
+    // (A press round a creature of the wilds is no reason to give up: nothing would send the unit at it again.)
     if (e.stuck > 80 && t.owner !== WILD) endAttack(state, e, o);
   }
 }

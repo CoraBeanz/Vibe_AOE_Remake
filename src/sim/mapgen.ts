@@ -18,7 +18,13 @@
 //      seat is luckier than another. The seed decides the layout, not who
 //      gets the good one. Neutral resources follow the same rule. On forest
 //      maps a base's outlying resources sit in pockets that open only into
-//      that base, so they never make a way round a chokepoint.
+//      that base, so they never make a way round a chokepoint. In a match
+//      with guarded camps every seat gets one by the same rule, first of
+//      all: off to one side of its base, the same side for everybody, with
+//      a way kept open to it from the hall. In the trees it is one more
+//      pocket of that base. The resources then find their places round the
+//      camps, so a map with camps is not the same map without them. A map
+//      that has no room for a camp for everybody has none.
 //   5. Scenery by map type: forest, groves, ponds, and still water in the far
 //      corners of every map, beyond the woods behind the bases.
 //   6. A flood fill from the first start. Anything a player must be able to
@@ -29,10 +35,10 @@
 // scripts/mapview.ts draws a map to a PNG and prints how fair it is;
 // tests/mapgen.test.ts checks the guarantees over many seeds.
 
-import { LAIR_R, RT_BERRY, RT_GOLD, RT_NONE, RT_STONE, RT_TREE, T_DIRT, T_GRASS, T_SAND, T_WATER } from './constants';
+import { CAMP_R, LAIR_R, RT_BERRY, RT_GOLD, RT_NONE, RT_STONE, RT_TREE, T_DIRT, T_GRASS, T_SAND, T_WATER } from './constants';
 import { dcos, dsin, fbm2, noise2, PI, rand, randInt, randRange, TWO_PI } from './dmath';
 import type { GameConfig, GameMap } from './state';
-import { hasWilds, Lair } from './wilds';
+import { CAMP_GUARDS, CAMP_POST, CAMP_STONES, CampSite, hasCamps, hasWilds, Lair } from './wilds';
 
 export interface MapTypeDef {
   key: string;
@@ -77,6 +83,8 @@ export interface GeneratedMap {
   waystones: { tx: number; ty: number }[];
   /** The great beast's lair, in a match with wilds on a map that has room for it; else null. */
   lair: Lair | null;
+  /** The guarded camps, one for every seat, in a match with camps on a map that has room for them; else none. */
+  camps: CampSite[];
 }
 
 /** The gap between two teams on the ring is this much wider than the gap between two teammates. */
@@ -95,6 +103,12 @@ const PINCH = 1.5;
 const LAIR_HOME = 4.5;
 /** Standing stones on the ring. */
 const LAIR_STONES = 8;
+/** What a Spot's `kind` is for a guarded camp (the other kinds are the RT_* of resources). */
+const CAMP_SPOT = 99;
+/** Half the width of the way that is kept open from a camp in the trees to its own base. */
+const CAMP_PATH = 2.2;
+/** How much forest stays between a camp in the trees, or the way to it, and any other open ground. */
+const CAMP_WALL = 2.4;
 /** How far (dx, dy pairs) a kit item may slide off its ideal spot to dodge an obstacle. */
 const WIGGLE = [0, 0, 1, 0, -1, 0, 0, 1, 0, -1, 1, 1, -1, 1, 1, -1, -1, -1, 2, 0, -2, 0, 0, 2, 0, -2];
 /** How far a kit item's distance from the hall may change when its ideal spot has no room, mildest first. */
@@ -127,6 +141,7 @@ interface Spot {
   y: number;
   /** Radius it claims. */
   r: number;
+  /** RT_* for a resource cluster, a grove or a tree; CAMP_SPOT for a guarded camp. */
   kind: number;
   count: number;
   /** Seat it belongs to, or -1 for neutral. */
@@ -450,6 +465,19 @@ export function generateMap(config: GameConfig): GeneratedMap {
   const put = (c: Spot): void => {
     placed.push(c);
     if (c.kind === RT_TREE) return;
+    if (c.kind === CAMP_SPOT) {
+      // A camp's ground is a disc round the corner where the four tiles of its den meet. In the trees it is a
+      // pocket of its owner's base, as that player's own gold is, and the way to it from the hall is wide
+      // enough for the soldiers who come for it.
+      const s = seats[c.seat];
+      const mark = forest ? (i: number) => { if (!keep[i]) pocket[i] = c.seat + 1; keep[i] = 1; hold[i] = 1; } : open;
+      disc(c.x + 1, c.y + 1, CAMP_R + 1, mark);
+      // (On the open map the way only keeps woods and ponds from growing across it. On every map no resource
+      // is put down in the middle of it.)
+      spur(c.x + 1, c.y + 1, s.x, s.y, CAMP_PATH, mark);
+      spur(c.x + 1, c.y + 1, s.x, s.y, 1.7, (i) => { resv[i] = 1; });
+      return;
+    }
     const wild = forest && !keep[c.y * w + c.x];
     if (c.seat >= 0) {
       const s = seats[c.seat];
@@ -657,7 +685,198 @@ export function generateMap(config: GameConfig): GeneratedMap {
     return out;
   };
 
+  const camps: CampSite[] = [];
   if (n > 0) {
+    // The guarded camps. They are laid out before anybody's resources, which then find their places round
+    // them (and they draw their random numbers from a source of their own). Every seat gets one, by the rule
+    // of everything else a seat gets: the same thing at the same place relative to its own base. The place is
+    // off to one side of the base, the same side for everybody, so that there is one camp in every gap
+    // between two bases: at the same distance from home for all, and at the same bearing if one bearing suits
+    // them all; nearer to home than to any enemy; clear of every base, trail, chokepoint, Waystone and of the
+    // lair. Between two teammates that is a camp behind their line; at the end of a team's line it is the
+    // camp on the border with the next team, and every team has one such. On a forest map a camp is a pocket
+    // of its owner's base, as that player's own gold is: a way is kept open from the hall straight to it and
+    // it touches no other open ground, so that the walk to it is the same for everybody and it is no second
+    // way into the base. A camp is the den (2x2), the ring of stones CAMP_R round it, and the places where
+    // its guards stand; all of it is laid out from the line towards the camp's own base, so that every player
+    // sees the same camp from home.
+    if (hasCamps(config) && n > 0) {
+      const crng = { seed: (config.seed ^ 0x1f83d9ab) | 0 };
+      /** What a camp claims round its tile: its ground, and the half tile its middle is off that tile's. */
+      const r = CAMP_R + 1.2;
+      /** How far the middle of a camp stays from every hall: its ring never touches a base. */
+      const away = clearR + CAMP_R + (forest ? 5.5 : 4.5);
+      /**
+       * A camp is at least this much nearer to its own base than to any base of another team: by more on the
+       * open map, where anybody can walk to it, than in the trees, where the only way to it is through its
+       * owner's base.
+       */
+      const nearer = forest ? 4 : 8;
+      const lairGap = LAIR_R + CAMP_R + 6;
+      const stoneGap = CAMP_R + 6.5;
+      /** The side of the base the camps are on: 1 towards the seat before on the ring, -1 towards the seat after. */
+      const first = rand(crng) < 0.5 ? 1 : -1;
+      /** Two camps keep this far apart, middle to middle: in the trees, a wall of forest between their grounds. */
+      const apart = 2 * (CAMP_R + 1) + (forest ? 4 : 2);
+      const campOk = (own: Seat, px: number, py: number, pts: Spot[]): boolean => {
+        // (The camp's middle is the corner at the far end of tile (px, py): see below.)
+        const mx = px + 1;
+        const my = py + 1;
+        if (px < r + 2 || py < r + 2 || px > w - 3 - r || py > h - 3 - r) return false;
+        if (!clearOfSeats(mx, my, away)) return false;
+        const dx = own.x - mx;
+        const dy = own.y - my;
+        const len = Math.sqrt(dx * dx + dy * dy);
+        for (const q of seats) if (q.team !== own.team && d2(mx, my, q.x, q.y) < (len + nearer) * (len + nearer)) return false;
+        if (lair && d2(mx, my, lair.x, lair.y) < lairGap * lairGap) return false;
+        for (const q of pts) if (d2(px, py, q.x, q.y) < apart * apart) return false;
+        for (const st of stones) if (d2(mx, my, st.x, st.y) < stoneGap * stoneGap) return false;
+        let bad = false;
+        disc(mx, my, CAMP_R + 1.5, (i) => { if (lane[i] || resv[i] || foot[i] || choke[i]) bad = true; });
+        if (bad) return false;
+        if (forest) {
+          // Nothing open may lie near the camp or near the way to it from the hall, except the base it
+          // belongs to. (The rule of a player's own resource out in the trees: see okSpot.)
+          const far = (clearR + 2.5) * (clearR + 2.5);
+          const foreign = (i: number, x: number, y: number) => {
+            if (keep[i] && (pocket[i] ? pocket[i] !== own.k + 1 : d2(x + 0.5, y + 0.5, own.x, own.y) > far)) bad = true;
+          };
+          disc(mx, my, CAMP_R + 1 + CAMP_WALL, foreign);
+          for (let t = CAMP_R; t < len - clearR && !bad; t += 1) {
+            disc(mx + (dx * t) / len, my + (dy * t) / len, CAMP_PATH + CAMP_WALL, foreign);
+          }
+          if (bad) return false;
+        }
+        return true;
+      };
+      const spot = (px: number, py: number, own: Seat): Spot => ({ x: px, y: py, r, kind: CAMP_SPOT, count: 0, seat: own.k, shape: null });
+      // (As near to home as a camp may be, and a few tiles more.)
+      const lo = away;
+      const hi = lo + 6;
+      let found: Spot[] = [];
+      // One distance and one bearing for everybody, if the map has such a place: then every player sees the
+      // camp at the same spot from home. If one side of the bases has no room for that, the other is tried.
+      for (let pass = 0; pass < 2 && found.length === 0; pass++) {
+        const side = pass === 0 ? first : -first;
+        for (let t = 0; t < 120 && found.length === 0; t++) {
+          const d = randRange(crng, lo, hi);
+          // (Off to the side, so that the ground in front of the base stays free for what else goes there.)
+          const phi = randRange(crng, 0.9, 2.1) * side;
+          const pts: Spot[] = [];
+          for (const s of seats) {
+            const [bx, by] = at(s, d, phi);
+            let q: Spot | null = null;
+            for (let j = 0; j < WIGGLE.length && !q; j += 2) {
+              if (campOk(s, bx + WIGGLE[j], by + WIGGLE[j + 1], pts)) q = spot(bx + WIGGLE[j], by + WIGGLE[j + 1], s);
+            }
+            if (!q) break;
+            pts.push(q);
+          }
+          if (pts.length === seats.length) found = pts;
+        }
+      }
+      // A crowded map may have no such place. Then every seat gets its camp at the same distance, as near as
+      // the map allows, and at whatever bearing on that side has room: the walk is what must be fair. Every
+      // place beside each base that could hold a camp is listed; the distance is the one at which the seat
+      // worst off is least far from it, the nearer to home the better; and each seat takes the place nearest
+      // to that distance, the seat with the fewest places first. If neither side has room for everybody,
+      // each seat takes whichever side has: then some gap between two bases has two camps and another none.
+      for (let pass = 0; pass < 3 && found.length === 0; pass++) {
+        const sides = pass === 0 ? [first] : pass === 1 ? [-first] : [first, -first];
+        const far = hi + 10;
+        const cands: { px: number; py: number; d: number }[][] = [];
+        for (const s of seats) {
+          const list: { px: number; py: number; d: number }[] = [];
+          for (const side of sides) {
+            for (let d = lo; d <= far; d += 1) {
+              const dphi = 1.5 / d;
+              for (let j = side === first ? 0 : 1; j * dphi <= 2.4; j++) {
+                const [px, py] = at(s, d, j * dphi * side);
+                if (campOk(s, px, py, [])) list.push({ px, py, d: Math.sqrt(d2(px + 1, py + 1, s.x, s.y)) });
+              }
+            }
+          }
+          if (list.length === 0) break;
+          cands.push(list);
+        }
+        if (cands.length < seats.length) continue;
+        let d0 = lo;
+        let d0Cost = 1e18;
+        for (let d = lo; d <= far; d += 0.5) {
+          let worst = 0;
+          for (const list of cands) {
+            let near = 1e18;
+            for (const c of list) near = Math.min(near, Math.abs(c.d - d));
+            worst = Math.max(worst, near);
+          }
+          // (Fifteen tiles further from home are worth one tile of unfairness, no more.)
+          const cost = worst + (d - lo) / 15;
+          if (cost < d0Cost) { d0Cost = cost; d0 = d; }
+        }
+        const order: number[] = [];
+        for (let k = 0; k < cands.length; k++) order.push(k);
+        order.sort((i, j) => cands[i].length - cands[j].length || i - j);
+        const pts: (Spot | null)[] = cands.map(() => null);
+        let ok = true;
+        for (const k of order) {
+          const list = cands[k];
+          let best = -1;
+          let bestCost = 1e18;
+          for (let i = 0; i < list.length; i++) {
+            const c = list[i];
+            const cost = Math.abs(c.d - d0);
+            if (cost >= bestCost) continue;
+            let clash = false;
+            for (const q of pts) if (q && d2(c.px, c.py, q.x, q.y) < apart * apart) { clash = true; break; }
+            if (clash) continue;
+            best = i;
+            bestCost = cost;
+          }
+          if (best < 0) { ok = false; break; }
+          pts[k] = spot(list[best].px, list[best].py, seats[k]);
+        }
+        if (ok) found = pts as Spot[];
+      }
+      // (A map with no room for a camp for everybody has none at all, and its match is one without them.)
+      for (let k = 0; k < found.length; k++) {
+        // (A camp is nobody's: `found[k]` was laid out for seat k, and that is all the seat has of it.)
+        const q = found[k];
+        put(q);
+        const s = seats[k];
+        const mx = q.x + 1;
+        const my = q.y + 1;
+        // The den covers the four tiles round its middle.
+        for (let y = q.y; y <= q.y + 1; y++) for (let x = q.x; x <= q.x + 1; x++) foot[y * w + x] = 1;
+        disc(mx, my, CAMP_R + 1, (i) => { resv[i] = 1; });
+        const dx = s.x - mx;
+        const dy = s.y - my;
+        const dl = Math.sqrt(dx * dx + dy * dy);
+        // Unit vector from the den towards the camp's own base, and the one across it.
+        const ux = dl > 0 ? dx / dl : 1;
+        const uy = dl > 0 ? dy / dl : 0;
+        const turn = (a: number, len: number): [number, number] => {
+          const c = dcos(a);
+          const sn = dsin(a);
+          return [mx + (ux * c - uy * sn) * len, my + (uy * c + ux * sn) * len];
+        };
+        const posts: number[] = [];
+        for (let j = 0; j < CAMP_GUARDS; j++) {
+          const [gx, gy] = turn((j * TWO_PI) / CAMP_GUARDS, CAMP_POST);
+          posts.push(gx, gy);
+        }
+        const ring: { tx: number; ty: number }[] = [];
+        for (let j = 0; j < CAMP_STONES; j++) {
+          const [gx, gy] = turn(((j + 0.5) * TWO_PI) / CAMP_STONES, CAMP_R);
+          const tx = Math.floor(gx);
+          const ty = Math.floor(gy);
+          if (!inb(tx, ty) || foot[ty * w + tx]) continue;
+          ring.push({ tx, ty });
+          foot[ty * w + tx] = 1;
+        }
+        camps.push({ x: mx, y: my, home: s.p, posts, stones: ring });
+      }
+    }
+
     const nearUsed: number[] = [];
     const farUsed: number[] = [];
     // Inside the base: food at the door, gold and stone a short walk away.
@@ -860,6 +1079,14 @@ export function generateMap(config: GameConfig): GeneratedMap {
   /** Tiles a player must be able to walk to: one beside every cluster. */
   const access: number[] = [];
   for (const c of placed) {
+    if (c.kind === CAMP_SPOT) {
+      // Nothing grows on a camp's ground and no water stands there.
+      disc(c.x + 1, c.y + 1, CAMP_R + 1, (i) => {
+        if (resT[i] === RT_TREE) resT[i] = RT_NONE;
+        if (terrain[i] === T_WATER || terrain[i] === T_SAND) terrain[i] = T_GRASS;
+      });
+      continue;
+    }
     if (c.kind === RT_TREE) {
       if (c.shape) {
         for (let i = 0; i < c.shape.length; i += 2) if (free(c.x + c.shape[i], c.y + c.shape[i + 1])) resT[(c.y + c.shape[i + 1]) * w + c.x + c.shape[i]] = RT_TREE;
@@ -913,6 +1140,8 @@ export function generateMap(config: GameConfig): GeneratedMap {
     for (const s of seats) targets.push((s.y + 3) * w + s.x);
     for (const st of stones) if (inb(st.x + 1, st.y)) targets.push(st.y * w + st.x + 1);
     if (lair) targets.push(Math.floor(lair.hy) * w + Math.floor(lair.hx));
+    // (The place of a camp's first guard, the one on the side of the camp's own base.)
+    for (const c of camps) targets.push(Math.floor(c.posts[1]) * w + Math.floor(c.posts[0]));
     for (const t of access) targets.push(t);
     const main = new Uint8Array(w * h);
     const stack = new Int32Array(w * h);
@@ -976,13 +1205,19 @@ export function generateMap(config: GameConfig): GeneratedMap {
   // Trails are trodden earth; so is the ground under each Great Hall.
   if (forest) for (let i = 0; i < w * h; i++) if (lane[i]) terrain[i] = T_DIRT;
   for (const s of seats) disc(s.x, s.y, 4.5, (i) => { terrain[i] = T_DIRT; });
-  // ...and so is the floor of the great beast's lair.
+  // ...and so are the floor of the great beast's lair and the ground of every camp.
   if (lair) disc(lair.x, lair.y, LAIR_R - 0.3, (i) => { terrain[i] = T_DIRT; });
+  for (const c of camps) {
+    disc(c.x, c.y, CAMP_R - 0.3, (i) => { terrain[i] = T_DIRT; });
+    // (In the trees, the way to a camp from its base is a trail like any other.)
+    if (forest) spur(c.x, c.y, starts[c.home].x, starts[c.home].y, 1.2, (i) => { terrain[i] = T_DIRT; });
+  }
   for (let i = 0; i < w * h; i++) resA[i] = RES_AMOUNT[resT[i]];
 
   return {
     map: { w, h, type, biome: MAP_TYPES[type].biome, terrain, resT, resA, starts },
     waystones,
     lair,
+    camps,
   };
 }

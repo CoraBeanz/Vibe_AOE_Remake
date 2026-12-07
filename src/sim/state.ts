@@ -7,7 +7,8 @@
 // plain state. See docs/ARCHITECTURE.md.
 
 import {
-  B_BUILDING, B_RES, B_TERRAIN, BEAST_GROWTH, BEAST_SEAT, BEAST_TEAM, K_BUILDING, K_UNIT, LAIR_R, NEUTRAL, RT_NONE, T_ROCK, T_VOID, T_WATER,
+  B_BUILDING, B_RES, B_TERRAIN, BEAST_GROWTH, BEAST_SEAT, BEAST_TEAM, CAMP_R, K_BUILDING, K_UNIT, LAIR_R, NEUTRAL, RT_NONE, T_ROCK, T_VOID,
+  T_WATER,
 } from './constants';
 import { BUILDINGS, computePlayerStats, PlayerStats, Stats, UNITS, VET_KILLS } from './defs';
 import { Pathfinder } from './path';
@@ -45,6 +46,12 @@ export interface GameConfig {
    * has none whatever this says.
    */
   wilds: boolean;
+  /**
+   * The guarded camps: a den with its guards for every player, at the same place relative to each base
+   * (wilds.ts). Off unless asked for, like the wilds, and for the same reason; the menus and the lobby ask for
+   * them. Keepfall has none whatever this says.
+   */
+  camps: boolean;
 }
 
 export interface GameMap {
@@ -291,6 +298,11 @@ export type SimEvent =
    * they have called it off ('off').
    */
   | { t: 'beast'; what: 'wake' | 'roused' | 'whole' | 'slain' | 'back' | 'hunt' | 'off'; team: number }
+  /**
+   * A guarded camp (`camp` is its index in state.camps): its last guard fell and `player` has its hoard (-1:
+   * nobody has); or its guards are back and it can be cleared again.
+   */
+  | { t: 'camp'; what: 'cleared' | 'back'; camp: number; player: number }
   | { t: 'note'; player: number; msg: string };
 
 export interface Runtime {
@@ -389,6 +401,31 @@ export interface Beast {
   size: number;
 }
 
+/**
+ * A guarded camp: a den, the ring of stones CAMP_R round it, and the guards that hold it (wilds.ts has the
+ * rules). Plain data. A match has one for every player, or none.
+ */
+export interface Camp {
+  /** The middle of the den, and of the camp's ground. */
+  x: number;
+  y: number;
+  /** The player whose base the map generator laid it out for: everyone has one at the same place relative to home. */
+  home: number;
+  /** Where its guards stand, as x, y pairs: one pair for every guard of a full camp. */
+  posts: number[];
+  /** The entity ids of its guards, by post; 0 for one that has fallen, and all 0 while the camp is empty. */
+  ids: number[];
+  /** Tick of the last wound to one of its guards; 0 while every guard it has left is whole. */
+  hurt: number;
+  /** Damage each player has done to its guards since the camp was last full (index = player). */
+  dmg: number[];
+  /** The tick at which its guards are back, while it is empty; else 0. */
+  due: number;
+  /** How often it has been cleared, and the player who had its hoard the last time (-1: nobody yet, or nobody at all). */
+  cleared: number;
+  by: number;
+}
+
 export interface GameState {
   tick: number;
   seed: number;
@@ -419,6 +456,8 @@ export interface GameState {
   kfAges: number[];
   /** The great beast (wilds.ts). */
   beast: Beast;
+  /** The guarded camps (wilds.ts): empty in a match without them. */
+  camps: Camp[];
   rt: Runtime;
 }
 
@@ -847,9 +886,11 @@ export function canPlace(state: GameState, type: string, tx: number, ty: number)
   const { w, h } = state.map;
   if (tx < 0 || ty < 0 || tx + def.size > w || ty + def.size > h) return false;
   const { block, bgrid } = state.rt;
-  // Nothing is built inside the great beast's ring of stones.
+  // Nothing is built inside the great beast's ring of stones, nor inside the ring of a guarded camp.
   const lair = state.beast.on;
   const lr = LAIR_R + 0.5;
+  const camps = state.camps;
+  const cr = CAMP_R + 0.5;
   for (let y = ty; y < ty + def.size; y++) {
     for (let x = tx; x < tx + def.size; x++) {
       const i = y * w + x;
@@ -858,6 +899,11 @@ export function canPlace(state: GameState, type: string, tx: number, ty: number)
         const dx = x + 0.5 - state.beast.x;
         const dy = y + 0.5 - state.beast.y;
         if (dx * dx + dy * dy <= lr * lr) return false;
+      }
+      for (let c = 0; c < camps.length; c++) {
+        const dx = x + 0.5 - camps[c].x;
+        const dy = y + 0.5 - camps[c].y;
+        if (dx * dx + dy * dy <= cr * cr) return false;
       }
     }
   }

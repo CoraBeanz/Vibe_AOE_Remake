@@ -25,7 +25,7 @@ import type { Command } from '../sim';
 import { isTradable, MARKET_MAX_LOTS, TRIBUTE_MAX, TRIBUTE_STEP } from '../sim';
 
 /** Bump when a message changes shape. Clients with another version are told to refresh. */
-export const PROTOCOL_VERSION = 7;
+export const PROTOCOL_VERSION = 8;
 
 export const MAX_SEATS = 8;
 export const MAX_SPECTATORS = 8;
@@ -93,6 +93,8 @@ export interface RoomConfig {
   mode: string;
   /** The wilds: the great beast in its lair at the middle of the map. Keepfall has none whatever this says. */
   wilds: boolean;
+  /** The guarded camps: a den with its guards for every player. Keepfall has none whatever this says. */
+  camps: boolean;
 }
 
 export interface SpectatorState {
@@ -114,7 +116,7 @@ export interface RoomState {
 }
 
 export function defaultRoomConfig(): RoomConfig {
-  return { map: 'steppe', mapSize: 0, startRes: 1, popCap: 200, reveal: false, seed: 0, concord: 0, timeLimit: 0, mode: 'standard', wilds: true };
+  return { map: 'steppe', mapSize: 0, startRes: 1, popCap: 200, reveal: false, seed: 0, concord: 0, timeLimit: 0, mode: 'standard', wilds: true, camps: true };
 }
 
 // ---------------------------------------------------------------------------
@@ -518,6 +520,8 @@ export function parseClientMsg(raw: string): ClientMsg | null {
           return own(MODES, v.v) ? { t: 'cfg', k: 'mode', v: v.v } : null;
         case 'wilds':
           return typeof v.v === 'boolean' ? { t: 'cfg', k: 'wilds', v: v.v } : null;
+        case 'camps':
+          return typeof v.v === 'boolean' ? { t: 'cfg', k: 'camps', v: v.v } : null;
         default:
           return null;
       }

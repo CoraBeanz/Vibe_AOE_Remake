@@ -127,6 +127,20 @@ export function hashState(state: GameState): number {
     mix(beast.size);
     for (let i = 0; i < beast.dmg.length; i++) mixF(beast.dmg[i]);
   }
+  // The guarded camps: who guards them, their clocks, who has hurt their guards how much. (The guards
+  // themselves are entities like any other, further down.)
+  const camps = state.camps;
+  if (camps && camps.length > 0) {
+    mix(camps.length);
+    for (const camp of camps) {
+      for (let i = 0; i < camp.ids.length; i++) mix(camp.ids[i]);
+      mix(camp.hurt);
+      mix(camp.due);
+      mix(camp.cleared);
+      mix(camp.by);
+      for (let i = 0; i < camp.dmg.length; i++) mixF(camp.dmg[i]);
+    }
+  }
   mix(state.ents.length);
   for (const p of state.players) {
     mixF(p.res[0]);
