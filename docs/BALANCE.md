@@ -22,7 +22,8 @@ All tools are deterministic: the same command line gives the same result.
 | `scripts/arena.ts duel` | One match-up in detail, with per-side age, upgrades, faction, rank and simple micro (`kite`, `focus`) | `npx tsx scripts/arena.ts duel archer militia microA=kite` |
 | `scripts/arena.ts siege` | Units against a building, including its defensive fire | `npx tsx scripts/arena.ts siege ram tower count=4` |
 | `scripts/arena.ts beast` | An army sent at the great beast from outside its ring: does the beast fall, how long does it take, what does it cost; the beast of a smaller match (`size=1` to `4`, the largest team) or one that has fallen before (`falls=`); and the two tricks the ring is there to stop (`micro=edge`, `micro=bait`) | `npx tsx scripts/arena.ts beast militia:20,archer:20 age=1 size=2` |
-| `scripts/ladder.ts` | Many bot games, summarised: win rates by level, faction and map, game length, age-up times, villager counts, army mix; and every fight at the great beast's lair, with a summary for the first fall, the second and so on (`beastpay=0`, `boon` or `res` plays the same games with a kill that pays nothing or half, to measure what the reward does) | `npx tsx scripts/ladder.ts a=3 b=2 games=60` |
+| `scripts/arena.ts camp` | An army sent at a guarded camp from outside its ring: is the camp cleared, how long does it take, what does it cost; the two tricks (`micro=edge`, `micro=bait`); and guards with other numbers, to try a change before making it (`hp=`, `atk=`, `speed=` and so on) | `npx tsx scripts/arena.ts camp militia:8` |
+| `scripts/ladder.ts` | Many bot games, summarised: win rates by level, faction and map, game length, age-up times, villager counts, army mix; and every fight at the great beast's lair, with a summary for the first fall, the second and so on (`beastpay=0`, `boon` or `res` plays the same games with a kill that pays nothing or half, to measure what the reward does); and every clearing of a guarded camp: when, by whom, at what price (`camppay=0` plays the same games with camps that pay nothing, `camps=0` without camps) | `npx tsx scripts/ladder.ts a=3 b=2 games=60` |
 | `scripts/bench.ts` | One bot game with a timeline, for looking closely | `npx tsx scripts/bench.ts 8 60 marchwood 11 3,3,3,3,3,3,3,3 teams=4v4` |
 
 Arguments are documented at the top of each file. Reading a matrix cell: `+62` means the row unit won with 62 percent of its value alive; `-45` means it lost and the column unit kept 45 percent.
@@ -33,7 +34,7 @@ Practical notes:
 - **Long ladders run on GitHub.** A ladder of twelve 4v4 games is a quarter of an hour of four cores. Write its arguments on a line of `scripts/ladder-request.txt` and push the branch (any branch but `main`): the `Ladder` workflow spreads each ladder over up to five machines that play four games at a time, and its `report` job lists every game and prints the summary, which also appears on the page of the run. `Run workflow` on the Actions page does the same from typed arguments. Every game is printed with the hash of its final state, so the same line played on your machine must show the same hash; a game with an error inside the simulation fails the run.
 - **Sample size matters.** With about 15 games per faction pairing, a 9 to 6 result means nothing. Look at a faction's total over 45 or more games, and repeat on new seeds (`seed=`) before believing a difference of less than 15 points.
 - To test a change without touching your working tree, copy the repository to a scratch folder, link `node_modules` into it, change the number there and run the ladder from that folder.
-- **Older results need `wilds=0`.** `scripts/bench.ts` and `scripts/ladder.ts` play with the great beast unless told otherwise, as the menus do, and a map with its lair is laid out differently in the middle. Every ladder and bench line quoted in this document from before "The great beast: first numbers" replays the games it was measured on only with `wilds=0` added (Keepfall lines excepted: that mode has no beast). `tests/wilds.test.ts` checks that a match without wilds has the map it always had.
+- **Older results need `wilds=0`.** `scripts/bench.ts` and `scripts/ladder.ts` play with the great beast unless told otherwise, as the menus do, and a map with its lair is laid out differently in the middle. Every ladder and bench line quoted in this document from before "The great beast: first numbers" replays the games it was measured on only with `wilds=0` added (Keepfall lines excepted: that mode has no beast). `tests/wilds.test.ts` checks that a match without wilds has the map it always had. The guarded camps are the same story: both scripts play with them unless told `camps=0`, and a map with camps is laid out differently beside every base, so a line quoted from before "The guarded camps" needs `camps=0` as well.
 
 `tests/balance.test.ts` pins the relations in point 1 and the direction of the bot ladder, so a change that breaks the counter triangle fails CI. It runs in a few seconds because it uses the arena, not full games.
 
@@ -535,3 +536,93 @@ A party that can only just take a small beast pays most of itself for it, as it 
 - **Small matches.** A duel's beast falls to ten lancers of the Citadel Age. Whether that is still a deliberate effort for one player, and whether the first fall should come as early in a duel as in a 4v4, is for duels between people.
 - **The bots at the lair.** They do not time a hunt to an enemy attack somewhere else, they do not strike the town of a team whose army is at the lair, and from Hard up they are careful to a fault in small matches (the 2v2 above). So a fight that is announced to everyone has cost a team of bots nothing so far.
 - **For people to say,** as before: whether minute twelve is the right hour; whether a fight announced to everyone draws the other team to the ring or to the town that the army left; and whether an army that mends between battles is felt at all.
+
+## The guarded camps
+
+**Method.** Controlled fights first: `scripts/arena.ts camp <army>` puts an army just outside the ring of a real camp on a real map, orders it at the guard that faces the camp's base, and reports whether the camp was cleared, how long it took and what it cost. Then matches between bots, which clear the camp beside their base from Medium up. Nobody has fought a camp by hand in a match between people. The numbers are the `CAMP_*` constants in `src/sim/wilds.ts`, `CAMP_R` in `src/sim/constants.ts` and the `cairnling` entry of `UNITS`.
+
+**What the numbers were set for.** A camp is a small errand for one player, early: the warband a player has at minute eight or nine, eight of the first soldiers, should be able to clear it and pay for it with some of their number, so that going early is a real choice; a few soldiers more, or better ones, should lose next to nobody; and a handful should be cut down. The hoard should be worth having without being an income: 150 food and 150 gold is about four of those first soldiers, or what one or two villagers gather between two returns of the guards.
+
+The first guards (130 health, attack 8) cost eight militia five or six of their number, and bots did not get to their camps before minute thirteen. With 110 health and attack 7:
+
+| Army | Result |
+|---|---|
+| 6 militia, Hearth Age | all lost |
+| 7 militia | cleared; 2 lost |
+| 8 militia | cleared after 28 s; 3 lost (210 of the 300 the hoard pays) |
+| 9 militia | cleared; 2 lost |
+| 10 to 30 militia | cleared; nobody lost |
+| 5 militia with the Banner Age's upgrades | cleared; 2 lost |
+| 8 militia with the Banner Age's upgrades | cleared; nobody lost |
+| 8 villagers | all lost |
+| 12 villagers | cleared; 3 lost |
+| 10 spearmen, Banner Age | all lost |
+| 12 spearmen | cleared; 5 lost |
+| 8 archers, Banner Age | all lost |
+| 10 archers | cleared; 4 lost |
+| 12 archers | cleared; 2 lost |
+| 16 skirmishers | all lost |
+| 6 outriders | all lost |
+| 8 outriders | cleared; 2 lost |
+| 6 militia and 6 archers | cleared after 20 s; 2 militia lost |
+| 4 militia and 4 archers | cleared; 4 lost |
+| 1 lancer, Citadel Age | lost |
+| 2 lancers | cleared after 42 s; nobody lost |
+| 20 militia and 20 archers, Citadel Age, with upgrades | cleared after 6 s; nobody lost |
+
+Spearmen and skirmishers are poor at it, as they should be: their bonuses are against horses and archers. From the Banner Age with its upgrades a camp falls to any real army for nothing.
+
+**The cheap ways, and what closes them.** Three were tried, and each has a rule against it.
+
+- *Wearing the camp down.* Walking in, striking and walking out again. The guards mend 20 health a second from the tick the ring is empty, and once they are whole what was done is forgotten. Eight or twelve archers that step in and out at the edge of the ring (`micro=edge`) do the camp no lasting harm in four minutes: it has 99 to 100 percent of its health at the end.
+- *Shooting from safety.* The guards are fought from inside the ring only, and they are faster (2.4 tiles a second) than anything a player can have (an outrider with its faction's bonus rides 2.26), so archers alone are caught: eight are all lost.
+- *A rider as bait.* An outrider ridden round and round inside the ring while the others fight (`micro=bait`). Alone it is dead after 17 seconds, a lancer after 38. With an army it is one more body and no more: in six pairs of fights, the same army with the outrider as bait and with the outrider fighting, the bait came out better twice and worse four times (ten archers lost nobody with it and three without; eight militia lost two with it and one without).
+
+One more rule came out of the first bot matches. At first the damage a player had done stayed on the books as long as a guard lay dead, so a raider who killed two guards and left kept the claim for good, and the player whose camp it was could finish the work and see the hoard go to the raider. Now the books are wiped whenever the guards that are left are whole: whoever walks away has no claim.
+
+**The bots' estimate.** A bot goes for its camp on what it expects the fight to cost (`campOdds()`), so the estimate has to be near the truth. Against 67 arena fights of ordinary armies it called the outcome right 66 times (the one miss: a single lancer with every upgrade of the Citadel Age, which it thought too few), and where both said the camp falls the price was out by 39 on average, mostly on the dear side: ten to twelve militia lose nobody and it expects two. `tests/camp_bots.test.ts` holds it against 27 fights like them, and fails if the arithmetic ever says that a camp falls which then stands.
+
+Very small parties needed two corrections, both found in bot matches, where a bot late in a match sent the two or three soldiers it had at home. The arithmetic gave every guard a soldier of its own and left the others idle, so against two soldiers the third guard did nothing: a lancer and a militiaman were "enough". Now the guards share the soldiers with blades while there are any. And the fight of a handful hangs on who reaches the guards first, which no arithmetic knows: four archers and a lancer clear a camp when the lancer is in front and are all lost when the archers are. So a bot goes only if the camp would fall even with guards 35 percent tougher than they are (`SPARE`). Set against real fights of every party of one to five soldiers, 2,351 of them: the plain arithmetic would have sent 1,014 parties, 15 of them to their death; with the room to spare it sends 848, and all of them clear the camp. The price is 231 parties that stay at home though they would have won.
+
+**The muster.** In the first ladder with camps one clearing cost a Medium bot 17 soldiers. Its party had walked to the camp strung out along the way, and the first to arrive fought three guards alone, then the next. Bots now gather outside the ring, on the side of their hall, and go in when the party stands together, as they do at the great beast's lair. In the same four games (Hard against Medium, 2v2) a clearing went from 1.6 soldiers on average and 17 at most to 0.8 and 3: what the arena says it should cost. One replayed fight shows the difference: eight militia that went in strung out lost three, killed no guard and gave up; the same eight, gathered first, cleared the camp in 28 seconds for three of their number, as in the table.
+
+**Matches between bots.** One round on GitHub, 168 games with no error in any: Hard against Hard, every pairing of factions, the three maps in turn, the same seeds three ways. "Pay nothing" is `camppay=0`: the bots go for their camps as before and the hoard is taken back in the tick it is paid, so that line and the first play the same game up to the first clearing.
+
+| 4v4, 24 games a column (`seed=2100`) | With camps | Camps that pay nothing | Without camps |
+|---|---|---|---|
+| Decided within the hour | 17 | 16 | 18 |
+| Mean length of a decided game | 50.4 min | 48.9 min | 50.2 min |
+| Crown Age reached, the two sides | 19.4 / 19.7 | 19.5 / 19.7 | 19.8 / 19.5 |
+| First fall of the great beast | 19.0 | 19.8 | 18.9 |
+| Camps cleared a game | 27.2 | 27.3 | |
+| A side's first clearing | minute 10.0 (8.2 to 16.7) | 9.9 (8.2 to 14.6) | |
+| Soldiers a clearing cost | 0.4 (4 at most; none in 486 of 653) | 0.4 (3 at most; none in 494 of 655) | |
+| The side that cleared a camp first won | 13 of 17 | 10 of 16 | |
+| The side that cleared more camps won | 17 of 17 | 16 of 16 | |
+
+| 2v2, 32 games a column (`seed=2200`) | With camps | Camps that pay nothing | Without camps |
+|---|---|---|---|
+| Decided within the hour | 32 | 27 | 30 |
+| Mean length of a decided game | 43.1 min | 44.3 min | 42.6 min |
+| Crown Age reached, the two sides | 20.2 / 20.0 | 20.2 / 20.2 | 20.1 / 20.3 |
+| First fall of the great beast | 18.5 | 19.2 | 18.8 |
+| Camps cleared a game | 12.0 | 13.4 | |
+| A side's first clearing | minute 11.7 (8.2 to 17.2) | 11.8 (8.2 to 17.7) | |
+| Soldiers a clearing cost | 0.4 (3 at most; none in 290 of 385) | 0.4 (3 at most; none in 327 of 428) | |
+| The side that cleared a camp first won | 14 of 32 | 8 of 27 | |
+| The side that cleared more camps won | 28 of 28 | 26 of 27 | |
+
+What they say:
+
+- **The camps are used.** Every side cleared camps in every game: about three clearings a player in a match, the first at minute ten in a 4v4. Three clearings in four cost nobody, and the dearest cost four soldiers, which is what the arena says the first one costs a small warband.
+- **They do not change the shape of a match.** Matches are as long with camps as without (50.4 against 50.2 minutes, 43.1 against 42.6), the ages come when they came, and the great beast falls when it fell. A player's three or four hoards come to about a thousand food and gold in a match in which a bot gathers some thirty thousand in its first half hour: under three percent.
+- **Clearing more camps is a sign of winning, not the cause.** The side that cleared more won every decided game but one, and just as often when the camps paid nothing: the side that is ahead has soldiers at home when the guards come back.
+- **What the hoard itself does is small, and these games cannot say how small.** The side that cleared first won 27 of 49 decided games with the hoard and 18 of 43 without it: thirteen points, in the same direction in both sizes, from columns of 16 to 32 games, where a difference under fifteen points is noise. It is no more than a tilt. A round of 96 one-against-one games would say more.
+- **Nobody raids.** All 653 and 385 hoards went to the player the camp lies beside: bots clear only their own.
+
+**Still open.**
+
+- **Nobody has cleared a camp by hand in a match.** Whether eight soldiers at minute eight, three of them lost, is a choice people make; whether 150 food and 150 gold is worth the walk; and whether a prize this small is "a way to get rewards" in the sense the idea was meant. The hoard (`CAMP_PRIZE`) is the number to turn, with `camppay=0` and a ladder to see what a turn did.
+- **After the first clearing a camp is an errand.** With the Banner Age's upgrades it costs nothing, and it comes back every eight minutes: three or four times a match a player sends ten soldiers on a one-minute walk for 300. The research behind the roadmap warns of exactly this, camps that become a chore once armies have outgrown them. What could be tried: guards that grow with every return as the beast does, a longer return (`CAMP_RETURN`), or a hoard that is larger the first time.
+- **The raid.** Anybody may clear anybody's camp, and a hoard taken from the enemy is one the enemy does not have. Bots neither do it nor guard against it, so nothing here says what it is worth.
+- **Bots wait a little longer than they need to.** The estimate is on the dear side for parties of ten to sixteen, and it leaves room to spare, so a Hard bot goes with nine or ten of its first soldiers where eight would have paid.
