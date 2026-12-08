@@ -16,7 +16,12 @@
 //   seed=1             seed of the first round; a round is one map, played twice with the seats swapped
 //                      (once with swap=0)
 //   minutes=60         give up on a game after this many game minutes
-//   swap=1             side A takes the first seats in even games and the last seats in odd ones (0 = always first)
+//   swap=1             side A takes the first seats in even games and the last seats in odd ones (0 = always first).
+//                      With swap=0 and two sides that are the same in everything, every game is a match of its own
+//                      and side A's share of the decided games is what the first seats are worth. Every summary
+//                      also says how often the side that sat to the east of the other won, and the side to the
+//                      south: nothing in the rules is meant to make a seat or a side of the map worth anything
+//                      (docs/BALANCE.md, "The outriders")
 //   shard=0/2          play only the games whose number % 2 is 0: run "shard=0/2" and "shard=1/2" side by side
 //   out=FILE           append one JSON line per game to FILE
 //   in=FILE,FILE       play nothing: read the games from files written with out= and print them and the summary
@@ -238,6 +243,8 @@ interface GameResult {
   armyEnd: Record<string, number>;
   /** Hash of the final state: the same game on any machine must end on the same one. */
   hash: number;
+  /** Where the sides sat: the middle of side A's starts less the middle of side B's, in tiles (x grows to the east, y to the south). */
+  place?: { dx: number; dy: number };
   /** Keepfall: minute the first finished keep fell and the first player was out (null: never), and by side: keeps razed, keeps raised, most soldiers at once. */
   kf?: { firstRazed: number | null; firstOut: number | null; razed: Record<string, number>; raised: Record<string, number>; peakSoldiers: Record<string, number> };
   /** In a match with the great beast: its fights, in order. */
@@ -307,6 +314,14 @@ function play(g: number): GameResult {
     }
   }
   const s = createGame(cfg);
+  // Where the two sides sit on this map, for the summary's line on the sides of the map.
+  const place = { dx: 0, dy: 0 };
+  s.map.starts.forEach((st, i) => {
+    if (i >= sideOf.length) return;
+    const k = (sideOf[i] === 'A' ? 1 : -1) / (sideOf[i] === 'A' ? sizes[0] : sizes[1]);
+    place.dx += st.x * k;
+    place.dy += st.y * k;
+  });
   const mk = (): SideStats => ({ ages: [null, null, null], vils10: 0, vils20: 0, peakArmy: 0, peakPop: 0, factions: [], trained: {}, float15: 0, kills: 0, lost: 0 });
   const stats: Record<string, SideStats> = { A: mk(), B: mk() };
   for (const p of s.players) stats[sideOf[p.id]].factions.push(p.faction);
@@ -559,7 +574,7 @@ function play(g: number): GameResult {
   const end = census();
   return {
     g, map, seed, swapped, winner, minutes: s.tick / 1200, A: stats.A, B: stats.B, errors: s.rt.errors, lastError: s.rt.lastError, idleVils,
-    wonBy: s.wonBy, runs, score: { [order[0]]: ts[0], [order[1]]: ts[1] }, armyEnd: end.army, hash: hashState(s),
+    wonBy: s.wonBy, runs, score: { [order[0]]: ts[0], [order[1]]: ts[1] }, armyEnd: end.army, hash: hashState(s), place,
     ...(keepfall ? { kf } : {}),
     ...(s.beast.on ? { beast: fights } : {}),
     ...(s.camps.length > 0 ? { camps: clears } : {}),
@@ -653,6 +668,16 @@ const fk = Object.keys(fw).sort();
 if (fk.length) console.log(`   by faction (wins/games): ${fk.map((f) => `${f} ${fw[f][0]}/${fw[f][1]} (${(100 * fw[f][0] / fw[f][1]).toFixed(0)}%)`).join(', ')}`);
 // Seat effect: how often the side in the first seats won.
 if (swap && decided.length) console.log(`   first seats won ${decided.filter((r) => (r.winner === 'A') !== r.swapped).length} of ${decided.length} decided games`);
+// And the sides of the map: how often the side that sat to the east of the other won, and the side to the south.
+// (Games read from files that were written before the place was recorded are left out.)
+{
+  const placed = decided.filter((r) => r.place);
+  const ew = placed.filter((r) => Math.abs(r.place!.dx) > 0.5);
+  const ns = placed.filter((r) => Math.abs(r.place!.dy) > 0.5);
+  const east = ew.filter((r) => (r.winner === 'A') === (r.place!.dx > 0)).length;
+  const south = ns.filter((r) => (r.winner === 'A') === (r.place!.dy > 0)).length;
+  if (placed.length) console.log(`   by side of the map: the side to the east won ${east} of ${ew.length} decided games, the side to the south ${south} of ${ns.length}`);
+}
 if (opt.concord || opt.limit) {
   console.log(`   won by: ${WON_BY.map((w, i) => `${w} ${decided.filter((r) => r.wonBy === i).length}`).join(', ')}${wins('draw') ? `, drawn at the time limit ${results.filter((r) => r.winner === 'draw' && r.wonBy === WON_BY_TIME).length}` : ''}`);
 }
