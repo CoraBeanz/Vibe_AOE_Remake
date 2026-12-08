@@ -626,3 +626,134 @@ What they say:
 - **After the first clearing a camp is an errand.** With the Banner Age's upgrades it costs nothing, and it comes back every eight minutes: three or four times a match a player sends ten soldiers on a one-minute walk for 300. The research behind the roadmap warns of exactly this, camps that become a chore once armies have outgrown them. What could be tried: guards that grow with every return as the beast does, a longer return (`CAMP_RETURN`), or a hoard that is larger the first time.
 - **The raid.** Anybody may clear anybody's camp, and a hoard taken from the enemy is one the enemy does not have. Bots neither do it nor guard against it, so nothing here says what it is worth.
 - **Bots wait a little longer than they need to.** The estimate is on the dear side for parties of ten to sixteen, and it leaves room to spare, so a Hard bot goes with nine or ten of its first soldiers where eight would have paid.
+
+## Heroes
+
+**Method.** Controlled fights first. `scripts/arena.ts duel <class> <unit> level=N` sets one hero against a number of soldiers, `duel <unit> <unit> heroA=<class> levelA=N` puts a hero behind one side of an ordinary fight by the rules of a match with heroes, and `arena.ts camp` and `arena.ts beast` take a hero as one of the army (`oathblade:1 level=4`). Then matches between bots, which lead a hero as one more soldier: `scripts/bench.ts ... heroes=1` lists every level and every fall, and `scripts/ladder.ts heroes=1` plays many and says where the heroes got to. Nobody has led a hero by hand in a match between people. The numbers are the four classes in `UNITS`, `HEROES`, `HERO_XP` and the growth of a level in `src/sim/defs.ts`, and the `HERO_*` constants in `src/sim/heroes.ts`.
+
+**What the numbers were set for.** A hero should be worth having and worth looking after, and it should not be what wins a match: by its own blows about a handful of soldiers of its age, at its first level against the first soldiers and at its last against the last, with the rest of its worth in what it does for the soldiers round it. A camp should be where it earns its first level, with help. And a fall should cost minutes: three at the first level and five and a third at the last.
+
+**A hero alone.** The most soldiers of one kind that a hero beats by itself, and the health it has left then. The soldiers are of the age the level belongs to, with every upgrade of that age from the second row on.
+
+| | Militia | Spearmen | Archers | Outriders, then lancers |
+|---|---|---|---|---|
+| **Level 1, Banner Age, no upgrades** | | | | |
+| Oathblade | 4 (7%) | 6 (21%) | 4 (22%) | 4 (2%) |
+| Bulwark | 5 (27%) | 11 (11%) | 10 (5%) | 7 (6%) |
+| Farshot | 3 (31%) | 4 (22%) | 4 (14%) | 2 (45%) |
+| Wayseer | 3 (18%) | 5 (5%) | 3 (32%) | 2 (35%) |
+| **Level 4, Citadel Age, upgraded** | | | | |
+| Oathblade | 3 (22%) | 7 (8%) | 5 (12%) | 1 (48%) |
+| Bulwark | 4 (50%) | 20 (84%) | 10 (38%) | 2 (73%) |
+| Farshot | 3 (5%) | 5 (1%) | 4 (16%) | 1 (58%) |
+| Wayseer | 3 (11%) | 8 (1%) | 3 (43%) | 1 (1%) |
+| **Level 8, Crown Age, upgraded** | | | | |
+| Oathblade | 5 (4%) | 17 (2%) | 7 (19%) | 2 (12%) |
+| Bulwark | 5 (27%) | 29 (100%) | 32 (45%) | 2 (74%) |
+| Farshot | 4 (14%) | 7 (10%) | 5 (18%) | 2 (14%) |
+| Wayseer | 3 (16%) | 12 (29%) | 5 (2%) | 1 (13%) |
+
+Against the soldiers that are meant to fight, the militia line and the lancers, a hero is worth three to five of the first and one or two of the second at every level: the levels keep pace with the Forge, no more. Spearmen and archers hit lightly and often, which is what armour and mending answer, so the Bulwark stands against any number of them from the Citadel Age on (its blows are few: a fight with 32 archers takes minutes). That is the one result here that may be too much.
+
+**A hero behind twenty soldiers.** Twenty soldiers with a hero behind them against more and more of the same soldiers: the most they beat. Without a hero twenty beat 18 to 20.
+
+| 20 militia against militia | No hero | Oathblade | Bulwark | Farshot | Wayseer |
+|---|---|---|---|---|---|
+| Level 1, Banner Age | 19 | 25 | 24 | 23 | 23 |
+| Level 2, Banner Age | 19 | 29 | 28 | 23 | 23 |
+| Level 3, Citadel Age, upgraded | 18 | 22 | 23 | 22 | 23 |
+| Level 4, Citadel Age, upgraded | 18 | 26 | 23 | 22 | 26 |
+| Level 6, Crown Age, upgraded | 19 | 24 | 24 | 23 | 23 |
+| Level 8, Crown Age, upgraded | 19 | 25 | 24 | 23 | 24 |
+
+A hero adds four to six soldiers' worth to a group of twenty, and up to ten in the levels where a skill has just come and the soldiers have not caught up: Cleave and Shield Wall at level 2 against the first militia, Warcry and the Wide Bolt at level 4. With twenty archers the Farshot and the Wayseer add one to four and the Oathblade three to six, while the Bulwark adds six to twenty-three: it walks into the enemy's archers, who shoot at the nearest and do it no harm. With twenty lancers no hero adds more than two. An aura reaches six tiles, so what it is worth grows with the army that stands in it; twenty soldiers is a small one.
+
+**At a camp.** A hero alone, by level, and a hero of the first level with some of the first militia (who clear a camp alone from eight, losing three):
+
+| | Alone | Level 1 with militia |
+|---|---|---|
+| Oathblade | falls at levels 1 and 2; clears from level 3, with 12% of its health left (33% at level 4, 73% at level 8) | 3 are enough and all three fall; with 4, two fall; with 8, nobody |
+| Bulwark | falls at level 1; clears from level 2 in two minutes; from level 4 without a scratch left on it | 2 are enough and both fall; with 6, three fall; with 8, two |
+| Farshot | falls at levels 1 to 5; clears from level 6 with a fifth of its health | 4 are enough and all four fall; with 5 or 6, two fall; with 8, nobody |
+| Wayseer | never: it falls at every level | 4 are enough and all four fall; with 8, two |
+
+So a hero does not farm its camp alone at the start, which is the point of the guards being three and faster than it; with half a warband it does, and the three guards are a level and a fifth (`HERO_XP_GUARD`). An Oathblade or a Bulwark that has its levels can go alone later, which is an errand by then.
+
+**At the great beast.** A hero changes little there: forty militia of the Citadel Age take the beast of a 4v4 in 40 seconds and lose three, and with any hero of level 4 they take it in 38 to 40 and lose two to four. No hero brings it down alone. The nearest is a Bulwark of the last level at a duel's beast, the smallest there is: it stands for six minutes and falls with 15% of the beast's health left. The others are dead within three quarters of a minute.
+
+**The beast's experience.** At first the beast was worth 400, shared like everything else between the heroes near it of the team that struck the last blow. Two things were wrong with that. It did not go the way of the reward, which is paid to the team that did most of the damage, so a last blow could take the experience without the prize. And one hero alone at the lair had all 400: in a bot match a Farshot went from level 3 to level 5 in one tick. Now every hero at the lair of the team that is paid gains 100, and 150 and 200 from the beasts that return (`heroBeastXp()`): a team gains most by bringing all its heroes, and nobody gains anything by keeping the others away.
+
+**The bots' estimates with a hero.** A bot's hero goes with its party to the camp and to the beast, so `campOdds()` and `huntOdds()` have to be near the truth with a hero among the soldiers. For the camp: every class at levels 1, 2, 3, 4, 6 and 8, alone and with one to eight militia, 192 fights. The estimate said that the camp falls 0 times when it stood, and that it stands 18 times when it fell: too careful, never too bold. `tests/camp_bots.test.ts` holds a part of that, 64 fights, and `tests/beast_bots.test.ts` holds `huntOdds()` against seven fights with a hero in the party. Neither estimate knows of an aura, which errs on the side of staying at home.
+
+**One thing the first bot matches showed.** Bots left their Wayseer at home when they went for a camp or the beast, so it earned nothing there: the bots send no engine that throws stones into a press, and a Wayseer's bolt bursts as a stone does. A hero now goes whatever it fights with.
+
+**Two matches between bots, read line by line** (`bench.ts`, Hard bots, heroes by seat):
+
+- *A 2v2 of half an hour on the open map (seed 7).* The first camps at minutes 8.1 and 8.4 make the first level 2. The beast at minute 17.4 gives both heroes of the team that slew it a level. At the half hour the four heroes are at levels 4, 5, 5 and 5 and have fallen four, two, three and two times.
+- *A 4v4 of forty minutes on the forest map (seed 11).* Level 2 comes between minutes 7.5 and 16, with each player's first camp or first fight. The first hero is at the last level at minute 28.3; at minute 40 four of the eight are there, two are at level 7, one at 6, and one, on the side that is losing, at 4. Heroes fell 21 times, two to four times each. A hero gains its last levels quickly once the armies are large, three levels in under a minute in one fight, because a battle of the Crown Age leaves a thousand points of experience on the field.
+
+**Matches between bots.** One round on GitHub, 168 games with no error in any: Hard against Hard, the factions in rotation, the three maps in turn, the same seeds three ways, with the great beast and the camps in all of them. Both sides lead the same classes, another set every round, so these games do not set the classes against each other. "Learn nothing" is `heroxp=0`: the heroes are there and the bots lead them as before, but a level is taken back in the tick it is gained, so every hero stays at its first. The columns without heroes are the camps' round played again, and came out figure for figure as they did then.
+
+| 4v4, 24 games a column (`seed=2100`) | With heroes | Heroes that learn nothing | Without heroes |
+|---|---|---|---|
+| Decided within the hour | 13 | 15 | 17 |
+| Mean length of a decided game | 49.4 min | 49.3 min | 50.4 min |
+| Banner Age reached | 6.8 | 6.8 | 7.1 |
+| Crown Age reached, the two sides | 19.3 / 19.3 | 19.2 / 19.3 | 19.4 / 19.7 |
+| First fall of the great beast | 19.9 | 18.2 | 19.0 |
+| Camps cleared a game | 29.0 | 28.1 | 27.2 |
+| A side's first clearing | minute 8.0 (7.3 to 9.0) | 8.0 (7.3 to 9.0) | 10.0 (8.2 to 16.7) |
+| Soldiers a clearing cost | 0.6 (8 at most; none in 488 of 697) | 0.6 (4 at most; none in 469 of 675) | 0.4 (4 at most; none in 486 of 653) |
+| A hero's level at minute 15 | 2.0 | 1 | |
+| A hero's level at the end | 7.3 (the winners' 7.5, the losers' 6.6) | 1 | |
+| The first hero at the last level | minute 30.2 (24.5 at the earliest), in every game | never | |
+| Falls of heroes in a game | 35.0, which is 4.4 a hero (the winners' 12.6, the losers' 17.3) | 44.3, which is 5.5 a hero (16.8 and 22.3) | |
+| The first fall of a hero | minute 12.6 | 12.6 | |
+| Level at the end: Oathblade, Bulwark, Farshot, Wayseer | 7.0, 7.4, 7.6, 7.3 | | |
+| The side ahead in levels at minute 15 won | 6 of 11 | | |
+| The side that felled a hero first won | 5 of 13 | 7 of 15 | |
+| The side that slew the beast first won | 8 of 13 | 12 of 15 | 14 of 17 |
+
+| 2v2, 32 games a column (`seed=2200`) | With heroes | Heroes that learn nothing | Without heroes |
+|---|---|---|---|
+| Decided within the hour | 30 | 30 | 32 |
+| Mean length of a decided game | 44.4 min | 43.6 min | 43.1 min |
+| Banner Age reached | 6.9 | 6.9 | 7.1 |
+| Crown Age reached, the two sides | 20.1 / 19.8 | 19.9 / 20.0 | 20.2 / 20.0 |
+| First fall of the great beast | 18.6 | 18.7 | 18.5 |
+| Camps cleared a game | 13.3 | 12.8 | 12.0 |
+| A side's first clearing | minute 9.9 (7.3 to 16.2) | 9.9 (7.3 to 14.6) | 11.7 (8.2 to 17.2) |
+| Soldiers a clearing cost | 0.6 (6 at most; none in 298 of 427) | 0.6 (6 at most; none in 289 of 411) | 0.4 (3 at most; none in 290 of 385) |
+| A hero's level at minute 15 | 2.2 | 1 | |
+| A hero's level at the end | 6.8 (the winners' 7.3, the losers' 6.2) | 1 | |
+| The first hero at the last level | minute 32.8 (26.8 at the earliest), in 29 of 32 games | never | |
+| Falls of heroes in a game | 13.9, which is 3.5 a hero (the winners' 5.5, the losers' 7.9) | 17.6, which is 4.4 a hero (7.0 and 9.6) | |
+| The first fall of a hero | minute 14.1 | 13.9 | |
+| Level at the end: Oathblade, Bulwark, Farshot, Wayseer | 6.6, 6.8, 7.3, 6.4 | | |
+| The side ahead in levels at minute 15 won | 11 of 15 | | |
+| The side that felled a hero first won | 15 of 30 | 15 of 30 | |
+| The side that slew the beast first won | 22 of 30 | 16 of 30 | 27 of 32 |
+
+What they say:
+
+- **Heroes do not change the shape of a match.** A decided game is as long with heroes as without (49.4 against 50.4 minutes, 44.4 against 43.1), the Crown Age comes when it came, and the great beast falls when it fell. The Banner Age comes a quarter of a minute sooner with a hero, whether it learns or not. That is most likely the bots and not the rules: a bot counts its hero as one of its soldiers from the first minute, which moves what it trains and builds at the start.
+- **Camps come two minutes sooner, and cost a little more.** With its hero in the party a bot's arithmetic is content with three or four soldiers where it wanted eight to ten, so a side's first clearing is at minute 8.0 where it was at 10.0 in a 4v4, and at 9.9 for 11.7 in a 2v2. A clearing costs 0.6 soldiers where it cost 0.4, and one cost eight. The first camp is the hero's first level, as it was meant to be: a hero is at level 2 at minute 15.
+- **Every hero gets near the last level, and the levels after the second come in a rush.** Level 2 by minute 15, the first hero at level 8 at minute 30 in a 4v4, and 7.3 on average at the end of one. Levels 3 to 8 are earned in the quarter of an hour in which the armies grow to their full size and meet, and for the last third of a long match most heroes are level with each other again. A ladder that everybody finishes cannot run away with a match. But the part of it that sets one hero apart from another is short, and in it the levels come faster than a player can plan for: three in one fight, in the match read above.
+- **In the hands of bots a hero falls often.** 4.4 times a hero in a 4v4 and 3.5 in a 2v2, and at three to five and a third minutes a fall that is a quarter to a third of the match away from the field. A bot does nothing to keep its hero alive: it stays to the end of every fight. So in these games the fall is a toll that everybody pays, not a punishment that somebody avoids, and they say nothing of how hard it is on a player who looks after a hero, or of what such a player gains over one who does not.
+- **Levels keep a hero alive, and these matches show no more of them than that.** Heroes that learn nothing fall a quarter more often, 5.5 and 4.4 times each. Otherwise the two columns are the same match: as long, decided as often (15 and 30 against 13 and 30), with the ages, the beast and the camps at the same minutes.
+- **The winners' heroes are higher and fall less, which says little.** 7.5 against 6.6 at the end of a 4v4 and 7.3 against 6.2 in a 2v2, and 12.6 falls a game against 17.3: the side that wins the fights has both. The side that was ahead in levels at minute 15 won 17 of the 26 decided games in which one was ahead. That is too few games to count on, and a side that is ahead at minute 15 is ahead in more than levels. A hero felled early, which a long wait might have turned into a lead, predicts nothing: the side that felled a hero first won 20 of 43 decided games with levels and 22 of 45 without.
+- **The classes end close together.** The Farshot, which stands behind, ends highest (7.6 and 7.3) and the Oathblade or the Wayseer lowest (7.0 in a 4v4; 6.4 in a 2v2): six tenths of a level apart in a 4v4 and nine tenths in a 2v2. This is how the classes fare in the hands of bots, not which of them wins, because both sides led the same ones.
+- **Fewer 4v4s ended within the hour: 13 of 24 with heroes against 17 without.** With 24 games a column that is within chance, and the 2v2 shows nothing of it (30 of 32 against 32). If it is real, the likely reason is where a hero returns: at its own hall, so a defender's hero is back in the fight at once and an attacker's has the map to cross.
+
+**Without heroes nothing has moved.** The five reference games that are replayed whenever the simulation changes (a 2v2 on the open map with the beast and the camps, with the beast alone and with neither, and two 4v4s on the forest map) end on the hashes they ended on before there were heroes. The ladder above says the same of 56 games more: its columns without heroes are the camps' round, figure for figure.
+
+**Still open.**
+
+- **Nobody has led a hero by hand in a match.** Everything above is bots, and bots lead a hero as one more soldier. Whether a hero is worth the attention it asks for in a 4v4, whether skills that need no button are what "learns new skills" was meant to be, whether three to five minutes away is the right punishment: only matches between people say. The names, the numbers and the rules are listed for the owner in [ROADMAP.md](ROADMAP.md#decisions-waiting-for-the-owner).
+- **Bots that look after their hero.** Walking it out of a fight when it is hurt, keeping the Wayseer behind the line, sending a hero that can clear a camp alone, going after an enemy's hero when it is within reach. Until they do, the falls above are a measure of the bots, and a person who simply retreats in time has a hero when the bots have none.
+- **How fast the last levels come.** The dials are the ladder itself (`HERO_XP`), what a soldier is worth (`HERO_XP_PER`) and the sharing between the heroes in reach. A battle of the Crown Age is worth more than the whole ladder, so anything that slows the end has to count such a battle for less, not the camps and skirmishes that come before it.
+- **The Bulwark against arrows.** From the Citadel Age on archers and spearmen do it no harm at all (the table of a hero alone). The dial is the pierce armour of Bastion, or a least damage for a hero's armour as there is for the Shield Wall.
+- **The classes against each other.** `ladder.ts` gives both sides the same classes. A ladder with a list for each side would say whether four Bulwarks beat four Wayseers, and which pair is best beside which army.
+- **What a lead in levels is worth.** The way to measure it is a ladder in which one side's heroes learn and the other's do not; `heroxp=0` switches both off.
+- **Whether heroes make a 4v4 harder to finish**, the 13 of 24 above: the next round, with more games.
+- **The factions in the 2v2 with heroes** came out further from one half than they do without: 19 of 31, 17 of 30, 13 of 30 and 11 of 29 against 16, 17, 15 and 16 of 32, and nearly the same with heroes that learn nothing. Thirty games a faction cannot tell that from chance, and both sides led the same classes; it is noted here so that the next round looks.

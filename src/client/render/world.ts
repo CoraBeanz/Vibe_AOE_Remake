@@ -437,10 +437,12 @@ export class WorldRenderer implements WorldView {
 
     const ringGeo = new THREE.RingGeometry(0.82, 1.0, 28);
     ringGeo.rotateX(-Math.PI / 2);
-    // Rings lie just above the ground and are hidden by whatever stands in front of them.
+    // Rings lie just above the ground and are hidden by whatever stands in front of them. They are flat, so
+    // one pass draws all there is to see of them: without `forceSinglePass` a see-through material with two
+    // sides is drawn twice, once for each side, and every pool of rings in view would cost two draw calls.
     const ringMat = new THREE.MeshBasicMaterial({
       transparent: true, opacity: 0.92, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-      side: THREE.DoubleSide,
+      side: THREE.DoubleSide, forceSinglePass: true,
     });
     this.ringMat = ringMat;
     this.ringPool = new Pool(this.scene, ringGeo, ringMat, 128, true, false);
