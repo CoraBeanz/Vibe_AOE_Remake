@@ -20,12 +20,12 @@
 // validateCommand() below does not know. When you add a variant to
 // `Command` in src/sim/commands.ts, add its case here too.
 
-import { BUILDINGS, CONCORD_CHOICES, FACTION_KEYS, MAP_TYPES, MAX_QUEUE, MODES, TECHS, TIME_LIMIT_CHOICES, UNITS } from '../sim';
+import { BUILDINGS, CONCORD_CHOICES, FACTION_KEYS, HERO_KEYS, MAP_TYPES, MAX_QUEUE, MODES, TECHS, TIME_LIMIT_CHOICES, UNITS } from '../sim';
 import type { Command } from '../sim';
 import { isTradable, MARKET_MAX_LOTS, TRIBUTE_MAX, TRIBUTE_STEP } from '../sim';
 
 /** Bump when a message changes shape. Clients with another version are told to refresh. */
-export const PROTOCOL_VERSION = 8;
+export const PROTOCOL_VERSION = 9;
 
 export const MAX_SEATS = 8;
 export const MAX_SPECTATORS = 8;
@@ -66,6 +66,8 @@ export interface SeatState {
   color: number;
   /** A FACTIONS key, or RANDOM. */
   faction: string;
+  /** The class of the seat's hero, a HEROES key: what it plays in a match with heroes (the room's `heroes` setting). */
+  hero: string;
   /** Bot level 1..4 (AI_NAMES index); kept while the seat is not a bot so it can be restored. */
   level: number;
   ready: boolean;
@@ -95,6 +97,8 @@ export interface RoomConfig {
   wilds: boolean;
   /** The guarded camps: a den with its guards for every player. Keepfall has none whatever this says. */
   camps: boolean;
+  /** Heroes: one for every player, of the class its seat says. Off unless the host asks; Keepfall has none whatever this says. */
+  heroes: boolean;
 }
 
 export interface SpectatorState {
@@ -116,7 +120,10 @@ export interface RoomState {
 }
 
 export function defaultRoomConfig(): RoomConfig {
-  return { map: 'steppe', mapSize: 0, startRes: 1, popCap: 200, reveal: false, seed: 0, concord: 0, timeLimit: 0, mode: 'standard', wilds: true, camps: true };
+  return {
+    map: 'steppe', mapSize: 0, startRes: 1, popCap: 200, reveal: false, seed: 0, concord: 0, timeLimit: 0, mode: 'standard', wilds: true, camps: true,
+    heroes: false,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -124,7 +131,7 @@ export function defaultRoomConfig(): RoomConfig {
 // ---------------------------------------------------------------------------
 
 export type CfgKey = keyof RoomConfig;
-export type SeatProp = 'team' | 'faction' | 'color' | 'level';
+export type SeatProp = 'team' | 'faction' | 'color' | 'level' | 'hero';
 
 /** Client -> server. */
 export type ClientMsg =
@@ -142,7 +149,7 @@ export type ClientMsg =
   | { t: 'seat'; seat: number; kind: 'open' | 'closed' | 'bot'; level?: number }
   /** Move myself to an open seat, or to the spectators with seat -1. */
   | { t: 'sit'; seat: number }
-  /** Change a seat's team, faction, colour or bot level. Own seat, or any seat for the host. */
+  /** Change a seat's team, faction, colour, bot level or hero class. Own seat, or any seat for the host. */
   | { t: 'set'; seat: number; k: SeatProp; v: number | string }
   | { t: 'ready'; on: boolean }
   /** Host: change a room setting. */
@@ -492,6 +499,8 @@ export function parseClientMsg(raw: string): ClientMsg | null {
           return v.v === RANDOM || (typeof v.v === 'string' && FACTION_KEYS.indexOf(v.v) >= 0)
             ? { t: 'set', seat: v.seat, k: 'faction', v: v.v }
             : null;
+        case 'hero':
+          return typeof v.v === 'string' && HERO_KEYS.indexOf(v.v) >= 0 ? { t: 'set', seat: v.seat, k: 'hero', v: v.v } : null;
         default:
           return null;
       }
@@ -522,6 +531,8 @@ export function parseClientMsg(raw: string): ClientMsg | null {
           return typeof v.v === 'boolean' ? { t: 'cfg', k: 'wilds', v: v.v } : null;
         case 'camps':
           return typeof v.v === 'boolean' ? { t: 'cfg', k: 'camps', v: v.v } : null;
+        case 'heroes':
+          return typeof v.v === 'boolean' ? { t: 'cfg', k: 'heroes', v: v.v } : null;
         default:
           return null;
       }

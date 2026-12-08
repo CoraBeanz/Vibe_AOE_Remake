@@ -5,7 +5,7 @@
 // commands run on which tick. See src/net/protocol.ts for the messages.
 
 import {
-  AI_NAMES, createGame, FACTION_KEYS, hashState, MAP_TYPES, serializeState, step,
+  AI_NAMES, createGame, FACTION_KEYS, hashState, heroForSeat, MAP_TYPES, serializeState, step,
 } from '../src/sim';
 import type { GameConfig, GameState, PlayerCommand, PlayerSetup } from '../src/sim';
 import {
@@ -128,6 +128,8 @@ interface Seat {
   team: number;
   color: number;
   faction: string;
+  /** The class of the seat's hero (a HEROES key): what it plays if the room's settings ask for heroes. */
+  hero: string;
   level: number;
   ready: boolean;
 }
@@ -187,7 +189,7 @@ export class Room {
     // Default layout: two teams of four, the shape of a ranked team game.
     for (let i = 0; i < MAX_SEATS; i++) {
       this.seats.push({
-        kind: 'open', member: null, team: i < MAX_SEATS / 2 ? 1 : 2, color: i, faction: RANDOM, level: 2, ready: false,
+        kind: 'open', member: null, team: i < MAX_SEATS / 2 ? 1 : 2, color: i, faction: RANDOM, hero: heroForSeat(i), level: 2, ready: false,
       });
     }
   }
@@ -208,6 +210,7 @@ export class Room {
         team: s.team,
         color: s.color,
         faction: s.faction,
+        hero: s.hero,
         level: s.level,
         ready: s.kind === 'bot' || (s.kind === 'human' && (s.ready || (s.member !== null && s.member.id === this.host))),
         conn: s.kind === 'human' && s.member !== null && s.member.conn !== null,
@@ -619,9 +622,10 @@ export class Room {
             return;
           }
           if (m.seat >= 0) {
-            // Carry the faction choice over to the new seat.
+            // Carry the faction and the hero's class over to the new seat.
             const prev = this.seats[m.seat];
             s.faction = prev.faction;
+            s.hero = prev.hero;
             this.vacate(m);
           }
           this.occupy(m, msg.seat);
@@ -645,6 +649,8 @@ export class Room {
           s.team = msg.v as number;
         } else if (msg.k === 'faction') {
           s.faction = msg.v as string;
+        } else if (msg.k === 'hero') {
+          s.hero = msg.v as string;
         } else if (msg.k === 'level') {
           if (!isHost) {
             this.deny(m, 'Only the host can change bots.');
@@ -793,6 +799,7 @@ export class Room {
         color: s.color,
         faction: s.faction === RANDOM ? FACTION_KEYS[Math.floor(Math.random() * FACTION_KEYS.length)] : s.faction,
         ai: s.kind === 'bot' ? s.level : 0,
+        hero: s.hero,
       });
     });
     const maps = Object.keys(MAP_TYPES);
@@ -809,7 +816,7 @@ export class Room {
       mode: this.cfg.mode,
       wilds: this.cfg.wilds,
       camps: this.cfg.camps,
-      heroes: false,
+      heroes: this.cfg.heroes,
     };
     let state: GameState;
     try {

@@ -9,6 +9,7 @@ import {
 import { BUILDINGS, KEEPFALL_FOLLOW, MARKET_LOT, MARKET_MAX_LOTS, MODE_KEYS, MODES, TRIBUTE_FEE_PCT, UNITS } from '../sim';
 import { BEAST, beastBounty, beastHealth, BEAST_RETURN, BEAST_WAKE, MEND_SHARE } from '../sim';
 import { CAMP_GUARDS, CAMP_PRIZE, CAMP_RETURN, GUARD } from '../sim';
+import { HERO_KEYS, HERO_MAX_LEVEL, HERO_WAIT_LEVEL, HEROES, heroForSeat, heroWait } from '../sim';
 import { cssColor, el } from './dom';
 import { loadJson, onSettings, Quality, QUALITY_NAMES, saveJson, settings, updateSettings } from './settings';
 import { getAudio } from './audio';
@@ -25,6 +26,8 @@ export interface SeatSetup {
   faction: string;
   /** Colour slot (unique per seat). */
   color: number;
+  /** The class of the seat's hero (a HEROES key): what it plays in a match with heroes. */
+  hero: string;
 }
 
 export interface SkirmishSetup {
@@ -49,6 +52,8 @@ export interface SkirmishSetup {
   wilds: boolean;
   /** The guarded camps: a den with its guards for every player (not in Keepfall). */
   camps: boolean;
+  /** Heroes: one for every player, of the class its seat says (not in Keepfall). Off unless asked for. */
+  heroes: boolean;
 }
 
 /** What the setup screens say about the wilds. */
@@ -58,6 +63,21 @@ const beastHp = (size: number, slain: number) => beastHealth(UNITS[BEAST].hp, si
 export const WILDS_HINT = `The ${UNITS[BEAST].name} wakes in its lair at the middle of the map, ${BEAST_WAKE / 60} minutes in. The team that slays it is paid in food and gold, and its soldiers mend out of battle until the beast is back. (A map set too small for the lair has no beast.)`;
 /** What the setup screens say about the guarded camps. */
 export const CAMPS_HINT = `Every player has a den beside their base, guarded by ${CAMP_GUARDS} ${UNITS[GUARD].name}s that go for nobody who has not gone for them. The player whose soldiers hurt them most has their hoard of ${CAMP_PRIZE} food and ${CAMP_PRIZE} gold, and ${CAMP_RETURN / 60} minutes later the guards and the hoard are back. (A map set smaller than the automatic size may have no room for them.)`;
+
+/** What the setup screens say about heroes. */
+export const HEROES_HINT = `Every player leads one hero of the class chosen in their row: a single strong unit that earns experience from the enemy units, camp guards and great beast its team kills near it, climbs to level ${HERO_MAX_LEVEL} and learns a skill at levels ${HEROES[HERO_KEYS[0]].skills.map((k) => k.level).join(', ').replace(/, (\d+)$/, ' and $1')}. A hero that falls is back at its Great Hall after ${heroWait(1) / 60} minutes, and ${HERO_WAIT_LEVEL} seconds later for every level it has. Without heroes the match is the plain game.`;
+
+/** A hero class as the setup screens describe it: its name and role, what it is, and its skills in the order it learns them. */
+export function heroCard(key: string): { name: string; role: string; desc: string; skills: string[] } | null {
+  const h = HEROES[key];
+  if (!h) return null;
+  return { name: UNITS[key].name, role: h.role, desc: h.desc, skills: h.skills.map((k) => `Level ${k.level}, ${k.name}: ${k.desc}`) };
+}
+
+/** The class a seat's hero has until somebody chooses: the same classes on both sides of a team game. */
+function seatHero(i: number, perTeam: number): string {
+  return HERO_KEYS[(perTeam > 1 ? i % perTeam : i) % HERO_KEYS.length];
+}
 
 export type Preset = '1v1' | '2v2' | '3v3' | '4v4' | 'ffa';
 export const PRESETS: Preset[] = ['1v1', '2v2', '3v3', '4v4', 'ffa'];
@@ -88,6 +108,8 @@ export function presetSeats(preset: Preset, level = 2, count = 4, old?: SeatSetu
       team: preset === 'ffa' ? i : i < perTeam ? 0 : 1,
       faction: prev ? prev.faction : i === 0 ? FACTION_KEYS[0] : 'random',
       color: i,
+      // Your own choice stays; the bots take the classes that keep both sides alike.
+      hero: i === 0 && prev && HEROES[prev.hero] ? prev.hero : seatHero(i, perTeam),
     });
   }
   // Keep the colours people already picked where they are still unique.
@@ -123,6 +145,7 @@ export function defaultSetup(): SkirmishSetup {
     mode: MODE_KEYS[0],
     wilds: true,
     camps: true,
+    heroes: false,
   };
 }
 
@@ -150,6 +173,7 @@ export function loadSetup(): SkirmishSetup {
         team: Math.max(0, Math.min(MAX_PLAYERS - 1, Number(s.team) | 0)),
         faction: typeof s.faction === 'string' && FACTIONS[s.faction] ? s.faction : 'random',
         color,
+        hero: typeof s.hero === 'string' && HEROES[s.hero] ? s.hero : heroForSeat(i),
       });
     });
     if (seats.length >= 2) out.seats = seats;
@@ -165,6 +189,7 @@ export function loadSetup(): SkirmishSetup {
   if (typeof j.mode === 'string' && MODE_KEYS.indexOf(j.mode) >= 0) out.mode = j.mode;
   if (typeof j.wilds === 'boolean') out.wilds = j.wilds;
   if (typeof j.camps === 'boolean') out.camps = j.camps;
+  if (typeof j.heroes === 'boolean') out.heroes = j.heroes;
   return out;
 }
 
@@ -206,6 +231,7 @@ export function buildSkirmish(setup: SkirmishSetup, spectate = false, spectateLe
       color: s.color,
       faction: FACTIONS[s.faction] ? s.faction : pick(FACTION_KEYS),
       ai,
+      hero: HEROES[s.hero] ? s.hero : heroForSeat(i),
     };
   });
   const config: GameConfig = {
@@ -221,7 +247,7 @@ export function buildSkirmish(setup: SkirmishSetup, spectate = false, spectateLe
     mode: setup.mode,
     wilds: setup.wilds,
     camps: setup.camps,
-    heroes: false,
+    heroes: setup.heroes,
   };
   return { config, localPlayer: spectate ? -1 : 0, seed };
 }
@@ -337,11 +363,15 @@ export function showSkirmishSetup(root: HTMLElement, actions: SkirmishActions): 
     // ---- seats ----
     const left = el('div', 'col setup-left');
     cols.appendChild(left);
-    const table = el('div', 'seat-table');
+    // In a match with heroes every row also chooses its hero's class.
+    const withHeroes = setup.heroes && setup.mode !== 'keepfall';
+    const table = el('div', `seat-table${withHeroes ? ' with-heroes' : ''}`);
     left.appendChild(table);
     table.appendChild(el('div', 'seat-row seat-head muted', [
-      el('span', null, ''), el('span', null, 'Player'), el('span', null, 'Faction'), el('span', null, 'Team'), el('span', null, ''),
+      el('span', null, ''), el('span', null, 'Player'), el('span', null, 'Faction'), ...(withHeroes ? [el('span', null, 'Hero')] : []),
+      el('span', null, 'Team'), el('span', null, ''),
     ]));
+    const heroOptions: [string, string][] = HERO_KEYS.map((k) => [k, `${UNITS[k].name} (${HEROES[k].role.toLowerCase()})`]);
     setup.seats.forEach((seat, i) => {
       const row = el('div', 'seat-row');
       // Colour: a swatch button that cycles through the free colours.
@@ -386,6 +416,7 @@ export function showSkirmishSetup(root: HTMLElement, actions: SkirmishActions): 
       for (const k of FACTION_KEYS) factions.push([k, FACTIONS[k].name]);
       const fsel = select('seat-faction', factions, seat.faction, (v) => { seat.faction = v; renderFaction(); });
       row.appendChild(fsel);
+      if (withHeroes) row.appendChild(select('seat-hero', heroOptions, seat.hero, (v) => { seat.hero = v; renderHero(); }));
       const teams: [string, string][] = [];
       for (let t = 0; t < MAX_PLAYERS; t++) teams.push([String(t), `Team ${t + 1}`]);
       row.appendChild(select('seat-team', teams, String(seat.team), (v) => { seat.team = Number(v); renderWarn(); }));
@@ -415,7 +446,7 @@ export function showSkirmishSetup(root: HTMLElement, actions: SkirmishActions): 
           team = 0;
           while (counts.has(team)) team++;
         }
-        setup.seats.push({ ai: last.ai > 0 ? last.ai : 2, team: Math.min(MAX_PLAYERS - 1, team), faction: 'random', color: c });
+        setup.seats.push({ ai: last.ai > 0 ? last.ai : 2, team: Math.min(MAX_PLAYERS - 1, team), faction: 'random', color: c, hero: heroForSeat(setup.seats.length) });
         render();
       }));
     }
@@ -435,6 +466,20 @@ export function showSkirmishSetup(root: HTMLElement, actions: SkirmishActions): 
       );
     };
     renderFaction();
+    // What your own hero is and learns, under what your faction is good at.
+    const heroBox = el('div', 'faction-box hero-box');
+    if (withHeroes) left.appendChild(heroBox);
+    const renderHero = () => {
+      heroBox.innerHTML = '';
+      const c = heroCard(setup.seats[0].hero);
+      if (!c) return;
+      heroBox.append(
+        el('div', 'faction-name', [`Your hero: ${c.name}`, el('span', 'muted faction-motto', ` ${c.role}`)]),
+        el('div', 'muted', c.desc),
+        el('ul', 'faction-perks', c.skills.map((k) => el('li', null, k))),
+      );
+    };
+    renderHero();
 
     // ---- map and rules ----
     const right = el('div', 'col setup-right');
@@ -505,6 +550,14 @@ export function showSkirmishSetup(root: HTMLElement, actions: SkirmishActions): 
       const campsLabel = el('label', 'check', [camps, el('span', null, 'Guarded camps')]);
       campsLabel.title = CAMPS_HINT;
       rules.appendChild(campsLabel);
+      // Heroes (src/sim/heroes.ts): off unless asked for, and with them every row chooses a class.
+      const heroes = el('input');
+      heroes.type = 'checkbox';
+      heroes.checked = setup.heroes;
+      heroes.addEventListener('change', () => { setup.heroes = heroes.checked; render(); });
+      const heroesLabel = el('label', 'check', [heroes, el('span', null, 'Heroes')]);
+      heroesLabel.title = HEROES_HINT;
+      rules.appendChild(heroesLabel);
     }
     right.appendChild(rules);
     const last = loadJson<number>('hm.lastSeed');

@@ -14,7 +14,8 @@ import {
   AI_NAMES, CONCORD_CHOICES, FACTIONS, FACTION_KEYS, MAP_TYPES, MODE_KEYS, MODES, PLAYER_COLOR_NAMES, PLAYER_COLORS,
   TIME_LIMIT_CHOICES,
 } from '../sim';
-import { CAMPS_HINT, modeIgnoresStartRes, WILDS_HINT } from './menu';
+import { HERO_KEYS, HEROES, UNITS } from '../sim';
+import { CAMPS_HINT, heroCard, HEROES_HINT, modeIgnoresStartRes, WILDS_HINT } from './menu';
 import type { Driver } from '../net/driver';
 import { NetClient, rememberedRoom } from '../net/netdriver';
 import {
@@ -439,7 +440,10 @@ interface SeatRow {
   name: HTMLElement;
   tags: HTMLElement;
   team: HTMLSelectElement;
+  /** The cell that holds the faction and, in a match with heroes, the class of the seat's hero. */
+  pick: HTMLElement;
   faction: HTMLSelectElement;
+  hero: HTMLSelectElement;
   level: HTMLSelectElement;
   state: HTMLElement;
   actions: HTMLElement;
@@ -470,8 +474,12 @@ class RoomView implements View {
   private readonly link: HTMLElement;
   private readonly hostTools: HTMLElement;
   private readonly matchup: HTMLElement;
+  private readonly seatsEl: HTMLElement;
+  private readonly heroHead: HTMLElement;
   private readonly factionCard: HTMLElement;
   private factionShown = '';
+  private readonly heroCard: HTMLElement;
+  private heroShown = '';
   private readonly fillLevel: HTMLSelectElement;
   private readonly map: HTMLSelectElement;
   private readonly mapDesc: HTMLElement;
@@ -490,6 +498,8 @@ class RoomView implements View {
   private readonly wildsField: HTMLElement;
   private readonly camps: HTMLInputElement;
   private readonly campsField: HTMLElement;
+  private readonly heroes: HTMLInputElement;
+  private readonly heroesField: HTMLElement;
   private readonly seed: HTMLInputElement;
   private readonly settingsNote: HTMLElement;
   private readonly specs: HTMLElement;
@@ -567,8 +577,13 @@ class RoomView implements View {
 
     // Seats.
     const left = h('div', 'panel lobby-seats');
+    this.seatsEl = left;
     const seatHead = h('div', 'lobby-seat lobby-seat-head');
-    for (const t of ['', 'Player', 'Team', 'Faction', '']) seatHead.append(h('span', 'muted', t));
+    // The faction's cell also holds the class of the seat's hero, in a match with heroes.
+    this.heroHead = h('span', 'muted', 'Hero');
+    const pickHead = h('div', 'lobby-pick');
+    pickHead.append(h('span', 'muted', 'Faction'), this.heroHead);
+    seatHead.append(h('span', 'muted', ''), h('span', 'muted', 'Player'), h('span', 'muted', 'Team'), pickHead, h('span', 'muted', ''));
     this.matchup = h('span', 'lobby-matchup');
     seatHead.append(this.matchup);
     left.append(seatHead);
@@ -578,6 +593,7 @@ class RoomView implements View {
     for (const k of FACTION_KEYS) factionOptions.push([k, FACTIONS[k].name]);
     const levelOptions: [string, string][] = [];
     for (let l = 1; l < AI_NAMES.length; l++) levelOptions.push([String(l), `${AI_NAMES[l]} bot`]);
+    const heroOptions: [string, string][] = HERO_KEYS.map((k) => [k, `${UNITS[k].name} (${HEROES[k].role.toLowerCase()})`]);
     for (let i = 0; i < MAX_SEATS; i++) {
       const row = h('div', 'lobby-seat');
       const swatch = h('button', 'lobby-swatch');
@@ -592,14 +608,17 @@ class RoomView implements View {
       who.append(name, tags);
       const team = select(teamOptions, (v) => send({ t: 'set', seat: i, k: 'team', v: Number(v) }));
       const faction = select(factionOptions, (v) => send({ t: 'set', seat: i, k: 'faction', v }));
+      const hero = select(heroOptions, (v) => send({ t: 'set', seat: i, k: 'hero', v }));
+      const pick = h('div', 'lobby-pick');
+      pick.append(faction, hero);
       const cell = h('div', 'lobby-cell');
       const level = select(levelOptions, (v) => send({ t: 'set', seat: i, k: 'level', v: Number(v) }));
       const state = h('span', 'lobby-ready');
       cell.append(level, state);
       const actions = h('div', 'lobby-actions');
-      row.append(swatch, who, team, faction, cell, actions);
+      row.append(swatch, who, team, pick, cell, actions);
       left.append(row);
-      this.rows.push({ row, swatch, name, tags, team, faction, level, state, actions, actionKey: '' });
+      this.rows.push({ row, swatch, name, tags, team, pick, faction, hero, level, state, actions, actionKey: '' });
     }
     this.hostTools = h('div', 'lobby-tools');
     this.fillLevel = h('select', 'input');
@@ -614,8 +633,12 @@ class RoomView implements View {
       button('Shuffle teams', 'small', () => send({ t: 'shuffle' })),
     );
     left.append(this.hostTools);
+    // What my faction is good at and, in a match with heroes, what my hero is: side by side under the seats.
     this.factionCard = h('div', 'lobby-faction');
-    left.append(h('span', 'grow'), this.factionCard);
+    this.heroCard = h('div', 'lobby-faction lobby-hero');
+    const cards = h('div', 'lobby-mine-cards');
+    cards.append(this.factionCard, this.heroCard);
+    left.append(h('span', 'grow'), cards);
     body.append(left);
 
     // Right column: settings, spectators, chat.
@@ -643,7 +666,14 @@ class RoomView implements View {
     this.mode.classList.add('lobby-mode');
     this.modeField = h('label', 'lobby-mode-field');
     this.modeField.append('Mode', this.mode);
-    settingsHead.append(this.modeField);
+    // Heroes change what a match is as a mode does, so the choice sits beside the mode (and is off unless asked for).
+    this.heroes = h('input');
+    this.heroes.type = 'checkbox';
+    this.heroes.addEventListener('change', () => send({ t: 'cfg', k: 'heroes', v: this.heroes.checked }));
+    this.heroesField = h('label', 'lobby-check lobby-heroes');
+    this.heroesField.append(this.heroes, 'Heroes');
+    this.heroesField.title = HEROES_HINT;
+    settingsHead.append(this.heroesField, this.modeField);
     this.startRes = select(
       START_RES_NAMES.map((n, i) => [String(i), n] as [string, string]),
       (v) => send({ t: 'cfg', k: 'startRes', v: Number(v) }),
@@ -789,7 +819,11 @@ class RoomView implements View {
       setText(this.bannerBtn, mine ? 'Return to the match' : 'Watch the match');
     }
 
-    r.seats.forEach((s, i) => this.renderSeat(this.rows[i], s, i, { me, host, lobby, isSpectator: !mine }));
+    // Heroes: every occupied seat shows the class of its hero, and mine is described under the seats.
+    const withHeroes = r.cfg.heroes && r.cfg.mode !== 'keepfall';
+    this.seatsEl.classList.toggle('with-heroes', withHeroes);
+    show(this.heroHead, withHeroes);
+    r.seats.forEach((s, i) => this.renderSeat(this.rows[i], s, i, { me, host, lobby, isSpectator: !mine, withHeroes }));
 
     show(this.hostTools, host && lobby);
 
@@ -798,6 +832,7 @@ class RoomView implements View {
     for (const s of r.seats) if (s.kind === 'human' || s.kind === 'bot') sizes.set(s.team, (sizes.get(s.team) ?? 0) + 1);
     setText(this.matchup, [...sizes.keys()].sort((x, y) => x - y).map((t) => sizes.get(t)).join(' v '));
     this.renderFaction(mine ? mine.faction : '');
+    this.renderHero(mine && withHeroes ? mine.hero : '');
 
     const cfg = r.cfg;
     setValue(this.mode, cfg.mode);
@@ -821,11 +856,13 @@ class RoomView implements View {
     if (this.reveal.checked !== cfg.reveal) this.reveal.checked = cfg.reveal;
     if (this.wilds.checked !== cfg.wilds) this.wilds.checked = cfg.wilds;
     if (this.camps.checked !== cfg.camps) this.camps.checked = cfg.camps;
-    // Keepfall has no wilds, so the choices are not shown there.
+    if (this.heroes.checked !== cfg.heroes) this.heroes.checked = cfg.heroes;
+    // Keepfall has no wilds and no heroes, so the choices are not shown there.
     show(this.wildsField, cfg.mode !== 'keepfall');
     show(this.campsField, cfg.mode !== 'keepfall');
+    show(this.heroesField, cfg.mode !== 'keepfall');
     const canEdit = host && lobby && online;
-    for (const e of [this.mode, this.map, this.mapSize, this.startRes, this.popCap, this.seed, this.reveal, this.wilds, this.camps, this.concord, this.timeLimit]) {
+    for (const e of [this.mode, this.map, this.mapSize, this.startRes, this.popCap, this.seed, this.reveal, this.wilds, this.camps, this.heroes, this.concord, this.timeLimit]) {
       e.disabled = !canEdit;
     }
     setText(
@@ -859,7 +896,7 @@ class RoomView implements View {
     if (!lobby) hint = '';
     else if (host) hint = blocker || 'Everyone is ready.';
     else if (!mine) hint = 'You are watching. Take an open seat to play.';
-    else if (!mine.ready) hint = 'Choose your team and faction, then press Ready.';
+    else if (!mine.ready) hint = withHeroes ? 'Choose your team, faction and hero, then press Ready.' : 'Choose your team and faction, then press Ready.';
     else hint = blocker ? (blocker.startsWith('Waiting') ? blocker : 'Waiting for the host to start.') : 'Waiting for the host to start.';
     setText(this.hint, hint);
   }
@@ -868,7 +905,7 @@ class RoomView implements View {
     row: SeatRow,
     s: SeatState,
     i: number,
-    ctx: { me: number; host: boolean; lobby: boolean; isSpectator: boolean },
+    ctx: { me: number; host: boolean; lobby: boolean; isSpectator: boolean; withHeroes: boolean },
   ): void {
     const { me, host, lobby } = ctx;
     const occupied = s.kind === 'human' || s.kind === 'bot';
@@ -896,7 +933,15 @@ class RoomView implements View {
     show(row.team, s.kind !== 'closed');
     setValue(row.faction, s.faction);
     row.faction.disabled = !canEdit;
-    show(row.faction, occupied);
+    show(row.pick, occupied);
+    setValue(row.hero, s.hero);
+    row.hero.disabled = !canEdit;
+    show(row.hero, ctx.withHeroes);
+    if (ctx.withHeroes) {
+      const c = heroCard(s.hero);
+      const tip = c ? `${c.name}, ${c.role.toLowerCase()}. ${c.desc} ${c.skills.join(' ')}` : '';
+      if (row.hero.title !== tip) row.hero.title = tip;
+    }
 
     show(row.level, s.kind === 'bot');
     if (s.kind === 'bot') {
@@ -958,6 +1003,23 @@ class RoomView implements View {
     card.append(head, h('p', 'muted', f.desc));
     const list = h('ul', 'lobby-perks');
     for (const perk of f.perks) list.append(h('li', undefined, perk));
+    card.append(list);
+  }
+
+  /** What my hero is and what it learns, beside the faction's card (nothing in a match without heroes). */
+  private renderHero(key: string): void {
+    if (key === this.heroShown) return;
+    this.heroShown = key;
+    const card = this.heroCard;
+    card.textContent = '';
+    const c = key ? heroCard(key) : null;
+    show(card, c !== null);
+    if (!c) return;
+    const head = h('div', 'lobby-faction-head');
+    head.append(h('span', 'lobby-faction-name', `Your hero: ${c.name}`), h('span', 'muted lobby-faction-motto', c.role));
+    card.append(head, h('p', 'muted', c.desc));
+    const list = h('ul', 'lobby-perks');
+    for (const skill of c.skills) list.append(h('li', undefined, skill));
     card.append(list);
   }
 
