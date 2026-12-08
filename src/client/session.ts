@@ -18,6 +18,7 @@ import { WALL_MAX, wallLine } from '../sim';
 import { isKeepfall, keepfallAgeDue, musterChoices, musterOf, musterPace, musterTime } from '../sim';
 import { BEAST, BEAST_AWAKE, beastBounty, beastLeader, beastPhase, isAsleep, WILD } from '../sim';
 import { CAMP_PRIZE, CAMP_RETURN, campOf, GUARD, hasCamps } from '../sim';
+import { hasHeroes, heroBeastXp, HEROES, heroOf, heroWait } from '../sim';
 import { clock } from './dom';
 import { onSettings, QUALITY, settings } from './settings';
 
@@ -322,6 +323,11 @@ export class GameSession {
       case 'death':
         this.selection.delete(ev.id);
         if (this.vision.isVisible(ev.x, ev.y)) this.audio.play(ev.k === K_BUILDING ? 'crash' : 'death', this.volumeAt(ev.x, ev.y));
+        // Where the local player's hero fell is where Space looks next (the alert follows with the 'hero' event).
+        if (ev.k === K_UNIT && ev.owner === me && me >= 0 && UNITS[ev.type]?.hero) {
+          this.lastAlert = { x: ev.x, y: ev.y };
+          this.minimap.ping(ev.x, ev.y);
+        }
         // Keepfall: a lost keep is the one loss that can put a player out.
         if (ev.k === K_BUILDING && ev.owner === me && me >= 0 && BUILDINGS[ev.type].muster && this.keepfall) {
           const left = this.ownKeeps().length;
@@ -378,7 +384,11 @@ export class GameSession {
         if (ev.owner === me) this.audio.play('pop', 0.25);
         break;
       case 'fire':
-        if (this.vision.isVisible(ev.x, ev.y)) this.audio.play(ev.type === 'catapult' ? 'thud' : 'bow', this.volumeAt(ev.x, ev.y) * 0.5);
+        if (this.vision.isVisible(ev.x, ev.y)) {
+          // A hero that looses something that bursts looses a bolt of light, not a stone.
+          const bolt = UNITS[ev.type]?.hero === true && UNITS[ev.type].splash > 0;
+          this.audio.play(bolt ? 'bolt' : ev.type === 'catapult' ? 'thud' : 'bow', this.volumeAt(ev.x, ev.y) * 0.5);
+        }
         break;
       case 'strike':
         if (this.vision.isVisible(ev.x, ev.y)) {
@@ -388,7 +398,7 @@ export class GameSession {
         }
         break;
       case 'impact':
-        if (this.vision.isVisible(ev.x, ev.y)) this.audio.play('crash', this.volumeAt(ev.x, ev.y) * 0.6);
+        if (this.vision.isVisible(ev.x, ev.y)) this.audio.play(UNITS[ev.type]?.hero ? 'burst' : 'crash', this.volumeAt(ev.x, ev.y) * 0.6);
         break;
       case 'note':
         if (ev.player === me) {
@@ -474,8 +484,9 @@ export class GameSession {
           this.hud.alert(`The ${name} is whole again: the fight so far is forgotten.`, 'info');
         } else if (ev.what === 'slain') {
           // The fall has been counted by now: what was paid is the reward of the time before.
-          const pay = beastBounty(Math.max(0, state.beast.slain - 1));
-          const prize = `${pay} food and ${pay} gold each`;
+          const before = Math.max(0, state.beast.slain - 1);
+          const pay = beastBounty(before);
+          const prize = `${pay} food and ${pay} gold each${hasHeroes(state.config) ? `, ${heroBeastXp(before)} experience for each of its heroes there` : ''}`;
           this.hud.alert(ours
             ? `Your team has slain the ${name}: ${prize}, and your soldiers mend out of battle until it returns.`
             : ev.team >= 0 ? `${who} has slain the ${name}: ${prize}, and its soldiers mend out of battle until it returns.`
@@ -521,6 +532,43 @@ export class GameSession {
           this.hud.alert(msg, tone);
           this.lastAlert = { x: camp.x, y: camp.y };
           this.minimap.ping(camp.x, camp.y);
+        }
+        break;
+      }
+      case 'hero': {
+        // Nothing about a hero is hidden, but not everything is news: its own player is told all of it, its
+        // team and its enemies when it falls (everybody plans around that), and its team when it is back.
+        const p = state.players[ev.player];
+        const h = p ? p.hero : null;
+        if (!p || !h) break;
+        const name = UNITS[h.cls].name;
+        const mine = ev.player === me;
+        const ally = !mine && me >= 0 && state.rt.teams[ev.player] === this.team;
+        if (ev.what === 'level') {
+          if (!mine) break;
+          const learned = HEROES[h.cls].skills.find((k) => k.level === ev.level);
+          this.hud.alert(learned ? `Your ${name} is level ${ev.level} and has learned ${learned.name}: ${learned.desc}` : `Your ${name} is level ${ev.level}.`, 'good');
+          this.audio.play('level', 0.5);
+        } else if (ev.what === 'fell') {
+          const wait = clock(heroWait(ev.level));
+          const by = ev.by >= 0 ? state.players[ev.by] : undefined;
+          if (mine) {
+            this.hud.alert(`Your ${name} has fallen${by ? ` to ${by.name}` : ''}. It is back at your Great Hall in ${wait}.`, 'bad');
+            this.audio.play('fallen', 0.6);
+          } else if (ally || me < 0) {
+            this.hud.alert(`${p.name}'s ${name} has fallen${by ? ` to ${by.name}` : ''}. It is back in ${wait}.`, ally ? 'bad' : 'info');
+          } else {
+            const ours = by !== undefined && state.rt.teams[ev.by] === this.team;
+            this.hud.alert(`${p.name}'s ${name} has fallen${ev.by === me ? ' to you' : ours && by ? ` to ${by.name}` : ''}. It is back in ${wait}.`, 'good');
+            if (ours) this.audio.play('done', 0.4);
+          }
+        } else if (mine || ally) {
+          this.hud.alert(mine ? `Your ${name} is back beside your Great Hall.` : `${p.name}'s ${name} is back.`, mine ? 'good' : 'info');
+          if (mine) {
+            this.audio.play('done', 0.4);
+            const e = heroOf(state, me);
+            if (e) this.lastAlert = { x: e.x, y: e.y };
+          }
         }
         break;
       }
@@ -796,6 +844,25 @@ export class GameSession {
   /** The local player's living keeps, finished or rising. */
   ownKeeps(): Entity[] {
     return this.state.ents.filter((e) => e.owner === this.localPlayer && e.k === K_BUILDING && !e.dead && BUILDINGS[e.type].muster === true);
+  }
+
+  /**
+   * The local player's hero (the chip in the top bar, or the key left of 1): select it, and look at it if it
+   * is the selection already. A hero that has fallen says when it is back.
+   */
+  selectHero(): void {
+    const me = this.localPlayer;
+    const h = me >= 0 ? this.state.players[me].hero : null;
+    if (!h) return;
+    const e = heroOf(this.state, me);
+    if (!e) {
+      const left = Math.ceil((h.due - this.state.tick) / TICK_RATE);
+      this.hud.alert(`Your ${UNITS[h.cls].name} has fallen. ${left > 0 ? `It is back at your Great Hall in ${clock(left)}.` : 'It comes back as soon as you have a Great Hall.'}`, 'info');
+      return;
+    }
+    const already = this.selection.size === 1 && this.selection.has(e.id);
+    this.select([e]);
+    if (already) this.centerOn([e]);
   }
 
   /** H or Home: the next Great Hall, or in Keepfall the next keep, which plays the hall's part there. */
@@ -1318,7 +1385,7 @@ export class GameSession {
     let slot = 0;
     for (const u in UNITS) {
       const ud = UNITS[u];
-      if (ud.canGather || ud.canBuild || ud.wild) continue;
+      if (ud.canGather || ud.canBuild || ud.wild || ud.hero) continue;
       if (slot >= RAISE_SLOT) break;
       const st = stats.types[u];
       const ok = can.indexOf(u) >= 0;

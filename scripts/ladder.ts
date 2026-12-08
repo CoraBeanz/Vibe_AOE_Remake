@@ -37,6 +37,13 @@
 //                      killed and how many were cleared by somebody other than the player they lie beside
 //   camppay=0          an experiment, like beastpay=0: a cleared camp pays nothing (the hoard is taken back in
 //                      the tick it is paid), while the bots go for their camps as before
+//   heroes=1           a hero for every player (off unless asked for, as in the menus). The two sides lead the same
+//                      classes, a different set every round; heroes=oathblade,wayseer gives every side those
+//                      classes in that order. With heroes every game also reports the levels its heroes ended
+//                      at, how often they fell, and how the two sides' heroes stood at minute 15
+//   heroxp=0           an experiment, like beastpay=0: heroes learn nothing (what a hero gains is taken back in
+//                      the tick it gains it, so every hero stays at its first level), while the bots lead them as
+//                      before. Against the same line without it, this says what the levels do to a match
 //   quiet=1            print only the summary
 //
 // Example: is Hard clearly better than Medium?
@@ -45,8 +52,8 @@
 //   npx tsx scripts/ladder.ts teams=4v4 mode=keepfall games=4 shard=0/2
 import { appendFileSync, readFileSync } from 'node:fs';
 import {
-  AGE_NAMES, AI_NAMES, beastBounty, CAMP_PRIZE, CAMP_R, createGame, defaultConfig, FACTION_KEYS, FOOD, GOLD, hashState, K_UNIT, MAP_TYPES, step, teamScores,
-  WILD, WON_BY_CONCORD, WON_BY_TIME,
+  AGE_NAMES, AI_NAMES, beastBounty, CAMP_PRIZE, CAMP_R, createGame, defaultConfig, FACTION_KEYS, FOOD, GOLD, hashState, HERO_KEYS, HERO_MAX_LEVEL, heroOf,
+  HEROES, K_UNIT, MAP_TYPES, maxHpOf, refreshStats, step, teamScores, UNITS, WILD, WON_BY_CONCORD, WON_BY_TIME,
 } from '../src/sim';
 
 const opt: Record<string, string> = {};
@@ -76,6 +83,11 @@ const payRes = beastPay === '1' || beastPay === 'res';
 const payBoon = beastPay === '1' || beastPay === 'boon';
 /** camppay=0: a cleared camp pays nothing (an experiment: what does the hoard do to a match?). */
 const campPay = (opt.camppay ?? '1') !== '0';
+/** heroes=1, or a list of classes for the players of each side in order: a match with heroes. */
+const heroesOn = !!opt.heroes && opt.heroes !== '0';
+const heroPicks = heroesOn ? opt.heroes.split(',').filter((k) => Object.hasOwn(HEROES, k)) : [];
+/** heroxp=0: heroes learn nothing (an experiment: what do the levels do to a match?). */
+const heroXp = (opt.heroxp ?? '1') !== '0';
 
 interface SideStats {
   ages: (number | null)[]; // minutes at which the side's first player reached age 1, 2, 3
@@ -128,6 +140,20 @@ interface CampClear {
   /** Units of each side that the camp's guards killed since it was last full. */
   killed: Record<string, number>;
 }
+/** The heroes of one match, by side. */
+interface HeroRecord {
+  /** The classes of each side's players in order, and the level each ended at. */
+  classes: Record<string, string[]>;
+  levels: Record<string, number[]>;
+  /** How often the heroes of each side fell. */
+  falls: Record<string, number>;
+  /** The levels the heroes of each side had between them at minute 15 (null: the match was over by then). */
+  at15: Record<string, number> | null;
+  /** The side whose hero fell first and the minute it fell (null: no hero fell). */
+  firstFall: { side: string; at: number } | null;
+  /** Minute the first hero had the last level (null: none got there). */
+  top: number | null;
+}
 interface GameResult {
   g: number;
   map: string;
@@ -155,6 +181,8 @@ interface GameResult {
   beast?: BeastFight[];
   /** In a match with guarded camps: every clearing, in order. */
   camps?: CampClear[];
+  /** In a match with heroes: where they got to. */
+  heroes?: HeroRecord;
 }
 
 function play(g: number): GameResult {
@@ -180,6 +208,10 @@ function play(g: number): GameResult {
   if (opt.mode) cfg.mode = opt.mode;
   cfg.wilds = opt.wilds !== '0';
   cfg.camps = opt.camps !== '0';
+  cfg.heroes = heroesOn;
+  // Both sides lead the same classes, so that a ladder compares the sides and not the classes: the ones
+  // asked for, or a different set every round.
+  const classOf = (i: number): string => (heroPicks.length > 0 ? heroPicks[i % heroPicks.length] : HERO_KEYS[(round + i) % HERO_KEYS.length]);
   cfg.players = [];
   const sideOf: string[] = [];
   const first = swapped ? 'B' : 'A';
@@ -194,6 +226,7 @@ function play(g: number): GameResult {
         color: cfg.players.length,
         faction: factionOf(side, i),
         ai: side === 'A' ? levelA : levelB,
+        ...(heroesOn ? { hero: classOf(i) } : {}),
       });
       sideOf.push(side);
     }
@@ -251,10 +284,36 @@ function play(g: number): GameResult {
     }
     return -1;
   };
+  // The heroes: who fell first, when the first had the last level, and how the sides stood at minute 15.
+  const heroes: HeroRecord = { classes: { A: [], B: [] }, levels: { A: [], B: [] }, falls: { A: 0, B: 0 }, at15: null, firstFall: null, top: null };
+  const levelsNow = (): Record<string, number> => {
+    const out: Record<string, number> = { A: 0, B: 0 };
+    for (const p of s.players) if (p.hero) out[sideOf[p.id]] += p.hero.level;
+    return out;
+  };
   const maxTicks = minutes * 1200;
   while (s.tick < maxTicks && s.winner === -1) {
     step(s, []);
+    if (heroesOn && s.tick === 18000) heroes.at15 = levelsNow();
     for (const ev of s.events) {
+      if (ev.t === 'hero') {
+        if (ev.what === 'fell') {
+          heroes.falls[sideOf[ev.player]]++;
+          if (!heroes.firstFall) heroes.firstFall = { side: sideOf[ev.player], at: s.tick / 1200 };
+        } else if (ev.what === 'level') {
+          if (!heroXp) {
+            // It gained the level in this tick: take it back, and the health that came with it, before it strikes a blow with it.
+            const p = s.players[ev.player];
+            const h = p.hero!;
+            const e = heroOf(s, p.id);
+            const had = e ? maxHpOf(s, e) : 0;
+            h.level = 1;
+            refreshStats(s, p.id);
+            if (e) e.hp = Math.max(1, Math.min(maxHpOf(s, e), e.hp - (had - maxHpOf(s, e))));
+          } else if (ev.level >= HERO_MAX_LEVEL && heroes.top === null) heroes.top = s.tick / 1200;
+        }
+        continue;
+      }
       if (ev.t === 'beast') {
         if (ev.what === 'roused') {
           const by = ev.team >= 0 ? order[ev.team] : '-';
@@ -325,6 +384,7 @@ function play(g: number): GameResult {
         tr[ev.type] = (tr[ev.type] ?? 0) + 1;
       }
     }
+    if (heroesOn && !heroXp) for (const p of s.players) if (p.hero) p.hero.xp = 0;
     if (s.tick % 600 === 0) {
       const c = census();
       for (const k of ['A', 'B']) {
@@ -349,6 +409,11 @@ function play(g: number): GameResult {
     stats[sideOf[p.id]].kills += p.score.kills;
     stats[sideOf[p.id]].lost += p.score.lost;
   }
+  for (const p of s.players) {
+    if (!p.hero) continue;
+    heroes.classes[sideOf[p.id]].push(p.hero.cls);
+    heroes.levels[sideOf[p.id]].push(p.hero.level);
+  }
   let winner: GameResult['winner'] = 'none';
   if (s.winner === -2) winner = 'draw';
   else if (s.winner >= 0) winner = order[s.winner] as 'A' | 'B';
@@ -365,6 +430,7 @@ function play(g: number): GameResult {
     ...(keepfall ? { kf } : {}),
     ...(s.beast.on ? { beast: fights } : {}),
     ...(s.camps.length > 0 ? { camps: clears } : {}),
+    ...(heroesOn ? { heroes } : {}),
   };
 }
 
@@ -384,6 +450,10 @@ const fmtCamps = (cs: CampClear[]) => (cs.length
   ? `cleared ${cs.filter((c) => c.side === 'A').length}/${cs.filter((c) => c.side === 'B').length}, first ${fmtMin(firstClear(cs, 'A'))}/${fmtMin(firstClear(cs, 'B'))}, guards killed ${cs.reduce((a, c) => a + c.killed.A, 0)}/${cs.reduce((a, c) => a + c.killed.B, 0)}`
     + `${cs.some((c) => !c.own) ? `, not by their own player ${cs.filter((c) => !c.own).length}` : ''}`
   : 'left alone');
+const fmtHeroes = (h: HeroRecord) => {
+  const side = (k: string) => h.classes[k].map((c, i) => `${UNITS[c].name} ${h.levels[k][i]}`).join(', ');
+  return `A ${side('A')}; B ${side('B')}; fell ${h.falls.A}/${h.falls.B}${h.at15 ? `; levels at 15m ${h.at15.A}/${h.at15.B}` : ''}${h.firstFall ? `; first to fall ${h.firstFall.side}'s at ${h.firstFall.at.toFixed(1)}m` : ''}`;
+};
 const WON_BY = ['conquest', 'Concord', 'the time limit'];
 const results: GameResult[] = [];
 const label = `A=${AI_NAMES[levelA]}(${fa}) vs B=${AI_NAMES[levelB]}(${fb}), ${sizes.join('v')}, maps ${maps.join(',')}`;
@@ -398,6 +468,7 @@ const line = (r: GameResult): string =>
   + (r.kf ? ` | first keep fell ${fmtMin(r.kf.firstRazed)}, first out ${fmtMin(r.kf.firstOut)} | keeps razed ${r.kf.razed.A}/${r.kf.razed.B} raised ${r.kf.raised.A}/${r.kf.raised.B} | peak soldiers ${r.kf.peakSoldiers.A}/${r.kf.peakSoldiers.B}` : '')
   + (r.beast ? ` | beast: ${fmtFights(r.beast)}` : '')
   + (r.camps ? ` | camps: ${fmtCamps(r.camps)}` : '')
+  + (r.heroes ? ` | heroes: ${fmtHeroes(r.heroes)}` : '')
   + ` | hash ${r.hash}`;
 if (opt.in) {
   // Games played elsewhere (the shards of one ladder, each with its own out= file): gather them, in game order.
@@ -530,6 +601,37 @@ if (withCamps.length) {
       return c ? c.side : '';
     };
     console.log(`   of the ${told.length} decided games, the side that cleared a camp first won ${told.filter((r) => firstTo(r) === r.winner).length} of ${told.filter((r) => firstTo(r) !== '').length}, and the side that cleared more camps won ${told.filter((r) => more(r) === r.winner).length} of ${told.filter((r) => more(r) !== '').length}`);
+  }
+}
+const withHeroes = results.filter((r) => r.heroes);
+if (withHeroes.length) {
+  // The heroes: where they get to, how often they fall, and whether the side that is ahead with them early goes on to win.
+  const hs = withHeroes.map((r) => r.heroes!);
+  const all = hs.flatMap((h) => [...h.levels.A, ...h.levels.B]);
+  const told = withHeroes.filter((r) => r.winner === 'A' || r.winner === 'B');
+  const won = told.flatMap((r) => r.heroes!.levels[r.winner]);
+  const beaten = told.flatMap((r) => r.heroes!.levels[other(r.winner)]);
+  const tops = hs.map((h) => h.top).filter((x): x is number => x !== null);
+  const falls = hs.map((h) => h.falls.A + h.falls.B);
+  const firsts = hs.map((h) => h.firstFall).filter((x): x is { side: string; at: number } => !!x);
+  console.log(`   heroes: a hero ended at level ${mean(all).toFixed(1)} on average${told.length ? ` (the winners' ${mean(won).toFixed(1)}, the losers' ${mean(beaten).toFixed(1)})` : ''}; a hero had the last level in ${tops.length} of ${hs.length} games${tops.length ? `, the first at minute ${mean(tops).toFixed(1)} on average (earliest ${Math.min(...tops).toFixed(1)})` : ''}`);
+  console.log(`   a game saw ${mean(falls).toFixed(1)} heroes fall (${(mean(falls) / Math.max(1, all.length / hs.length)).toFixed(1)} times a hero)${told.length ? `; the winners' fell ${mean(told.map((r) => r.heroes!.falls[r.winner])).toFixed(1)} times a game, the losers' ${mean(told.map((r) => r.heroes!.falls[other(r.winner)])).toFixed(1)}` : ''}${firsts.length ? `; the first fall at minute ${mean(firsts.map((f) => f.at)).toFixed(1)} on average (earliest ${Math.min(...firsts.map((f) => f.at)).toFixed(1)})` : ''}`);
+  const byClass: Record<string, { n: number; level: number }> = {};
+  for (const h of hs) {
+    for (const k of ['A', 'B']) {
+      h.classes[k].forEach((c, i) => {
+        const e = byClass[c] ?? (byClass[c] = { n: 0, level: 0 });
+        e.n++;
+        e.level += h.levels[k][i];
+      });
+    }
+  }
+  console.log(`   by class (level at the end, heroes): ${Object.keys(byClass).sort().map((c) => `${UNITS[c].name} ${(byClass[c].level / byClass[c].n).toFixed(1)} (${byClass[c].n})`).join(', ')}`);
+  if (!heroXp) console.log('   heroxp=0: in these games heroes learned nothing and stayed at their first level, and the bots led them as before');
+  if (told.length) {
+    const ahead = told.filter((r) => r.heroes!.at15 && r.heroes!.at15.A !== r.heroes!.at15.B);
+    const fell = told.filter((r) => r.heroes!.firstFall);
+    console.log(`   of the ${told.length} decided games, the side whose heroes had more levels at minute 15 won ${ahead.filter((r) => (r.heroes!.at15!.A > r.heroes!.at15!.B ? 'A' : 'B') === r.winner).length} of ${ahead.length}, and the side that felled a hero first won ${fell.filter((r) => other(r.heroes!.firstFall!.side) === r.winner).length} of ${fell.length}`);
   }
 }
 const errs = results.filter((r) => r.errors > 0).length;

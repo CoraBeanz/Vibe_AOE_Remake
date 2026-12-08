@@ -9,6 +9,8 @@ import {
 import { BUILDINGS, KEEPFALL_FOLLOW, MARKET_LOT, MARKET_MAX_LOTS, MODE_KEYS, MODES, TRIBUTE_FEE_PCT, UNITS } from '../sim';
 import { BEAST, beastBounty, beastHealth, BEAST_RETURN, BEAST_WAKE, MEND_SHARE } from '../sim';
 import { CAMP_GUARDS, CAMP_PRIZE, CAMP_RETURN, GUARD } from '../sim';
+import { HERO_KEYS, HERO_MAX_LEVEL, HERO_WAIT_LEVEL, HEROES, heroForSeat, heroWait } from '../sim';
+import { HERO_ATK_GROWTH, HERO_HP_GROWTH, HERO_MEND, HERO_REST, HERO_XP_GUARD, HERO_XP_HERO, HERO_XP_HERO_LEVEL, HERO_XP_PER, HERO_XP_RANGE, heroBeastXp } from '../sim';
 import { cssColor, el } from './dom';
 import { loadJson, onSettings, Quality, QUALITY_NAMES, saveJson, settings, updateSettings } from './settings';
 import { getAudio } from './audio';
@@ -25,6 +27,8 @@ export interface SeatSetup {
   faction: string;
   /** Colour slot (unique per seat). */
   color: number;
+  /** The class of the seat's hero (a HEROES key): what it plays in a match with heroes. */
+  hero: string;
 }
 
 export interface SkirmishSetup {
@@ -49,6 +53,8 @@ export interface SkirmishSetup {
   wilds: boolean;
   /** The guarded camps: a den with its guards for every player (not in Keepfall). */
   camps: boolean;
+  /** Heroes: one for every player, of the class its seat says (not in Keepfall). Off unless asked for. */
+  heroes: boolean;
 }
 
 /** What the setup screens say about the wilds. */
@@ -58,6 +64,24 @@ const beastHp = (size: number, slain: number) => beastHealth(UNITS[BEAST].hp, si
 export const WILDS_HINT = `The ${UNITS[BEAST].name} wakes in its lair at the middle of the map, ${BEAST_WAKE / 60} minutes in. The team that slays it is paid in food and gold, and its soldiers mend out of battle until the beast is back. (A map set too small for the lair has no beast.)`;
 /** What the setup screens say about the guarded camps. */
 export const CAMPS_HINT = `Every player has a den beside their base, guarded by ${CAMP_GUARDS} ${UNITS[GUARD].name}s that go for nobody who has not gone for them. The player whose soldiers hurt them most has their hoard of ${CAMP_PRIZE} food and ${CAMP_PRIZE} gold, and ${CAMP_RETURN / 60} minutes later the guards and the hoard are back. (A map set smaller than the automatic size may have no room for them.)`;
+
+/** The levels at which a hero learns a skill, as the screens say them: "2, 4 and 6". */
+const SKILL_LEVELS = [...new Set(HERO_KEYS.flatMap((k) => HEROES[k].skills.map((sk) => sk.level)))].sort((a, b) => a - b)
+  .join(', ').replace(/, (\d+)$/, ' and $1');
+/** What the setup screens say about heroes. */
+export const HEROES_HINT = `Every player leads one hero of the class chosen in their row: a single strong unit that earns experience from the enemy units and camp guards its team kills near it and from the great beast its team slays, climbs to level ${HERO_MAX_LEVEL} and learns a skill at levels ${SKILL_LEVELS}. A hero that falls is back at its Great Hall after ${heroWait(1) / 60} minutes, and ${HERO_WAIT_LEVEL} seconds later for every level it has. Without heroes the match is the plain game.`;
+
+/** A hero class as the setup screens describe it: its name and role, what it is, and its skills in the order it learns them. */
+export function heroCard(key: string): { name: string; role: string; desc: string; skills: string[] } | null {
+  const h = HEROES[key];
+  if (!h) return null;
+  return { name: UNITS[key].name, role: h.role, desc: h.desc, skills: h.skills.map((k) => `Level ${k.level}, ${k.name}: ${k.desc}`) };
+}
+
+/** The class a seat's hero has until somebody chooses: the same classes on both sides of a team game. */
+function seatHero(i: number, perTeam: number): string {
+  return HERO_KEYS[(perTeam > 1 ? i % perTeam : i) % HERO_KEYS.length];
+}
 
 export type Preset = '1v1' | '2v2' | '3v3' | '4v4' | 'ffa';
 export const PRESETS: Preset[] = ['1v1', '2v2', '3v3', '4v4', 'ffa'];
@@ -88,6 +112,8 @@ export function presetSeats(preset: Preset, level = 2, count = 4, old?: SeatSetu
       team: preset === 'ffa' ? i : i < perTeam ? 0 : 1,
       faction: prev ? prev.faction : i === 0 ? FACTION_KEYS[0] : 'random',
       color: i,
+      // Your own choice stays; the bots take the classes that keep both sides alike.
+      hero: i === 0 && prev && HEROES[prev.hero] ? prev.hero : seatHero(i, perTeam),
     });
   }
   // Keep the colours people already picked where they are still unique.
@@ -123,6 +149,7 @@ export function defaultSetup(): SkirmishSetup {
     mode: MODE_KEYS[0],
     wilds: true,
     camps: true,
+    heroes: false,
   };
 }
 
@@ -150,6 +177,7 @@ export function loadSetup(): SkirmishSetup {
         team: Math.max(0, Math.min(MAX_PLAYERS - 1, Number(s.team) | 0)),
         faction: typeof s.faction === 'string' && FACTIONS[s.faction] ? s.faction : 'random',
         color,
+        hero: typeof s.hero === 'string' && HEROES[s.hero] ? s.hero : heroForSeat(i),
       });
     });
     if (seats.length >= 2) out.seats = seats;
@@ -165,6 +193,7 @@ export function loadSetup(): SkirmishSetup {
   if (typeof j.mode === 'string' && MODE_KEYS.indexOf(j.mode) >= 0) out.mode = j.mode;
   if (typeof j.wilds === 'boolean') out.wilds = j.wilds;
   if (typeof j.camps === 'boolean') out.camps = j.camps;
+  if (typeof j.heroes === 'boolean') out.heroes = j.heroes;
   return out;
 }
 
@@ -206,6 +235,7 @@ export function buildSkirmish(setup: SkirmishSetup, spectate = false, spectateLe
       color: s.color,
       faction: FACTIONS[s.faction] ? s.faction : pick(FACTION_KEYS),
       ai,
+      hero: HEROES[s.hero] ? s.hero : heroForSeat(i),
     };
   });
   const config: GameConfig = {
@@ -221,6 +251,7 @@ export function buildSkirmish(setup: SkirmishSetup, spectate = false, spectateLe
     mode: setup.mode,
     wilds: setup.wilds,
     camps: setup.camps,
+    heroes: setup.heroes,
   };
   return { config, localPlayer: spectate ? -1 : 0, seed };
 }
@@ -330,17 +361,21 @@ export function showSkirmishSetup(root: HTMLElement, actions: SkirmishActions): 
     presetRow.appendChild(el('div', 'setup-mode-desc muted', MODES[setup.mode]?.desc ?? ''));
     panel.appendChild(presetRow);
 
-    const cols = el('div', 'setup-cols');
+    // In a match with heroes every row also chooses its hero's class, and the rows get more of the width.
+    const withHeroes = setup.heroes && setup.mode !== 'keepfall';
+    const cols = el('div', `setup-cols${withHeroes ? ' with-heroes' : ''}`);
     panel.appendChild(cols);
 
     // ---- seats ----
     const left = el('div', 'col setup-left');
     cols.appendChild(left);
-    const table = el('div', 'seat-table');
+    const table = el('div', `seat-table${withHeroes ? ' with-heroes' : ''}`);
     left.appendChild(table);
     table.appendChild(el('div', 'seat-row seat-head muted', [
-      el('span', null, ''), el('span', null, 'Player'), el('span', null, 'Faction'), el('span', null, 'Team'), el('span', null, ''),
+      el('span', null, ''), el('span', null, 'Player'), el('span', null, 'Faction'), ...(withHeroes ? [el('span', null, 'Hero')] : []),
+      el('span', null, 'Team'), el('span', null, ''),
     ]));
+    const heroOptions: [string, string][] = HERO_KEYS.map((k) => [k, `${UNITS[k].name} (${HEROES[k].role.toLowerCase()})`]);
     setup.seats.forEach((seat, i) => {
       const row = el('div', 'seat-row');
       // Colour: a swatch button that cycles through the free colours.
@@ -385,6 +420,7 @@ export function showSkirmishSetup(root: HTMLElement, actions: SkirmishActions): 
       for (const k of FACTION_KEYS) factions.push([k, FACTIONS[k].name]);
       const fsel = select('seat-faction', factions, seat.faction, (v) => { seat.faction = v; renderFaction(); });
       row.appendChild(fsel);
+      if (withHeroes) row.appendChild(select('seat-hero', heroOptions, seat.hero, (v) => { seat.hero = v; renderHero(); }));
       const teams: [string, string][] = [];
       for (let t = 0; t < MAX_PLAYERS; t++) teams.push([String(t), `Team ${t + 1}`]);
       row.appendChild(select('seat-team', teams, String(seat.team), (v) => { seat.team = Number(v); renderWarn(); }));
@@ -414,7 +450,7 @@ export function showSkirmishSetup(root: HTMLElement, actions: SkirmishActions): 
           team = 0;
           while (counts.has(team)) team++;
         }
-        setup.seats.push({ ai: last.ai > 0 ? last.ai : 2, team: Math.min(MAX_PLAYERS - 1, team), faction: 'random', color: c });
+        setup.seats.push({ ai: last.ai > 0 ? last.ai : 2, team: Math.min(MAX_PLAYERS - 1, team), faction: 'random', color: c, hero: heroForSeat(setup.seats.length) });
         render();
       }));
     }
@@ -434,6 +470,20 @@ export function showSkirmishSetup(root: HTMLElement, actions: SkirmishActions): 
       );
     };
     renderFaction();
+    // What your own hero is and learns, under what your faction is good at.
+    const heroBox = el('div', 'faction-box hero-box');
+    if (withHeroes) left.appendChild(heroBox);
+    const renderHero = () => {
+      heroBox.innerHTML = '';
+      const c = heroCard(setup.seats[0].hero);
+      if (!c) return;
+      heroBox.append(
+        el('div', 'faction-name', [`Your hero: ${c.name}`, el('span', 'muted faction-motto', ` ${c.role}`)]),
+        el('div', 'muted', c.desc),
+        el('ul', 'faction-perks', c.skills.map((k) => el('li', null, k))),
+      );
+    };
+    renderHero();
 
     // ---- map and rules ----
     const right = el('div', 'col setup-right');
@@ -504,6 +554,14 @@ export function showSkirmishSetup(root: HTMLElement, actions: SkirmishActions): 
       const campsLabel = el('label', 'check', [camps, el('span', null, 'Guarded camps')]);
       campsLabel.title = CAMPS_HINT;
       rules.appendChild(campsLabel);
+      // Heroes (src/sim/heroes.ts): off unless asked for, and with them every row chooses a class.
+      const heroes = el('input');
+      heroes.type = 'checkbox';
+      heroes.checked = setup.heroes;
+      heroes.addEventListener('change', () => { setup.heroes = heroes.checked; render(); });
+      const heroesLabel = el('label', 'check', [heroes, el('span', null, 'Heroes')]);
+      heroesLabel.title = HEROES_HINT;
+      rules.appendChild(heroesLabel);
     }
     right.appendChild(rules);
     const last = loadJson<number>('hm.lastSeed');
@@ -613,6 +671,7 @@ const HOTKEYS: [string, string][] = [
   ['Space', 'Jump to the last alert'],
   ["Click the beast's chip in the top bar", "Look at the great beast's lair (right click the beast to attack it, once it is awake)"],
   ["Click your camp's chip in the top bar", 'Look at the guarded camp beside your base (right click a guard to send your soldiers at it)'],
+  ["` (the key left of 1), or a click on your hero's chip", 'In a match with heroes: select your hero (again to look at it)'],
   ['Tab (hold)', 'Show the players: teams, colours, factions and ages'],
   ['Alt + click, or N', 'Signal the spot under the pointer (on the map or the minimap) to your allies'],
   ['Arrow keys, screen edges, middle-drag', 'Move the camera'],
@@ -709,6 +768,16 @@ export function howToContent(): HTMLElement {
     'The guards go for nobody who has not gone for them, and they can be fought only from inside the ring: archers have to step in too. Once one is wounded they all fight whoever stands inside the ring, the nearest first. They never leave the ring, and they are faster than anything you can train, so nothing leads them a dance. When nobody is left inside they go back to their places and mend within seconds; a guard that has fallen stays fallen.',
     `When the last guard falls, the one player whose soldiers did most of the damage in that fight (not a team, and not the one who struck last) has the hoard: ${CAMP_PRIZE} food and ${CAMP_PRIZE} gold. Whoever walks away before the end has no claim: once the guards have mended, what was done to them is forgotten. ${CAMP_RETURN / 60} minutes later the guards are back, and the hoard with them, the same every time. Anybody may clear anybody's camp, so keep an eye on yours.`,
     'Eight of your first soldiers can clear a camp and will lose some of their number; ten or more, or better soldiers, lose next to nobody. A handful is not enough, and neither are archers without soldiers in front of them. Send them in together: soldiers who arrive one by one are beaten one by one. Easy bots leave their camps alone. From Medium up a bot clears the camp beside its own base once the soldiers it has at home are enough: it gathers them outside the ring first, and it calls them home if its town or an ally\'s comes under attack.',
+  );
+  section(
+    basics,
+    'Heroes',
+    `A match can be set up with heroes; it has none unless the host ticks the box, and Keepfall never has them. Then every player starts with one hero beside their Great Hall, of the class chosen in their row before the match. A hero is a single strong unit: it takes the orders every soldier takes, it needs no housing, and anybody can see it and fight it. It stands on a mark in its owner's colour and carries its level at the head of its bar, so nobody takes it for one of the crowd.`,
+    `It gains experience when its team kills something within ${HERO_XP_RANGE} tiles of it: one point for every ${HERO_XP_PER} food, wood and gold the enemy unit cost, ${HERO_XP_GUARD} for a camp guard, and ${HERO_XP_HERO} for an enemy hero with ${HERO_XP_HERO_LEVEL} more for every level it has. Buildings give none, and heroes of one team that are both near share it. The great beast is a team's prize, and its experience goes the way of its reward: every hero at the lair of the team that did most of the damage gains ${heroBeastXp(0)}, whoever struck last, and ${heroBeastXp(1)} and ${heroBeastXp(2)} from the beasts that return. Experience makes levels, up to ${HERO_MAX_LEVEL}. Every level adds ${Math.round(HERO_HP_GROWTH * 100)}% of the hero's first health and ${Math.round(HERO_ATK_GROWTH * 100)}% of its first attack, and at levels ${SKILL_LEVELS} it learns the next skill of its class. A skill is steady: it holds all the time and nothing has to be pressed, so a hero is led like any other unit. Select a hero, yours or anybody's, to see its level and what it has learned.`,
+    el('ul', null, HERO_KEYS.map((k) => el('li', null, `${UNITS[k].name} (${HEROES[k].role.toLowerCase()}). ${HEROES[k].desc} ${HEROES[k].skills.map((sk) => `${sk.name}, level ${sk.level}: ${sk.desc}`).join(' ')}`))),
+    `Out of a fight for ${HERO_REST} seconds, a hero mends ${Math.round(HERO_MEND * 100)}% of its health a second by itself. When it falls it is gone for ${heroWait(1) / 60} minutes, and ${HERO_WAIT_LEVEL} seconds longer for every level it has; then it is back beside your Great Hall with the level and the experience it had. Whoever felled it gains experience for it. That is a long time without it, so bring your hero where your soldiers are, to your camp and to the beast, and pull it back when it is hurt. A hero of the first level that goes to a camp alone does not come back.`,
+    'Bots have heroes too, of the class of their seat unless the host gives them another. A bot keeps its hero with its soldiers: it comes along to the camp, to the beast and on every attack, and it stays to the end of a fight, so a bot\'s hero can be caught.',
+    'The chip in the top bar shows your hero\'s level and health, or the time until it is back: click it, or press the key left of 1, to select your hero, and once more to look at it. Hold Tab to see everybody\'s heroes: their classes, their levels, and when the fallen ones return.',
   );
   section(
     basics,

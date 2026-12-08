@@ -14,10 +14,10 @@
 //   node scripts/screenshots.cjs      (all scenes)
 //   node scripts/screenshots.cjs battle maps
 //
-// Scenes: battle (hero.jpg, battle.jpg, siege.jpg, town.jpg), maps (map-<type>.jpg),
+// Scenes: battle (banner.jpg, battle.jpg, siege.jpg, town.jpg), maps (map-<type>.jpg),
 //         screens (skirmish.jpg, lobby.jpg; the lobby needs the game server),
 //         keepfall (keepfall.jpg), beast (lair.jpg, beast.jpg, hunt.jpg), camps (camp.jpg, clearing.jpg),
-//         units (units.jpg).
+//         heroes (heroes.jpg, hero-setup.jpg, hero-camp.jpg, hero-battle.jpg), units (units.jpg).
 // Environment: BASE (default http://localhost:5173), OUT (default docs/images),
 //              SCALE (device pixels per CSS pixel, default 1.5: 1920 x 1080 pictures), SEED (default 7).
 //
@@ -41,8 +41,8 @@ const SETTLE = 3000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log(...a);
 
-async function newPage(browser, scale = SCALE) {
-  const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: scale });
+async function newPage(browser, scale = SCALE, height = H) {
+  const ctx = await browser.newContext({ viewport: { width: W, height }, deviceScaleFactor: scale });
   // Pictures are taken at the High quality setting (shadows, ground detail, smoke), without sound.
   await ctx.addInitScript(() => {
     localStorage.setItem('hm.settings', JSON.stringify({ volume: 0, quality: 'high', edgeScroll: false, scrollSpeed: 1 }));
@@ -134,7 +134,7 @@ const selectArmyAt = (page, x, y) => page.evaluate(([x, y]) => {
   return own.length;
 }, [x, y]);
 
-/** hero.jpg, battle.jpg, siege.jpg and town.jpg: one 4v4 on the open map, from the player's own seat. */
+/** banner.jpg, battle.jpg, siege.jpg and town.jpg: one 4v4 on the open map, from the player's own seat. */
 async function sceneBattle(browser) {
   log('battle: a 4v4 on Highgrass Steppe');
   const page = await openGame(browser, `teams=4v4&level=3&seed=${SEED}&map=steppe`);
@@ -166,7 +166,7 @@ async function sceneBattle(browser) {
       log(`  minute ${f.minute.toFixed(1)}: a field battle of ${b.field.friends} against ${b.field.enemies}`);
       await hud(page, false);
       await look(page, b.field.x, b.field.y, 31);
-      await snap(page, 'hero', { x: 0, y: 95, width: W, height: 540 });
+      await snap(page, 'banner', { x: 0, y: 95, width: W, height: 540 });
     }
     if (b.siege && b.siege.size >= top.siege * 1.15) {
       top.siege = b.siege.size;
@@ -420,6 +420,101 @@ async function sceneCamps(browser) {
   await page.context().close();
 }
 
+/**
+ * heroes.jpg, hero-setup.jpg, hero-camp.jpg and hero-battle.jpg: the optional heroes.
+ * The first is the figure lab again: a militiaman, for the size, beside the four heroes. The second is the
+ * skirmish setup with Heroes ticked. The other two are of one 4v4 with heroes, from the player's own seat with
+ * the whole map shown (as the camps' pictures are), and with the hero selected as a click on it or the key left
+ * of 1 would: the bot in the player's seat clearing the camp beside its base with its hero, which is where a
+ * hero earns its first level, and the biggest fight the hero stands in during the first 36 minutes.
+ */
+async function sceneHeroes(browser) {
+  log('heroes: the four classes, the setup screen, and a 4v4 with heroes on Highgrass Steppe');
+  let page = await newPage(browser);
+  await page.goto(`${BASE}/?lab=figures&parade=5&unit=militia,oathblade,bulwark,farshot,wayseer&clip=idle&u=0.15&px=300&yaw=0.5&tilt=0.8`);
+  await page.waitForFunction(() => window.__lab, null, { timeout: 120000 });
+  await sleep(SETTLE);
+  const file = path.join(OUT, 'heroes.jpg');
+  await page.locator('canvas').screenshot({ path: file, type: 'jpeg', quality: 84 });
+  log(`  ${path.relative(process.cwd(), file)}`);
+  await page.context().close();
+
+  // The setup screen is taller with heroes: every seat has a class, and the player's own is described.
+  page = await newPage(browser, SCALE, 840);
+  await page.goto(`${BASE}/`);
+  await page.click('text=Skirmish');
+  await sleep(800);
+  await page.locator('label', { hasText: 'Heroes' }).locator('input[type=checkbox]').first().check();
+  await sleep(800);
+  await snap(page, 'hero-setup');
+  await page.context().close();
+
+  page = await openGame(browser, `teams=4v4&level=3&seed=${SEED}&map=steppe&heroes=1&reveal=1`);
+  // The clearing: on in steps of two seconds until the hero and its party are well into their fight with the guards.
+  let fight = null;
+  for (let i = 0; i < 900 && !fight; i++) {
+    await ff(page, 40);
+    fight = await page.evaluate(() => {
+      const s = window.__hm.session;
+      const st = s.state;
+      if (st.winner !== -1) return { over: true };
+      const c = st.camps.find((c) => c.home === 0);
+      const h = st.players[0].hero;
+      const hero = h && h.id ? st.rt.byId.get(h.id) : null;
+      if (!c || c.hurt === 0 || !hero || hero.dead) return null;
+      const d2 = (e) => (e.x - c.x) * (e.x - c.x) + (e.y - c.y) * (e.y - c.y);
+      const guards = c.ids.filter((id) => id !== 0).map((id) => st.rt.byId.get(id)).filter((g) => g && !g.dead);
+      // (The hero inside the ring with some of its soldiers, a guard well wounded, and at least two guards still up.)
+      const inside = st.ents.filter((e) => !e.dead && e.k === 0 && e.owner === 0 && d2(e) < 36).length;
+      if (d2(hero) > 30 || guards.length < 2 || inside < 3 || !guards.some((g) => g.hp < 70)) return null;
+      s.select([hero]);
+      // The view is on the ground between the den and the hero, so that both are in the picture.
+      return { x: (c.x + hero.x) / 2, y: (c.y + hero.y) / 2, level: h.level };
+    });
+  }
+  if (fight && !fight.over) {
+    log(`  the hero (level ${fight.level}) at its camp at minute ${(await minute(page)).toFixed(1)}`);
+    await hud(page, true);
+    await look(page, fight.x, fight.y + 1.6, 16);
+    await snap(page, 'hero-camp');
+  } else {
+    log('  no picture of the hero at its camp: the bot in the player\'s seat did not go for it with its hero within half an hour.');
+  }
+  // The battle: taken again whenever the hero stands in a clearly bigger fight than any before.
+  let top = 0;
+  for (let i = 0; i < 1200; i++) {
+    await ff(page, 40);
+    const f = await page.evaluate(() => {
+      const st = window.__hm.session.state;
+      if (st.winner !== -1) return { over: true };
+      const h = st.players[0].hero;
+      const hero = h && h.id ? st.rt.byId.get(h.id) : null;
+      if (!hero || hero.dead) return { minute: st.tick / 1200, size: 0 };
+      const myTeam = st.players[0].team;
+      let friends = 0;
+      let enemies = 0;
+      for (const o of st.ents) {
+        if (o.dead || o.k !== 0 || o.owner < 0 || o.type === 'villager') continue;
+        const dx = o.x - hero.x;
+        const dy = o.y - hero.y;
+        if (dx * dx + dy * dy >= 49) continue;
+        if (st.players[o.owner].team === myTeam) friends++; else enemies++;
+      }
+      return { minute: st.tick / 1200, x: hero.x, y: hero.y, id: hero.id, level: h.level, friends, enemies, size: Math.min(friends, enemies) };
+    });
+    if (f.over || f.minute > 36) break;
+    if (f.size < 8 || f.size < top * 1.2) continue;
+    top = f.size;
+    log(`  minute ${f.minute.toFixed(1)}: the hero (level ${f.level}) in a fight of ${f.friends} against ${f.enemies}`);
+    await page.evaluate((id) => { const s = window.__hm.session; const e = s.state.rt.byId.get(id); if (e && !e.dead) s.select([e]); }, f.id);
+    await hud(page, true);
+    await look(page, f.x, f.y + 1.5, 24);
+    await snap(page, 'hero-battle');
+  }
+  if (top === 0) log('  no picture of the hero in a battle: it stood in no fight of eight a side within 36 minutes.');
+  await page.context().close();
+}
+
 /** units.jpg: every unit's figure once, standing ready, as the figure lab draws them. */
 async function sceneUnits(browser) {
   log('units: the line-up of the figure lab');
@@ -434,7 +529,7 @@ async function sceneUnits(browser) {
   await page.context().close();
 }
 
-const SCENES = { battle: sceneBattle, maps: sceneMaps, screens: sceneScreens, keepfall: sceneKeepfall, beast: sceneBeast, camps: sceneCamps, units: sceneUnits };
+const SCENES = { battle: sceneBattle, maps: sceneMaps, screens: sceneScreens, keepfall: sceneKeepfall, beast: sceneBeast, camps: sceneCamps, heroes: sceneHeroes, units: sceneUnits };
 
 (async () => {
   const names = process.argv.slice(2);

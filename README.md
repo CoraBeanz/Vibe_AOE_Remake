@@ -11,7 +11,7 @@ armies with real counters and micro, and 4v4 team games with friends and bots.
 
 [![CI](https://github.com/CoraBeanz/Vibe_AOE_Remake/actions/workflows/ci.yml/badge.svg)](https://github.com/CoraBeanz/Vibe_AOE_Remake/actions/workflows/ci.yml)
 
-<img src="docs/images/hero.jpg" alt="The armies of two teams meet outside a town in a 4v4: archers, spearmen, riders and battering rams" width="100%">
+<img src="docs/images/banner.jpg" alt="The armies of two teams meet outside a town in a 4v4: archers, spearmen, riders and battering rams" width="100%">
 
 <sub>A 4v4, half an hour in. Every picture of a match on this page was taken from a real match played by the game's own bots.</sub>
 
@@ -105,6 +105,36 @@ The guards harm nobody who has not harmed them. They are fought from inside the 
 
 Like the beast, nothing about a camp is hidden or left to chance, and a match can be set up without them. Bots clear the camp beside their own base from Medium up, when the sum says the hoard pays for the fallen: they gather outside the ring, go in together, and go home if their town is attacked.
 
+### Heroes, if you switch them on
+
+<p align="center"><img src="docs/images/heroes.jpg" alt="A militiaman, for the size, and the four heroes in blue: the Oathblade in plate and a plumed helm with a great sword on its shoulder, the Bulwark in a great helm behind a tower shield, the Farshot in a feathered hat with a longbow, and the Wayseer, a bearded mage in a pointed hat with a staff" width="100%"></p>
+
+Tick **Heroes** when you set up a match, and every player leads one hero of a class chosen beside their seat. It is off unless you switch it on: the plain game stays exactly as it is, and Keepfall never has heroes.
+
+| Class | Its part | What it learns at levels 2, 4 and 6 |
+|---|---|---|
+| **Oathblade** | The warrior. Fights at the front. | **Cleave:** every blow also strikes the enemies beside its target. **Warcry:** the soldiers of its team around it hit harder. **Relentless:** it strikes faster. |
+| **Bulwark** | The tank. Very hard to bring down. | **Shield Wall:** the soldiers of its team around it take less from every hit. **Unbowed:** it mends in a fight too. **Bastion:** more armour. |
+| **Farshot** | The archer. Outranges every archer. | **Keen Eye:** more range and sight. **Piercing Shots:** no armour turns its arrows. **Quick Draw:** it shoots faster. |
+| **Wayseer** | The mage. Its bolt bursts among the enemy. | **Mending Light:** the soldiers of its team around it mend when they are out of a fight. **Wide Bolt:** the bolt bursts wider. **Renewal:** Mending Light reaches further and mends more. |
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/hero-camp.jpg" alt="Minute seven of a 4v4 with heroes: the Oathblade of the bot in the player's seat, on its mark in the player's blue and with a 1 at the head of its health bar, fights the three Cairnlings beside their den with three militia. It is selected: its panel says 150 of 180 health, level 1, 0 of 100 experience, and its three skills with the levels they come at. In the top bar the chips of the hero and of the camp are red, because both are in a fight"></td>
+    <td width="50%"><img src="docs/images/hero-battle.jpg" alt="Minute 29 of the same match: the Oathblade, now level 4, stands on its mark before the player's town at the head of the blue army as the soldiers and siege engines of the teal and purple players close in, arrows in the air. It is selected: 225 of 277 health, 636 of 640 experience, Cleave and Warcry lit as learned and Relentless still to come at level 6. The hero's chip in the top bar says Lv 4 in red, and the bar under it says that the enemy team has the great beast's boon"></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>The camp is its first level.</b> A hero learns from what its team kills near it: enemy soldiers, enemy heroes, the guards of a camp, the great beast. No hero clears its camp alone at the start; with a few soldiers it does, and the three guards are worth a level.</td>
+    <td valign="top"><b>Worth a handful of soldiers, and missed when it is gone.</b> Its own blows count for about four soldiers of its age at every one of its eight levels, and its aura for more the larger the army around it. When it falls it is gone for three minutes, and longer the higher its level, before it is back at your Great Hall.</td>
+  </tr>
+</table>
+
+A skill holds all the time from the level it comes at: there is nothing to press and nothing hidden. A hero stands on a mark in its owner's colour with its level at the head of its health bar, and whoever selects it, friend or enemy, reads its level, its experience and its skills. The top bar has a chip for your own, and the key left of 1 selects it. What is left to you is what the genre is loved for: where the hero stands, what it strikes, and when it leaves a fight.
+
+<p align="center"><img src="docs/images/hero-setup.jpg" alt="The skirmish setup with Heroes ticked: every seat has a class beside its faction, Oathblade, Bulwark, Farshot and Wayseer in turn, and a card under the seats describes the player's own hero, the Oathblade, with Cleave at level 2, Warcry at level 4 and Relentless at level 6" width="80%"></p>
+
+Bots lead heroes too, as one more soldier: a bot's hero comes along to the camp, to the great beast and on every attack, and it stays to the end of a fight, so it can be caught. In the first bot matches with heroes, matches were as long as without, camps were cleared two minutes sooner, a hero fell about four times a match, and heroes ended at level seven of eight on average. No match between people has been played with heroes yet, so the classes, the numbers and the skills are a first proposal: [docs/BALANCE.md](docs/BALANCE.md#heroes) has what was measured and what is still open.
+
 ### Keepfall, the battle mode
 
 <p align="center"><img src="docs/images/keepfall.jpg" alt="Keepfall: the player's team storms two enemy keeps with battering rams. The top bar counts keeps, kills, spoils and soldiers, and the command card picks which soldier the keep musters" width="100%"></p>
@@ -121,10 +151,11 @@ For a fight without an economy, choose **Keepfall** under Mode in the skirmish s
 - **Waystones:** standing stones that give gold and vision to whoever holds them.
 - **The great beast:** the Cairnback, asleep in its lair at the middle of the map until minute twelve. The team that slays it is paid in food and gold, and its soldiers mend between battles until the beast is back, tougher and worth more. It is as big as the teams of the match. Its state is on every player's screen, and a match can be set up without it.
 - **Guarded camps:** a den beside every player's base where three Cairnlings guard a hoard of food and gold. Whoever clears it with their soldiers has the hoard, and the guards are back eight minutes later. A match can be set up without them.
+- **Heroes, as a setting:** switched on, every player leads one hero of a class picked before the match (Oathblade, Bulwark, Farshot or Wayseer). It gains up to eight levels from what its team kills near it, learns three skills that hold all the time, and is gone for minutes when it falls. Off unless a match asks for it.
 - **Market and tribute:** sell food, wood and stone for gold or buy them back on one price list the whole match shares and every trade moves; send resources to an ally for a fee.
 - **Ways to win:** conquest, and two endings a match can switch on: Concord (hold most Waystones through a countdown that everyone sees) and a time limit decided on score.
 - **Keepfall:** the battle mode above, a match of keeps and armies with no villagers at all. Bots play it at all four levels, and from Medium up they resign a match that is lost.
-- **Bots** at four levels (Easy, Medium, Hard, Brutal). They act only through the same commands a player has and get no free resources. From Medium up they pick one enemy as a team, come to an ally's aid, trade at the Market and resign a lost game. In a Concord match they march to break an enemy countdown (Easy wakes up in its last two minutes), and from Medium up they guard their own Waystones and claim the ones on their side of the map. From Medium up they also go for the great beast together when their armies are enough, and Hard and Brutal bots march on an enemy team that tries it; and each clears the guarded camp beside its base once the soldiers it has at home are enough.
+- **Bots** at four levels (Easy, Medium, Hard, Brutal). They act only through the same commands a player has and get no free resources. From Medium up they pick one enemy as a team, come to an ally's aid, trade at the Market and resign a lost game. In a Concord match they march to break an enemy countdown (Easy wakes up in its last two minutes), and from Medium up they guard their own Waystones and claim the ones on their side of the map. From Medium up they also go for the great beast together when their armies are enough, and Hard and Brutal bots march on an enemy team that tries it; and each clears the guarded camp beside its base once the soldiers it has at home are enough. In a match with heroes a bot's hero goes with its soldiers.
 - **Multiplayer:** rooms, teams, chat, pause, reconnect, spectators. When a player's connection drops, a bot holds their seat within seconds and hands it back the moment they return, so nobody's team plays a town short. One deterministic simulation runs on every player's machine and on the server, which compares them and repairs a client that drifts.
 
 ## Play it
@@ -141,7 +172,7 @@ npm start
 
 Then open <http://localhost:8787>. **Skirmish** starts a game against bots (the default is a 4v4 with three allied bots). **Multiplayer** opens a room with a five-letter code.
 
-<p align="center"><img src="docs/images/skirmish.jpg" alt="The skirmish setup screen: eight seats with factions and teams, the mode, three maps, starting resources, population cap, the optional endings, and the great beast and the guarded camps ticked" width="80%"></p>
+<p align="center"><img src="docs/images/skirmish.jpg" alt="The skirmish setup screen: eight seats with factions and teams, the mode, three maps, starting resources, population cap, the optional endings, the great beast and the guarded camps ticked, and Heroes left unticked" width="80%"></p>
 
 ### Play with friends
 
@@ -179,7 +210,8 @@ Left click selects, right click gives the order that fits what is under the poin
 | H or Home, Space | Jump to your Great Hall (in Keepfall, your keep) / to the last alert |
 | Click the beast's chip in the top bar | Look at the great beast's lair (right click the beast to attack it, once it is awake) |
 | Click the camp's chip in the top bar | Look at the guarded camp beside your base (right click a guard to attack it) |
-| Tab (hold) | Show the players: teams, colours, factions and ages |
+| ` (the key left of 1), or click the hero's chip in the top bar | In a match with heroes: select your hero; again to look at it |
+| Tab (hold) | Show the players: teams, colours, factions and ages, and in a match with heroes everybody's hero with its level |
 | Arrow keys, screen edges, middle-drag, mouse wheel | Move and zoom the camera |
 | Delete | Destroy the selected unit or building |
 | Esc, F10, P or Pause | Cancel, deselect or menu / menu / pause |
@@ -205,7 +237,8 @@ Handy URLs while developing (on the dev client):
 - `/?quick=1&bots=3&teams=2v2&seed=7` starts a skirmish at once.
 - `/?quick=1&spectate=1&bots=8&reveal=1` watches an all-bot game.
 - `/?quick=1&bots=1&concord=6&limit=30` adds a Concord countdown and a time limit, both in minutes; `&wilds=0` leaves the great beast out and `&camps=0` the guarded camps.
-- `/?lab=figures` opens the figure lab: every unit's figure and animations, without a match.
+- `/?quick=1&teams=2v2&heroes=1&hero=wayseer` starts a skirmish in which every player leads a hero, and yours is a Wayseer.
+- `/?lab=figures` opens the figure lab: every unit's figure and animations, without a match (`&heroes=1` shows the four heroes).
 - `window.__hm` in the browser console holds the running session and driver.
 
 ### Layout
@@ -216,7 +249,7 @@ Handy URLs while developing (on the dev client):
 | `src/client/` | The browser game: the Three.js renderer (behind one interface, so that it can be replaced), the units' figures and animations, HUD, input, minimap, menus, lobby, sound. |
 | `src/net/` | The driver interface, the local (single-player) driver, the network driver and the wire protocol. |
 | `server/` | The game server: static files, rooms, authoritative simulation, WebSocket. |
-| `tests/` | Vitest suites: simulation, regressions, networking, balance, map generation, and one per feature (stances, endings, market, walls, Keepfall, the great beast and the bots that hunt it, the guarded camps and the bots that clear them, the units' figures). |
+| `tests/` | Vitest suites: simulation, regressions, networking, balance, map generation, and one per feature (stances, endings, market, walls, Keepfall, the great beast and the bots that hunt it, the guarded camps and the bots that clear them, the heroes, the units' figures). |
 | `scripts/` | Development tools (`dev.mjs`, `bench.ts`), balance tools, `screenshots.cjs`, which retakes the pictures on this page, and `renderstats.cjs`, which counts what the renderer draws. |
 | `docs/` | Architecture, game design, roadmap, contributing, hosting, balance and design research; `docs/images/` holds the pictures. |
 
@@ -242,4 +275,4 @@ The full set of rules, with reasons, is in [CLAUDE.md](CLAUDE.md#hard-rules) and
 
 ## What is next
 
-Two of three ideas from the people who play it are in: the great beast, and now the guarded camps. Bots go for both, and both have had a first tuning on bot matches, some six hundred and fifty for the beast and a hundred and seventy for the camps; neither has been played between people yet. Next come heroes as an optional setting. The art is kept apart from the rules, so that the units' figures, or the whole renderer, can be swapped; whether model packs join the figures made in code is an open choice. After that, bots that wall their towns and use stances, campaigns and a map set in space, with more from [docs/DESIGN_RESEARCH.md](docs/DESIGN_RESEARCH.md). [docs/ROADMAP.md](docs/ROADMAP.md) has the full list with sizes and the files each item touches.
+All three ideas from the people who play it are in: the great beast, the guarded camps, and now heroes, as a setting that is off unless a match asks for it. Bots go for the beast and their camp and take their hero along, and each of the three has had a first look on bot matches: some six hundred and fifty for the beast, a hundred and seventy for the camps, and a hundred and seventy for heroes, played with them and without. None has been played between people yet, so their names and numbers are first proposals. Next come bots that look after their hero (walk it out of a fight that is lost, keep the mage behind the line, go after an enemy's) and a balance pass on what the matches showed. The art is kept apart from the rules, so that the units' figures, or the whole renderer, can be swapped; whether model packs join the figures made in code is an open choice. After that, bots that wall their towns and use stances, campaigns and a map set in space, with more from [docs/DESIGN_RESEARCH.md](docs/DESIGN_RESEARCH.md). [docs/ROADMAP.md](docs/ROADMAP.md) has the full list with sizes and the files each item touches.

@@ -304,6 +304,11 @@ interface ManKit {
   /** The blow. Its `strike` says when it lands. */
   attack: ClipDef;
   gait?: Gait;
+  /**
+   * What the hands hold comes to lie on the ground as the body falls: called with k rising from 0 to 1.
+   * Default: what the right fist holds turns to lie along the arm.
+   */
+  lay?: (p: Pose, k: number) => void;
   /** More clips (work), or replacements of the standard ones. */
   more?: Record<string, ClipDef>;
 }
@@ -335,10 +340,11 @@ function manClips(man: Man, kit: ManKit): Record<string, ClipDef> {
       loop: false,
       pose: (t, p) => {
         kit.rest(p, 0);
-        // The arms let go of their stance as the body falls, and what the right hand held ends up lying beside it.
+        // The arms let go of their stance as the body falls, and what the hands held ends up lying beside it.
         slacken(p, 1 - ease(0, 0.3, t));
         fallBack(p, t);
-        p.turn('main', HALF * ease(0.3, 0.8, t));
+        if (kit.lay) kit.lay(p, ease(0.3, 0.8, t));
+        else p.turn('main', HALF * ease(0.3, 0.8, t));
       },
     },
     ...(kit.more ?? {}),
@@ -499,6 +505,8 @@ interface Soldier {
   gear: (m: Mesh, man: Man) => void;
   kit: (man: Man) => ManKit;
   height?: number;
+  /** How many times the size of a soldier it is (a hero is a person like any other, only bigger). Default 1. */
+  size?: number;
 }
 
 function soldier(s: Soldier): Figure {
@@ -507,7 +515,22 @@ function soldier(s: Soldier): Figure {
   const m = new Mesh(rig);
   body(m, man, s.look);
   s.gear(m, man);
-  return footFigure(man, rig, m, manClips(man, s.kit(man)), { height: s.height ?? 1.02 });
+  const kit = s.kit(man);
+  const fig = footFigure(man, rig, m, manClips(man, kit), { height: s.height ?? 1.02, stride: 2 * (kit.gait ?? WALK).step });
+  return s.size ? grown(fig, s.size) : fig;
+}
+
+/**
+ * A finished figure made k times the size: its meshes, the pivots of its skeleton, how far its poses carry
+ * things, its height and its stride. (A pose is a turn and a shift for every bone; only the shift has a size.)
+ */
+function grown(fig: Figure, k: number): Figure {
+  fig.geo.scale(k, k, k);
+  if (fig.lite !== fig.geo) fig.lite.scale(k, k, k);
+  for (let i = 0; i < fig.rig.pivot.length; i++) fig.rig.pivot[i] *= k;
+  const d = fig.baked.data;
+  for (let i = 3; i < d.length; i += 4) d[i] *= k;
+  return { ...fig, height: fig.height * k, stride: fig.stride * k };
 }
 
 /** A straight sword in the right fist: the blade runs forward from it, flat side up so that it shows from above. */
@@ -693,64 +716,67 @@ function archer(): Figure {
       m.fine('main').taper(0.03, 0.012, 0.004, 0.004, 0.05, ax, ay, az + 0.37, C.metal, 0, HALF);
       m.fine('main').box(0.03, 0.006, 0.05, ax, ay, az + 0.005, C.cloth);
     },
-    kit: (man) => {
-      // The bow held upright at the left side, leaning forward.
-      const BACK: V3 = [0.45, -0.3, 0.84];
-      const STAVE: V3 = [0.06, 0.88, 0.47];
-      const carry = (p: Pose, swing: number) => {
-        man.handAt(p, 'L', [0.21, 0.35, 0.1 - 0.03 * swing]);
-        aim(p, 'off', turnOf(p, 'chest', BACK), turnOf(p, 'chest', STAVE), 'up');
-      };
-      const rightFree = (p: Pose, swing: number) => {
-        p.size('main', 0);
-        p.turn('armR', -0.5 * swing, 0, -0.08).turn('foreR', -0.3 - 0.2 * Math.max(0, swing));
-      };
-      return {
-        rest: (p, swing) => {
-          carry(p, swing);
-          rightFree(p, swing);
-        },
-        // Side on to the mark: the bow arm goes out, the string hand comes back to the cheek, and the arrow is gone.
-        attack: {
-          secs: 1.0,
-          loop: false,
-          strike: 0.35,
-          pose: (t, p) => {
-            const side = key(t, 0, 0, 0.14, 1, 0.55, 1, 0.9, 0); // turned side on, bow up
-            const draw = key(t, 0, 0, 0.1, 0, 0.33, 1, 0.35, 1); // the string hand on its way back
-            const loosed = t >= 0.35 ? 1 : 0;
-            const turn = -1.05 * side;
-            p.turn('hips', 0, turn * 0.4);
-            man.plant(p, 0.05 * side, 0.004 + 0.008 * side, 0, 0.075);
-            p.turn('chest', -0.05 * side, turn * 0.6);
-            p.turn('head', 0, -turn * 0.92);
-            // The bow arm: from where the bow is carried to straight out at the mark.
-            const sh = man.chest(p, [SX, SHOULDER_Y, 0]);
-            const low = man.chest(p, [0.21, 0.35, 0.1]);
-            const out: V3 = [sh[0] - 0.03, sh[1] - 0.005, sh[2] + 0.265];
-            man.hand(p, 'L', [low[0] + (out[0] - low[0]) * side, low[1] + (out[1] - low[1]) * side, low[2] + (out[2] - low[2]) * side]);
-            const stave = turnOf(p, 'chest', STAVE);
-            const back = turnOf(p, 'chest', BACK);
-            const k = ease(0, 1, side);
-            aim(p, 'off', [back[0] * (1 - k), back[1] * (1 - k) + 0.05 * k, back[2] * (1 - k) + k], [stave[0] * (1 - k) + 0.1 * k, stave[1] * (1 - k) + k, stave[2] * (1 - k)], k > 0.5 ? 'fwd' : 'up');
-            // The string hand: up to the bow, back to the cheek, and a flick away when the arrow goes.
-            if (side < 0.02) {
-              rightFree(p, 0);
-            } else {
-              const nock: V3 = [out[0] - 0.03, out[1] + 0.02, out[2] - 0.13];
-              const cheek: V3 = [out[0] - 0.04, out[1] + 0.045, out[2] - 0.385 - 0.04 * loosed * (1 - ease(0.35, 0.6, t))];
-              const hang = man.chest(p, [-0.2, 0.3, 0.04]);
-              const to: V3 = [nock[0] + (cheek[0] - nock[0]) * draw, nock[1] + (cheek[1] - nock[1]) * draw, nock[2] + (cheek[2] - nock[2]) * draw];
-              const s2 = ease(0, 0.6, side);
-              man.hand(p, 'R', [hang[0] + (to[0] - hang[0]) * s2, hang[1] + (to[1] - hang[1]) * s2, hang[2] + (to[2] - hang[2]) * s2], [-0.5, 0.25, -1]);
-              aim(p, 'main', [0, 0.05, 1], [0, 1, 0]);
-              p.size('main', t > 0.08 && loosed === 0 ? 1 : 0);
-            }
-          },
-        },
-      };
-    },
+    kit: bowman,
   });
+}
+
+/** How someone with a bow in the left fist and an arrow in the right carries it, and how they shoot. */
+function bowman(man: Man): ManKit {
+  // The bow held upright at the left side, leaning forward.
+  const BACK: V3 = [0.45, -0.3, 0.84];
+  const STAVE: V3 = [0.06, 0.88, 0.47];
+  const carry = (p: Pose, swing: number) => {
+    man.handAt(p, 'L', [0.21, 0.35, 0.1 - 0.03 * swing]);
+    aim(p, 'off', turnOf(p, 'chest', BACK), turnOf(p, 'chest', STAVE), 'up');
+  };
+  const rightFree = (p: Pose, swing: number) => {
+    p.size('main', 0);
+    p.turn('armR', -0.5 * swing, 0, -0.08).turn('foreR', -0.3 - 0.2 * Math.max(0, swing));
+  };
+  return {
+    rest: (p, swing) => {
+      carry(p, swing);
+      rightFree(p, swing);
+    },
+    // Side on to the mark: the bow arm goes out, the string hand comes back to the cheek, and the arrow is gone.
+    attack: {
+      secs: 1.0,
+      loop: false,
+      strike: 0.35,
+      pose: (t, p) => {
+        const side = key(t, 0, 0, 0.14, 1, 0.55, 1, 0.9, 0); // turned side on, bow up
+        const draw = key(t, 0, 0, 0.1, 0, 0.33, 1, 0.35, 1); // the string hand on its way back
+        const loosed = t >= 0.35 ? 1 : 0;
+        const turn = -1.05 * side;
+        p.turn('hips', 0, turn * 0.4);
+        man.plant(p, 0.05 * side, 0.004 + 0.008 * side, 0, 0.075);
+        p.turn('chest', -0.05 * side, turn * 0.6);
+        p.turn('head', 0, -turn * 0.92);
+        // The bow arm: from where the bow is carried to straight out at the mark.
+        const sh = man.chest(p, [SX, SHOULDER_Y, 0]);
+        const low = man.chest(p, [0.21, 0.35, 0.1]);
+        const out: V3 = [sh[0] - 0.03, sh[1] - 0.005, sh[2] + 0.265];
+        man.hand(p, 'L', [low[0] + (out[0] - low[0]) * side, low[1] + (out[1] - low[1]) * side, low[2] + (out[2] - low[2]) * side]);
+        const stave = turnOf(p, 'chest', STAVE);
+        const back = turnOf(p, 'chest', BACK);
+        const k = ease(0, 1, side);
+        aim(p, 'off', [back[0] * (1 - k), back[1] * (1 - k) + 0.05 * k, back[2] * (1 - k) + k], [stave[0] * (1 - k) + 0.1 * k, stave[1] * (1 - k) + k, stave[2] * (1 - k)], k > 0.5 ? 'fwd' : 'up');
+        // The string hand: up to the bow, back to the cheek, and a flick away when the arrow goes.
+        if (side < 0.02) {
+          rightFree(p, 0);
+        } else {
+          const nock: V3 = [out[0] - 0.03, out[1] + 0.02, out[2] - 0.13];
+          const cheek: V3 = [out[0] - 0.04, out[1] + 0.045, out[2] - 0.385 - 0.04 * loosed * (1 - ease(0.35, 0.6, t))];
+          const hang = man.chest(p, [-0.2, 0.3, 0.04]);
+          const to: V3 = [nock[0] + (cheek[0] - nock[0]) * draw, nock[1] + (cheek[1] - nock[1]) * draw, nock[2] + (cheek[2] - nock[2]) * draw];
+          const s2 = ease(0, 0.6, side);
+          man.hand(p, 'R', [hang[0] + (to[0] - hang[0]) * s2, hang[1] + (to[1] - hang[1]) * s2, hang[2] + (to[2] - hang[2]) * s2], [-0.5, 0.25, -1]);
+          aim(p, 'main', [0, 0.05, 1], [0, 1, 0]);
+          p.size('main', t > 0.08 && loosed === 0 ? 1 : 0);
+        }
+      },
+    },
+  };
 }
 
 function skirmisher(): Figure {
@@ -804,6 +830,305 @@ function skirmisher(): Figure {
             // In the air from the throw until a new one is in the hand.
             p.size('main', t >= 0.37 && t < 0.8 ? 0 : 1);
             shieldUp(man, p, 0, -0.03 * hit);
+          },
+        },
+      };
+    },
+  });
+}
+
+// ---- Heroes: one for a player in a match with heroes (the simulation's heroes.ts). People on foot like the
+// soldiers, a size bigger, each with a cloak in the owner's colour, a touch of gold and one thing no soldier
+// carries: a great sword, a tower shield, a longbow, a staff.
+
+/** The pale light of a Wayseer's staff, and of the bolt it throws (world.ts draws the bolt in the same colour). */
+export const SEER_LIGHT = 0xfff0b8;
+
+/** A cloak in the owner's colour on the bone `back`, from the shoulders to `low` above the ground, and its clasp. */
+function cloak(m: Mesh, low = 0.15): void {
+  const h = 0.552 - low;
+  m.team('back').taper(0.31, 0.03, 0.25, 0.03, h, 0, low + h / 2, -0.116, shade(TEAM, 0.78));
+  m.fine('chest').box(0.05, 0.034, 0.02, 0, 0.556, 0.093, C.gold);
+}
+
+/** A kit whose wearer has a cloak: it hangs while they stand and streams behind them while they walk. */
+function cloaked(man: Man, kit: ManKit): ManKit {
+  return {
+    ...kit,
+    rest: (p, swing) => {
+      kit.rest(p, swing);
+      p.turn('back', 0.06);
+    },
+    more: {
+      ...(kit.more ?? {}),
+      walk: {
+        secs: 0.52,
+        loop: true,
+        pose: (t, p) => {
+          kit.rest(p, stride(man, p, t, kit.gait));
+          p.turn('back', 0.3 + 0.07 * sin(2 * t * TAU), 0, 0.04 * sin(t * TAU));
+        },
+      },
+    },
+  };
+}
+
+/**
+ * Both hands on something long that rides in the left fist (the bone `off`), which holds its end: the left fist
+ * at `at`, the thing along `dir` with its upper side toward `up` (all three from the chest), the right fist
+ * `apart` further along it.
+ */
+function bothHands(man: Man, p: Pose, at: V3, dir: V3, up: V3, apart: number): void {
+  const g = man.grip('L');
+  man.handAt(p, 'L', at, [0.5, -0.8, -0.1]);
+  aim(p, 'off', turnOf(p, 'chest', dir), turnOf(p, 'chest', up));
+  man.hand(p, 'R', placeOf(p, 'off', [g[0], g[1], g[2] + apart]), turnOf(p, 'chest', [-0.6, -0.75, -0.2]));
+}
+
+/**
+ * Bring what a bone holds to lie along `dir` (model space) with its upper side up: k = 0 leaves it as the pose
+ * so far has it, 1 has it there. For something too long to be left sticking up from a dead hand.
+ */
+function layDown(p: Pose, bone: string, dir: V3, k: number): void {
+  if (k <= 0) return;
+  aim(p, bone, mix3(turnOf(p, bone, [0, 0, 1]), dir, k), mix3(turnOf(p, bone, [0, 1, 0]), [0, 1, 0], k));
+}
+
+/** The warrior: plate, a crested helm, and a great sword held in both hands. */
+function oathblade(): Figure {
+  const STEEL = 0xaab1bc;
+  return soldier({
+    size: 1.2,
+    height: 1.12,
+    look: { hair: null, chest: STEEL, sleeves: 0x9aa1ad, fore: 0x7d8491, legs: 0x5a5650, boots: 0x3a3d45, belt: 0x4a3524 },
+    gear: (m, man) => {
+      // An open helm with cheek guards, a band of gold round the brow and a crest in the owner's colour.
+      m.on('head').box(0.2, 0.16, 0.12, 0, 0.705, -0.036, C.metal);
+      m.on('head').taper(0.2, 0.196, 0.13, 0.126, 0.085, 0, 0.823, 0.002, C.metal);
+      m.fine('head').box(0.206, 0.022, 0.202, 0, 0.782, 0.002, C.gold);
+      for (const s of [-1, 1]) m.fine('head').box(0.03, 0.1, 0.07, s * 0.088, 0.66, 0.05, C.metalDark);
+      m.team('head').taper(0.04, 0.21, 0.04, 0.13, 0.1, 0, 0.912, -0.012, TEAM);
+      // Shoulder plates, and a tabard over the breastplate.
+      for (const side of SIDES) m.on('arm' + side).taper(0.11, 0.12, 0.13, 0.135, 0.07, sign(side) * (SX + 0.012), 0.532, 0, C.metal);
+      m.team('chest').box(0.15, 0.2, 0.196, 0, 0.452, 0, TEAM);
+      cloak(m);
+      // The great sword rides in the left fist, which holds the end of its grip; the right is a hand further up.
+      const [x, y, z] = man.grip('L');
+      m.fine('off').box(0.03, 0.03, 0.24, x, y, z + 0.06, C.leather);
+      m.fine('off').box(0.05, 0.05, 0.04, x, y, z - 0.075, C.gold);
+      m.on('off').box(0.21, 0.034, 0.036, x, y, z + 0.19, C.gold);
+      m.on('off').taper(0.08, 0.022, 0.04, 0.012, 0.56, x, y, z + 0.205 + 0.28, C.metal, 0, HALF);
+    },
+    kit: (man) => {
+      // At the ready: the sword upright before the right shoulder, its flat to the front.
+      const AT: V3 = [-0.05, 0.36, 0.12];
+      const DIR: V3 = [-0.3, 0.92, -0.14];
+      const FLAT: V3 = [0, 0.2, 1];
+      return cloaked(man, {
+        stance: (p) => ready(man, p, -0.26),
+        lay: (p, k) => layDown(p, 'off', [0.55, -0.17, 0.8], k),
+        rest: (p, swing) => bothHands(man, p, [AT[0], AT[1], AT[2] + 0.02 * swing], [DIR[0], DIR[1], DIR[2] + 0.05 * swing], FLAT, 0.11),
+        // Back over the right shoulder, then all the way round at the height of the chest, with a step into it:
+        // a blow for everyone who stands before it.
+        attack: {
+          secs: 0.95,
+          loop: false,
+          strike: 0.4,
+          pose: (t, p) => {
+            const back = key(t, 0, 0, 0.25, 1, 0.4, 0, 1, 0); // wound up
+            const hit = key(t, 0, 0, 0.25, 0, 0.4, 1, 0.58, 1, 1, 0); // through the blow
+            const turn = -0.26 - 0.55 * back + 0.85 * hit;
+            p.turn('hips', 0, turn * 0.45);
+            man.plant(p, 0.055 + 0.06 * hit, 0.014 + 0.035 * hit, 0.05 * hit);
+            p.turn('chest', 0.03 - 0.08 * back + 0.2 * hit, turn * 0.55);
+            p.turn('head', 0, -turn * 0.7);
+            const at = track(t, [[0, AT], [0.25, [-0.13, 0.5, 0.05]], [0.4, [0.03, 0.43, 0.09]], [0.58, [0.09, 0.41, 0.09]], [1, AT]]);
+            const dir = track(t, [[0, DIR], [0.25, [-0.7, 0.4, -0.6]], [0.4, [-0.4, -0.06, 0.9]], [0.58, [0.6, -0.2, 0.75]], [1, DIR]]);
+            const flat = track(t, [[0, FLAT], [0.25, [0, 1, 0.3]], [0.4, [0, 1, 0]], [0.58, [0, 1, 0]], [1, FLAT]]);
+            bothHands(man, p, at, dir, flat, 0.11);
+            p.turn('back', 0.06 + 0.3 * hit);
+          },
+        },
+      });
+    },
+  });
+}
+
+/** The tank: the heaviest plate there is, a great helm, a mace, and a shield as tall as a door. */
+function bulwark(): Figure {
+  const PLATE = 0x8d949f;
+  return soldier({
+    size: 1.27,
+    height: 1.08,
+    look: { hair: null, chest: PLATE, sleeves: PLATE, fore: 0x6f7682, legs: 0x666c76, boots: 0x45484f, belt: 0x4a3524 },
+    gear: (m, man) => {
+      // A breastplate broader than the man inside it, a gorget, and shoulder plates like roof tiles.
+      m.on('chest').taper(0.25, 0.186, 0.35, 0.216, 0.215, 0, 0.4575, 0, 0x9aa1ad);
+      m.on('chest').taper(0.21, 0.18, 0.16, 0.15, 0.04, 0, 0.583, 0, C.metalDark);
+      m.team('chest').box(0.17, 0.2, 0.232, 0, 0.45, 0, TEAM);
+      for (const side of SIDES) m.on('arm' + side).taper(0.135, 0.145, 0.155, 0.16, 0.085, sign(side) * (SX + 0.022), 0.528, 0, C.metal);
+      // A flat-topped great helm: a slit to see through (flat, so that the lighter mesh keeps it), a ridge below
+      // it, gold round the top, and a crest from ear to ear in the owner's colour.
+      m.on('head').box(0.206, 0.2, 0.2, 0, 0.7, 0.004, C.metal);
+      m.on('head').plate(0.15, 0.024, 0, 0.716, 0.11, 0x22252b);
+      m.fine('head').box(0.024, 0.1, 0.014, 0, 0.652, 0.108, C.metalDark);
+      m.fine('head').box(0.212, 0.022, 0.206, 0, 0.794, 0.004, C.gold);
+      m.team('head').taper(0.2, 0.045, 0.13, 0.045, 0.085, 0, 0.847, 0, TEAM);
+      cloak(m);
+      // The tower shield on the left fist: with the arm hanging its face looks to the left.
+      const [x, y, z] = man.grip('L');
+      m.on('off').box(0.03, 0.47, 0.3, x + 0.06, y + 0.055, z, C.metalDark);
+      m.team('off').box(0.034, 0.41, 0.24, x + 0.064, y + 0.055, z, TEAM);
+      for (const dy of [-0.13, 0.13]) m.fine('off').box(0.038, 0.04, 0.25, x + 0.066, y + 0.055 + dy, z, C.gold);
+      m.fine('off').cyl(0.02, 0.06, 0.036, x + 0.092, y + 0.055, z, C.metal, 6, 0, -HALF);
+      // A flanged mace in the right fist.
+      const [mx, my, mz] = man.grip('R');
+      m.on('main').box(0.028, 0.028, 0.34, mx, my, mz + 0.12, C.woodDark);
+      m.on('main').box(0.085, 0.085, 0.1, mx, my, mz + 0.32, C.metalDark);
+      m.fine('main').box(0.125, 0.03, 0.065, mx, my, mz + 0.32, C.metal);
+      m.fine('main').box(0.03, 0.125, 0.065, mx, my, mz + 0.32, C.metal);
+    },
+    kit: (man) => {
+      // The mace by the right hip, its head forward and up.
+      const AT: V3 = [-0.21, 0.36, 0.08];
+      const DIR: V3 = [0.1, 0.55, 0.8];
+      const WIDE = 0.086;
+      return cloaked(man, {
+        gait: { ...WALK, step: 0.24, bob: 0.036, lean: 0.09, sway: 0.1 },
+        stance: (p) => {
+          p.turn('hips', 0, -0.15);
+          man.plant(p, 0.06, 0.02, 0, WIDE);
+          p.turn('chest', 0.04, -0.15);
+          p.turn('head', 0, 0.24);
+        },
+        rest: (p, swing) => {
+          man.handAt(p, 'R', [AT[0], AT[1], AT[2] + 0.04 * swing]);
+          aim(p, 'main', turnOf(p, 'chest', DIR), [0, 1, 0]);
+          shieldUp(man, p, swing, 0.02);
+        },
+        // The mace goes up behind the head and comes down over the top of the shield, which never leaves the front.
+        attack: {
+          secs: 1.0,
+          loop: false,
+          strike: 0.4,
+          pose: (t, p) => {
+            const up = key(t, 0, 0, 0.26, 1, 0.4, 0, 1, 0); // raised
+            const hit = key(t, 0, 0, 0.26, 0, 0.4, 1, 0.56, 1, 1, 0); // through the blow
+            const turn = -0.3 - 0.35 * up + 0.5 * hit;
+            p.turn('hips', 0, turn * 0.45);
+            man.plant(p, 0.06 + 0.05 * hit, 0.02 + 0.035 * hit, 0.05 * hit, WIDE);
+            p.turn('chest', 0.04 - 0.14 * up + 0.28 * hit, turn * 0.55);
+            p.turn('head', 0, -turn * 0.8);
+            const at = track(t, [[0, AT], [0.26, [-0.2, 0.67, -0.03]], [0.4, [-0.11, 0.43, 0.22]], [0.56, [-0.09, 0.35, 0.21]], [1, AT]]);
+            const dir = track(t, [[0, DIR], [0.26, [-0.05, 0.9, -0.45]], [0.4, [0.1, -0.35, 0.93]], [0.56, [0.15, -0.6, 0.75]], [1, DIR]]);
+            man.handAt(p, 'R', at, [-0.9, -0.2, -0.3]);
+            aim(p, 'main', turnOf(p, 'chest', dir), [0, 1, 0]);
+            shieldUp(man, p, 0, 0.02 - 0.03 * hit);
+            p.turn('back', 0.06 + 0.2 * hit);
+          },
+        },
+      });
+    },
+  });
+}
+
+/** The archer: a hunter's hat with a feather, a long cloak, and a bow as tall as the one who draws it. */
+function farshot(): Figure {
+  const FELT = 0x4a3a28;
+  const YEW = 0xc9a66b;
+  return soldier({
+    size: 1.16,
+    height: 1.12,
+    look: { hair: 0x6b4a2a, hat: true, chest: 0x4f5a3a, legs: 0x4a4436, fore: C.leather, boots: 0x33261a },
+    gear: (m, man) => {
+      // A hat with its brim turned down in front, a band of gold, and a long feather in the owner's colour.
+      m.on('head').disc(0.185, 0, 0.792, 0.012, FELT, 8);
+      m.on('head').disc(0.185, 0, 0.779, 0.012, shade(FELT, 0.75), 8, true);
+      m.on('head').taper(0.168, 0.168, 0.085, 0.085, 0.095, 0, 0.84, -0.006, FELT);
+      m.fine('head').box(0.172, 0.022, 0.172, 0, 0.806, -0.006, C.gold);
+      m.team('head').taper(0.034, 0.014, 0.01, 0.006, 0.24, 0.085, 0.9, -0.07, TEAM, 0, -0.75, 0.12);
+      // A mantle over the shoulders and the cloak below it.
+      m.team('chest').taper(0.32, 0.2, 0.2, 0.15, 0.052, 0, 0.562, -0.004, shade(TEAM, 0.9));
+      cloak(m, 0.12);
+      // A quiver across the back, the arrows over the right shoulder.
+      m.on('back').box(0.075, 0.27, 0.065, -0.05, 0.47, -0.162, C.leather, 0, 0, 0.4);
+      m.fine('back').box(0.066, 0.05, 0.05, -0.12, 0.612, -0.162, C.cloth, 0, 0, 0.4);
+      // The longbow in the left fist: with the arm hanging its back looks forward and its limbs run up and down.
+      const [x, y, z] = man.grip('L');
+      m.on('off').box(0.034, 0.14, 0.04, x, y, z + 0.03, C.woodDark);
+      m.on('off').box(0.026, 0.3, 0.03, x, y + 0.205, z + 0.002, YEW, 0, -0.2);
+      m.on('off').box(0.026, 0.3, 0.03, x, y - 0.205, z + 0.002, YEW, 0, 0.2);
+      m.fineTeam('off').box(0.038, 0.03, 0.044, x, y + 0.085, z + 0.026, TEAM);
+      m.fine('off').box(0.008, 0.69, 0.008, x, y, z - 0.03, C.cloth);
+      // An arrow in the right fist, shown only while the bow is drawn.
+      const [ax, ay, az] = man.grip('R');
+      m.on('main').box(0.014, 0.014, 0.4, ax, ay, az + 0.19, C.woodLight);
+      m.fine('main').taper(0.034, 0.014, 0.004, 0.004, 0.06, ax, ay, az + 0.415, C.metal, 0, HALF);
+      m.fineTeam('main').box(0.034, 0.006, 0.06, ax, ay, az + 0.005, TEAM);
+    },
+    kit: (man) => cloaked(man, bowman(man)),
+  });
+}
+
+/** The mage: a robe to the ankles, a hood that rises to a point, a beard, and a staff with a light in its head. */
+function wayseer(): Figure {
+  /** How far behind the fist the foot of the staff is. */
+  const FOOT = 0.3;
+  return soldier({
+    size: 1.16,
+    height: 1.16,
+    look: { hair: null, skirt: false, legs: 0x4a4038, boots: 0x3a2a1c, belt: C.goldDark },
+    gear: (m, man) => {
+      // The robe below the belt, with a pale hem, and sleeves that widen to the wrist.
+      m.team('hips').taper(0.3, 0.25, 0.236, 0.16, 0.25, 0, 0.2, 0, shade(TEAM, 0.8));
+      m.fine('hips').taper(0.308, 0.258, 0.3, 0.25, 0.026, 0, 0.088, 0, C.cloth);
+      for (const side of SIDES) m.team('fore' + side).taper(0.094, 0.098, 0.066, 0.07, 0.105, sign(side) * SX, 0.352, 0, shade(TEAM, 0.86));
+      // A pale mantle over the shoulders.
+      m.on('chest').taper(0.33, 0.21, 0.2, 0.15, 0.055, 0, 0.562, -0.004, C.cloth);
+      m.fine('chest').box(0.05, 0.034, 0.02, 0, 0.556, 0.1, C.gold);
+      // The hood, its point falling back, and a beard.
+      m.team('head').box(0.2, 0.17, 0.11, 0, 0.705, -0.05, TEAM);
+      m.team('head').taper(0.2, 0.196, 0.13, 0.12, 0.07, 0, 0.8, -0.004, TEAM);
+      m.team('head').taper(0.125, 0.115, 0.03, 0.03, 0.17, 0, 0.895, -0.05, shade(TEAM, 0.88), 0, -0.5);
+      m.fine('head').taper(0.05, 0.03, 0.12, 0.05, 0.1, 0, 0.6, 0.088, 0xdcd8cc);
+      // The staff in the right fist: it runs forward from it, and stands upright when it is carried.
+      const [x, y, z] = man.grip('R');
+      const len = 0.9;
+      m.on('main').box(0.028, 0.028, len, x, y, z + len / 2 - FOOT, C.woodDark);
+      for (const s of [-1, 1]) m.fine('main').box(0.018, 0.034, 0.1, x + s * 0.052, y, z + len - FOOT + 0.035, C.goldDark);
+      m.fine('main').box(0.12, 0.034, 0.02, x, y, z + len - FOOT - 0.005, C.goldDark);
+      m.on('main').gem(0.058, x, y, z + len - FOOT + 0.06, SEER_LIGHT, 1);
+    },
+    kit: (man) => {
+      const AT: V3 = [-0.215, 0.4, 0.09];
+      const UP: V3 = [0.02, 1, 0.08];
+      const leftFree = (p: Pose, swing: number) => p.turn('armL', 0.5 * swing, 0, 0.08).turn('foreL', -0.25 - 0.2 * Math.max(0, -swing));
+      return {
+        gait: { ...WALK, step: 0.22, lift: 0.05, bob: 0.02, lean: 0.05, sway: 0.08 },
+        lay: (p, k) => layDown(p, 'main', [-0.5, -0.12, 0.85], k),
+        // The staff is a walking staff until it is needed.
+        rest: (p, swing) => {
+          man.handAt(p, 'R', [AT[0], AT[1], AT[2] + 0.04 * swing]);
+          aim(p, 'main', [UP[0], UP[1], UP[2] + 0.06 * swing], [0, 0, -1]);
+          leftFree(p, swing);
+        },
+        // The staff is lifted and tipped back, then thrown forward to point at the mark, the free hand with it.
+        attack: {
+          secs: 1.1,
+          loop: false,
+          strike: 0.45,
+          pose: (t, p) => {
+            const lift = key(t, 0, 0, 0.27, 1, 0.45, 0.5, 0.64, 0.4, 1, 0); // the staff off the ground
+            const tip = key(t, 0, 0, 0.27, -0.3, 0.45, 1, 0.64, 1, 1, 0); // from upright to level (below 0: tipped back)
+            const cast = Math.max(0, tip);
+            p.turn('hips', 0, -0.18 * lift + 0.3 * cast);
+            man.plant(p, 0.03 + 0.05 * cast, 0.006 + 0.02 * cast, 0.03 * cast);
+            p.turn('chest', -0.1 * lift * (1 - cast) + 0.18 * cast, -0.2 * lift + 0.3 * cast);
+            p.turn('head', -0.08 * cast, 0.15 * lift - 0.2 * cast);
+            man.handAt(p, 'R', track(t, [[0, AT], [0.27, [-0.22, 0.6, 0.02]], [0.45, [-0.15, 0.52, 0.2]], [0.64, [-0.14, 0.5, 0.2]], [1, AT]]), [-0.9, -0.3, -0.3]);
+            const fwd = turnOf(p, 'chest', [0.12, 0.22, 0.97]);
+            aim(p, 'main', [UP[0] + (fwd[0] - UP[0]) * tip, UP[1] + (fwd[1] - UP[1]) * tip, UP[2] + (fwd[2] - UP[2]) * tip], [0, 0.3, -1]);
+            man.handAt(p, 'L', mix3([0.19, 0.275, 0.03], [0.13, 0.5, 0.24], cast));
           },
         },
       };
@@ -1660,5 +1985,9 @@ export function makeFigures(): Record<string, Figure> {
     catapult: catapult(),
     cairnback: cairnback(),
     cairnling: cairnling(),
+    oathblade: oathblade(),
+    bulwark: bulwark(),
+    farshot: farshot(),
+    wayseer: wayseer(),
   };
 }

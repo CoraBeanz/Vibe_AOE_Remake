@@ -611,6 +611,8 @@ export function applyCommand(state: GameState, pid: number, c: Command): void {
       for (const id of cleanIds(c.ids)) {
         const e = rt.byId.get(id);
         if (!e || e.dead || e.owner !== pid || e.type === 'waystone') continue;
+        // (A hero cannot be done away with: whoever has it at their mercy is owed the experience.)
+        if (e.k === K_UNIT && UNITS[e.type].hero) continue;
         if (e.k === K_BUILDING) {
           if (!e.built) {
             // An untouched foundation is refunded in full; once work has gone

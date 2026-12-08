@@ -1,12 +1,13 @@
 // The figure lab: a page for looking at the units' figures and their clips
 // without starting a match. Open /?lab=figures on the dev server.
 //
-//   unit=militia        one unit (default: all of them, one row each)
+//   unit=militia        one unit, or several with commas between them (default: all of them, one row each)
 //   clip=attack,die     some clips (default: every clip the figure has, one column each)
 //   sheet=8             a contact sheet: every clip a row of that many moments, frozen
 //   parade=5            a line-up: every unit a player trains once, that many to a row, each with the room its
 //                       kind needs, in the first clip of `clip` that it has (default: idle)
 //   wild=1              the creatures of the wilds join the line-up (the great beast)
+//   heroes=1            the line-up is the four heroes, who stand in no other
 //   u=0.4               freeze every clip at this moment (0 to 1) instead of playing it
 //   yaw=0.6             turn the figures (radians; 0 faces the camera)
 //   tilt=0.9            camera angle above the ground (radians; the game looks down at about 0.95)
@@ -39,7 +40,8 @@ interface Cell {
 export function figureLab(root: HTMLElement, q: URLSearchParams): void {
   const figures = getModels().units;
   const num = (k: string, d: number) => (q.has(k) && q.get(k) !== '' && Number.isFinite(Number(q.get(k))) ? Number(q.get(k)) : d);
-  const units = q.get('unit') && figures[q.get('unit')!] ? [q.get('unit')!] : Object.keys(figures);
+  const named = (q.get('unit') ?? '').split(',').filter((u) => figures[u]);
+  const units = named.length > 0 ? named : Object.keys(figures);
   const yaw = num('yaw', 0.55);
   const tilt = num('tilt', 0.8);
   const frozen = num('u', -1);
@@ -63,8 +65,11 @@ export function figureLab(root: HTMLElement, q: URLSearchParams): void {
   let left = -SPACING_X / 2;
   const wanted = (q.get('clip') ?? '').split(',').filter((c) => c !== '');
   if (perRow > 0) {
-    // A line-up: every unit once, each row centred. The creatures of the wilds stand in it only when asked for.
-    const line = q.get('wild') === '1' || units.length === 1 ? units : units.filter((u) => !UNITS[u]?.wild);
+    // A line-up: every unit once, each row centred. The creatures of the wilds stand in it only when asked for,
+    // and the heroes have a line-up of their own.
+    const line = named.length > 0 ? units
+      : q.get('heroes') === '1' ? units.filter((u) => UNITS[u]?.hero)
+      : units.filter((u) => !UNITS[u]?.hero && (q.get('wild') === '1' || !UNITS[u]?.wild));
     for (let i = 0; i < line.length; i += perRow) {
       const row = line.slice(i, i + perRow);
       const room = row.map((unit) => ROOM[figures[unit].kind] * gap);

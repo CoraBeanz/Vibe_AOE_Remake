@@ -52,7 +52,8 @@ function renderModels(colorSlot: number, out: Map<string, string>): void {
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
   const group = new THREE.Group();
   scene.add(group);
-  const shoot = (key: string, geos: { geo: THREE.BufferGeometry; tint: boolean }[], yaw: number) => {
+  // `bust` is the height of a figure whose icon is its head and shoulders, not the whole of it (0 for the rest).
+  const shoot = (key: string, geos: { geo: THREE.BufferGeometry; tint: boolean }[], yaw: number, bust = 0) => {
     group.clear();
     const box = new THREE.Box3();
     for (const g of geos) {
@@ -64,7 +65,11 @@ function renderModels(colorSlot: number, out: Map<string, string>): void {
     group.rotation.y = yaw;
     const c = box.getCenter(new THREE.Vector3());
     const s = box.getSize(new THREE.Vector3());
-    const r = Math.max(s.x, s.y, s.z) * 0.62;
+    let r = Math.max(s.x, s.y, s.z) * 0.62;
+    if (bust > 0) {
+      c.set(0, bust * 0.64, 0);
+      r = bust * 0.29;
+    }
     cam.left = -r;
     cam.right = r;
     cam.top = r;
@@ -80,7 +85,9 @@ function renderModels(colorSlot: number, out: Map<string, string>): void {
     // A unit's portrait is its figure standing ready: the first moment of its idle clip.
     const fig = models.units[key];
     const parts = posedParts(fig, frameOf(clipOf(fig, 'idle'), 0));
-    shoot(key, parts, -0.7);
+    // A hero's icon is its head and shoulders: with its long sword or staff its whole figure is a thin stroke
+    // at this size, and the four classes are told apart by their heads.
+    shoot(key, parts, -0.7, UNITS[key]?.hero ? fig.height : 0);
     for (const p of parts) p.geo.dispose();
   }
   for (const key in models.buildings) {

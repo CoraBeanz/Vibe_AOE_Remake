@@ -63,6 +63,17 @@ const VOICES: Record<string, Voice> = {
     tone(c, o, t + 0.36, 131, 0.75, 'triangle', 0.24);
     return 1.15;
   },
+  // A hero's bolt of light: a shimmer that rises as it leaves the staff, and a soft burst where it lands.
+  bolt: (c, o, t) => { tone(c, o, t, 520, 0.22, 'sine', 0.16, 420); tone(c, o, t + 0.02, 780, 0.18, 'triangle', 0.06, 520); return 0.24; },
+  burst: (c, o, t) => { noise(c, o, t, 0.2, 0.28, 'bandpass', 1500); tone(c, o, t, 660, 0.26, 'sine', 0.2, -380); return 0.26; },
+  // A hero gains a level: three notes upward. A hero falls: two long notes downward.
+  level: (c, o, t) => { [659, 880, 1319].forEach((f, i) => tone(c, o, t + i * 0.09, f, 0.34, 'sine', 0.18)); return 0.55; },
+  fallen: (c, o, t) => {
+    tone(c, o, t, 196, 0.55, 'triangle', 0.26, -50);
+    tone(c, o, t + 0.34, 147, 0.9, 'triangle', 0.26, -36);
+    tone(c, o, t + 0.34, 73, 0.9, 'sine', 0.2);
+    return 1.25;
+  },
   // The great beast: a growl that drops, over a rumble.
   roar: (c, o, t) => {
     tone(c, o, t, 92, 1.1, 'sawtooth', 0.2, -42);

@@ -126,8 +126,12 @@ const worthOf = (state: GameState, u: Entity): number => {
   return c[FOOD] + c[WOOD] + c[GOLD];
 };
 
-/** Soldiers that go for a camp: no rams (they cannot fight a guard), and no engines that throw stones into a press. */
-const usable = (def: UnitDef): boolean => !def.onlyBuildings && !(def.splash > 0) && def.atk > 0 && !def.canGather;
+/**
+ * Soldiers that go for a camp: no rams (they cannot fight a guard), and no engines that throw stones into a
+ * press. A bot's hero goes whatever it fights with: its bolts burst, but it is no engine, and the guards are
+ * where it earns its first levels.
+ */
+const usable = (def: UnitDef): boolean => !def.onlyBuildings && (def.hero === true || !(def.splash > 0)) && def.atk > 0 && !def.canGather;
 
 /** The guards a camp has left, as entities, by post. */
 function guardsOf(state: GameState, camp: Camp): Entity[] {

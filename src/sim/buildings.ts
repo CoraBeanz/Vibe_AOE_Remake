@@ -50,11 +50,15 @@ function updateProduction(state: GameState, b: Entity): void {
   }
 }
 
-/** Spawn a trained unit next to its building and send it to the rally point. */
-export function spawnAtBuilding(state: GameState, b: Entity, type: string): Entity {
+/**
+ * Spawn a trained unit next to its building and send it to the rally point. With `rally` false the
+ * building's rally point is left out of it: the unit appears in front of the building and stays there (a
+ * hero that comes back).
+ */
+export function spawnAtBuilding(state: GameState, b: Entity, type: string, rally = true): Entity {
   const { w, h } = state.map;
   const block = state.rt.block;
-  const hasRally = b.rx >= 0;
+  const hasRally = rally && b.rx >= 0;
   const aimX = hasRally ? b.rx : b.x;
   const aimY = hasRally ? b.ry : b.y + b.size;
   let best = -1;

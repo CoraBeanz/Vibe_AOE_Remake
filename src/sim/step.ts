@@ -7,6 +7,7 @@ import { updateBuilding } from './buildings';
 import { decideWinner, updateProjectiles } from './combat';
 import { applyCommand, Command } from './commands';
 import { UNITS } from './defs';
+import { updateHeroes } from './heroes';
 import { updateKeepfall } from './keepfall';
 import { updateMarket } from './market';
 import { PATH_BUDGET } from './move';
@@ -36,6 +37,8 @@ export function step(state: GameState, commands: PlayerCommand[]): void {
   updateKeepfall(state);
   // Matches with wilds only: the great beast's clock, its mending, the boon of the team that slew it.
   updateWilds(state);
+  // Matches with heroes only: the return of the fallen, their mending, and this tick's auras.
+  updateHeroes(state);
 
   // A command can come from a hostile client: whatever it contains, it must
   // never stop the tick. applyCommand validates; the try/catch is the backstop.

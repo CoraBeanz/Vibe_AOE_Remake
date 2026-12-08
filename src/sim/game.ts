@@ -1,7 +1,8 @@
 // Game creation: turns a GameConfig into the initial GameState.
 
 import { MAX_PLAYERS } from './constants';
-import { FACTION_KEYS } from './defs';
+import { FACTION_KEYS, HEROES } from './defs';
+import { heroForSeat, placeHeroes } from './heroes';
 import { isKeepfall, keepfallStart, MODES } from './keepfall';
 import { autoMapSize, generateMap, MAP_TYPES } from './mapgen';
 import { marketStart } from './market';
@@ -34,6 +35,7 @@ export function defaultConfig(): GameConfig {
     mode: 'standard',
     wilds: false,
     camps: false,
+    heroes: false,
   };
 }
 
@@ -63,11 +65,13 @@ function minutesIn(v: unknown, lo: number, hi: number): number {
 export function normalizeConfig(c: GameConfig): GameConfig {
   const src: any = c !== null && typeof c === 'object' ? c : {};
   const list: unknown[] = Array.isArray(src.players) ? src.players.slice(0, MAX_PLAYERS) : [];
+  // (Only `true` switches heroes on, like the wilds and the camps below.)
+  const heroes = src.heroes === true;
   const players: PlayerSetup[] = [];
   for (let i = 0; i < list.length; i++) {
     const raw: any = list[i];
     if (raw === null || typeof raw !== 'object') continue; // not a player at all: drop the seat
-    players.push({
+    const setup: PlayerSetup = {
       name: (typeof raw.name === 'string' && raw.name.length > 0 ? raw.name : `Player ${i + 1}`).slice(0, 24),
       team: intIn(raw.team, 0, MAX_PLAYERS - 1, 0),
       color: intIn(raw.color, 0, MAX_PLAYERS - 1, 0),
@@ -75,7 +79,10 @@ export function normalizeConfig(c: GameConfig): GameConfig {
         ? raw.faction
         : FACTION_KEYS[i % FACTION_KEYS.length],
       ai: intIn(raw.ai, 0, 4, 0),
-    });
+    };
+    // A class for everybody in a match with heroes: the one asked for, or one by seat. No word of it otherwise.
+    if (heroes) setup.hero = typeof raw.hero === 'string' && Object.hasOwn(HEROES, raw.hero) ? raw.hero : heroForSeat(players.length);
+    players.push(setup);
   }
   // A game needs somebody in it.
   if (players.length === 0) for (const p of defaultConfig().players) players.push(p);
@@ -96,6 +103,7 @@ export function normalizeConfig(c: GameConfig): GameConfig {
     wilds: src.wilds === true,
     // (The same goes for the guarded camps.)
     camps: src.camps === true,
+    heroes,
   };
 }
 
@@ -129,6 +137,7 @@ export function createGame(cfg: GameConfig): GameState {
     defeated: false,
     aiState: null,
     score: { kills: 0, lost: 0, razed: 0, built: 0, trained: 0, gathered: [0, 0, 0, 0] },
+    hero: null,
   }));
   const state: GameState = {
     tick: 0,
@@ -173,5 +182,8 @@ export function createGame(cfg: GameConfig): GameState {
   // the beast first, then the camps, so that the beast too is the same with camps and without.
   if (lair) placeBeast(state, lair);
   if (camps.length > 0) placeCamps(state, camps);
+  // And the heroes after the wilds, for the same reason: a match with them has the same map, the same beast
+  // and the same camps as the match without.
+  if (config.heroes) placeHeroes(state, (tx, ty) => freeTileNear(state, tx, ty));
   return state;
 }

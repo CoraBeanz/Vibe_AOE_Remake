@@ -4,14 +4,15 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# The guarded camps, first round (docs/BALANCE.md, "The guarded camps"). What do the camps do to a match
-# between bots? The same games three ways: with the camps as the menus have them, with camps that pay nothing
-# (camppay=0: the bots go for them as before, so the two play the same game up to the first clearing), and
-# without camps at all. Read from them: how many camps are cleared and when, what a clearing costs, whether
-# matches get longer or shorter, and how often the side that clears first wins with and without the hoard.
+# Heroes, first round (docs/BALANCE.md, "Heroes"). What does a hero for every player do to a match between
+# bots? The same games three ways: with heroes, with heroes that learn nothing (heroxp=0: every hero stays
+# at its first level, and the bots lead them as before), and without heroes, which is the plain game and
+# the first line of the camps' round played again. Read from them: where the heroes get to and how often
+# they fall, whether matches get longer or shorter, and whether the side that is ahead with its heroes at
+# minute 15 goes on to win more often than it does when the levels count for nothing.
+teams=4v4 a=3 b=3 games=24 seed=2100 fa=cycle fb=cycle heroes=1
+teams=4v4 a=3 b=3 games=24 seed=2100 fa=cycle fb=cycle heroes=1 heroxp=0
 teams=4v4 a=3 b=3 games=24 seed=2100 fa=cycle fb=cycle
-teams=4v4 a=3 b=3 games=24 seed=2100 fa=cycle fb=cycle camppay=0
-teams=4v4 a=3 b=3 games=24 seed=2100 fa=cycle fb=cycle camps=0
+teams=2v2 a=3 b=3 games=32 seed=2200 fa=cycle fb=cycle heroes=1
+teams=2v2 a=3 b=3 games=32 seed=2200 fa=cycle fb=cycle heroes=1 heroxp=0
 teams=2v2 a=3 b=3 games=32 seed=2200 fa=cycle fb=cycle
-teams=2v2 a=3 b=3 games=32 seed=2200 fa=cycle fb=cycle camppay=0
-teams=2v2 a=3 b=3 games=32 seed=2200 fa=cycle fb=cycle camps=0

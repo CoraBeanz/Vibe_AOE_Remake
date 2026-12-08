@@ -10,7 +10,7 @@ import {
   B_BUILDING, B_RES, B_TERRAIN, BEAST_GROWTH, BEAST_SEAT, BEAST_TEAM, CAMP_R, K_BUILDING, K_UNIT, LAIR_R, NEUTRAL, RT_NONE, T_ROCK, T_VOID,
   T_WATER,
 } from './constants';
-import { BUILDINGS, computePlayerStats, PlayerStats, Stats, UNITS, VET_KILLS } from './defs';
+import { BUILDINGS, computePlayerStats, heroFold, PlayerStats, Stats, UNITS, VET_KILLS } from './defs';
 import { Pathfinder } from './path';
 
 export interface PlayerSetup {
@@ -20,6 +20,11 @@ export interface PlayerSetup {
   faction: string;
   /** 0 = human, 1 = easy bot, 2 = medium bot, 3 = hard bot, 4 = brutal bot. */
   ai: number;
+  /**
+   * In a match with heroes: the class of this player's hero, a key of HEROES in defs.ts. Left out (or not a
+   * class), the player is given one by seat. It means nothing in a match without heroes.
+   */
+  hero?: string;
 }
 
 export interface GameConfig {
@@ -52,6 +57,12 @@ export interface GameConfig {
    * them. Keepfall has none whatever this says.
    */
   camps: boolean;
+  /**
+   * Heroes: every player has one hero, of the class in their PlayerSetup (heroes.ts). Off unless asked for,
+   * and unlike the wilds and the camps the menus and the lobby do not ask for it by themselves: the default
+   * match has no heroes. Keepfall has none whatever this says.
+   */
+  heroes: boolean;
 }
 
 export interface GameMap {
@@ -102,6 +113,27 @@ export interface Player {
   /** Bot memory (plain data), see ai.ts. */
   aiState: any;
   score: PlayerScore;
+  /** The player's hero, in a match with heroes (heroes.ts); null in every other match. */
+  hero: HeroState | null;
+}
+
+/**
+ * A player's hero: plain data, hashed and saved with the rest. The hero itself is a unit like any other
+ * while it lives (`id`); this is what outlasts its falls.
+ */
+export interface HeroState {
+  /** Its class: a key of HEROES in defs.ts, which is also the type of its unit. */
+  cls: string;
+  /** The entity id of the hero while it lives; 0 while it has fallen and is not back yet. */
+  id: number;
+  /** 1 to HERO_MAX_LEVEL. */
+  level: number;
+  /** Experience gained so far (HERO_XP has the levels). */
+  xp: number;
+  /** While it is fallen: the tick from which it comes back at its player's Great Hall. Else 0. */
+  due: number;
+  /** How often it has fallen. */
+  falls: number;
 }
 
 export type Order =
@@ -274,7 +306,7 @@ export type SimEvent =
   | { t: 'attacked'; id: number; owner: number; x: number; y: number; k: number }
   | { t: 'res'; tile: number }
   | { t: 'fire'; x: number; y: number; type: string }
-  | { t: 'impact'; x: number; y: number; splash: number }
+  | { t: 'impact'; x: number; y: number; splash: number; type: string }
   | { t: 'strike'; x: number; y: number; type: string }
   | { t: 'defeat'; player: number }
   | { t: 'win'; team: number }
@@ -303,6 +335,11 @@ export type SimEvent =
    * nobody has); or its guards are back and it can be cleared again.
    */
   | { t: 'camp'; what: 'cleared' | 'back'; camp: number; player: number }
+  /**
+   * The hero of `player`: it reached `level`; it fell (to a unit or building of player `by`, -1 for anything
+   * else) and is gone for a while; or it is back at its player's Great Hall. `level` is its level then.
+   */
+  | { t: 'hero'; what: 'level' | 'fell' | 'back'; player: number; level: number; by: number }
   | { t: 'note'; player: number; msg: string };
 
 export interface Runtime {
@@ -348,6 +385,13 @@ export interface Runtime {
   defeats: number;
   /** Searches made this tick that other units heading the same way may reuse (see move.ts). */
   shared: SharedPath[];
+  /** This match has heroes: some player has one. While it is false nothing of heroes.ts runs. */
+  heroic: boolean;
+  /**
+   * The auras of the heroes that are alive, as they stand this tick: made afresh at the start of every tick
+   * (updateHeroes() in heroes.ts) before anything reads them, so they depend on nothing but the plain state.
+   */
+  auras: Aura[];
   /**
    * Diagnostics only (never read by game logic): exceptions swallowed while
    * applying a command or running a bot, and the last one's message.
@@ -355,6 +399,24 @@ export interface Runtime {
   errors: number;
   lastError: string;
 }
+
+/** One hero's aura this tick: what the units of `team` within the circle get (HeroAura in defs.ts has the kinds). */
+export interface Aura {
+  /** AURA_MIGHT, AURA_WARD or AURA_MEND. */
+  kind: number;
+  team: number;
+  x: number;
+  y: number;
+  /** The square of its reach. */
+  r2: number;
+  n: number;
+}
+/** An aura that adds damage to every hit of the units in it ... */
+export const AURA_MIGHT = 0;
+/** ... one that takes damage off every hit on them ... */
+export const AURA_WARD = 1;
+/** ... and one that mends them while they are out of a fight. */
+export const AURA_MEND = 2;
 
 /** A path found this tick, kept so nearby units with the same destination can follow it. */
 export interface SharedPath {
@@ -498,18 +560,29 @@ export function initRuntime(state: GameState): void {
     sepY: new Float64Array(0),
     defeats: 0,
     shared: [],
+    heroic: false,
+    auras: [],
     errors: 0,
     lastError: '',
   };
   state.rt = rt;
-  for (const p of state.players) rt.stats[p.id] = computePlayerStats(p.faction, p.age, p.techs);
+  for (const p of state.players) {
+    rt.stats[p.id] = playerStats(p);
+    if (p.hero) rt.heroic = true;
+  }
   for (const e of state.ents) rt.byId.set(e.id, e);
   rebuildBlock(state);
 }
 
+/** A player's stats: faction, age and technologies, and in a match with heroes the level of their hero. */
+function playerStats(p: Player): PlayerStats {
+  const ps = computePlayerStats(p.faction, p.age, p.techs);
+  if (p.hero) heroFold(ps, p.hero.cls, p.hero.level);
+  return ps;
+}
+
 export function refreshStats(state: GameState, pid: number): void {
-  const p = state.players[pid];
-  state.rt.stats[pid] = computePlayerStats(p.faction, p.age, p.techs);
+  state.rt.stats[pid] = playerStats(state.players[pid]);
 }
 
 export function terrainBlocks(t: number): boolean {
@@ -865,8 +938,9 @@ export function refund(p: Player, cost: number[]): void {
 /** Veterancy: promote a unit when its kill count crosses a threshold. */
 export function creditKill(state: GameState, killer: Entity): void {
   killer.kills++;
-  // (A creature of the wilds does not grow with its kills: what it is stays what its panel says.)
-  if (killer.k !== K_UNIT || killer.owner < 0) return;
+  // (A creature of the wilds does not grow with its kills: what it is stays what its panel says. Neither
+  // does a hero: it has its levels.)
+  if (killer.k !== K_UNIT || killer.owner < 0 || UNITS[killer.type].hero) return;
   if (killer.rank < VET_KILLS.length && killer.kills >= VET_KILLS[killer.rank]) {
     const before = maxHpOf(state, killer);
     killer.rank++;
