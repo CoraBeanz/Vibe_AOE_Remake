@@ -32,6 +32,7 @@
 
 import { BEAST_TEAM, CAMP_R, FOOD, GOLD, K_UNIT, LAIR_R, MAX_PLAYERS, NEUTRAL, TICK_RATE, WILD } from './constants';
 import { UNITS } from './defs';
+import { heroBeast } from './heroes';
 import { Beast, blockedAt, Camp, CELL, Entity, GameConfig, GameState, maxHpOf, spawnBuilding, spawnUnit } from './state';
 
 /** The beast's key in UNITS. */
@@ -358,6 +359,8 @@ export function beastSlain(state: GameState, t: Entity, byOwner: number): void {
       p.score.gathered[FOOD] += pay;
       p.score.gathered[GOLD] += pay;
     }
+    // In a match with heroes, the heroes of that team that are at the lair learn from it too.
+    if (state.rt.heroic) heroBeast(state, t, team, b.slain);
   }
   b.id = 0;
   b.due = state.tick + BEAST_RETURN * TICK_RATE;

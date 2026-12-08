@@ -568,8 +568,8 @@ describe("the arithmetic of a hunt (huntOdds) against real fights", () => {
   // The bots decide on this estimate, so it has to be near the truth: every army below is sent at the beast in
   // the arena, and the estimate made just before the order must call the outcome and come close on the price.
   // [the army, its units, its age, its upgrades, the largest team of the beast's match (4 unless given), the
-  // times the beast has fallen before (0 unless given)]
-  const ARMIES: [string, Record<string, number>, number, 'none' | 'all', number?, number?][] = [
+  // times the beast has fallen before (0 unless given), the level of the army's hero if it has one]
+  const ARMIES: [string, Record<string, number>, number, 'none' | 'all', number?, number?, number?][] = [
     ['20 militia, Banner Age', { militia: 20 }, 1, 'none'],
     ['40 militia, Banner Age', { militia: 40 }, 1, 'none'],
     ['30 archers, Banner Age', { archer: 30 }, 1, 'none'],
@@ -592,11 +592,21 @@ describe("the arithmetic of a hunt (huntOdds) against real fights", () => {
     ['the second beast of a 4v4: 20 lancers, Crown Age, upgraded', { knight: 20 }, 3, 'all', 4, 1],
     ['the second beast of a 4v4: 50 militia and 50 archers, Crown Age, upgraded', { militia: 50, archer: 50 }, 3, 'all', 4, 1],
     ['the third beast of a 4v4: 100 militia and 100 archers, Crown Age, upgraded', { militia: 100, archer: 100 }, 3, 'all', 4, 2],
+    // In a match with heroes a bot's hero is one of the party, at the numbers its level gives it. (What its
+    // aura does for the others is not in the estimate: that errs on the side of staying at home.)
+    ['30 militia with an Oathblade of level 4, Citadel Age, upgraded', { militia: 30, oathblade: 1 }, 2, 'all', 4, 0, 4],
+    ['30 militia with a Bulwark of level 4, Citadel Age, upgraded', { militia: 30, bulwark: 1 }, 2, 'all', 4, 0, 4],
+    ['15 militia and 25 archers with a Farshot of level 6, Crown Age, upgraded', { militia: 15, archer: 25, farshot: 1 }, 3, 'all', 4, 0, 6],
+    ["a duel's beast: 12 militia with a Wayseer of level 2, Banner Age", { militia: 12, wayseer: 1 }, 1, 'none', 1, 0, 2],
+    ["a 2v2's beast: 20 militia with a Wayseer of level 4, Citadel Age, upgraded", { militia: 20, wayseer: 1 }, 2, 'all', 2, 0, 4],
+    // No hero brings the beast down alone, not even the smallest beast and the toughest hero at its last level.
+    ["a duel's beast: a Bulwark of level 8 alone", { bulwark: 1 }, 3, 'all', 1, 0, 8],
+    ["a duel's beast: an Oathblade of level 8 alone", { oathblade: 1 }, 3, 'all', 1, 0, 8],
   ];
-  for (const [name, units, age, techs, size, falls] of ARMIES) {
+  for (const [name, units, age, techs, size, falls, level] of ARMIES) {
     it(name, () => {
       let odds: Odds | null = null;
-      const real = beastFight({ units, age, techs }, { size, falls, onStart: (s, army, beast) => { odds = huntOdds(s, army, beast); } });
+      const real = beastFight({ units, age, techs, level }, { size, falls, maxSeconds: level && Object.keys(units).length === 1 ? 600 : undefined, onStart: (s, army, beast) => { odds = huntOdds(s, army, beast); } });
       const est = odds as unknown as Odds;
       expect(est.falls).toBe(real.slain);
       expect(est.worth).toBe(real.value);

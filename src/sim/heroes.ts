@@ -9,10 +9,15 @@
 //
 //   - A hero is a unit like any other: it takes the orders every soldier takes, it has a stance, it counts
 //     for nothing in the population, and anybody can see it and fight it.
-//   - It gains experience when a unit or building of its team kills an enemy unit, or a creature of the
-//     wilds, within HERO_XP_RANGE tiles of it: a share of what that unit costs (HERO_XP_PER), fixed amounts
-//     for a guard of a camp, for the great beast and for an enemy hero (heroXp()). Heroes of one team that
-//     are in range share it equally. Buildings give none.
+//   - It gains experience when a unit or building of its team kills an enemy unit, or a guard of a camp,
+//     within HERO_XP_RANGE tiles of it: a share of what that unit costs (HERO_XP_PER), fixed amounts for a
+//     guard and for an enemy hero (heroXp()). Heroes of one team that are in range share it equally.
+//     Buildings give none.
+//   - The great beast is a team's prize, and its experience goes the way of its reward: to the team that did
+//     most of the damage, not to the one that struck last (heroBeast(), called by beastSlain() in wilds.ts).
+//     Every hero of that team within HERO_XP_RANGE of where it fell gains the same fixed amount, more for a
+//     beast that has fallen before (heroBeastXp()). It is not shared, so a team gains most by bringing all
+//     its heroes, and nobody gains anything by keeping the others away.
 //   - Experience makes levels (HERO_XP), up to HERO_MAX_LEVEL. Every level adds a fixed share of its first
 //     health and attack (heroFold() in defs.ts), and at three fixed levels it learns the next skill of its
 //     class. A skill is steady: a change to its own numbers, a rule that holds for every blow, or an aura
@@ -36,18 +41,22 @@ import {
 import {
   AURA_MEND, AURA_MIGHT, AURA_WARD, CELL, Entity, GameConfig, GameState, HeroState, maxHpOf, Player, refreshStats, spawnUnit,
 } from './state';
-import { BEAST, GUARD, onWildGround } from './wilds';
+import { BOUNTY_GROWTH, GUARD, onWildGround } from './wilds';
 
 /** A hero gains experience from what dies within this many tiles of it. */
 export const HERO_XP_RANGE = 10;
 /** An enemy unit is worth one point of experience for every so much food, wood and gold of its price ... */
 export const HERO_XP_PER = 10;
-/** ... a guard of a camp this much, the great beast this much ... */
+/** ... a guard of a camp this much ... */
 export const HERO_XP_GUARD = 40;
-export const HERO_XP_BEAST = 400;
 /** ... and an enemy hero this much, and HERO_XP_HERO_LEVEL more for every level it has. */
 export const HERO_XP_HERO = 50;
 export const HERO_XP_HERO_LEVEL = 25;
+/**
+ * The great beast is worth this much to every hero of the team that is paid for it, if the hero stands within
+ * HERO_XP_RANGE of where it fell: not shared, and more each time the beast has fallen before (heroBeastXp()).
+ */
+export const HERO_XP_BEAST = 100;
 /** Seconds a fallen hero of the first level is gone, and the seconds every level after the first adds. */
 export const HERO_WAIT = 180;
 export const HERO_WAIT_LEVEL = 20;
@@ -93,7 +102,8 @@ export function heroOf(state: GameState, pid: number): Entity | undefined {
 
 /**
  * What the fall of unit `t` is worth in experience to the heroes of the team that felled it. Fixed and the
- * same for everybody: it does not depend on who the unit belonged to or on what they paid for it.
+ * same for everybody: it does not depend on who the unit belonged to or on what they paid for it. The great
+ * beast is worth nothing here: its experience goes with its reward (heroBeast()).
  */
 export function heroXp(state: GameState, t: Entity): number {
   if (t.k !== K_UNIT) return 0;
@@ -104,9 +114,16 @@ export function heroXp(state: GameState, t: Entity): number {
     return HERO_XP_HERO + HERO_XP_HERO_LEVEL * (h ? h.level : 1);
   }
   if (t.type === GUARD) return HERO_XP_GUARD;
-  if (t.type === BEAST) return HERO_XP_BEAST;
   if (def.wild) return 0;
   return Math.max(1, Math.round((def.cost[FOOD] + def.cost[WOOD] + def.cost[GOLD]) / HERO_XP_PER));
+}
+
+/**
+ * What a great beast that has fallen `slain` times before is worth to each hero of the team that is paid for
+ * it. It grows as the reward does (beastBounty() in wilds.ts), and the screens say it before the fight.
+ */
+export function heroBeastXp(slain: number): number {
+  return Math.round(HERO_XP_BEAST * (1 + BOUNTY_GROWTH * slain));
 }
 
 /**
@@ -183,6 +200,25 @@ export function heroDeath(state: GameState, t: Entity, killer: Entity | undefine
   if (near.length === 0) return;
   const share = Math.max(1, Math.floor(xp / near.length));
   for (const p of near) gain(state, p, p.hero!, share);
+}
+
+/**
+ * The great beast `t` has fallen for the `slain`th time after the first, and `team` is the one that is paid
+ * for it (beastSlain() in wilds.ts, in a match with heroes): every living hero of that team within
+ * HERO_XP_RANGE of where it fell gains heroBeastXp(slain), whoever struck the last blow.
+ */
+export function heroBeast(state: GameState, t: Entity, team: number, slain: number): void {
+  const rt = state.rt;
+  const xp = heroBeastXp(slain);
+  for (const p of state.players) {
+    const h = p.hero;
+    if (!h || h.id === 0 || p.defeated || rt.teams[p.id] !== team) continue;
+    const e = rt.byId.get(h.id);
+    if (!e || e.dead) continue;
+    const dx = e.x - t.x;
+    const dy = e.y - t.y;
+    if (dx * dx + dy * dy <= HERO_XP_RANGE * HERO_XP_RANGE) gain(state, p, h, xp);
+  }
 }
 
 /** The player's oldest finished Great Hall: where their hero comes back. */

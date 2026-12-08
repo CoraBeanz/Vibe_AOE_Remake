@@ -12,7 +12,7 @@ import {
   deserializeState, Entity, FACTIONS, GameState, GUARD, hasHeroes, hashState, HERO_ATK_GROWTH, HERO_HP_GROWTH, HERO_KEYS,
   HERO_MAX_LEVEL, HERO_MEND, HERO_REST, HERO_WAIT, HERO_WAIT_LEVEL, HERO_XP, HERO_XP_BEAST, HERO_XP_GUARD, HERO_XP_HERO,
   HERO_XP_HERO_LEVEL, HERO_XP_RANGE, heroAuras, heroFold, heroForSeat, heroHas, heroNext, heroOf, HEROES, heroSkills,
-  heroSplash, heroWait, heroXp, K_BUILDING, K_UNIT, maxHpOf, musterChoices, normalizeConfig, PlayerCommand, rebuildBlock,
+  heroBeastXp, heroSplash, heroWait, heroXp, K_BUILDING, K_UNIT, maxHpOf, musterChoices, normalizeConfig, PlayerCommand, rebuildBlock,
   refreshStats, RT_NONE, serializeState, SimEvent, spawnBuilding, spawnUnit, Stats, statsOf, step, T_GRASS, TECHS, TICK_RATE,
   UNBOWED_SHARE, UNITS,
 } from '../src/sim';
@@ -335,7 +335,10 @@ describe('experience', () => {
       expect(worth(k), k).toBe(Math.max(1, Math.round((u.cost[0] + u.cost[1] + u.cost[2]) / 10)));
     }
     expect(heroXp(s, s.ents.find((e) => e.type === GUARD)!)).toBe(HERO_XP_GUARD);
-    expect(heroXp(s, s.ents.find((e) => e.type === BEAST)!)).toBe(HERO_XP_BEAST);
+    // The great beast is not shared out like the rest: it has an amount of its own for every hero, which grows as its reward does.
+    expect(heroXp(s, s.ents.find((e) => e.type === BEAST)!)).toBe(0);
+    expect([0, 1, 2, 3].map(heroBeastXp)).toEqual([100, 150, 200, 250]);
+    expect(heroBeastXp(0)).toBe(HERO_XP_BEAST);
     // An enemy hero: more with every level it has.
     expect(heroXp(s, hero(s, 1))).toBe(HERO_XP_HERO + HERO_XP_HERO_LEVEL);
     raise(s, 1, 5);
@@ -426,6 +429,39 @@ describe('experience', () => {
     expect(beast.dead).toBe(true);
     expect(state(s).xp).toBe(3 * HERO_XP_GUARD + HERO_XP_BEAST);
     expect(s.rt.errors).toBe(0);
+  });
+
+  it('of the great beast goes to every hero at the lair of the team that is paid for it, whoever struck last', () => {
+    const s = match(CLASSES, { teams: [0, 0, 1, 1], wilds: true });
+    const beast = s.rt.byId.get(s.beast.id)!;
+    const full = maxHpOf(s, beast);
+    const [bx, by] = [s.beast.x, s.beast.y];
+    // Team 0 has two heroes at the lair. Team 1 has one there and one at home.
+    const a = move(hero(s, 0), bx + 2, by);
+    move(hero(s, 1), bx - 2, by + 1);
+    const c = move(hero(s, 2), bx, by + 2);
+    const far = hero(s, 3);
+    expect((far.x - bx) * (far.x - bx) + (far.y - by) * (far.y - by)).toBeGreaterThan(HERO_XP_RANGE * HERO_XP_RANGE);
+    // Team 0 does most of the work, and team 1 strikes the blow that fells it.
+    hurt(s, a, beast, Math.round(full * 0.6));
+    hurt(s, c, beast, full);
+    expect(beast.dead).toBe(true);
+    expect(s.events.find((e) => e.t === 'beast' && e.what === 'slain')).toMatchObject({ team: 0 });
+    // Both heroes of the team that is paid have the whole amount each. The team of the last blow has nothing.
+    expect([0, 1, 2, 3].map((i) => state(s, i).xp)).toEqual([HERO_XP_BEAST, HERO_XP_BEAST, 0, 0]);
+    expect([0, 1, 2, 3].map((i) => state(s, i).level)).toEqual([2, 2, 1, 1]);
+    expect(s.rt.errors).toBe(0);
+
+    // A beast that has fallen before is worth more, as its reward is; and a hero that is not there has none of it.
+    const t = match(CLASSES, { teams: [0, 0, 1, 1], wilds: true });
+    t.beast.slain = 1;
+    const again = t.rt.byId.get(t.beast.id)!;
+    const d = move(hero(t, 2), t.beast.x + 2, t.beast.y);
+    hurt(t, d, again, 9999999);
+    expect(again.dead).toBe(true);
+    expect([0, 1, 2, 3].map((i) => state(t, i).xp)).toEqual([0, 0, heroBeastXp(1), 0]);
+    expect(heroBeastXp(1)).toBe(150);
+    expect(t.rt.errors).toBe(0);
   });
 
   it('makes levels at fixed amounts, each with more health and attack, and the wounds stay', () => {

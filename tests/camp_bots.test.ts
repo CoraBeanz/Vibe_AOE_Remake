@@ -11,8 +11,8 @@ import { campOdds, clearsCamps, SPARE } from '../src/sim/ai_camps';
 import { applyDamage, killEntity } from '../src/sim/combat';
 import {
   Camp, CAMP_GUARDS, CAMP_PRIZE, CAMP_R, campGuards, createGame, defaultConfig, deserializeState, Entity, FOOD, GameState, GOLD, GUARD,
-  hashState, inCamp, K_UNIT, MAP_TYPES, maxHpOf, PlayerCommand, refreshStats, serializeState, SimEvent, spawnUnit, Stats, statsOf, step,
-  TECHS, TICK_RATE, UNITS,
+  hashState, HERO_KEYS, HERO_MAX_LEVEL, HERO_XP_GUARD, heroOf, inCamp, K_UNIT, MAP_TYPES, maxHpOf, PlayerCommand, refreshStats, serializeState,
+  SimEvent, spawnUnit, Stats, statsOf, step, TECHS, TICK_RATE, UNITS,
 } from '../src/sim';
 import { BeastArmy, campFight } from '../scripts/arena-lib';
 
@@ -25,13 +25,14 @@ const MINUTE = 60 * TICK_RATE;
  * upgrade of it and without a faction's bonuses (so that a soldier here is the soldier of the arena's
  * fights), and the scouts are taken off the map.
  */
-function game(levels: number[], teams: number[] = [0, 1], age = 0, camps = true): GameState {
+function game(levels: number[], teams: number[] = [0, 1], age = 0, camps = true, heroes: string[] | null = null): GameState {
   const cfg = defaultConfig();
   cfg.seed = 77;
   cfg.mapType = 'steppe';
   cfg.wilds = false;
   cfg.camps = camps;
-  cfg.players = teams.map((team, i) => ({ name: `P${i + 1}`, team, color: i, faction: 'valemark', ai: levels[i] }));
+  cfg.heroes = !!heroes;
+  cfg.players = teams.map((team, i) => ({ name: `P${i + 1}`, team, color: i, faction: 'valemark', ai: levels[i], ...(heroes ? { hero: heroes[i] } : {}) }));
   const s = createGame(cfg);
   for (const e of s.ents) if (e.k === K_UNIT && e.type === 'scout') killEntity(s, e, -1);
   for (const p of s.players) {
@@ -161,6 +162,26 @@ describe('bots and their camps', () => {
     run(s, 40 * SECOND);
     for (const u of alive(band)) expect(inCamp(camp, u.x, u.y), `soldier ${u.id}`).toBe(false);
     expect(s.rt.errors).toBe(0);
+  });
+
+  it('in a match with heroes its hero is one of the party, whatever it fights with, and learns from the guards', () => {
+    // A Wayseer's bolts burst, as a catapult's stones do, and catapults stay at home: the hero does not.
+    for (const cls of ['wayseer', 'oathblade']) {
+      const s = game([2, 0], [0, 1], 0, true, [cls, 'bulwark']);
+      const camp = campFor(s);
+      const hero = heroOf(s, 0)!;
+      const band = soldiers(s, 0, 'militia', 9);
+      expect(run(s, 10 * SECOND, () => out(s)), cls).toBe(true);
+      expect(memory(s)!.ids.slice().sort((a, b) => a - b), cls).toEqual([hero.id, ...band.map((u) => u.id)].sort((a, b) => a - b));
+      expect(run(s, 4 * MINUTE, () => camp.due > 0), cls).toBe(true);
+      expect(camp.by, cls).toBe(0);
+      // It stood within reach of every guard that fell: three guards are a level and something over.
+      expect(hero.dead, cls).toBe(false);
+      expect(s.players[0].hero, cls).toMatchObject({ xp: CAMP_GUARDS * HERO_XP_GUARD, level: 2 });
+      // The person's hero, who stayed at home, learned nothing from it.
+      expect(s.players[1].hero, cls).toMatchObject({ xp: 0, level: 1 });
+      expect(s.rt.errors, cls).toBe(0);
+    }
   });
 
   it('waits for the ones who come from further off: a party that is strung out along the way does not fight in pieces', () => {
@@ -530,6 +551,35 @@ describe('the bots\' arithmetic for a camp', () => {
     expect(wrong).toBeLessThanOrEqual(1);
     expect(both).toBeGreaterThanOrEqual(11);
     expect(off / both).toBeLessThan(80);
+  });
+
+  it('holds with a hero in the party: it may be too careful, and it never says that a camp falls which stands', () => {
+    // A hero alone and with a few of the first soldiers, at the levels that change what it is: with its first
+    // skill, with its second, at its last level.
+    let fights = 0;
+    let careful = 0;
+    let cleared = 0;
+    for (const cls of HERO_KEYS) {
+      for (const level of [1, 2, 4, HERO_MAX_LEVEL]) {
+        for (const militia of [0, 2, 4, 6]) {
+          const name = `${cls} of level ${level} with ${militia} militia`;
+          const units: Record<string, number> = { [cls]: 1 };
+          if (militia > 0) units.militia = militia;
+          let odds: ReturnType<typeof campOdds> | null = null;
+          const real = campFight({ units, age: 0, level }, { onStart: (s, party, camp) => { odds = campOdds(s, party, camp); } });
+          const o = odds!;
+          fights++;
+          expect(o.worth, name).toBe(real.value);
+          if (o.falls) expect(real.cleared, name).toBe(true);
+          else if (real.cleared) careful++;
+          if (real.cleared) cleared++;
+        }
+      }
+    }
+    // The cases are not all one way, and it is too careful in a small part of them only.
+    expect(cleared).toBeGreaterThan(fights / 3);
+    expect(cleared).toBeLessThan(fights);
+    expect(careful).toBeLessThanOrEqual(fights / 6);
   });
 
   it('leaves room to spare: a bot does not send a handful whose fight hangs by a thread', () => {

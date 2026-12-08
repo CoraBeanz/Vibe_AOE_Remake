@@ -151,8 +151,12 @@ const worthOf = (state: GameState, u: Entity): number => {
   return c[FOOD] + c[WOOD] + c[GOLD];
 };
 
-/** Soldiers that go on a hunt: no rams (they cannot fight it), and no engines that throw stones into a press. */
-const usable = (def: UnitDef): boolean => !def.onlyBuildings && !(def.splash > 0) && def.atk > 0 && !def.canGather;
+/**
+ * Soldiers that go on a hunt: no rams (they cannot fight it), and no engines that throw stones into a press.
+ * A bot's hero goes whatever it fights with: its bolts burst, but it is no engine, and it learns from the
+ * beast only if it is there.
+ */
+const usable = (def: UnitDef): boolean => !def.onlyBuildings && (def.hero === true || !(def.splash > 0)) && def.atk > 0 && !def.canGather;
 
 /** What huntOdds() makes of a fight. */
 export interface Odds {

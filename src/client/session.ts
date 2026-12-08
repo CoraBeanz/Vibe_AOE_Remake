@@ -18,7 +18,7 @@ import { WALL_MAX, wallLine } from '../sim';
 import { isKeepfall, keepfallAgeDue, musterChoices, musterOf, musterPace, musterTime } from '../sim';
 import { BEAST, BEAST_AWAKE, beastBounty, beastLeader, beastPhase, isAsleep, WILD } from '../sim';
 import { CAMP_PRIZE, CAMP_RETURN, campOf, GUARD, hasCamps } from '../sim';
-import { HEROES, heroOf, heroWait } from '../sim';
+import { hasHeroes, heroBeastXp, HEROES, heroOf, heroWait } from '../sim';
 import { clock } from './dom';
 import { onSettings, QUALITY, settings } from './settings';
 
@@ -484,8 +484,9 @@ export class GameSession {
           this.hud.alert(`The ${name} is whole again: the fight so far is forgotten.`, 'info');
         } else if (ev.what === 'slain') {
           // The fall has been counted by now: what was paid is the reward of the time before.
-          const pay = beastBounty(Math.max(0, state.beast.slain - 1));
-          const prize = `${pay} food and ${pay} gold each`;
+          const before = Math.max(0, state.beast.slain - 1);
+          const pay = beastBounty(before);
+          const prize = `${pay} food and ${pay} gold each${hasHeroes(state.config) ? `, ${heroBeastXp(before)} experience for each of its heroes there` : ''}`;
           this.hud.alert(ours
             ? `Your team has slain the ${name}: ${prize}, and your soldiers mend out of battle until it returns.`
             : ev.team >= 0 ? `${who} has slain the ${name}: ${prize}, and its soldiers mend out of battle until it returns.`

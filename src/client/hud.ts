@@ -12,7 +12,7 @@ import { concordLeft, countHoldings, playerScore, TICK_RATE, timeLeft, WON_BY_CO
 import { isKeepfall, KEEPFALL_FOLLOW, KEEPFALL_WAYSTONE_PCT, keepfallProgress, musterOf, musterPace, musterTime } from '../sim';
 import { BEAST, BEAST_ASLEEP, BEAST_AWAKE, beastBounty, BEAST_GONE, beastHealth, BEAST_NONE, BEAST_ROUSED, beastLeader, beastOf, beastPhase, BOON_NAME, WILD } from '../sim';
 import { Camp, CAMP_GUARDS, CAMP_PRIZE, CAMP_RETURN, campGuards, campLeader, campOf, GUARD, hasCamps } from '../sim';
-import { HERO_XP, HEROES, heroNext, heroOf } from '../sim';
+import { hasHeroes, HERO_XP, HERO_XP_GUARD, heroBeastXp, HEROES, heroNext, heroOf } from '../sim';
 import type { CmdButton, GameResult } from './cmd';
 import { SLOT_KEYS, STANCE_NAMES } from './cmd';
 import { clock, cssColor, el, esc, GLYPH, setClass, setText } from './dom';
@@ -31,6 +31,7 @@ const RES_TILE_ICON: Record<number, string> = { [RT_TREE]: 'wood', [RT_BERRY]: '
 
 /** What clearing a guarded camp pays, as the panels say it. */
 const CAMP_PRIZE_LINE = `To the player whose soldiers hurt them most: ${CAMP_PRIZE} food and ${CAMP_PRIZE} gold.`;
+const CAMP_HERO_LINE = `Every guard is worth ${HERO_XP_GUARD} experience to the heroes near it of the team that fells it.`;
 /** The rule of a camp's ring, as the panels of its den and stones say it (two lines: the panel does not wrap). */
 const CAMP_RING_LINE = '<div class="sel-task muted">The guards are fought from inside the ring of stones, and never leave it.</div>'
   + '<div class="sel-task muted">Nothing can be built inside it.</div>';
@@ -678,7 +679,8 @@ export class Hud {
     let html = `<div class="sel-task">${esc(line)}</div>`;
     const shares = this.beastShares();
     if (shares) html += `<div class="sel-task">${shares}</div>`;
-    return html + `<div class="sel-task muted">To the team that hurts it most: ${beastBounty(state.beast.slain)} food and gold a player, and ${BOON_NAME}.</div>`;
+    return html + `<div class="sel-task muted">To the team that hurts it most: ${beastBounty(state.beast.slain)} food and gold a player, and ${BOON_NAME}.`
+      + `${hasHeroes(state.config) ? ` Each of its heroes at the lair gains ${heroBeastXp(state.beast.slain)} experience.` : ''}</div>`;
   }
 
   /** A camp guard's panel: how its camp stands, who has done what to it, and what clearing it pays. */
@@ -690,7 +692,12 @@ export class Hud {
     let html = `<div class="sel-task">${esc(line)}</div><div class="sel-task">Guards left: ${campGuards(camp)} of ${CAMP_GUARDS}.</div>`;
     const shares = this.campShares(camp);
     if (shares) html += `<div class="sel-task">${shares}</div>`;
-    return html + `<div class="sel-task muted">${esc(CAMP_PRIZE_LINE)}</div>`;
+    return html + `<div class="sel-task muted">${esc(this.campPrize())}</div>`;
+  }
+
+  /** What a camp pays, in one line: the hoard, and in a match with heroes what its guards are worth to them. */
+  private campPrize(): string {
+    return hasHeroes(this.s.state.config) ? `${CAMP_PRIZE_LINE} ${CAMP_HERO_LINE}` : CAMP_PRIZE_LINE;
   }
 
   /** What each player has done to a camp's guards since it was last at rest, the most first: "You 62% · Ada 38%". */
@@ -795,7 +802,7 @@ export class Hud {
           body = `<div class="sel-task">Guarded by ${n} of ${CAMP_GUARDS} ${esc(UNITS[GUARD].name)}s.</div>`;
           const shares = this.campShares(camp);
           if (shares) body += `<div class="sel-task">${shares}</div>`;
-          body += `<div class="sel-task muted">${esc(CAMP_PRIZE_LINE)}</div>`;
+          body += `<div class="sel-task muted">${esc(this.campPrize())}</div>`;
         } else {
           const by = camp.by >= 0 ? state.players[camp.by] : undefined;
           const name = by ? (camp.by === this.s.localPlayer ? 'you' : by.name) : '';
@@ -1150,7 +1157,7 @@ export class Hud {
     // What the beast that is there, or the one that comes next, has and pays: both are fixed, and both are said.
     const full = beastHealth(UNITS[BEAST].hp, b.size, b.slain);
     const pay = beastBounty(b.slain);
-    const worth = `${pay} food and ${pay} gold a player`;
+    const worth = `${pay} food and ${pay} gold a player${hasHeroes(state.config) ? `, and ${heroBeastXp(b.slain)} experience for each of its heroes at the lair` : ''}`;
     let chip = '';
     let tip = '';
     let cls = 'beast-chip';
@@ -1223,7 +1230,8 @@ export class Hud {
     }
     const name = UNITS[GUARD].name;
     const about = `${CAMP_GUARDS} ${name}s guard a hoard of ${CAMP_PRIZE} food and ${CAMP_PRIZE} gold in the den beside your base: they go for nobody who has not gone for them, and are fought only from inside their ring of stones. `
-      + `The player whose soldiers hurt them most has the hoard, and the guards are back ${CAMP_RETURN / 60} minutes after the last one falls.`;
+      + `The player whose soldiers hurt them most has the hoard, and the guards are back ${CAMP_RETURN / 60} minutes after the last one falls.`
+      + (hasHeroes(state.config) ? ` ${CAMP_HERO_LINE}` : '');
     const n = campGuards(camp);
     let chip = '';
     let cls = 'beast-chip camp-chip';
