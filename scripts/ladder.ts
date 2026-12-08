@@ -7,7 +7,9 @@
 //   a=3 b=3            bot level of every player on side A and on side B (1 easy .. 4 brutal)
 //   fa=cycle fb=mirror faction of side A: a faction key, or "cycle" (a different one every round). Faction of
 //                      side B: a key, "mirror" (the same as A, the default for level tests) or "cycle" (every
-//                      other faction in turn: 12 rounds cover every pairing from both sides)
+//                      other faction in turn: 12 rounds cover every pairing from both sides, and the maps move
+//                      on by one after every 12, so with three maps 36 rounds, which is 72 games, play every
+//                      pairing on every map from both sides)
 //   teams=1v1          size of the two sides: 1v1, 2v2, 3v3, 4v4 or uneven such as 2v1
 //   maps=steppe,gloamwood   map types to rotate through (default: every map type there is)
 //   games=10           number of games
@@ -38,12 +40,26 @@
 //   camppay=0          an experiment, like beastpay=0: a cleared camp pays nothing (the hoard is taken back in
 //                      the tick it is paid), while the bots go for their camps as before
 //   heroes=1           a hero for every player (off unless asked for, as in the menus). The two sides lead the same
-//                      classes, a different set every round; heroes=oathblade,wayseer gives every side those
+//                      classes, a different set every four rounds (in which, with the factions in rotation,
+//                      every faction leads each of them equally often, on either side); in a 2v2 that is four
+//                      sets in sixteen rounds. heroes=oathblade,wayseer gives every side those
 //                      classes in that order. With heroes every game also reports the levels its heroes ended
-//                      at, how often they fell, and how the two sides' heroes stood at minute 15
+//                      at, how often they fell, and how the two sides' heroes stood at minute 15; and the
+//                      summary says when the levels came: how many heroes had each, and by what minute half did
+//   ha=bulwark hb=wayseer   with heroes=1: the classes of side A's players and of side B's, in order, where the
+//                      two sides are not to lead the same ones. With the factions mirrored and the levels equal,
+//                      the classes are then all that sets the sides apart: a class against a class
 //   heroxp=0           an experiment, like beastpay=0: heroes learn nothing (what a hero gains is taken back in
 //                      the tick it gains it, so every hero stays at its first level), while the bots lead them as
-//                      before. Against the same line without it, this says what the levels do to a match
+//                      before. Against the same line without it, this says what the levels do to a match.
+//                      heroxp=A lets only side A's heroes learn (heroxp=B only side B's): what the levels are
+//                      worth to a side, the two being the same in all else
+//   herofor=A          an experiment: only side A has heroes (herofor=B: only side B). The other side's are taken
+//                      off the map in the first tick and do not come back, and its bots play as they do in a
+//                      match without heroes. This says what a hero is worth to a side
+//   wb=2               an experiment, in a match with heroes: a fallen hero of side B waits twice as long for its
+//                      return as the rules have it (wa= for side A; any number, 0.5 is half as long). The two
+//                      sides are the same in all else, so this says what the wait is worth: how much a fall costs
 //   herocare=A         an experiment, in a match with heroes: only the bots of side A look after their heroes
 //                      (ai_heroes.ts), and the bots of side B lead theirs as one more soldier, which stays to
 //                      the end of every fight. herocare=B is the other way round, and herocare=0 switches it
@@ -91,9 +107,27 @@ const payBoon = beastPay === '1' || beastPay === 'boon';
 const campPay = (opt.camppay ?? '1') !== '0';
 /** heroes=1, or a list of classes for the players of each side in order: a match with heroes. */
 const heroesOn = !!opt.heroes && opt.heroes !== '0';
-const heroPicks = heroesOn ? opt.heroes.split(',').filter((k) => Object.hasOwn(HEROES, k)) : [];
-/** heroxp=0: heroes learn nothing (an experiment: what do the levels do to a match?). */
-const heroXp = (opt.heroxp ?? '1') !== '0';
+const classList = (k: string): string[] => {
+  const list = opt[k] && opt[k] !== '1' ? opt[k].split(',') : [];
+  for (const c of list) if (!Object.hasOwn(HEROES, c)) throw new Error(`${k}=: "${c}" is not a class of hero (${HERO_KEYS.join(', ')})`);
+  return list;
+};
+const heroPicks = heroesOn ? classList('heroes') : [];
+/** ha= and hb=: the classes of side A's players and of side B's, where the two sides are not to lead the same ones. */
+const heroPicksOf: Record<string, string[]> = { A: classList('ha'), B: classList('hb') };
+if (!heroesOn && (heroPicksOf.A.length > 0 || heroPicksOf.B.length > 0)) throw new Error('ha= and hb= need heroes=1');
+/** heroxp=0, A or B: no hero learns anything, or only that side's do (an experiment: what do the levels do to a match?). */
+const heroXp = opt.heroxp ?? '1';
+if (!['0', '1', 'A', 'B'].includes(heroXp)) throw new Error('heroxp= is 0, A or B');
+const learns = (side: string): boolean => heroXp === '1' || heroXp === side;
+/** herofor=A or B: only that side has heroes (an experiment: what is a hero worth to a side?). */
+const heroFor = opt.herofor ?? '';
+/** wa= and wb=: the wait of a fallen hero of each side, as a multiple of what the rules have (an experiment). */
+const waitOf: Record<string, number> = { A: num('wa', 1), B: num('wb', 1) };
+if (!(waitOf.A > 0) || !(waitOf.B > 0)) throw new Error('wa= and wb= are numbers above 0');
+if (!heroesOn && (waitOf.A !== 1 || waitOf.B !== 1)) throw new Error('wa= and wb= need heroes=1');
+if (!['', 'A', 'B'].includes(heroFor)) throw new Error('herofor= is A or B');
+if (heroFor !== '' && !heroesOn) throw new Error('herofor= needs heroes=1');
 /** herocare=A, B or 0: only that side's bots look after their heroes, or none do (an experiment: what is the care worth?). */
 const heroCare = opt.herocare ?? '1';
 if (!['0', '1', 'A', 'B'].includes(heroCare)) throw new Error('herocare= is A, B or 0');
@@ -162,6 +196,8 @@ interface HeroRecord {
   firstFall: { side: string; at: number } | null;
   /** Minute the first hero had the last level (null: none got there). */
   top: number | null;
+  /** Every level a hero gained and kept: its class, the level and the minute. */
+  ups: { cls: string; level: number; at: number }[];
 }
 interface GameResult {
   g: number;
@@ -196,10 +232,15 @@ interface GameResult {
 
 function play(g: number): GameResult {
   const round = swap ? Math.floor(g / 2) : g;
-  const map = maps[round % maps.length];
+  const nf = FACTION_KEYS.length;
+  // With the factions of both sides in rotation (fb=cycle) the pairings come round every nf * (nf - 1) rounds,
+  // and three maps go into twelve: every pairing would meet on one map for ever, and a pair of factions
+  // would know one map only when it is side B's. So the maps move on by one each time the pairings have
+  // come round. Every other ladder plays the maps it always played.
+  const lap = fb === 'cycle' ? Math.floor(round / (nf * (nf - 1))) : 0;
+  const map = maps[(round + lap) % maps.length];
   const seed = seed0 + round;
   const swapped = swap && g % 2 === 1;
-  const nf = FACTION_KEYS.length;
   const factionOf = (side: string, i: number): string => {
     const ia = (round + i) % nf;
     const a = fa === 'cycle' ? FACTION_KEYS[ia] : fa;
@@ -219,8 +260,15 @@ function play(g: number): GameResult {
   cfg.camps = opt.camps !== '0';
   cfg.heroes = heroesOn;
   // Both sides lead the same classes, so that a ladder compares the sides and not the classes: the ones
-  // asked for, or a different set every round.
-  const classOf = (i: number): string => (heroPicks.length > 0 ? heroPicks[i % heroPicks.length] : HERO_KEYS[(round + i) % HERO_KEYS.length]);
+  // asked for, or a different set every round. Unless a side has a list of its own (ha=, hb=).
+  const classOf = (side: string, i: number): string => {
+    const list = heroPicksOf[side].length > 0 ? heroPicksOf[side] : heroPicks;
+    // The set stays for as many rounds as there are factions and then moves on by one. In those rounds a seat
+    // of either side has had every faction in turn (fa=cycle, fb=cycle), so every faction has led each class
+    // of the set equally often: a set that moved with the factions would give a faction the same class in
+    // every game, and the ladder would take the one for the other.
+    return list.length > 0 ? list[i % list.length] : HERO_KEYS[(i + Math.floor(round / FACTION_KEYS.length)) % HERO_KEYS.length];
+  };
   cfg.players = [];
   const sideOf: string[] = [];
   const first = swapped ? 'B' : 'A';
@@ -235,7 +283,7 @@ function play(g: number): GameResult {
         color: cfg.players.length,
         faction: factionOf(side, i),
         ai: side === 'A' ? levelA : levelB,
-        ...(heroesOn ? { hero: classOf(i) } : {}),
+        ...(heroesOn ? { hero: classOf(side, i) } : {}),
       });
       sideOf.push(side);
     }
@@ -294,7 +342,7 @@ function play(g: number): GameResult {
     return -1;
   };
   // The heroes: who fell first, when the first had the last level, and how the sides stood at minute 15.
-  const heroes: HeroRecord = { classes: { A: [], B: [] }, levels: { A: [], B: [] }, falls: { A: 0, B: 0 }, at15: null, firstFall: null, top: null };
+  const heroes: HeroRecord = { classes: { A: [], B: [] }, levels: { A: [], B: [] }, falls: { A: 0, B: 0 }, at15: null, firstFall: null, top: null, ups: [] };
   const levelsNow = (): Record<string, number> => {
     const out: Record<string, number> = { A: 0, B: 0 };
     for (const p of s.players) if (p.hero) out[sideOf[p.id]] += p.hero.level;
@@ -310,14 +358,34 @@ function play(g: number): GameResult {
         if (ai && sideOf[p.id] !== heroCare) ai.care = noCare();
       }
     }
+    if (heroesOn && heroFor !== '' && s.tick === 1) {
+      // The other side's heroes leave the map for good, before anybody has given an order.
+      for (const p of s.players) {
+        if (sideOf[p.id] === heroFor || !p.hero) continue;
+        const e = heroOf(s, p.id);
+        if (e) {
+          e.dead = true;
+          e.hp = 0;
+          s.rt.anyDead = true;
+        }
+        p.hero = null;
+        refreshStats(s, p.id);
+      }
+    }
     if (heroesOn && s.tick === 18000) heroes.at15 = levelsNow();
     for (const ev of s.events) {
       if (ev.t === 'hero') {
         if (ev.what === 'fell') {
           heroes.falls[sideOf[ev.player]]++;
           if (!heroes.firstFall) heroes.firstFall = { side: sideOf[ev.player], at: s.tick / 1200 };
+          const longer = waitOf[sideOf[ev.player]];
+          if (longer !== 1) {
+            // Its return was set in this tick: move it, before anybody has acted on it.
+            const h = s.players[ev.player].hero!;
+            h.due = s.tick + Math.max(1, Math.round((h.due - s.tick) * longer));
+          }
         } else if (ev.what === 'level') {
-          if (!heroXp) {
+          if (!learns(sideOf[ev.player])) {
             // It gained the level in this tick: take it back, and the health that came with it, before it strikes a blow with it.
             const p = s.players[ev.player];
             const h = p.hero!;
@@ -326,7 +394,10 @@ function play(g: number): GameResult {
             h.level = 1;
             refreshStats(s, p.id);
             if (e) e.hp = Math.max(1, Math.min(maxHpOf(s, e), e.hp - (had - maxHpOf(s, e))));
-          } else if (ev.level >= HERO_MAX_LEVEL && heroes.top === null) heroes.top = s.tick / 1200;
+          } else {
+            heroes.ups.push({ cls: s.players[ev.player].hero!.cls, level: ev.level, at: s.tick / 1200 });
+            if (ev.level >= HERO_MAX_LEVEL && heroes.top === null) heroes.top = s.tick / 1200;
+          }
         }
         continue;
       }
@@ -400,7 +471,7 @@ function play(g: number): GameResult {
         tr[ev.type] = (tr[ev.type] ?? 0) + 1;
       }
     }
-    if (heroesOn && !heroXp) for (const p of s.players) if (p.hero) p.hero.xp = 0;
+    if (heroesOn && heroXp !== '1') for (const p of s.players) if (p.hero && !learns(sideOf[p.id])) p.hero.xp = 0;
     if (s.tick % 600 === 0) {
       const c = census();
       for (const k of ['A', 'B']) {
@@ -643,8 +714,27 @@ if (withHeroes.length) {
     }
   }
   console.log(`   by class (level at the end, heroes): ${Object.keys(byClass).sort().map((c) => `${UNITS[c].name} ${(byClass[c].level / byClass[c].n).toFixed(1)} (${byClass[c].n})`).join(', ')}`);
-  if (!heroXp) console.log('   heroxp=0: in these games heroes learned nothing and stayed at their first level, and the bots led them as before');
-  console.log(`   side A's heroes fell ${mean(hs.map((h) => h.falls.A)).toFixed(1)} times a game and ended at level ${mean(hs.flatMap((h) => h.levels.A)).toFixed(1)}, side B's ${mean(hs.map((h) => h.falls.B)).toFixed(1)} times and at level ${mean(hs.flatMap((h) => h.levels.B)).toFixed(1)}`);
+  // When the levels came: of the heroes that could learn, how many had each level, and the minute by which half of them had it.
+  const ups = hs.flatMap((h) => h.ups ?? []);
+  if (ups.length) {
+    const learners = hs.flatMap((h) => ['A', 'B'].filter((k) => learns(k)).flatMap((k) => h.classes[k]));
+    // The minute by which half of `n` heroes had it: the middle one of them all, counting a hero that never had it as later than any.
+    const half = (at: number[], n: number) => (at.length * 2 > n ? at.slice().sort((x, y) => x - y)[Math.floor(n / 2)].toFixed(1) : '-');
+    const lv = Array.from({ length: HERO_MAX_LEVEL - 1 }, (_, i) => i + 2);
+    console.log(`   levels (of ${learners.length} heroes, how many had it, and the minute by which half of them did): ${lv.map((l) => { const at = ups.filter((u) => u.level === l).map((u) => u.at); return `${l}: ${at.length}, ${half(at, learners.length)}`; }).join('; ')}`);
+    console.log(`   the same by class, for the levels with a skill and the last: ${Object.keys(byClass).sort().map((c) => { const n = learners.filter((x) => x === c).length; return `${UNITS[c].name} ${[2, 4, 6, HERO_MAX_LEVEL].map((l) => half(ups.filter((u) => u.cls === c && u.level === l).map((u) => u.at), n)).join(' / ')} (${ups.filter((u) => u.cls === c && u.level === HERO_MAX_LEVEL).length} of ${n} had the last)`; }).join(', ')}`);
+  }
+  if (heroXp === '0') console.log('   heroxp=0: in these games heroes learned nothing and stayed at their first level, and the bots led them as before');
+  else if (heroXp !== '1') console.log(`   heroxp=${heroXp}: in these games only the heroes of side ${heroXp} learned: the others stayed at their first level, and the bots led them as before`);
+  if (heroFor !== '') console.log(`   herofor=${heroFor}: in these games only side ${heroFor} had heroes: the others' left the map in the first tick`);
+  for (const k of ['A', 'B']) if (waitOf[k] !== 1) console.log(`   w${k.toLowerCase()}=${waitOf[k]}: in these games a fallen hero of side ${k} waited ${waitOf[k]} times as long for its return as the rules have it`);
+  if (heroPicksOf.A.length > 0 || heroPicksOf.B.length > 0) {
+    const led = (k: string) => (heroPicksOf[k].length > 0 ? heroPicksOf[k] : heroPicks).map((c) => UNITS[c].name).join(', ') || 'a different set every round';
+    console.log(`   classes: side A led ${led('A')}; side B led ${led('B')}`);
+  }
+  const sideLine = (k: string) => `${mean(hs.map((h) => h.falls[k])).toFixed(1)} times a game and ended at level ${mean(hs.flatMap((h) => h.levels[k])).toFixed(1)}`;
+  if (heroFor !== '') console.log(`   side ${heroFor}'s heroes fell ${sideLine(heroFor)}`);
+  else console.log(`   side A's heroes fell ${sideLine('A')}, side B's ${sideLine('B')}`);
   if (heroCare !== '1') console.log(`   herocare=${heroCare}: in these games ${heroCare === '0' ? 'no bot looked after its hero' : `only the bots of side ${heroCare} looked after their heroes`}: the ${heroCare === '0' ? 'bots' : 'others'} led theirs as one more soldier`);
   if (told.length) {
     const ahead = told.filter((r) => r.heroes!.at15 && r.heroes!.at15.A !== r.heroes!.at15.B);

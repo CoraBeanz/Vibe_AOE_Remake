@@ -537,8 +537,8 @@ describe('the skills', () => {
     }
     expect(heroHas('oathblade', 1, 'cleave')).toBe(false);
     expect(heroHas('oathblade', 2, 'cleave')).toBe(true);
-    expect(heroHas('bulwark', 3, 'unbowed')).toBe(false);
-    expect(heroHas('bulwark', 4, 'unbowed')).toBe(true);
+    expect(heroHas('bulwark', 5, 'unbowed')).toBe(false);
+    expect(heroHas('bulwark', 6, 'unbowed')).toBe(true);
     expect(heroHas('farshot', 3, 'pierce')).toBe(false);
     expect(heroHas('farshot', 4, 'pierce')).toBe(true);
     expect(heroHas('wayseer', 8, 'cleave')).toBe(false);
@@ -550,7 +550,10 @@ describe('the skills', () => {
     expect(heroAuras('wayseer', 2)).toEqual([{ kind: 'mend', r: 6, n: 2 }]);
     expect(heroAuras('wayseer', 6)).toEqual([{ kind: 'mend', r: 8, n: 4 }]);
     expect(heroAuras('oathblade', 4)).toEqual([{ kind: 'might', r: 6, n: 1 }]);
-    expect(heroAuras('bulwark', 2)).toEqual([{ kind: 'ward', r: 6, n: 1 }]);
+    // The two auras that count in every hit come at the same level, so that neither class has its own for a quarter of an hour alone.
+    expect(heroAuras('bulwark', 3)).toEqual([]);
+    expect(heroAuras('oathblade', 3)).toEqual([]);
+    expect(heroAuras('bulwark', 4)).toEqual([{ kind: 'ward', r: 6, n: 1 }]);
   });
 
   it('Oathblade, Cleave: every blow also strikes the enemies beside its target, for half as much', () => {
@@ -622,7 +625,10 @@ describe('the skills', () => {
   it('Bulwark, Shield Wall: allied units within reach take 1 less from every hit, never less than 1', () => {
     const s = match(['bulwark', 'oathblade']);
     const [x, y] = field(s);
-    move(raise(s, 0, 2), x, y);
+    move(raise(s, 0, 3), x, y);
+    step(s, []);
+    expect(s.rt.auras.length).toBe(0);
+    raise(s, 0, 4);
     const inside = spawnUnit(s, 'knight', 0, x + 5.9, y);
     const outside = spawnUnit(s, 'knight', 0, x + 6.1, y);
     const foe = spawnUnit(s, 'ram', 1, x + 14, y);
@@ -651,22 +657,25 @@ describe('the skills', () => {
     expect(taken(inside, 10)).toBe(10);
   });
 
-  it('Bulwark, Unbowed and Bastion: it mends in a fight too, and it is better armoured', () => {
+  it('Bulwark, Bastion and Unbowed: it is better armoured, and at the end it mends in a fight too', () => {
     const s = match(['bulwark', 'oathblade']);
     const [x, y] = field(s);
     const foe = spawnUnit(s, 'ram', 1, x + 14, y);
-    for (const level of [3, 4]) {
+    for (const level of [5, 6]) {
       const e = move(raise(s, 0, level), x, y);
       const max = maxHpOf(s, e);
       hurt(s, foe, e, 100);
       const hp = e.hp;
       // One second of a fight: its last cry of "under attack" is fresh.
       for (let i = 0; i < TICK_RATE; i++) step(s, []);
-      expect(e.hp, `level ${level}`).toBe(level >= 4 ? hp + Math.max(1, Math.round(max * UNBOWED_SHARE)) : hp);
+      expect(e.hp, `level ${level}`).toBe(level >= 6 ? hp + Math.max(1, Math.round(max * UNBOWED_SHARE)) : hp);
     }
+    // What it mends in a fight is a part of what it mends at rest, or nothing but a blow at once would bring it down.
+    expect(UNBOWED_SHARE).toBeLessThan(HERO_MEND);
     const u = UNITS.bulwark;
-    expect([statsOf(s, raise(s, 0, 5)).armorM, statsOf(s, hero(s, 0)).armorP]).toEqual([u.armor[0], u.armor[1]]);
-    expect([statsOf(s, raise(s, 0, 6)).armorM, statsOf(s, hero(s, 0)).armorP]).toEqual([u.armor[0] + 2, u.armor[1] + 3]);
+    expect([statsOf(s, raise(s, 0, 1)).armorM, statsOf(s, hero(s, 0)).armorP]).toEqual([u.armor[0], u.armor[1]]);
+    expect([statsOf(s, raise(s, 0, 2)).armorM, statsOf(s, hero(s, 0)).armorP]).toEqual([u.armor[0] + 1, u.armor[1] + 2]);
+    expect([statsOf(s, raise(s, 0, HERO_MAX_LEVEL)).armorM, statsOf(s, hero(s, 0)).armorP]).toEqual([u.armor[0] + 1, u.armor[1] + 2]);
   });
 
   it('Farshot, Keen Eye and Quick Draw: it sees and shoots further, then faster', () => {

@@ -4,16 +4,15 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# Heroes, second round (docs/BALANCE.md, "Bots that look after their hero"). From Medium up a bot now looks
-# after its hero (src/sim/ai_heroes.ts). The first two lines are the first round's games with heroes played
-# again, seed for seed, so that before and after can be read side by side: how often a hero falls, where the
-# heroes get to, and whether matches still end. In the next two only side A's bots look after their heroes
-# (herocare=A; factions and classes mirrored, sides swapped every game): is a bot that looks after its hero
-# the better bot, or only the more careful one? The last two say how a hero fares with Medium bots and with
-# Brutal ones.
-teams=4v4 a=3 b=3 games=24 seed=2100 fa=cycle fb=cycle heroes=1
-teams=2v2 a=3 b=3 games=32 seed=2200 fa=cycle fb=cycle heroes=1
-teams=4v4 a=3 b=3 games=24 seed=2400 heroes=1 herocare=A
-teams=2v2 a=3 b=3 games=48 seed=2300 heroes=1 herocare=A
-teams=2v2 a=2 b=2 games=24 seed=2500 fa=cycle fb=cycle heroes=1
-teams=2v2 a=4 b=4 games=24 seed=2600 fa=cycle fb=cycle heroes=1
+# Heroes, the balance pass, fifth round (docs/BALANCE.md). The fourth round's two ladders with the factions
+# in rotation showed a spread between pairs of factions, with heroes and without. Reading them by map showed
+# a flaw in the ladder itself: with fa=cycle fb=cycle a pairing of factions met on one map for ever, and a
+# pair that was side B's knew one map only (the Stormriders and Valemark the forest map of Marchwood). The
+# maps now move on by one each time the pairings have come round, so 72 games play every pairing on every
+# map from both sides. These are three such ladders with heroes and the same three without.
+teams=2v2 a=3 b=3 games=72 seed=5200 fa=cycle fb=cycle heroes=1
+teams=2v2 a=3 b=3 games=72 seed=5300 fa=cycle fb=cycle heroes=1
+teams=2v2 a=3 b=3 games=72 seed=5400 fa=cycle fb=cycle heroes=1
+teams=2v2 a=3 b=3 games=72 seed=5200 fa=cycle fb=cycle
+teams=2v2 a=3 b=3 games=72 seed=5300 fa=cycle fb=cycle
+teams=2v2 a=3 b=3 games=72 seed=5400 fa=cycle fb=cycle

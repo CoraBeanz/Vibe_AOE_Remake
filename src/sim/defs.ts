@@ -1122,7 +1122,7 @@ export interface HeroDef {
 export const CLEAVE_R = 1;
 export const CLEAVE_SHARE = 0.5;
 /** The share of its health a second that the Bulwark's Unbowed mends in a fight. */
-export const UNBOWED_SHARE = 0.01;
+export const UNBOWED_SHARE = 0.005;
 
 export const HEROES: Record<string, HeroDef> = {
   oathblade: {
@@ -1140,9 +1140,9 @@ export const HEROES: Record<string, HeroDef> = {
     role: 'Tank',
     desc: 'Very hard to bring down, and it shields the soldiers around it.',
     skills: [
-      { key: 'shieldwall', name: 'Shield Wall', level: 2, desc: 'Allied units within 6 tiles take 1 less damage from every hit (never less than 1).', aura: { kind: 'ward', r: 6, n: 1 } },
-      { key: 'unbowed', name: 'Unbowed', level: 4, desc: 'Mends 1% of its health a second, in a fight too.', rule: 'unbowed' },
-      { key: 'bastion', name: 'Bastion', level: 6, desc: '+2 armour against blades and +3 against arrows.', stats: [{ stat: 'armorM', add: 2 }, { stat: 'armorP', add: 3 }] },
+      { key: 'bastion', name: 'Bastion', level: 2, desc: '+1 armour against blades and +2 against arrows.', stats: [{ stat: 'armorM', add: 1 }, { stat: 'armorP', add: 2 }] },
+      { key: 'shieldwall', name: 'Shield Wall', level: 4, desc: 'Allied units within 6 tiles take 1 less damage from every hit (never less than 1).', aura: { kind: 'ward', r: 6, n: 1 } },
+      { key: 'unbowed', name: 'Unbowed', level: 6, desc: 'Mends half a percent of its health a second, in a fight too.', rule: 'unbowed' },
     ],
   },
   farshot: {
