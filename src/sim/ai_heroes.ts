@@ -422,7 +422,8 @@ export function heroDuty(
     return 0;
   }
   if (was === CARE_NONE) {
-    // It leaves whatever it was part of: the wave, the party at the camp, the hunt, the waystone.
+    // It leaves whatever it was part of: the wave, the party at the camp, the hunt, the waystone, the
+    // soldiers that are after an enemy's hero.
     const drop = (list: number[] | undefined): void => {
       const i = list ? list.indexOf(id) : -1;
       if (i >= 0) list!.splice(i, 1);
@@ -432,6 +433,7 @@ export function heroDuty(
     drop(ai.cc ? ai.cc.ids : undefined);
     drop(ai.camp ? ai.camp.ids : undefined);
     drop(ai.hunt ? ai.hunt.ids : undefined);
+    drop(ai.fell ? ai.fell.ids : undefined);
     mem.stance = e.stance;
   }
   // While it is out it stands its ground: it fights what comes at it and goes after nothing. Behind its

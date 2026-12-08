@@ -23,7 +23,7 @@ All tools are deterministic: the same command line gives the same result.
 | `scripts/arena.ts siege` | Units against a building, including its defensive fire | `npx tsx scripts/arena.ts siege ram tower count=4` |
 | `scripts/arena.ts beast` | An army sent at the great beast from outside its ring: does the beast fall, how long does it take, what does it cost; the beast of a smaller match (`size=1` to `4`, the largest team) or one that has fallen before (`falls=`); and the two tricks the ring is there to stop (`micro=edge`, `micro=bait`) | `npx tsx scripts/arena.ts beast militia:20,archer:20 age=1 size=2` |
 | `scripts/arena.ts camp` | An army sent at a guarded camp from outside its ring: is the camp cleared, how long does it take, what does it cost; the two tricks (`micro=edge`, `micro=bait`); and guards with other numbers, to try a change before making it (`hp=`, `atk=`, `speed=` and so on) | `npx tsx scripts/arena.ts camp militia:8` |
-| `scripts/ladder.ts` | Many bot games, summarised: win rates by level, faction and map, game length, age-up times, villager counts, army mix; and every fight at the great beast's lair, with a summary for the first fall, the second and so on (`beastpay=0`, `boon` or `res` plays the same games with a kill that pays nothing or half, to measure what the reward does); and every clearing of a guarded camp: when, by whom, at what price (`camppay=0` plays the same games with camps that pay nothing, `camps=0` without camps); and with `heroes=1` the heroes: the levels they ended at, how often they fell, when the levels came, with a class list for each side (`ha=`, `hb=`) and four experiments that change one thing for one side only (`herocare=A`, `heroxp=A`, `herofor=A`, `wb=2`) | `npx tsx scripts/ladder.ts a=3 b=2 games=60` |
+| `scripts/ladder.ts` | Many bot games, summarised: win rates by level, faction and map, game length, age-up times, villager counts, army mix; and every fight at the great beast's lair, with a summary for the first fall, the second and so on (`beastpay=0`, `boon` or `res` plays the same games with a kill that pays nothing or half, to measure what the reward does); and every clearing of a guarded camp: when, by whom, at what price (`camppay=0` plays the same games with camps that pay nothing, `camps=0` without camps); and with `heroes=1` the heroes: the levels they ended at, how often they fell, when the levels came, with a class list for each side (`ha=`, `hb=`) and five experiments that change one thing for one side only (`herocare=A`, `herohunt=A`, `heroxp=A`, `herofor=A`, `wb=2`); `swap=0` leaves side A in the first seats in every game, which is how to ask what a seat is worth | `npx tsx scripts/ladder.ts a=3 b=2 games=60` |
 | `scripts/bench.ts` | One bot game with a timeline, for looking closely | `npx tsx scripts/bench.ts 8 60 marchwood 11 3,3,3,3,3,3,3,3 teams=4v4` |
 
 Arguments are documented at the top of each file. Reading a matrix cell: `+62` means the row unit won with 62 percent of its value alive; `-45` means it lost and the column unit kept 45 percent.
@@ -763,7 +763,7 @@ What they say:
 
 ## Bots that look after their hero
 
-*Kept as it was written. What it left open about the levels, the sides of a ladder and the factions is answered in [the next section](#heroes-the-balance-pass).*
+*Kept as it was written. What it left open about the levels, the sides of a ladder and the factions is answered in [the next section](#heroes-the-balance-pass), and what it left open about an enemy's hero and about a hero at home in [the one after](#bots-that-go-for-a-hero).*
 
 **Why.** In the first round a bot led its hero as one more soldier, and a hero fell 4.4 times in a 4v4 and 3.5 times in a 2v2: a toll that everybody paid, in matches that could say nothing of what a hero that lives is worth. From Medium up a bot looks after its hero now (`src/sim/ai_heroes.ts`). What it does is under [Bots](GAME_DESIGN.md#bots) in the design document and how it does it under [Bots](ARCHITECTURE.md#bots) in the architecture; this section is what it was built on and what it changed.
 
@@ -1025,4 +1025,139 @@ Round five played three ladders on that schedule with heroes and the same three 
 - **What a fall costs**, above: among bots, little.
 - **The factions in a 2v2**, above: the largest thing these games found, and not about heroes.
 - **Which class beside which faction.** Seen only by accident, in the ladders whose sides differed in it ("The sides of a ladder"). `ladder.ts teams=2v2 heroes=1 fa=thornwood ha=bulwark hb=oathblade` sets two classes against each other beside one faction, and nobody has run it.
-- **A hero at home with the enemy in the town, and bots that go after an enemy's hero**: the next piece of work, as listed under [Bots that look after their hero](#bots-that-look-after-their-hero).
+- **A hero at home with the enemy in the town, and bots that go after an enemy's hero**: both were taken up next, in [Bots that go for a hero](#bots-that-go-for-a-hero).
+
+## Bots that go for a hero
+
+**Why.** A bot looked after its own hero and did nothing about an enemy's. A soldier strikes at whatever stands nearest to it, so a hero in a fight took the blows that came its way and no more, and one that stood a step behind a spearman with a tenth of its health left was as safe as at home. The fall is what a hero risks, and only the hero's own bot had a say in it. From Medium up a bot's soldiers now turn on an enemy's hero that they can bring down (`src/sim/ai_fell.ts`). What they do is under [Bots](GAME_DESIGN.md#bots) in the design document and how they do it under [Bots](ARCHITECTURE.md#bots) in the architecture; this section is what it was built on and what it changed. It also holds the other thing the two sections above left open, a hero at home with the enemy in its town: a way out for it was built, measured and taken out again.
+
+**Method.** Twelve matches between Hard bots first, ten 2v2s of forty-five minutes and two 4v4s of fifty on the three maps, the same twelve before the change and after it. A throwaway script played them, which is not in the repository, and wrote down every fall: where it was, who stood near, what the hero's health had been. Then controlled fights, for the arithmetic that a bot acts on. Then three rounds on GitHub, 2,152 games with no error in any, with the great beast and the camps in every game and the three maps in turn. What stays is in `scripts/ladder.ts`: `herohunt=A` lets only the bots of side A go for a hero (`herohunt=0`: nobody's), the two sides being the same in all else, and the summary of a ladder with heroes says how often each side's bots went for a hero, how often that ended with the hero down, and how often a hero that had come back from its fall fell again within a quarter of a minute.
+
+A ladder whose two sides are the same in everything (one level, the same factions and classes, no option for one side alone) plays every match twice: the second game of a round is the first with the seats swapped, which is the same game. The tables below count such a match once.
+
+**How bots lost their heroes before.** 55 falls in the twelve matches: 24 within thirty tiles of the hero's own Great Hall, 17 in the field and 14 in the enemy's base. Every fall that the script followed to its end, 49 of them, came while the hero's bot was already taking it out of the fight: the hero had 92% of its health half a minute before, 89% twenty seconds before, 71% ten seconds before and half of it five seconds before. In 37 of the 55 the enemy's soldiers near it were worth more than its own side's. Away from home it fell in a press, with twenty to twenty-five enemies near it in the middle case. At home it had eight or nine enemies near and one soldier of its own, and seven of the 24 fell there to one or two enemies, riders nearly all, that kept after a hero that was hurt. So a hero fell where an army rolled over it or a rider ran it down, and never because somebody chose to bring it down.
+
+**What a bot reckons.** At every decision a bot works out, for each hero of the enemy that soldiers of its army can get at, how long the hero would stand if all of them struck at it and at nothing else (`fellOdds()`): what each soldier's blow takes from it through its armour and the auras over both, as often as that soldier strikes, with no more than five blades at one hero, and with what Unbowed mends taken off. If the hero would be down within three seconds for a Medium bot, five for a Hard one and six for a Brutal one (`FellPlay.secs`), those soldiers get the order to attack it. They keep it while the estimate stays within one and a half times those seconds, for two and a half times those seconds at most, and a hero that got away that long is left alone for ten seconds.
+
+The estimate was set against 341 controlled fights: three, six, ten and sixteen soldiers of one of six kinds against each class at levels 1, 4 and 8, whole and at half its health, wherever every soldier can get at the hero and the estimate is a minute at most. The fights took between 0.69 and 1.47 times the seconds that the estimate gave them. Three soldiers take what it says (0.90 to 1.01 times). Six blades take up to one and a half times as long, because they come up one after another and the estimate has them all striking from the first second. Sixteen light riders take seven to eight tenths of it, because more of them get round a hero than the five that are counted. Archers and skirmishers take 0.73 to 1.16 times. `tests/fell_bots.test.ts` holds twelve such parties between 0.65 and one and a half times the estimate.
+
+**The twelve matches again.** With every bot going for heroes the same twelve matches saw 83 falls where they had seen 55: 28 within thirty tiles of the hero's own Great Hall where there had been 24, 52 further off where there had been 31, and 3 of a player whose last Great Hall had gone. So what the hunt adds, it adds where armies meet: a hero that is hurt in a fight is picked out before it has walked out of it.
+
+**The hunt on one side.** In six ladders only the bots of side A go for a hero (`herohunt=A`). Both sides have the same level, factions and classes, so the hunt is all that sets them apart. Where a cell has two figures, the first is the first round's ladder and the second the second round's. Two bots that go for the same hero are two in the count.
+
+| Only side A goes for a hero | Medium, 2v2, 72 games (`seed=7900`) | Hard, 2v2, 144 games (`seed=7200`) | Brutal, 2v2, 72 and 144 games (`seed=7800`, `8400`) | Hard, 4v4, 48 and 48 games (`seed=7600`, `8600`) |
+|---|---|---|---|---|
+| Side A won | 35 of 71 decided games | 70 of 132 | 24 of 56 and 60 of 116 | 17 of 36 and 22 of 35 |
+| Falls of side A's heroes in a game | 2.7 | 2.4 | 1.7 and 1.6 | 5.3 and 5.8 |
+| Falls of side B's heroes in a game | 3.1 | 3.3 | 2.8 and 3.0 | 6.7 and 7.5 |
+| Times a game that the bots of side A went for a hero | 4.6 | 5.9 | 7.1 and 7.0 | 17.6 and 18.6 |
+| Of those, the hero fell in | 243 of 328 | 577 of 846 | 258 of 510 and 546 of 1,012 | 605 of 846 and 695 of 894 |
+| A hero's level at the end, side A and side B | 6.1 and 5.9 | 7.0 and 6.7 | 7.4 and 7.3, then 7.2 and 7.0 | 7.1 and 6.9, then 7.2 and 7.0 |
+| Mean length of a decided game | 39.3 min | 44.8 min | 47.4 and 46.0 min | 48.7 and 49.4 min |
+
+The first round was played while the game still had the refuge that is described below, for the heroes of both sides in these ladders. It made no difference that could be measured, and the second round, without it, says what the first said.
+
+**The same matches with the hunt and without.** The second round played a ladder of 2v2s and a ladder of 4v4s twice, once with every bot going for heroes and once with none (`herohunt=0`), on the same maps with the same factions and classes. The two sides of these ladders are the same in everything, so a column is 48 matches of a 2v2 or 24 of a 4v4.
+
+| | 2v2, 48 matches a column (`seed=8200`) | | 4v4, 24 matches a column (`seed=8300`) | |
+|---|---|---|---|---|
+| | Nobody goes for a hero | Everybody does | Nobody | Everybody |
+| Decided within the hour | 44 | 38 | 11 | 17 |
+| Mean length of a decided game | 44.9 min | 45.4 min | 52.4 min | 50.4 min |
+| Crown Age reached | 19.7 | 19.6 | 19.4 | 19.5 |
+| First fall of the great beast | 18.7 | 18.5 | 18.8 | 18.8 |
+| Camps cleared a game | 13.6 | 14.5 | 31.2 | 28.4 |
+| Falls of heroes in a game | 4.6, which is 1.2 a hero (the winners' 1.4, the losers' 3.0) | 7.2, which is 1.8 a hero (2.6 and 3.9) | 12.6, which is 1.6 a hero (3.3 and 7.5) | 16.3, which is 2.0 a hero (6.1 and 9.4) |
+| The first fall of a hero | minute 22.6 | 20.6 | 18.3 | 17.7 |
+| Times a game that the bots of a side went for a hero | | 5.9 | | 20.3 |
+| Of those, the hero fell in | | 407 of 571 | | 761 of 974 |
+| A hero's level at the end | 6.8 (the winners' 7.2, the losers' 6.3) | 6.9 (7.1 and 6.4) | 7.6 (7.6 and 7.0) | 7.1 (7.2 and 6.6) |
+| Half the heroes had level 2, 4 and 6 by minute | 9.4, 22.8 and 31.6 | 9.4, 23.8 and 33.7 | 10.2, 25.0 and 33.1 | 10.2, 25.0 and 34.2 |
+| Half the heroes had level 7 by minute | 36.4 | 39.7 | 37.2 | 40.7 |
+| Heroes that reached the last level | 96 of 192 | 105 of 192 | 148 of 192 | 112 of 192 |
+| The first hero of a game at the last level | minute 32.2, in 38 of 48 | 34.4, in 41 of 48 | 29.6, in every game | 32.2, in every game |
+| A hero that came back fell again within 15 seconds | 1 of 141 returns | 5 of 262 | 1 of 236 | 4 of 314 |
+| The side that felled a hero first won | 25 of 43 | 23 of 38 | 7 of 11 | 7 of 17 |
+| The side that slew the great beast first won | 29 of 44 | 25 of 38 | 8 of 11 | 13 of 17 |
+
+The third round was played for another question (the seats, below), and three of its ladders say the same things on more maps: the 2v2 on 200 other maps, once with every bot going for heroes and once with none, and a 4v4 with the hunt on 72. Every game of them is a match of its own.
+
+| | 2v2, 200 matches a column (`seed=9100`) | | 4v4, 72 matches (`seed=9400`) |
+|---|---|---|---|
+| | Nobody goes for a hero | Everybody does | Everybody does |
+| Decided within the hour | 182 | 185 | 50 |
+| Mean length of a decided game | 44.5 min | 44.2 min | 48.9 min |
+| Falls of heroes in a game | 4.7, which is 1.2 a hero (the winners' 1.5, the losers' 3.1) | 6.3, which is 1.6 a hero (2.1 and 4.1) | 15.6, which is 1.9 a hero (5.5 and 9.3) |
+| The first fall of a hero | minute 22.6 | 20.3 | 16.7 |
+| Times a game that the bots of a side went for a hero | | 5.6 | 19.6 |
+| Of those, the hero fell in | | 1,508 of 2,239 | 2,104 of 2,828 |
+| A hero's level at the end | 7.0 (the winners' 7.3, the losers' 6.5) | 6.7 (7.1 and 6.1) | 6.9 (6.9 and 6.4) |
+| Half the heroes had level 2, 4 and 6 by minute | 9.7, 23.3 and 31.0 | 9.7, 23.6 and 32.9 | 12.2, 25.6 and 35.1 |
+| Half the heroes had level 7 by minute | 34.7 | 40.1 | 42.3 |
+| Heroes that reached the last level | 428 of 800 | 358 of 800 | 311 of 576 |
+| A hero that came back fell again within 15 seconds | 2 of 617 returns | 17 of 927 | 5 of 903 |
+| The side that felled a hero first won | 116 of 181 | 107 of 185 | 26 of 50 |
+| The side that slew the great beast first won | 126 of 181 | 120 of 184 | 34 of 50 |
+
+What they say:
+
+- **The hunt fells heroes.** With it on one side, that side's heroes fall as often as they did and the other side's about four times for every three: 3.3 times a game against 2.4 between Hard bots in a 2v2, 3.1 against 2.7 between Medium ones, 6.7 against 5.3 and 7.5 against 5.8 in a 4v4. Between Brutal bots, which lose few heroes any other way, it is nearly twice as often: 2.8 against 1.7 and 3.0 against 1.6. With it on both sides a hero falls 1.6 to 1.8 times in a 2v2 where it fell 1.2 (6.3 falls a game for 4.7 over the 200 maps of the third round, 7.2 for 4.6 over the 48 of the second), and 1.9 to 2.0 times in a 4v4 where it fell 1.6, and the first fall of a 2v2 comes two minutes sooner.
+- **Two hunts in three end with the hero down, and one in two between Brutal bots.** A Hard bot goes for a hero three times in a 2v2 (5.9 for the two of a side) and four to five times in a 4v4, and the hero falls in 67 to 78 of a hundred such hunts. A Medium bot, which goes only for a hero that is nearly down, does it a little over twice a game and has it in three of four. A Brutal bot does it three and a half times and has it in half: it begins at six seconds, and the hero it goes for is a Brutal bot's too, which leaves a fight sooner than any other. The hero that got away is what a bot's care of its hero is for.
+- **It wins a bot no more matches.** The side that hunts won 228 of the 446 decided games of the six ladders: 35 of 71 between Medium bots, 70 of 132 between Hard ones, 84 of 172 between Brutal ones and 39 of 71 in the 4v4s. The first round's 24 of 56 between Brutal bots looked like a cost and was chance: the second round's 144 games gave 60 of 116. This is the third measurement that says the same thing from another side. A side whose heroes fell a third as often won no more matches (the bots' care), a side whose heroes waited twice as long lost no more (the wait), and a side that fells the other's heroes a third more often wins no more. Among bots the fall is a small thing.
+- **The shape of a match holds.** The ages, the great beast and the camps come at the minutes they came at. A decided game is as long: 45.4 minutes for 44.9 in a 2v2 and 50.4 for 52.4 in a 4v4. As many matches are decided within the hour, 55 of the second round's 72 either way: fewer of its 2v2s with the hunt (38 for 44) and more of its 4v4s (17 for 11), neither of them enough matches to count on. The 200 2v2s of the third round settle it: 185 decided with the hunt and 182 without, in 44.2 and 44.5 minutes.
+- **The levels come as they came up to the fourth, and the last ones later.** Half the heroes have level 6 two minutes later in a 2v2 and one minute later in a 4v4, and level 7 three to five minutes later. Fewer reach the last level: 358 of 800 heroes where 428 had in the third round's 2v2s, and 112 of 192 where 148 had in the second round's 4v4s. (The second round's 48 2v2s had said a few more, 105 for 96, and were too few to say it.) A hero ends three tenths of a level lower in those 2v2s and half a level lower in those 4v4s. A hero that has fallen learns nothing while it waits, and one that is gone from a fight is not there when its side wins it. `HERO_XP` was left alone.
+- **The fall is still the lot of the side that is losing.** Without the hunt the losers' heroes fell twice as often as the winners' (3.0 against 1.4 and 3.1 against 1.5 in a 2v2, 7.5 against 3.3 in a 4v4); with it, one and a half times to twice as often (3.9 against 2.6 and 4.1 against 2.1 in a 2v2, 9.4 against 6.1 and 9.3 against 5.5 in a 4v4). A side that is winning its fights now loses a hero in them too. Who felled a hero first says a little less than it did: that side won 163 of 290 decided matches with the hunt and 148 of 235 without.
+
+**A refuge, tried and taken out.** The two sections above left open what a bot's hero should do at home with the enemy in its town, where 24 of the 55 falls were. The first round played with a rule for it. A bot's hero whose town the enemy held walked to the nearest Great Hall of its team that the enemy did not hold, and came home when the town was free; a town counted as held when the enemy's soldiers within twenty tiles of the Great Hall were worth 350 or more and more than one and a quarter times its own side's there, towers counted in. `herorefuge=A` gave the rule to side A only.
+
+| Only side A's heroes have a refuge | 2v2, 144 games (`seed=7400`) | 4v4, 48 games (`seed=7700`) |
+|---|---|---|
+| Side A won | 66 of 135 decided games | 19 of 36 |
+| Falls of side A's heroes in a game | 3.0 | 7.2 |
+| Falls of side B's heroes in a game | 3.0 | 7.3 |
+| Times a game that a hero of side A went to a refuge | 1.5 | 4.0 |
+
+It saved no hero, and the twelve matches, traced with the rule and without it, say why. With the rule there were 40 walks to a refuge. 27 ended with the town free again and the hero back in it, 10 with the hero felled on the road out of its own town, one to 33 seconds after it set out, 1 with it felled at the refuge, and 2 with the match. Without the rule, 7 heroes fell at home in a town that the enemy held. 87 falls with it, 83 without. Three things are in that. Twenty-eight of the walks began at odds between one and a quarter and two to one, in a town that was still being fought for and that mostly held (27 of the 40 walks ended with it free), and seven of those heroes fell on the way out. A hero that leaves a town the enemy holds has to pass the army that holds it. And the fall that the rule was meant for most, that of a hero that comes back from its fall into a town that is overrun, it does not prevent: of the four heroes that set out just after their return, three were down three to nine seconds later. So the rule is out again, with its tests and its ladder option. A bot's hero at home stands on the far side of its Great Hall, as before.
+
+**A hero that comes back into the enemy.** What is left of that question is counted now: a hero that falls again within fifteen seconds of its return. In the six ladders of the second and third rounds in which bots go for heroes it happened 47 times in 3,346 returns (5 of 262, 4 of 314, 11 of 456 and 5 of 484 in the second round, 17 of 927 and 5 of 903 in the third): once in seventy returns, or once in six to fourteen games. It never happened to a side that went on to win. Without the hunt it happened 4 times in 994 returns. The twelve traced matches have one: a Farshot of level 6, back for two seconds in a town where the enemy's soldiers were worth twenty-two times its own side's. That is the rule of the return, a hero comes back at its Great Hall, at its harshest: a side that is losing its town can pay the wait twice. It is rare and it falls on a side that is losing anyway, so nothing was changed for it. It is listed for the owner in [ROADMAP.md](ROADMAP.md#decisions-waiting-for-the-owner).
+
+**The seats.** In the first two rounds the side in the first seats won 416 of the 727 decided games (a match that a ladder played twice counted once), where it had won 650 of 1,329 in the five rounds of the balance pass. A ladder swaps the seats within a round, so nothing above depends on it. But a seat that is worth something would be a fault of the game, so the third round asked. Its six ladders have `swap=0` and two sides that are the same in everything: every game is a match of its own on a map of its own, and side A always sits in the first seats.
+
+| Side A always sits in the first seats | Side A won | Side A slew the great beast first |
+|---|---|---|
+| 2v2 with heroes, 200 games (`seed=9100`) | 106 of 185 decided games | 122 of 200 |
+| The same 200 maps with heroes and no hunt (`herohunt=0`) | 102 of 182 | 115 of 200 |
+| The same 200 maps without heroes | 95 of 176 | 111 of 200 |
+| 4v4 without heroes, 72 games (`seed=9400`) | 27 of 50 | 43 of 72 |
+| The same 72 maps with heroes | 25 of 50 | 38 of 72 |
+| Duels without heroes, 400 games (`seed=9700`) | 195 of 394 | 193 of 388 |
+
+- **In a duel the seats decide nothing**, and in a 4v4 nothing that 72 maps can show.
+- **In a 2v2 between bots the first seats win 56 games in a hundred.** 303 of 543 over the three ladders. They share their maps, so that is fewer matches than it looks: of the 150 maps that were decided all three times, the first seats took 89 by two games to one or by three. They also slay the great beast first more often, 348 times of 600. It does not come from the hunt or from heroes: the ladder without heroes has it, and that is the game as it was before this work. The 2v2s of the balance pass before it do not have it (604 of 1,227), and that difference is not explained.
+- **What it is not.** It is not the fighting: in 432 fights between two equal blocks of one kind of soldier (six kinds, ten to forty a side, with the players, the sides of the field, the order they were spawned in and the order of their commands all swapped) the player with the lower number won exactly half. It is not the ground: the seed decides which team sits where, and side A sat east of side B on 94 of the 200 maps. What is left to look at is what a bot does by its seat: a bot decides a few ticks before the bot in the next seat does, the first seat of a team calls its hunt for the great beast and picks the enemy that the team goes for, and all teams set out on one beat.
+
+**The place on the map.** Looking for the cause turned up a larger thing. Every ladder game has its map on record, so every game can be asked where the two sides sat. East is the right of the minimap (the larger `x`) and south its bottom (the larger `y`).
+
+| Every game the ladders have played on GitHub since the great beast came, by where the sides sat | The side to the east won | The side to the south won |
+|---|---|---|
+| Duels, the 400 maps of the third round | 144 of 393 decided games | 177 of 383 |
+| Duels, all | 203 of 553 | 245 of 535 |
+| 2v2, all | 1,560 of 2,837 | 1,569 of 2,835 |
+| 3v3, all | 34 of 89 | 53 of 89 |
+| 4v4, all | 288 of 612 | 340 of 612 |
+
+Between two Hard bots of one faction, the one that sits to the west wins 63 duels in a hundred, on each of the three maps (65, 61 and 64 in a hundred). Seen from the loser, the winner of a duel sat to the south-west, west, north-west or north in 367 of the 554 decided duels and to the east, south-east or south in 122. In a 2v2 it is the other way round and weaker: the team to the east wins 55 in a hundred and the team to the south 55, again on every map. In a 4v4 the team to the south wins 56 in a hundred. Many of the team games were played on maps that several ladders used, so they are fewer matches than they look. The 400 duels of the third round are 400 maps, and 144 of 393 is not chance.
+
+The map generator turns the ring of seats by an angle that the seed decides, so every finding of a ladder stands: sides and factions sit everywhere equally often. But nothing in the rules makes one side of a map better than another, and something in the simulation, or in what the bots do, reads east from west. The mirror fights above have a lean too, so a part of it is in the fighting and not in what bots decide: the block that stood on the east side of the field won 272 of the 432, whoever led it (with militia 60 of 72, with spearmen 28 of 72). Whether this reaches a match between people is not known, and it is the first thing to find out: a game in which the better plan is meant to win must not ask where a player sits. It is item 14 of the roadmap, and it comes before the factions.
+
+**Without heroes nothing has moved.** `fellDuty()` returns at once in a match without heroes and makes no memory there (`tests/fell_bots.test.ts` holds that). The four reference games end on the hashes they ended on before: the 2v2 on the open map with the beast and the camps (3724732557), with the beast alone (270550176) and with neither (1919286676), and the 4v4 on the forest map (1918819827). With heroes a bot game is another game than it was, as it has to be, and the same one every time it is played: a 2v2 and a 4v4 of thirty minutes, each played twice, ended on one hash each.
+
+**Still open.**
+
+- **Nobody has led a hero by hand in a match.** As before. The hunt is the first thing a person does to an enemy's hero, so a bot match has some of that pressure now, and a person who leads a hero against bots will meet it: a Hard bot goes for a hero that its soldiers can bring down in five seconds. Whether that is fair to a person, who looks away, is not in these games. The dial is `FellPlay.secs`.
+- **What a fall costs**: among bots, little, for the third time. If it should weigh more, the dials are in [ROADMAP.md](ROADMAP.md#decisions-waiting-for-the-owner).
+- **A hero at home with the enemy in the town.** 28 of the 83 falls of the trial matches are still near the hero's own Great Hall, 7 of them in a town that the enemy holds. Walking out of it did not help. What might: a return that waits until the Great Hall is free, or one at another Great Hall of the team. Both change the rule of the return and are the owner's to decide.
+- **Half the hunts of a Brutal bot fail.** Six seconds may be too eager against a hero that is looked after as well as a Brutal bot's is. It costs the soldiers a few seconds of the fight they were in, and the side that hunts won as many games as the side that does not, so it was left.
+- **What bots still do not do about a hero.** They go for an enemy's hero with the soldiers that are near it and send no party out for one. They do not follow it home, and do not wait for it where it comes back. For their own they still do not send it alone to a camp that it could clear by itself, do not place it for its aura, and a wave does not wait for its hero.
+- **The seats and the place on the map**, above: between bots the first seats win more 2v2s than they should, and a duel goes to the player in the west 63 times in a hundred. Neither is explained. The next piece of work, item 14 of the roadmap.
+- **The factions in a 2v2**, [above](#heroes-the-balance-pass), after that.

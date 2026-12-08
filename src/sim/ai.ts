@@ -9,6 +9,7 @@ import { FOOD, GOLD, K_BUILDING, K_UNIT, RT_TO_RES, STONE, WOOD } from './consta
 import { beastDuty, HuntMemory } from './ai_beast';
 import { CampMemory, campDuty } from './ai_camps';
 import { ConcordMemory, concordDuty } from './ai_concord';
+import { fellDuty, FellMemory } from './ai_fell';
 import { HeroCare, heroDuty, heroOut } from './ai_heroes';
 import { thinkKeepfall } from './ai_keepfall';
 import { botMarket, marketDue } from './ai_market';
@@ -151,6 +152,8 @@ export interface AIState {
   camp?: CampMemory;
   /** Matches with heroes only: the memory of heroDuty() (ai_heroes.ts), created there at the first decision of a bot that looks after its hero. */
   care?: HeroCare;
+  /** Matches with heroes only: the memory of fellDuty() (ai_fell.ts), created there the first time the bot sends soldiers at an enemy's hero. */
+  fell?: FellMemory;
   /** Keepfall only: the memory of thinkKeepfall() (ai_keepfall.ts), created there on its first decision. */
   kf?: {
     /** The enemy keep the current siege wave is going for (0 = none). */
@@ -239,8 +242,9 @@ export function updateAI(state: GameState): void {
     const ai = p.aiState as AIState;
     if (lv.micro > 0 && (state.tick + p.id) % lv.micro === 0) {
       try {
-        // (A hero that its bot has taken out of a fight is not turned round to shoot: ai_heroes.ts.)
-        ai.kite = kiteRanged(state, p.id, ai.kite, heroOut(p, ai));
+        // (A hero that its bot has taken out of a fight is not turned round to shoot: ai_heroes.ts. And an
+        // archer that is after an enemy's hero turns back on that: ai_fell.ts.)
+        ai.kite = kiteRanged(state, p.id, ai.kite, heroOut(p, ai), ai.fell);
       } catch (err) {
         state.rt.errors++;
         state.rt.lastError = `bot ${p.id} micro: ${String(err)}`;
@@ -267,10 +271,12 @@ export function updateAI(state: GameState): void {
  * commands: one that has just shot and has a melee unit closing in steps
  * away from it while reloading, and turns back to fight when the next shot
  * is nearly ready. `kite` lists the units currently stepping away; the
- * updated list is returned. The unit `skip` is left alone. Exported for the
- * balance arena (scripts/).
+ * updated list is returned. The unit `skip` is left alone. A unit that is
+ * one of `hunt.ids` turns back on the hero `hunt.id` (the soldiers that the
+ * bot has after an enemy's hero: ai_fell.ts), not on what is nearest.
+ * Exported for the balance arena (scripts/).
  */
-export function kiteRanged(state: GameState, pid: number, kite: number[], skip = 0): number[] {
+export function kiteRanged(state: GameState, pid: number, kite: number[], skip = 0, hunt?: { id: number; ids: number[] }): number[] {
   const rt = state.rt;
   const { w, h } = state.map;
   const types = rt.stats[pid].types;
@@ -282,6 +288,11 @@ export function kiteRanged(state: GameState, pid: number, kite: number[], skip =
     const o = u.order;
     if (!o || o.t !== 'move' || o.am) continue; // arrived, or has other orders by now
     if (u.cd > 5) { out.push(id); continue; }
+    const prey = hunt && hunt.id !== 0 && hunt.ids.indexOf(id) >= 0 ? rt.byId.get(hunt.id) : undefined;
+    if (prey && !prey.dead) {
+      applyCommand(state, pid, { t: 'attack', ids: [id], id: prey.id });
+      continue;
+    }
     const t = findTarget(state, u, types[u.type].los + 2, true);
     if (t) applyCommand(state, pid, { t: 'move', ids: [id], x: t.x, y: t.y, am: true });
     else applyCommand(state, pid, { t: 'stop', ids: [id] });
@@ -1158,6 +1169,10 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
   } else {
     gather(army);
   }
+  // In a match with heroes, the soldiers that can bring an enemy's hero down turn on it (ai_fell.ts). It
+  // comes last, so that it has the last word: whatever this section has just told those soldiers, they go
+  // for the hero, and they are this section's again when it has fallen or got away.
+  fellDuty(state, p, ai, army, cmd);
 
   // ---- Scout: claim waystones, then wander.
   if (scout && !scout.order && scout.queue.length === 0 && ai.n % 2 === 0) {
