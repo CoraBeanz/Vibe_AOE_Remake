@@ -4,14 +4,14 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# The great beast after its first balance pass (docs/BALANCE.md, "The great beast: bots, ladders and the first
-# balance pass"). The fourth round showed that the reward is worth winning: the side that slays the beast first
-# wins three games in four, and three in five when the kills pay nothing. Which half of the reward does that, the
-# food and gold or the boon? The same games again with each half alone (the lines without beastpay= and with
-# beastpay=0 were played in the third and fourth rounds).
-teams=2v2 a=3 b=3 games=32 seed=1350 fa=cycle fb=cycle beastpay=boon
-teams=2v2 a=3 b=3 games=32 seed=1350 fa=cycle fb=cycle beastpay=res
-teams=1v1 a=3 b=3 games=32 seed=1450 fa=cycle fb=cycle beastpay=boon
-teams=1v1 a=3 b=3 games=32 seed=1450 fa=cycle fb=cycle beastpay=res
-teams=3v3 a=3 b=3 games=24 seed=1750 fa=cycle fb=cycle beastpay=boon
-teams=3v3 a=3 b=3 games=24 seed=1750 fa=cycle fb=cycle beastpay=res
+# The guarded camps, first round (docs/BALANCE.md, "The guarded camps"). What do the camps do to a match
+# between bots? The same games three ways: with the camps as the menus have them, with camps that pay nothing
+# (camppay=0: the bots go for them as before, so the two play the same game up to the first clearing), and
+# without camps at all. Read from them: how many camps are cleared and when, what a clearing costs, whether
+# matches get longer or shorter, and how often the side that clears first wins with and without the hoard.
+teams=4v4 a=3 b=3 games=24 seed=2100 fa=cycle fb=cycle
+teams=4v4 a=3 b=3 games=24 seed=2100 fa=cycle fb=cycle camppay=0
+teams=4v4 a=3 b=3 games=24 seed=2100 fa=cycle fb=cycle camps=0
+teams=2v2 a=3 b=3 games=32 seed=2200 fa=cycle fb=cycle
+teams=2v2 a=3 b=3 games=32 seed=2200 fa=cycle fb=cycle camppay=0
+teams=2v2 a=3 b=3 games=32 seed=2200 fa=cycle fb=cycle camps=0
