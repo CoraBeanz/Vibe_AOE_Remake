@@ -670,6 +670,8 @@ describe('the skills', () => {
       const friend = spawnUnit(s, 'villager', 0, x + 4.5, y - 0.4);
       const full = target.hp;
       expect(until(s, 300, () => target.hp < full, [attack(0, [e.id], target.id)])).toBeGreaterThan(0);
+      // (The screens draw it as a bolt of light and not as a stone: where it lands, the event says whose it was.)
+      expect(s.events.find((ev) => ev.t === 'impact')).toMatchObject({ type: 'wayseer', splash: level >= 4 ? 1.2 : UNITS.wayseer.splash });
       expect(full - target.hp).toBe(atk);
       expect(full - close.hp).toBe(atk);
       expect(full - wide.hp, `level ${level}`).toBe(level >= 4 ? atk : 0);

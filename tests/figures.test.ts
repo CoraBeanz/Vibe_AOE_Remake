@@ -273,6 +273,37 @@ describe('figures: every unit has one', () => {
     expect(perFrame * c.walk.count).toBeCloseTo(fig.stride, 1);
   });
 
+  it('a hero is a soldier a size bigger, in its owner\'s colour, who walks without sliding and lies down when it falls', () => {
+    const heroes = Object.keys(UNITS).filter((k) => UNITS[k].hero);
+    expect(heroes.length).toBe(4);
+    const man = figures.militia;
+    const head = man.rig.bone('head');
+    for (const key of heroes) {
+      const fig = figures[key];
+      // The same skeleton as a soldier's, grown: every pivot is that much further out, and the figure that much taller.
+      const k = fig.rig.pivot[fig.rig.bone('head') * 3 + 1] / man.rig.pivot[head * 3 + 1];
+      expect(k, key).toBeGreaterThan(1.1);
+      expect(k, key).toBeLessThan(1.35);
+      expect(fig.height, key).toBeGreaterThan(man.height * 1.1);
+      // Its cloak and its crest are its owner's: there is a part of it that takes the team colour.
+      const parts = posedParts(fig, frameOf(clipOf(fig, 'idle'), 0));
+      expect(parts.some((p) => p.tint && p.geo.getAttribute('position').count > 0), key).toBe(true);
+      // The planted foot keeps the ground and goes back at the speed of the ground, at the hero's own stride.
+      const walk = fig.baked.clips.walk;
+      const shin = fig.rig.bone('shinL');
+      const sole: V3 = [fig.rig.pivot[shin * 3], 0, fig.rig.pivot[shin * 3 + 2]];
+      const half = Math.floor(walk.count / 2);
+      for (let i = 0; i < half; i++) expect(Math.abs(at(fig, walk.start + i, shin, sole)[1]), `${key} frame ${i}`).toBeLessThan(0.02);
+      const perFrame = (at(fig, walk.start, shin, sole)[2] - at(fig, walk.start + half - 1, shin, sole)[2]) / (half - 1);
+      expect(perFrame * walk.count, key).toBeCloseTo(fig.stride, 1);
+      // Fallen, it lies on the ground.
+      const die = fig.baked.clips.die;
+      const top: V3 = [0, 0.75 * k, 0];
+      expect(at(fig, die.start, fig.rig.bone('head'), top)[1], key).toBeGreaterThan(0.6 * k);
+      expect(at(fig, die.start + die.count - 1, fig.rig.bone('head'), top)[1], key).toBeLessThan(0.25 * k);
+    }
+  });
+
   it('posed parts hold the whole mesh, split by what takes the team colour', () => {
     const fig = figures.militia;
     const parts = posedParts(fig, frameOf(clipOf(fig, 'idle'), 0));

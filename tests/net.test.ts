@@ -15,7 +15,7 @@ import { startServer } from '../server/server';
 import { NetClient, NetDriver, rememberedRoom } from '../src/net/netdriver';
 import { parseClientMsg, PROTOCOL_VERSION, validateCommand } from '../src/net/protocol';
 import type { ChatMsg, RoomState } from '../src/net/protocol';
-import { canPlace, hashState, RT_TREE, serializeState } from '../src/sim';
+import { canPlace, hashState, HERO_KEYS, heroForSeat, heroOf, RT_TREE, serializeState, UNITS } from '../src/sim';
 import type { GameState } from '../src/sim';
 import { DEFAULT_TUNING, Room } from '../server/room';
 import type { Conn, Game, Member, Tuning } from '../server/room';
@@ -299,6 +299,32 @@ describe('protocol validation', () => {
       '{"t":"cfg","k":"wonBy","v":1}',
     ];
     for (const raw of bad) expect(parseClientMsg(raw)).toBeNull();
+  });
+
+  it('takes the heroes setting only as on or off, and the class of a seat only from the four there are', () => {
+    expect(parseClientMsg('{"t":"cfg","k":"heroes","v":true}')).toEqual({ t: 'cfg', k: 'heroes', v: true });
+    expect(parseClientMsg('{"t":"cfg","k":"heroes","v":false,"extra":"dropped"}')).toEqual({ t: 'cfg', k: 'heroes', v: false });
+    expect(HERO_KEYS.length).toBe(4);
+    for (const k of HERO_KEYS) expect(parseClientMsg(`{"t":"set","seat":2,"k":"hero","v":"${k}"}`)).toEqual({ t: 'set', seat: 2, k: 'hero', v: k });
+    const bad = [
+      '{"t":"cfg","k":"heroes"}',
+      '{"t":"cfg","k":"heroes","v":1}',
+      '{"t":"cfg","k":"heroes","v":"true"}',
+      '{"t":"cfg","k":"heroes","v":null}',
+      '{"t":"cfg","k":"heroes","v":[true]}',
+      '{"t":"cfg","k":"hero","v":true}',
+      '{"t":"set","seat":2,"k":"hero"}',
+      '{"t":"set","seat":2,"k":"hero","v":"militia"}',
+      '{"t":"set","seat":2,"k":"hero","v":"random"}',
+      '{"t":"set","seat":2,"k":"hero","v":"toString"}',
+      '{"t":"set","seat":2,"k":"hero","v":"Oathblade"}',
+      '{"t":"set","seat":2,"k":"hero","v":0}',
+      '{"t":"set","seat":2,"k":"hero","v":["oathblade"]}',
+      '{"t":"set","seat":-1,"k":"hero","v":"oathblade"}',
+      '{"t":"set","seat":8,"k":"hero","v":"oathblade"}',
+      '{"t":"set","seat":2,"k":"heroes","v":"oathblade"}',
+    ];
+    for (const raw of bad) expect(parseClientMsg(raw), raw).toBeNull();
   });
 
   it('takes market trades and tribute only in the shapes the game offers', () => {
@@ -1321,6 +1347,103 @@ describe('match options', () => {
       expect(state.concord).toEqual({ team: -1, since: 0 });
       expect(state.wonBy).toBe(0);
     }
+  });
+});
+
+describe('heroes in a room', () => {
+  let server: GameServer;
+
+  beforeAll(async () => {
+    server = await startServer({ port: 0, quiet: true, tuning: FAST });
+  });
+
+  afterAll(async () => {
+    await shutdown(server);
+  });
+
+  it('is off until the host switches it on, and every player then leads the class of their seat', async () => {
+    const a = peer(server);
+    a.client.create('Avery');
+    await until(() => a.client.state === 'open', 'A to be welcomed');
+    const code = a.room.code;
+    // Off by default, and every seat has a class all the same: the one of its place, so that a full room has every class.
+    expect(a.room.cfg.heroes).toBe(false);
+    expect(a.room.seats.map((x) => x.hero)).toEqual(a.room.seats.map((_, i) => heroForSeat(i)));
+    const b = peer(server);
+    b.client.join(code, 'Blake');
+    await until(() => b.client.state === 'open', 'B to be welcomed');
+    const seatA = a.room.seats.findIndex((x) => x.name === 'Avery');
+    let seatB = a.room.seats.findIndex((x) => x.name === 'Blake');
+
+    // Only the host switches heroes on.
+    b.client.send({ t: 'cfg', k: 'heroes', v: true });
+    a.client.send({ t: 'cfg', k: 'seed', v: 31 });
+    await until(() => b.room.cfg.seed === 31, 'a setting of the host to reach B');
+    expect(b.room.cfg.heroes).toBe(false);
+    a.client.send({ t: 'cfg', k: 'heroes', v: true });
+    await until(() => b.room.cfg.heroes === true, 'heroes to be switched on');
+
+    // A player picks their own class; the host picks a bot's; nobody but the host picks another player's.
+    b.client.send({ t: 'set', seat: seatB, k: 'hero', v: 'wayseer' });
+    await until(() => a.room.seats[seatB].hero === 'wayseer', 'B to pick the Wayseer');
+    b.client.send({ t: 'set', seat: seatA, k: 'hero', v: 'wayseer' });
+    const botSeat = a.room.seats.findIndex((x) => x.kind === 'open');
+    a.client.send({ t: 'seat', seat: botSeat, kind: 'bot' });
+    a.client.send({ t: 'set', seat: botSeat, k: 'hero', v: 'farshot' });
+    await until(() => b.room.seats[botSeat].kind === 'bot' && b.room.seats[botSeat].hero === 'farshot', 'the bot to be given the Farshot');
+    expect(b.room.seats[seatA].hero).toBe(heroForSeat(seatA));
+    // A player who moves to another seat takes their class along (a seat of the other team: a match needs two).
+    const free = a.room.seats.findIndex((x) => x.kind === 'open' && x.team !== a.room.seats[seatA].team);
+    b.client.send({ t: 'sit', seat: free });
+    await until(() => a.room.seats[free].name === 'Blake', 'B to move');
+    seatB = free;
+    expect(a.room.seats[seatB].hero).toBe('wayseer');
+
+    a.room.seats.forEach((x, i) => {
+      if (x.kind === 'open') a.client.send({ t: 'seat', seat: i, kind: 'closed' });
+    });
+    await until(() => a.room.seats.every((x) => x.kind !== 'open'), 'the empty seats to close');
+    b.client.send({ t: 'ready', on: true });
+    await until(() => a.room.seats[seatB].ready, 'B ready');
+    a.client.send({ t: 'start' });
+    await until(() => a.driver !== null && b.driver !== null, 'both peers to get the match');
+    const g = server.rooms.get(code)!.game!;
+    // The players of the match are the occupied seats in their order.
+    const want = a.room.seats.filter((x) => x.kind === 'human' || x.kind === 'bot').map((x) => x.hero);
+    expect(want.slice().sort()).toEqual([heroForSeat(seatA), 'farshot', 'wayseer'].sort());
+    for (const state of [g.state, a.d.state, b.d.state]) {
+      expect(state.config.heroes).toBe(true);
+      expect(state.players.map((p) => p.hero?.cls)).toEqual(want);
+      for (const p of state.players) {
+        const e = heroOf(state, p.id);
+        expect(e?.type).toBe(p.hero?.cls);
+        expect(UNITS[e!.type].hero).toBe(true);
+      }
+    }
+    await until(() => a.d.state.tick >= 40 && b.d.state.tick >= 40, 'both peers to play a couple of seconds');
+    expect(a.d.state.rt.errors).toBe(0);
+    expect(b.d.state.rt.errors).toBe(0);
+  });
+
+  it('a room without the setting starts a match without a hero in it', async () => {
+    const a = peer(server);
+    a.client.create('Casey');
+    await until(() => a.client.state === 'open', 'the host to be welcomed');
+    const code = a.room.code;
+    const team = a.room.seats.find((x) => x.name === 'Casey')!.team;
+    const botSeat = a.room.seats.findIndex((x) => x.kind === 'open' && x.team !== team);
+    a.client.send({ t: 'seat', seat: botSeat, kind: 'bot' });
+    await until(() => a.room.seats[botSeat].kind === 'bot', 'a bot to sit down');
+    a.room.seats.forEach((x, i) => {
+      if (x.kind === 'open') a.client.send({ t: 'seat', seat: i, kind: 'closed' });
+    });
+    await until(() => a.room.seats.every((x) => x.kind !== 'open'), 'the empty seats to close');
+    a.client.send({ t: 'start' });
+    await until(() => a.driver !== null, 'the match');
+    const state = server.rooms.get(code)!.game!.state;
+    expect(state.config.heroes).toBe(false);
+    expect(state.players.every((p) => p.hero === null)).toBe(true);
+    expect(state.ents.some((e) => UNITS[e.type]?.hero)).toBe(false);
   });
 });
 
