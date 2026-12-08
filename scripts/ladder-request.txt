@@ -4,15 +4,16 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# Heroes, first round (docs/BALANCE.md, "Heroes"). What does a hero for every player do to a match between
-# bots? The same games three ways: with heroes, with heroes that learn nothing (heroxp=0: every hero stays
-# at its first level, and the bots lead them as before), and without heroes, which is the plain game and
-# the first line of the camps' round played again. Read from them: where the heroes get to and how often
-# they fall, whether matches get longer or shorter, and whether the side that is ahead with its heroes at
-# minute 15 goes on to win more often than it does when the levels count for nothing.
+# Heroes, second round (docs/BALANCE.md, "Bots that look after their hero"). From Medium up a bot now looks
+# after its hero (src/sim/ai_heroes.ts). The first two lines are the first round's games with heroes played
+# again, seed for seed, so that before and after can be read side by side: how often a hero falls, where the
+# heroes get to, and whether matches still end. In the next two only side A's bots look after their heroes
+# (herocare=A; factions and classes mirrored, sides swapped every game): is a bot that looks after its hero
+# the better bot, or only the more careful one? The last two say how a hero fares with Medium bots and with
+# Brutal ones.
 teams=4v4 a=3 b=3 games=24 seed=2100 fa=cycle fb=cycle heroes=1
-teams=4v4 a=3 b=3 games=24 seed=2100 fa=cycle fb=cycle heroes=1 heroxp=0
-teams=4v4 a=3 b=3 games=24 seed=2100 fa=cycle fb=cycle
 teams=2v2 a=3 b=3 games=32 seed=2200 fa=cycle fb=cycle heroes=1
-teams=2v2 a=3 b=3 games=32 seed=2200 fa=cycle fb=cycle heroes=1 heroxp=0
-teams=2v2 a=3 b=3 games=32 seed=2200 fa=cycle fb=cycle
+teams=4v4 a=3 b=3 games=24 seed=2400 heroes=1 herocare=A
+teams=2v2 a=3 b=3 games=48 seed=2300 heroes=1 herocare=A
+teams=2v2 a=2 b=2 games=24 seed=2500 fa=cycle fb=cycle heroes=1
+teams=2v2 a=4 b=4 games=24 seed=2600 fa=cycle fb=cycle heroes=1

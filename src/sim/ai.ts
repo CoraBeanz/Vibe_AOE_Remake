@@ -9,6 +9,7 @@ import { FOOD, GOLD, K_BUILDING, K_UNIT, RT_TO_RES, STONE, WOOD } from './consta
 import { beastDuty, HuntMemory } from './ai_beast';
 import { CampMemory, campDuty } from './ai_camps';
 import { ConcordMemory, concordDuty } from './ai_concord';
+import { HeroCare, heroDuty, heroOut } from './ai_heroes';
 import { thinkKeepfall } from './ai_keepfall';
 import { botMarket, marketDue } from './ai_market';
 import { applyCommand } from './commands';
@@ -148,6 +149,8 @@ export interface AIState {
   hunt?: HuntMemory;
   /** Matches with guarded camps only: the memory of campDuty() (ai_camps.ts), created there the first time it sends soldiers at its camp. */
   camp?: CampMemory;
+  /** Matches with heroes only: the memory of heroDuty() (ai_heroes.ts), created there at the first decision of a bot that looks after its hero. */
+  care?: HeroCare;
   /** Keepfall only: the memory of thinkKeepfall() (ai_keepfall.ts), created there on its first decision. */
   kf?: {
     /** The enemy keep the current siege wave is going for (0 = none). */
@@ -236,7 +239,8 @@ export function updateAI(state: GameState): void {
     const ai = p.aiState as AIState;
     if (lv.micro > 0 && (state.tick + p.id) % lv.micro === 0) {
       try {
-        ai.kite = kiteRanged(state, p.id, ai.kite);
+        // (A hero that its bot has taken out of a fight is not turned round to shoot: ai_heroes.ts.)
+        ai.kite = kiteRanged(state, p.id, ai.kite, heroOut(p, ai));
       } catch (err) {
         state.rt.errors++;
         state.rt.lastError = `bot ${p.id} micro: ${String(err)}`;
@@ -263,9 +267,10 @@ export function updateAI(state: GameState): void {
  * commands: one that has just shot and has a melee unit closing in steps
  * away from it while reloading, and turns back to fight when the next shot
  * is nearly ready. `kite` lists the units currently stepping away; the
- * updated list is returned. Exported for the balance arena (scripts/).
+ * updated list is returned. The unit `skip` is left alone. Exported for the
+ * balance arena (scripts/).
  */
-export function kiteRanged(state: GameState, pid: number, kite: number[]): number[] {
+export function kiteRanged(state: GameState, pid: number, kite: number[], skip = 0): number[] {
   const rt = state.rt;
   const { w, h } = state.map;
   const types = rt.stats[pid].types;
@@ -273,7 +278,7 @@ export function kiteRanged(state: GameState, pid: number, kite: number[]): numbe
   // Units that were stepping away: back into the fight once the shot is ready.
   for (const id of kite) {
     const u = rt.byId.get(id);
-    if (!u || u.dead || u.owner !== pid) continue;
+    if (!u || u.dead || u.owner !== pid || id === skip) continue;
     const o = u.order;
     if (!o || o.t !== 'move' || o.am) continue; // arrived, or has other orders by now
     if (u.cd > 5) { out.push(id); continue; }
@@ -282,7 +287,7 @@ export function kiteRanged(state: GameState, pid: number, kite: number[]): numbe
     else applyCommand(state, pid, { t: 'stop', ids: [id] });
   }
   for (const u of state.ents) {
-    if (u.owner !== pid || u.k !== K_UNIT || u.dead || u.wind > 0 || u.cd <= 5) continue;
+    if (u.owner !== pid || u.k !== K_UNIT || u.dead || u.wind > 0 || u.cd <= 5 || u.id === skip) continue;
     const def = UNITS[u.type];
     if (def.range <= 0 || def.splash > 0 || def.canGather) continue;
     const o = u.order;
@@ -879,6 +884,15 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
   }
 
   // ---- Army control.
+  // In a match with heroes, a hero that its bot has taken out of the army (ai_heroes.ts: it is hurt, the
+  // enemy has the numbers where it stands, it waits for the wave it has got ahead of, or it keeps behind
+  // its soldiers in a fight) is no soldier of the army until it is back: nothing below sees it.
+  const away = heroDuty(state, p, ai, homeX, homeY, cmd);
+  if (away !== 0) {
+    let k = 0;
+    for (const u of army) if (u.id !== away) army[k++] = u;
+    army.length = k;
+  }
   // In a Concord match, soldiers sent to a waystone (ai_concord.ts) are on a job of their own: the rest of
   // this section does not see them until the job is over.
   const onJob = concordDuty(state, p, ai, lv, army, cmd);

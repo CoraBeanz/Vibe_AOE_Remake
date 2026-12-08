@@ -3,6 +3,7 @@
 // They are small JSON objects, validated here before being applied.
 
 import { LEVELS } from './ai';
+import { heroRelease } from './ai_heroes';
 import { K_BUILDING, K_UNIT, MAX_QUEUE, RES_NAMES, RT_NONE, RT_TO_RES } from './constants';
 import { killEntity, checkDefeat, defeatPlayer, canAttack, canWalkTo } from './combat';
 import { BUILDINGS, MARKET_MAX_LOTS, techCost, TECHS, TRIBUTE_MAX, TRIBUTE_STEP, UNITS } from './defs';
@@ -293,6 +294,9 @@ function setRegent(state: GameState, pid: number, level: unknown): void {
   if (typeof level !== 'number' || Math.floor(level) !== level) return;
   if (level === 0) {
     if (!p.regent) return;
+    // (In a match with heroes: a hero that the regent has taken out of a fight stands its ground on the
+    // regent's word. Its player finds it with the stance it had before: ai_heroes.ts.)
+    heroRelease(p, (c) => applyCommand(state, pid, c));
     p.ai = 0;
     p.regent = false;
   } else {
