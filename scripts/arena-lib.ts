@@ -369,6 +369,8 @@ export interface ArmyFightResult {
   value: [number, number];
   /** Share of that still alive at the end, by health. */
   valueLeft: [number, number];
+  /** What each side's kinds brought down, in what the dead cost: who did the work of the fight. */
+  killed: [Record<string, number>, Record<string, number>];
   seconds: number;
   timedOut: boolean;
 }
@@ -416,12 +418,19 @@ export function armyFight(a: Army, b: Army, opts: { gap?: number; maxSeconds?: n
     { p: 1, c: { t: 'move', ids: ids(ub), x: cx - gap / 2, y: cy, am: true } },
   ];
   const kite: number[][] = [[], []];
+  const killed: [Record<string, number>, Record<string, number>] = [{}, {}];
   let tick = 0;
   let aliveA = ua.length;
   let aliveB = ub.length;
   for (; tick < maxTicks; tick++) {
     step(s, cmds);
     cmds = [];
+    for (const ev of s.events) {
+      if (ev.t !== 'death' || ev.k !== K_UNIT || (ev.owner !== 0 && ev.owner !== 1)) continue;
+      const by = killed[1 - ev.owner];
+      const who = ev.byType || 'nobody';
+      by[who] = (by[who] ?? 0) + unitValue(s.rt.stats[ev.owner].types[ev.type].cost, gw);
+    }
     if (a.micro === 'bot' && s.tick % 4 === 0) kite[0] = kiteRanged(s, 0, kite[0]);
     if (b.micro === 'bot' && s.tick % 4 === 0) kite[1] = kiteRanged(s, 1, kite[1]);
     aliveA = 0;
@@ -458,7 +467,7 @@ export function armyFight(a: Army, b: Army, opts: { gap?: number; maxSeconds?: n
   else if (vb > va + 0.15) winner = 1;
   return {
     winner, sent: [count(ua, true), count(ub, true)], left: [count(ua, false), count(ub, false)],
-    value: [Math.round(v0[0]), Math.round(v0[1])], valueLeft: [va, vb], seconds: (tick + 1) / TICK_RATE, timedOut,
+    value: [Math.round(v0[0]), Math.round(v0[1])], valueLeft: [va, vb], killed, seconds: (tick + 1) / TICK_RATE, timedOut,
   };
 }
 

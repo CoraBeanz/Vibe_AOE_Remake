@@ -89,9 +89,11 @@
 //                      match between bots throws dice for. Give one side or both. With the factions mirrored,
 //                      the armies are then all that sets the sides apart: an army against an army. With both
 //                      sides given the same one, a ladder that compares factions compares the factions alone
-//   try=swordhp,heavy  an experiment: play with trial changes to the game's data (scripts/trials.ts lists them:
+//   try=swordhp,foot   an experiment: play with trial changes to the game's data (scripts/trials.ts lists them:
 //                      other numbers for a unit, other shares for a bot's army). They hold for both sides of
-//                      every game; against the same line without them, this says what a change would do
+//                      every game; against the same line without them, this says what a change would do.
+//                      A trial that is a switch in the bots' code can be given to one side alone, try=save.A:
+//                      with both sides the same in all else, that says whether the change makes a bot better
 //   quiet=1            print only the summary
 //
 // Example: is Hard clearly better than Medium?
@@ -99,7 +101,7 @@
 // Keepfall between Hard bots, 4v4, two shards side by side:
 //   npx tsx scripts/ladder.ts teams=4v4 mode=keepfall games=4 shard=0/2
 import { appendFileSync, readFileSync } from 'node:fs';
-import { applyTrials, TRIALS } from './trials';
+import { applyTrials, seatTrials, TRIALS } from './trials';
 import type { AIState } from '../src/sim/ai';
 import { noFell } from '../src/sim/ai_fell';
 import { noCare } from '../src/sim/ai_heroes';
@@ -192,6 +194,12 @@ interface SideStats {
   float15: number;
   kills: number;
   lost: number;
+  /**
+   * What the side's dead soldiers cost (food, wood and gold), by what killed them: a kind of soldier,
+   * 'buildings', 'the wilds', or 'nothing' (no killer: a unit lost with its player). Not in files written
+   * before this was recorded.
+   */
+  lostTo?: Record<string, number>;
 }
 /** One Concord countdown: which side held most waystones, when it began, how long it ran and what ended it. */
 interface ConcordRun {
@@ -345,6 +353,7 @@ function play(g: number): GameResult {
       sideOf.push(side);
     }
   }
+  seatTrials(sideOf);
   const s = createGame(cfg);
   // Where the two sides sit on this map, for the summary's line on the sides of the map.
   const place = { dx: 0, dy: 0 };
@@ -354,7 +363,7 @@ function play(g: number): GameResult {
     place.dx += st.x * k;
     place.dy += st.y * k;
   });
-  const mk = (): SideStats => ({ ages: [null, null, null], vils10: 0, vils20: 0, peakArmy: 0, peakPop: 0, factions: [], trained: {}, float15: 0, kills: 0, lost: 0 });
+  const mk = (): SideStats => ({ ages: [null, null, null], vils10: 0, vils20: 0, peakArmy: 0, peakPop: 0, factions: [], trained: {}, float15: 0, kills: 0, lost: 0, lostTo: {} });
   const stats: Record<string, SideStats> = { A: mk(), B: mk() };
   for (const p of s.players) stats[sideOf[p.id]].factions.push(p.faction);
   const census = () => {
@@ -577,6 +586,13 @@ function play(g: number): GameResult {
         } else if (ev.t === 'defeat' && kf.firstOut === null) kf.firstOut = s.tick / 1200;
         else if (ev.t === 'built' && ev.type === 'keep') kf.raised[sideOf[ev.owner]]++;
       }
+      if (ev.t === 'death' && ev.k === K_UNIT && ev.owner >= 0 && ev.type !== 'villager' && !UNITS[ev.type].hero) {
+        // Who kills whom: what the dead soldier cost, under the kind of what killed it.
+        const c = UNITS[ev.type].cost;
+        const by = ev.by === WILD ? 'the wilds' : ev.byType === '' ? 'nothing' : UNITS[ev.byType] ? ev.byType : 'buildings';
+        const to = stats[sideOf[ev.owner]].lostTo!;
+        to[by] = (to[by] ?? 0) + c[0] + c[1] + c[2];
+      }
       if (ev.t === 'age') {
         const st = stats[sideOf[ev.owner]];
         if (st.ages[ev.age - 1] === null) st.ages[ev.age - 1] = s.tick / 1200;
@@ -705,6 +721,18 @@ console.log(`   mean minutes to reach ${AGE_NAMES.slice(1).join(' / ')}: A ${age
 if (!keepfall) console.log(`   villagers per player at 10 min A ${mean(results.map((r) => r.A.vils10)).toFixed(0)} B ${mean(results.map((r) => r.B.vils10)).toFixed(0)}; at 20 min A ${mean(results.filter((r) => r.minutes >= 20).map((r) => r.A.vils20)).toFixed(0)} B ${mean(results.filter((r) => r.minutes >= 20).map((r) => r.B.vils20)).toFixed(0)}`);
 if (!keepfall) console.log(`   resources banked per player at 15 min: A ${mean(results.filter((r) => r.minutes >= 15).map((r) => r.A.float15)).toFixed(0)} B ${mean(results.filter((r) => r.minutes >= 15).map((r) => r.B.float15)).toFixed(0)}`);
 console.log(`   highest population of any one player: A ${Math.max(0, ...results.map((r) => r.A.peakPop))} B ${Math.max(0, ...results.map((r) => r.B.peakPop))}`);
+// Who kills whom: what each side's dead soldiers cost, and what killed them.
+{
+  const told = results.filter((r) => r.A.lostTo && r.B.lostTo);
+  const line = (k: 'A' | 'B'): string => {
+    const to: Record<string, number> = {};
+    let sum = 0;
+    for (const r of told) for (const by in r[k].lostTo!) { to[by] = (to[by] ?? 0) + r[k].lostTo![by]; sum += r[k].lostTo![by]; }
+    const parts = Object.keys(to).sort((x, y) => to[y] - to[x] || (x < y ? -1 : 1)).filter((by) => to[by] >= sum * 0.02).map((by) => `${by} ${(100 * to[by] / sum).toFixed(0)}%`);
+    return `${k} ${Math.round(sum / told.length)} a game (to ${parts.join(', ')})`;
+  };
+  if (told.length > 0 && !keepfall) console.log(`   soldiers lost, in what they cost: ${line('A')}; ${line('B')}`);
+}
 // Win rate by faction, over the games in which the two sides did not field the same factions.
 const fw: Record<string, number[]> = {};
 for (const r of decided) {
@@ -732,7 +760,7 @@ if (swap && decided.length) console.log(`   first seats won ${decided.filter((r)
   if (placed.length) console.log(`   by side of the map: the side to the east won ${east} of ${ew.length} decided games, the side to the south ${south} of ${ns.length}`);
 }
 if (styleFor.A >= 0 || styleFor.B >= 0) console.log(`   armies: ${(['A', 'B'] as const).map((k) => `every bot of side ${k} ${styleFor[k] >= 0 ? `favoured ${STYLES[styleFor[k]]}` : 'favoured the army it drew'}`).join(', ')}`);
-if (trials.length > 0) for (const t of trials) console.log(`   trial ${t}: ${TRIALS[t].what}`);
+if (trials.length > 0) for (const t of trials) console.log(`   trial ${t}: ${TRIALS[t.split('.')[0]].what}${t.indexOf('.') > 0 ? ` (for the bots of side ${t.split('.')[1]} only)` : ''}`);
 if (decideFirst !== 'seat') console.log(`   order=${decideFirst}: in these games ${decideFirst === 'same' ? 'every bot decided in the same tick' : `the bots of side ${decideFirst} decided before those of side ${decideFirst === 'A' ? 'B' : 'A'}, whichever seats they sat in`}`);
 if (opt.concord || opt.limit) {
   console.log(`   won by: ${WON_BY.map((w, i) => `${w} ${decided.filter((r) => r.wonBy === i).length}`).join(', ')}${wins('draw') ? `, drawn at the time limit ${results.filter((r) => r.winner === 'draw' && r.wonBy === WON_BY_TIME).length}` : ''}`);

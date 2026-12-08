@@ -4,31 +4,33 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# The armies, third round of trials (roadmap item 13; scripts/trials.ts).
+# The armies, fourth round of trials (roadmap item 13; scripts/trials.ts).
 #
 # Where it started, between Hard bots in a 2v2 with every bot of a side given its army, on these 64 maps:
 # infantry won 12 of 121 games against archers and 3 of 122 against riders, and archers 87 of 121 against
-# riders. Two rounds of trials settled two things, which are in the game from this commit on: a bot whose
-# army is infantry builds stables (its army asks for lancers and it never built one), and a bot's answer to
-# the enemy's army counts what the enemy spent, not heads. With both, infantry won 30 of 125 and 27 of 113,
-# and archers 64 of 109 against riders. A stronger sword line added 6 to 10 games in a hundred; a spear
-# line, armour against blades and a wave that keeps together added nothing; swords in the riders' army made
-# it lose more. Who kills whom in twelve of those games says the two sides lose nearly the same in soldiers'
-# worth: the armies are a few parts in a hundred apart, and that decides two games in three. So this round
-# tries the infantry army's mix, with the smaller of the two sword changes:
-#   swordhp    Longsword Drill gives 20 health (15 now), Champion Drill 15 (10 now); swordhp2: 25 and 20
-#   heavy      the infantry army has more lancers (a fifth, as the archers' army has) and a spear line
-#   goldk      an infantry bot puts gold it has to spare into lancers first, not into archers
-#   siege      the infantry army has twice the catapults
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=swordhp,heavy
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=swordhp,heavy
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=swordhp,goldk
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=swordhp,goldk
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=swordhp,heavy,goldk
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=swordhp,heavy,goldk
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=swordhp,siege
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=swordhp,siege
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=swordhp2,heavy,goldk
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=swordhp2,heavy,goldk
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=heavy,goldk
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=heavy,goldk
+# riders. Kept since: a stable for the bots whose army is infantry, and answers that count what the enemy
+# spent (infantry 30 of 125 and 27 of 113, archers 64 of 109 against riders). A stronger sword line adds 6
+# to 10 games in a hundred. Round three changed the shares of the infantry army three ways and nothing moved:
+# the army a bot trains follows what it can pay at the moment, not its shares. Food runs short for every
+# bot, wood and gold do not, so every army is two fifths archers before minute 24, and the dear kinds, the
+# catapults above all, are never saved for: a bot has one to three of them at minute 24 where its plan asks
+# for eight in a hundred. In controlled fights of the planned armies the catapults do a third to a half of
+# the killing. So this round asks whether a bot should save for what its plan is short of, and what the
+# infantry army should be:
+#   save       a kind the army is short of, and cannot be paid, has its price kept aside (save.A: side A only)
+#   yards      a second siege yard once the first is busy and food and wood are left over
+#   foot       the infantry army from the Citadel Age: swords, spearmen, skirmishers, catapults in 3, 2, 2, 1
+#   footgold   an infantry bot puts gold it has to spare into catapults and lancers, not into archers
+#   swordhp    Longsword Drill gives 20 health (15 now), Champion Drill 15 (10 now)
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=save
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=save
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=archers sb=riders try=save
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=archers sb=archers try=save.A
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=save,yards
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=archers sb=archers try=save,yards.A
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=save,yards,foot,footgold
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=save,yards,foot,footgold
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=save,yards,foot,footgold,swordhp
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=save,yards,foot,footgold,swordhp
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=archers sb=riders try=save,yards
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=foot,footgold

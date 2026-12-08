@@ -41,7 +41,7 @@
 // Notes: "equal value" counts food + wood + gold + stone (goldw=1.5 weights gold higher). Fights are
 // deterministic; change budget or gap to see how robust a result is.
 import { UNITS } from '../src/sim';
-import { answersTo, COMPOSITION } from '../src/sim/ai';
+import { answerClass, answersTo, COMPOSITION } from '../src/sim/ai';
 import { applyTrials, TRIALS } from './trials';
 import { Army, armyFight, beastFight, campFight, costFor, fight, FightResult, Micro, score, Side, siege } from './arena-lib';
 
@@ -55,7 +55,7 @@ for (const a of args.slice(1)) {
   else pos.push(a);
 }
 const num = (k: string, d: number) => (opt[k] !== undefined ? Number(opt[k]) : d);
-for (const t of applyTrials(opt.try)) console.log(`trial ${t}: ${TRIALS[t].what}`);
+for (const t of applyTrials(opt.try)) console.log(`trial ${t}: ${TRIALS[t.split('.')[0]].what}`);
 const techsOf = (v: string | undefined): Side['techs'] => (v === undefined || v === 'none' ? 'none' : v === 'all' ? 'all' : v.split(','));
 const budget = num('budget', 1200);
 const goldWeight = num('goldw', 1);
@@ -94,14 +94,11 @@ if (mode === 'duel') {
     const o = { ...mine };
     const foe = { cavalry: 0, archer: 0, infantry: 0, total: 0 };
     for (const u in theirs) {
-      const cls = UNITS[u].classes;
       // As a bot's census: in what the soldiers cost, skirmishers in the total only.
       const v = theirs[u] * (UNITS[u].cost[0] + UNITS[u].cost[1] + UNITS[u].cost[2]);
+      const c = answerClass(u);
       foe.total += v;
-      if (cls.indexOf('cavalry') >= 0) foe.cavalry += v;
-      else if (cls.indexOf('skirmisher') >= 0) continue;
-      else if (cls.indexOf('archer') >= 0) foe.archer += v;
-      else if (cls.indexOf('infantry') >= 0) foe.infantry += v;
+      if (c !== '') foe[c] += v;
     }
     const more = answersTo(foe);
     for (const u in more) o[u] = (o[u] ?? 0) + more[u];
@@ -153,6 +150,15 @@ if (mode === 'duel') {
   console.log(`B: ${list(r1.sent[1])} (worth ${r1.value[1]})`);
   console.log(`   A kept ${(leftA * 100).toFixed(0)}% of its value and B ${(leftB * 100).toFixed(0)}% (the mean of both ways round: ${(r1.valueLeft[0] * 100).toFixed(0)}/${(r1.valueLeft[1] * 100).toFixed(0)} and ${(r2.valueLeft[1] * 100).toFixed(0)}/${(r2.valueLeft[0] * 100).toFixed(0)}), after ${r1.seconds.toFixed(0)}s and ${r2.seconds.toFixed(0)}s${r1.timedOut || r2.timedOut ? ' (timed out)' : ''}`);
   console.log(`   left, the first way round: A ${list(r1.left[0])}; B ${list(r1.left[1])}`);
+  // Who did the work: what each side's kinds brought down, in what the dead cost, both ways round together.
+  const work = (x: Record<string, number>, y: Record<string, number>) => {
+    const o: Record<string, number> = {};
+    let sum = 0;
+    for (const k in x) { o[k] = (o[k] ?? 0) + x[k]; sum += x[k]; }
+    for (const k in y) { o[k] = (o[k] ?? 0) + y[k]; sum += y[k]; }
+    return Object.keys(o).sort((p, q) => o[q] - o[p] || (p < q ? -1 : 1)).map((k) => `${k} ${((o[k] / Math.max(1, sum)) * 100).toFixed(0)}%`).join(', ') || 'nothing';
+  };
+  console.log(`   the killing, by what the dead cost: A's ${work(r1.killed[0], r2.killed[1])}; B's ${work(r1.killed[1], r2.killed[0])}`);
 } else if (mode === 'beast') {
   const units: Record<string, number> = {};
   for (const part of (pos[0] ?? 'militia:20').split(',')) {

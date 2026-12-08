@@ -214,6 +214,20 @@ export const COMPOSITION: Record<string, number>[][] = [
 ];
 
 /**
+ * The buildings a bot's soldiers come from, by style, in the order it puts them up: the first is the one its
+ * army comes from, the second follows when it has soldiers or gold to spare, the third comes last. Every bot
+ * builds a barracks before any of these, so for the armies of archers and of riders the third is there from
+ * the start; an army of infantry starts from its barracks, and its third is the stable its lancers come from,
+ * built in the Citadel Age, when there are lancers to train. (Every kind that COMPOSITION, ANSWERS and
+ * GOLD_RICH name for a style has to be trained in one of these or in the siege yard: tests/army_bots.test.ts.)
+ */
+export const PRODUCTION: [string, string, string][] = [
+  ['range', 'stable', 'barracks'],
+  ['stable', 'range', 'barracks'],
+  ['barracks', 'range', 'stable'],
+];
+
+/**
  * What a bot that answers the enemy's army (Level.counters) adds to its shares: more of `unit` as the soldiers
  * of the class `cls` take a larger share of the enemy's armies. The share is of what those armies cost, not
  * of heads (a lancer is two spearmen's worth), and it is all the enemy's soldiers together. Nothing up to
@@ -229,6 +243,16 @@ export const ANSWERS: { cls: 'cavalry' | 'archer' | 'infantry'; over: number; fu
 
 /** The enemy's soldiers by class, in what they cost: what `answersTo()` reads. */
 export interface FoeArmy { cavalry: number; archer: number; infantry: number; total: number }
+
+/** The class an enemy soldier of that type is counted under, or '' for one that is in the total only. */
+export function answerClass(type: string): 'cavalry' | 'archer' | 'infantry' | '' {
+  const cls = UNITS[type].classes;
+  if (cls.indexOf('cavalry') >= 0) return 'cavalry';
+  if (cls.indexOf('skirmisher') >= 0) return '';
+  if (cls.indexOf('archer') >= 0) return 'archer';
+  if (cls.indexOf('infantry') >= 0) return 'infantry';
+  return '';
+}
 
 /** What the answers add to a bot's shares against that army: unit -> weight (see ANSWERS). */
 export function answersTo(foe: FoeArmy): Record<string, number> {
@@ -252,6 +276,16 @@ export const GOLD_RICH: Record<string, number>[] = [
   { archer: 3, knight: 1 },
   { archer: 3, knight: 1 },
 ];
+
+/**
+ * TEMPORARY: switches for the trials of roadmap item 13 (scripts/trials.ts sets them). A name holds for the
+ * players listed, -1 standing for everybody. Taken out again when the trials are decided.
+ */
+export const TRY: Record<string, number[]> = {};
+function tryOn(name: string, pid: number): boolean {
+  const l = TRY[name];
+  return l !== undefined && (l.indexOf(pid) >= 0 || l.indexOf(-1) >= 0);
+}
 
 const ECO_TECHS = ['axes1', 'homespun', 'plows1', 'picks1', 'handcarts', 'axes2', 'plows2', 'picks2', 'chisels1', 'wagons', 'axes3', 'plows3', 'chisels2'];
 const MIL_TECHS = ['fletching', 'forging', 'scalemail', 'barding', 'paddedarmor', 'bodkin', 'ironcasting', 'chainmail', 'platebarding', 'leadingshots', 'blastfurnace'];
@@ -423,11 +457,9 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
       enemyN++;
       if (e.owner >= 0) {
         const v = worthOf(e);
+        const c = answerClass(e.type);
         enemyCls.total += v;
-        if (cls.indexOf('cavalry') >= 0) enemyCls.cavalry += v;
-        else if (cls.indexOf('skirmisher') >= 0) { /* in the total, and nobody's reason for an answer (see ANSWERS) */ }
-        else if (cls.indexOf('archer') >= 0) enemyCls.archer += v;
-        else if (cls.indexOf('infantry') >= 0) enemyCls.infantry += v;
+        if (c !== '') enemyCls[c] += v;
       }
     }
   }
@@ -616,14 +648,7 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
   };
 
   const style = ai.style;
-  const first = style === 1 ? 'stable' : style === 0 ? 'range' : 'barracks';
-  const second = style === 1 ? 'range' : style === 0 ? 'stable' : 'range';
-  /**
-   * The third kind of building its soldiers come from. For the armies of archers and of riders that is the
-   * barracks every bot starts with. An army of infantry starts from its barracks, so its third is the stable
-   * its lancers come from, in the Citadel Age, when there are lancers to train.
-   */
-  const third = style === 2 ? 'stable' : 'barracks';
+  const [first, second, third] = PRODUCTION[style];
   /** A thrifty level in the Banner Age puts up the building its army comes from before it lays more farms. */
   const firstDue = thrift && p.age >= 1 && has('barracks') > 0 && has(first) === 0;
   if (thrift) {
@@ -822,6 +847,7 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
         else if (has(second) === 0 && (army.length >= 6 || p.res[GOLD] - hold[GOLD] > 300)) next = second;
         else if (p.age >= 2 && has(third) === 0 && army.length >= 8) next = third;
         else if (p.age >= 2 && has('siegeyard') === 0 && army.length >= 8) next = 'siegeyard';
+        else if (tryOn('yards', p.id) && has('siegeyard') === 1 && over > 250 && busy('siegeyard')) next = 'siegeyard';
         else if (more(first)) next = first;
         else if (has('tower') < p.age * lv.towers && p.res[STONE] >= 150) next = 'tower';
         else if (more(second)) next = second;
@@ -935,12 +961,15 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
     let wsum = 0;
     for (const u in comp) { total += myCount[u] ?? 0; wsum += comp[u]; }
     const cands = Object.keys(comp).filter((u) => UNITS[u].age <= p.age);
-    cands.sort((a, b) => (comp[b] / wsum - (myCount[b] ?? 0) / (total + 1)) - (comp[a] / wsum - (myCount[a] ?? 0) / (total + 1)) || (a < b ? -1 : 1));
+    /** How far a kind is below its share of the army. */
+    const short = (u: string) => comp[u] / wsum - (myCount[u] ?? 0) / (total + 1);
+    cands.sort((a, b) => short(b) - short(a) || (a < b ? -1 : 1));
+    const saves = tryOn('save', p.id) && thrift;
     let trained = 0;
     for (const u of cands) {
       if (trained >= lv.batch) break;
-      if (!spare(costOf(u))) continue;
-      if (ramGold > 0 && u !== 'ram' && costOf(u)[GOLD] > 0) continue;
+      const can = spare(costOf(u)) && !(ramGold > 0 && u !== 'ram' && costOf(u)[GOLD] > 0);
+      if (!can && !(saves && short(u) > 0)) continue;
       const ids: number[] = [];
       for (const bk in bl) {
         const tr = BUILDINGS[bk].trains;
@@ -948,6 +977,9 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
         for (const b of bl[bk]) if (b.built && b.q.length < 2) ids.push(b.id);
       }
       if (ids.length === 0) continue;
+      // (trial) A kind the army is short of, with a building free for it, and not the money: its price is
+      // kept aside, so that the cheaper kinds further down do not eat what it is waiting for.
+      if (!can) { claim(costOf(u)); continue; }
       cmd({ t: 'train', ids, unit: u });
       trained++;
     }
