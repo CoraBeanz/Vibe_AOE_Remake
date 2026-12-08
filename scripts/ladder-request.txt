@@ -4,16 +4,15 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# Heroes, second round (docs/BALANCE.md, "Bots that look after their hero"). From Medium up a bot now looks
-# after its hero (src/sim/ai_heroes.ts). The first two lines are the first round's games with heroes played
-# again, seed for seed, so that before and after can be read side by side: how often a hero falls, where the
-# heroes get to, and whether matches still end. In the next two only side A's bots look after their heroes
-# (herocare=A; factions and classes mirrored, sides swapped every game): is a bot that looks after its hero
-# the better bot, or only the more careful one? The last two say how a hero fares with Medium bots and with
-# Brutal ones.
-teams=4v4 a=3 b=3 games=24 seed=2100 fa=cycle fb=cycle heroes=1
-teams=2v2 a=3 b=3 games=32 seed=2200 fa=cycle fb=cycle heroes=1
-teams=4v4 a=3 b=3 games=24 seed=2400 heroes=1 herocare=A
-teams=2v2 a=3 b=3 games=48 seed=2300 heroes=1 herocare=A
-teams=2v2 a=2 b=2 games=24 seed=2500 fa=cycle fb=cycle heroes=1
-teams=2v2 a=4 b=4 games=24 seed=2600 fa=cycle fb=cycle heroes=1
+# Heroes, the balance pass, first round (docs/BALANCE.md). What is a hero worth, and what are its levels worth?
+# In the first two lines only side A has heroes (herofor=A); in the next two both sides have them and only
+# side A's learn (heroxp=A). Factions and classes are mirrored and the seats swapped every game, so the heroes,
+# or their levels, are all that sets the sides apart. The last two give every player the same class, with the
+# factions in rotation: in the second round the side whose factions always led the same classes won 56 of 90
+# decided games, and with one class for everybody the factions are all that is left to differ.
+teams=2v2 a=3 b=3 games=48 seed=3100 heroes=1 herofor=A
+teams=4v4 a=3 b=3 games=24 seed=3200 heroes=1 herofor=A
+teams=2v2 a=3 b=3 games=48 seed=3300 heroes=1 heroxp=A
+teams=4v4 a=3 b=3 games=24 seed=3400 heroes=1 heroxp=A
+teams=2v2 a=3 b=3 games=32 seed=2200 fa=cycle fb=cycle heroes=bulwark
+teams=2v2 a=3 b=3 games=32 seed=2200 fa=cycle fb=cycle heroes=farshot
