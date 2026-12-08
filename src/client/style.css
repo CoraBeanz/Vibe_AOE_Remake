@@ -295,6 +295,8 @@
 }
 .beast-bar[hidden] { display: none; }
 .beast-bar:not([hidden]) + .prod-strip, .concord-bar:not([hidden]) + .beast-bar[hidden] + .prod-strip { margin-top: -36px; }
+/* The beast's bar is wider than the Concord bar, so the strip beside it wraps sooner and never runs under it. */
+.beast-bar:not([hidden]) + .prod-strip { max-width: calc(50% - 330px); }
 .beast-bar .ic { flex: none; width: 24px; height: 24px; }
 .beast-bar .swatch { flex: none; width: 12px; height: 12px; border-radius: 3px; margin-right: 0; }
 .beast-bar b { font-variant-numeric: tabular-nums; color: var(--gold-2); }
