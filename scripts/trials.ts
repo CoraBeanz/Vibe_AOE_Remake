@@ -16,7 +16,7 @@
 // goes into src/sim, with what the matches said in docs/BALANCE.md, or it is dropped; either way its entry
 // here is taken out. So this list is what is being asked now, and BALANCE.md is the record.
 import { TECHS } from '../src/sim';
-import { COMPOSITION, GOLD_RICH, TRY } from '../src/sim/ai';
+import { COMPOSITION, GOLD_RICH, PRODUCTION, TRY } from '../src/sim/ai';
 
 export interface Trial {
   /** One line: what is changed. */
@@ -28,7 +28,9 @@ export interface Trial {
 /** One more effect of an upgrade on the sword line (the militia and what its drills make of it). */
 const sword = (tech: string, stat: 'hp' | 'atk' | 'armorM' | 'armorP', add: number) => { TECHS[tech].effects.push({ unit: ['militia'], stat, add }); };
 
+const ARCHERS = 0;
 const INFANTRY = 2;
+const BANNER = 1;
 const CITADEL = 2;
 const CROWN = 3;
 
@@ -38,21 +40,37 @@ export const TRIALS: Record<string, Trial> = {
     apply: () => { sword('longsword', 'hp', 5); sword('champion', 'hp', 5); },
   },
   save: {
-    what: 'bots: a kind of soldier the army is short of, and cannot be paid, has its price kept aside (now the cheaper kinds are bought with it, so the dear ones, catapults above all, hardly come)',
+    what: 'bots: a kind of soldier the army is short of, and cannot be paid, has its price kept aside (now the cheaper kinds are bought with it, so an army follows what a bot can pay and not its plan)',
   },
-  yards: {
-    what: 'bots: a second siege yard once the first is busy and food and wood are left over (now one)',
+  build: {
+    what: 'bots: one more building of the kind that trains what the army is most short of, when all of that kind are busy (now more of the style\'s first building, then its second, then its third)',
   },
   foot: {
-    what: 'bots: the infantry army is foot and engines from the Citadel Age: swords, spearmen, skirmishers and catapults in 3, 2, 2, 1',
+    what: 'bots: the infantry army is foot and engines from the Citadel Age: swords, spearmen, skirmishers and catapults in 3, 2, 2, 1; gold to spare goes into catapults and lancers',
     apply: () => {
       COMPOSITION[INFANTRY][CITADEL] = { militia: 3, spearman: 2, skirmisher: 2, catapult: 1 };
       COMPOSITION[INFANTRY][CROWN] = { militia: 3, spearman: 2, skirmisher: 2, catapult: 1 };
+      GOLD_RICH[INFANTRY] = { catapult: 2, knight: 1 };
     },
   },
-  footgold: {
-    what: 'bots: a bot whose army is infantry puts gold it has to spare into catapults and lancers (now archers 3, lancers 1)',
-    apply: () => { GOLD_RICH[INFANTRY] = { catapult: 2, knight: 1 }; },
+  lancers: {
+    what: 'bots: the infantry army is swords, spears and lancers: its stable comes before its range, a quarter of it is lancers from the Citadel Age, and gold to spare goes into lancers first',
+    apply: () => {
+      PRODUCTION[INFANTRY] = ['barracks', 'stable', 'range'];
+      COMPOSITION[INFANTRY][BANNER] = { militia: 2.5, spearman: 1.5 };
+      COMPOSITION[INFANTRY][CITADEL] = { militia: 3, spearman: 1.5, knight: 2, skirmisher: 0.5, catapult: 0.6 };
+      COMPOSITION[INFANTRY][CROWN] = { militia: 3.5, spearman: 1.5, knight: 2.5, skirmisher: 0.5, catapult: 0.8 };
+      GOLD_RICH[INFANTRY] = { knight: 2, archer: 1 };
+    },
+  },
+  spears: {
+    what: 'bots: the archers\' army is archers behind spears: its barracks come before its stable, it has a third of the lancers, and gold to spare goes into archers alone',
+    apply: () => {
+      PRODUCTION[ARCHERS] = ['range', 'barracks', 'stable'];
+      COMPOSITION[ARCHERS][CITADEL] = { archer: 4, spearman: 2, skirmisher: 1, knight: 0.5, catapult: 0.6 };
+      COMPOSITION[ARCHERS][CROWN] = { archer: 4, spearman: 2, skirmisher: 1, knight: 0.7, catapult: 0.8 };
+      GOLD_RICH[ARCHERS] = { archer: 3 };
+    },
   },
 };
 

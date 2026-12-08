@@ -836,6 +836,28 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
       // Food and wood left over although every building is training: time for another one.
       const over = Math.max(0, p.res[FOOD] - hold[FOOD]) + Math.max(0, p.res[WOOD] - hold[WOOD]);
       const more = (type: string) => has(type) > 0 && has(type) < lv.prod && over > 250 && busy(type);
+      // (trial) The building of the kind the army is most short of, if every one of them is training.
+      let lacking = '';
+      if (tryOn('build', p.id)) {
+        const plan = { ...COMPOSITION[style][Math.min(3, p.age)] };
+        if (lv.counters && enemyN >= 6) {
+          const ans = answersTo(enemyCls);
+          for (const u in ans) plan[u] = (plan[u] ?? 0) + ans[u];
+        }
+        let total = 0;
+        let wsum = 0;
+        for (const u in plan) { total += myCount[u] ?? 0; wsum += plan[u]; }
+        let worst = 0;
+        for (const u in plan) {
+          if (UNITS[u].age > p.age) continue;
+          const d = plan[u] / wsum - (myCount[u] ?? 0) / (total + 1);
+          if (d <= worst) continue;
+          for (const bk of ['barracks', 'range', 'stable', 'siegeyard']) {
+            const tr = BUILDINGS[bk].trains;
+            if (tr && tr.indexOf(u) >= 0 && has(bk) > 0 && has(bk) < (bk === 'siegeyard' ? 2 : lv.prod) && busy(bk)) { worst = d; lacking = bk; }
+          }
+        }
+      }
       // The first thing on the list that is wanted; its price is kept aside until it is paid.
       let next = '';
       if (has('barracks') === 0) { if (vils.length >= lv.barracksAt) next = 'barracks'; }
@@ -847,7 +869,10 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
         else if (has(second) === 0 && (army.length >= 6 || p.res[GOLD] - hold[GOLD] > 300)) next = second;
         else if (p.age >= 2 && has(third) === 0 && army.length >= 8) next = third;
         else if (p.age >= 2 && has('siegeyard') === 0 && army.length >= 8) next = 'siegeyard';
-        else if (tryOn('yards', p.id) && has('siegeyard') === 1 && over > 250 && busy('siegeyard')) next = 'siegeyard';
+        else if (tryOn('build', p.id)) {
+          if (lacking !== '' && over > 250) next = lacking;
+          else if (has('tower') < p.age * lv.towers && p.res[STONE] >= 150) next = 'tower';
+        }
         else if (more(first)) next = first;
         else if (has('tower') < p.age * lv.towers && p.res[STONE] >= 150) next = 'tower';
         else if (more(second)) next = second;

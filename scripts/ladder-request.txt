@@ -4,33 +4,37 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# The armies, fourth round of trials (roadmap item 13; scripts/trials.ts).
+# The armies, fifth round of trials (roadmap item 13; scripts/trials.ts).
 #
 # Where it started, between Hard bots in a 2v2 with every bot of a side given its army, on these 64 maps:
 # infantry won 12 of 121 games against archers and 3 of 122 against riders, and archers 87 of 121 against
 # riders. Kept since: a stable for the bots whose army is infantry, and answers that count what the enemy
 # spent (infantry 30 of 125 and 27 of 113, archers 64 of 109 against riders). A stronger sword line adds 6
-# to 10 games in a hundred. Round three changed the shares of the infantry army three ways and nothing moved:
-# the army a bot trains follows what it can pay at the moment, not its shares. Food runs short for every
-# bot, wood and gold do not, so every army is two fifths archers before minute 24, and the dear kinds, the
-# catapults above all, are never saved for: a bot has one to three of them at minute 24 where its plan asks
-# for eight in a hundred. In controlled fights of the planned armies the catapults do a third to a half of
-# the killing. So this round asks whether a bot should save for what its plan is short of, and what the
-# infantry army should be:
+# to 10 games in a hundred.
+#
+# Round four said three things. A bot that keeps aside the price of a kind its army is short of is neither
+# better nor worse than one that does not (56 of 111 in a mirror), and a second siege yard is no gain (55
+# of 123). An infantry army of foot and engines (swords, spearmen, skirmishers, catapults) wins 30 to 33
+# games in a hundred against archers and 33 to 44 against riders. And the ladder's new line on who kills
+# whom: lancers do two fifths of the killing of the infantry side (37 to 49 parts in a hundred of what its
+# dead cost), which has half the lancers of the others, because its stables come last and its food goes
+# to whatever is cheapest. A bot's army follows what it can pay and which buildings it has, not its plan.
+# So this round lets the plan lead, and then changes two plans:
 #   save       a kind the army is short of, and cannot be paid, has its price kept aside (save.A: side A only)
-#   yards      a second siege yard once the first is busy and food and wood are left over
+#   build      one more building of the kind that trains what the army is most short of, when all are busy
+#   lancers    the infantry army: stable before range, a quarter lancers from the Citadel Age
+#   spears     the archers' army: barracks before stable, a third of the lancers, more spearmen
 #   foot       the infantry army from the Citadel Age: swords, spearmen, skirmishers, catapults in 3, 2, 2, 1
-#   footgold   an infantry bot puts gold it has to spare into catapults and lancers, not into archers
 #   swordhp    Longsword Drill gives 20 health (15 now), Champion Drill 15 (10 now)
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=save
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=save
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=archers sb=riders try=save
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=archers sb=archers try=save.A
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=save,yards
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=archers sb=archers try=save,yards.A
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=save,yards,foot,footgold
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=save,yards,foot,footgold
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=save,yards,foot,footgold,swordhp
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=save,yards,foot,footgold,swordhp
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=archers sb=riders try=save,yards
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=foot,footgold
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=archers sb=archers try=save.A,build.A
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=riders sb=riders try=save.A,build.A
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=save,build
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=save,build
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=archers sb=riders try=save,build
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=save,build,lancers
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=save,build,lancers
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=save,build,lancers,spears
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=archers sb=riders try=save,build,spears
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=save,build,lancers,spears,swordhp
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=save,build,lancers,swordhp
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=save,build,foot
