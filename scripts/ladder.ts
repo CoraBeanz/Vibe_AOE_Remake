@@ -7,7 +7,9 @@
 //   a=3 b=3            bot level of every player on side A and on side B (1 easy .. 4 brutal)
 //   fa=cycle fb=mirror faction of side A: a faction key, or "cycle" (a different one every round). Faction of
 //                      side B: a key, "mirror" (the same as A, the default for level tests) or "cycle" (every
-//                      other faction in turn: 12 rounds cover every pairing from both sides)
+//                      other faction in turn: 12 rounds cover every pairing from both sides, and the maps move
+//                      on by one after every 12, so with three maps 36 rounds, which is 72 games, play every
+//                      pairing on every map from both sides)
 //   teams=1v1          size of the two sides: 1v1, 2v2, 3v3, 4v4 or uneven such as 2v1
 //   maps=steppe,gloamwood   map types to rotate through (default: every map type there is)
 //   games=10           number of games
@@ -230,10 +232,15 @@ interface GameResult {
 
 function play(g: number): GameResult {
   const round = swap ? Math.floor(g / 2) : g;
-  const map = maps[round % maps.length];
+  const nf = FACTION_KEYS.length;
+  // With the factions of both sides in rotation (fb=cycle) the pairings come round every nf * (nf - 1) rounds,
+  // and three maps go into twelve: every pairing would meet on one map for ever, and a pair of factions
+  // would know one map only when it is side B's. So the maps move on by one each time the pairings have
+  // come round. Every other ladder plays the maps it always played.
+  const lap = fb === 'cycle' ? Math.floor(round / (nf * (nf - 1))) : 0;
+  const map = maps[(round + lap) % maps.length];
   const seed = seed0 + round;
   const swapped = swap && g % 2 === 1;
-  const nf = FACTION_KEYS.length;
   const factionOf = (side: string, i: number): string => {
     const ia = (round + i) % nf;
     const a = fa === 'cycle' ? FACTION_KEYS[ia] : fa;
