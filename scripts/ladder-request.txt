@@ -4,28 +4,25 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# The armies, confirmed (roadmap item 13; docs/BALANCE.md, "The armies").
+# The factions, with the armies level (roadmap item 13; docs/BALANCE.md, "The armies" and "The factions").
 #
-# Where it started, between Hard bots in a 2v2 with every bot of a side given its army: infantry won 26 of
-# 361 games against archers and 18 of 364 against riders, and archers 260 of 365 against riders. Five rounds
-# of trials found what did it and what mends it, and it is in the game from this commit on: a bot from
-# Medium up keeps aside the price of a kind its army is short of and adds the building that kind comes
-# from, so its army is the army of its plan; the army of infantry is swords and spearmen with a quarter
-# lancers and gets its stable before its range; the army of archers stands behind spearmen, with a third of
-# the lancers it had, and gets its stable last. No unit's numbers changed. On the 64 maps of the trials that
-# gave infantry 58 of 120 against archers and 69 of 123 against riders, and archers 68 of 122 against riders.
+# The round before this one confirmed the armies between Hard bots, each bot of a side given its army: on 640
+# games a pairing, infantry won 273 of 611 against archers and 309 of 616 against riders, and archers 335 of
+# 609 against riders (it was 26 of 361, 18 of 364 and 260 of 365). Medium is level too; Brutal is not yet.
 #
-# This round asks the same of three times as many games on the maps of the first measurement, of maps that
-# nothing has been played on, and of the two levels beside Hard that follow a plan.
-teams=2v2 a=3 b=3 games=384 seed=18000 sa=infantry sb=archers
-teams=2v2 a=3 b=3 games=384 seed=18000 sa=infantry sb=riders
-teams=2v2 a=3 b=3 games=384 seed=18000 sa=archers sb=riders
-teams=2v2 a=3 b=3 games=256 seed=21000 sa=infantry sb=archers
-teams=2v2 a=3 b=3 games=256 seed=21000 sa=infantry sb=riders
-teams=2v2 a=3 b=3 games=256 seed=21000 sa=archers sb=riders
-teams=2v2 a=2 b=2 games=128 seed=18000 sa=infantry sb=archers
-teams=2v2 a=2 b=2 games=128 seed=18000 sa=infantry sb=riders
-teams=2v2 a=2 b=2 games=128 seed=18000 sa=archers sb=riders
-teams=2v2 a=4 b=4 games=128 seed=18000 sa=infantry sb=archers
-teams=2v2 a=4 b=4 games=128 seed=18000 sa=infantry sb=riders
-teams=2v2 a=4 b=4 games=128 seed=18000 sa=archers sb=riders
+# So the factions can be asked about. Twice as a player meets them, each bot with the army it draws; three
+# times with every bot of both sides given the same army, which leaves the factions' bonuses as the only
+# difference between the sides; and once in duels. Then the armies in a 4v4, the size of the default match,
+# and the levels against each other, which have to be in order still. All on maps nothing was played on.
+teams=2v2 a=3 b=3 games=360 seed=22000 fa=cycle fb=cycle
+teams=2v2 a=3 b=3 games=360 seed=22200 fa=cycle fb=cycle
+teams=2v2 a=3 b=3 games=360 seed=22000 fa=cycle fb=cycle sa=archers sb=archers
+teams=2v2 a=3 b=3 games=360 seed=22000 fa=cycle fb=cycle sa=riders sb=riders
+teams=2v2 a=3 b=3 games=360 seed=22000 fa=cycle fb=cycle sa=infantry sb=infantry
+teams=1v1 a=3 b=3 games=360 seed=23500 fa=cycle fb=cycle
+teams=4v4 a=3 b=3 games=72 seed=23000 sa=infantry sb=archers
+teams=4v4 a=3 b=3 games=72 seed=23000 sa=infantry sb=riders
+teams=4v4 a=3 b=3 games=72 seed=23000 sa=archers sb=riders
+teams=2v2 a=2 b=1 games=72 seed=22500
+teams=2v2 a=3 b=2 games=72 seed=22500
+teams=2v2 a=4 b=3 games=72 seed=22500
