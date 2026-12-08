@@ -4,26 +4,26 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# The Stormriders (roadmap item 13; docs/BALANCE.md, "The factions, with the armies level").
+# The Stormriders, second round (roadmap item 13; docs/BALANCE.md, "The factions, with the armies level").
 #
-# With the bots' armies level, the Stormriders win 29 duels in a hundred between Hard bots and 41 2v2s,
-# whatever army their bots field. Their three bonuses (cavalry 5% faster, outriders a quarter cheaper,
-# stables that go up sooner) give nothing to the economy as a whole and nothing to a soldier in a fight.
+# The first round (seeds 24000 and 24500) played six candidate bonuses one at a time, side A the Stormriders
+# in every game and side B each other faction in turn. As they are, the Stormriders won 87 duels of 360 and
+# 92 2v2s of 349. No bonus alone brought them level: faster cavalry and riders that train sooner changed next
+# to nothing; villagers that walk a tenth faster, cavalry with a tenth more health, lancers a tenth cheaper
+# and farms that yield a tenth faster each gave 9 to 14 games in a hundred in duels, and 12 to 19 in 2v2s.
 #
-# So: six candidate bonuses, each a trial in scripts/trials.ts, beside the game as it is. Side A is the
-# Stormriders in every game and side B each other faction in turn (fa=stormriders fb=cycle), so that no game
-# is played that a trial cannot change, and side A's share is the Stormriders'. Every candidate in duels; the
-# four that reach a whole economy or a whole army in 2v2s as well, two Stormriders against two of another
-# faction. All on maps nothing was played on.
-teams=1v1 a=3 b=3 games=360 seed=24000 fa=stormriders fb=cycle
-teams=1v1 a=3 b=3 games=360 seed=24000 fa=stormriders fb=cycle try=speed10
-teams=1v1 a=3 b=3 games=360 seed=24000 fa=stormriders fb=cycle try=ridertrain
-teams=1v1 a=3 b=3 games=360 seed=24000 fa=stormriders fb=cycle try=vilspeed
-teams=1v1 a=3 b=3 games=360 seed=24000 fa=stormriders fb=cycle try=cavhp
-teams=1v1 a=3 b=3 games=360 seed=24000 fa=stormriders fb=cycle try=ridercost
-teams=1v1 a=3 b=3 games=360 seed=24000 fa=stormriders fb=cycle try=farm10
-teams=2v2 a=3 b=3 games=360 seed=24500 fa=stormriders fb=cycle
-teams=2v2 a=3 b=3 games=360 seed=24500 fa=stormriders fb=cycle try=ridertrain
-teams=2v2 a=3 b=3 games=360 seed=24500 fa=stormriders fb=cycle try=vilspeed
-teams=2v2 a=3 b=3 games=360 seed=24500 fa=stormriders fb=cycle try=cavhp
-teams=2v2 a=3 b=3 games=360 seed=24500 fa=stormriders fb=cycle try=farm10
+# So: pairs of them, one for the economy (the villagers' pace, or the farms) and one for the riders (their
+# price, or their health), and the three that fit the faction best all at once, to see where too much begins.
+# On maps nothing was played on, beside the game as it is on those maps.
+teams=1v1 a=3 b=3 games=360 seed=25000 fa=stormriders fb=cycle
+teams=1v1 a=3 b=3 games=360 seed=25000 fa=stormriders fb=cycle try=vilspeed,ridercost
+teams=1v1 a=3 b=3 games=360 seed=25000 fa=stormriders fb=cycle try=vilspeed,cavhp
+teams=1v1 a=3 b=3 games=360 seed=25000 fa=stormriders fb=cycle try=farm10,ridercost
+teams=1v1 a=3 b=3 games=360 seed=25000 fa=stormriders fb=cycle try=farm10,cavhp
+teams=1v1 a=3 b=3 games=360 seed=25000 fa=stormriders fb=cycle try=vilspeed,ridercost,cavhp
+teams=2v2 a=3 b=3 games=360 seed=25500 fa=stormriders fb=cycle
+teams=2v2 a=3 b=3 games=360 seed=25500 fa=stormriders fb=cycle try=vilspeed,ridercost
+teams=2v2 a=3 b=3 games=360 seed=25500 fa=stormriders fb=cycle try=vilspeed,cavhp
+teams=2v2 a=3 b=3 games=360 seed=25500 fa=stormriders fb=cycle try=farm10,ridercost
+teams=2v2 a=3 b=3 games=360 seed=25500 fa=stormriders fb=cycle try=farm10,cavhp
+teams=2v2 a=3 b=3 games=360 seed=25500 fa=stormriders fb=cycle try=vilspeed,ridercost,cavhp
