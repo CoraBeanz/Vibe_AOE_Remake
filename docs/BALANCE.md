@@ -23,7 +23,7 @@ All tools are deterministic: the same command line gives the same result.
 | `scripts/arena.ts siege` | Units against a building, including its defensive fire | `npx tsx scripts/arena.ts siege ram tower count=4` |
 | `scripts/arena.ts beast` | An army sent at the great beast from outside its ring: does the beast fall, how long does it take, what does it cost; the beast of a smaller match (`size=1` to `4`, the largest team) or one that has fallen before (`falls=`); and the two tricks the ring is there to stop (`micro=edge`, `micro=bait`) | `npx tsx scripts/arena.ts beast militia:20,archer:20 age=1 size=2` |
 | `scripts/arena.ts camp` | An army sent at a guarded camp from outside its ring: is the camp cleared, how long does it take, what does it cost; the two tricks (`micro=edge`, `micro=bait`); and guards with other numbers, to try a change before making it (`hp=`, `atk=`, `speed=` and so on) | `npx tsx scripts/arena.ts camp militia:8` |
-| `scripts/ladder.ts` | Many bot games, summarised: win rates by level, faction and map, game length, age-up times, villager counts, army mix; and every fight at the great beast's lair, with a summary for the first fall, the second and so on (`beastpay=0`, `boon` or `res` plays the same games with a kill that pays nothing or half, to measure what the reward does); and every clearing of a guarded camp: when, by whom, at what price (`camppay=0` plays the same games with camps that pay nothing, `camps=0` without camps) | `npx tsx scripts/ladder.ts a=3 b=2 games=60` |
+| `scripts/ladder.ts` | Many bot games, summarised: win rates by level, faction and map, game length, age-up times, villager counts, army mix; and every fight at the great beast's lair, with a summary for the first fall, the second and so on (`beastpay=0`, `boon` or `res` plays the same games with a kill that pays nothing or half, to measure what the reward does); and every clearing of a guarded camp: when, by whom, at what price (`camppay=0` plays the same games with camps that pay nothing, `camps=0` without camps); and with `heroes=1` the heroes: the levels they ended at, how often they fell, when the levels came, with a class list for each side (`ha=`, `hb=`) and four experiments that change one thing for one side only (`herocare=A`, `heroxp=A`, `herofor=A`, `wb=2`) | `npx tsx scripts/ladder.ts a=3 b=2 games=60` |
 | `scripts/bench.ts` | One bot game with a timeline, for looking closely | `npx tsx scripts/bench.ts 8 60 marchwood 11 3,3,3,3,3,3,3,3 teams=4v4` |
 
 Arguments are documented at the top of each file. Reading a matrix cell: `+62` means the row unit won with 62 percent of its value alive; `-45` means it lost and the column unit kept 45 percent.
@@ -35,6 +35,7 @@ Practical notes:
 - **Sample size matters.** With about 15 games per faction pairing, a 9 to 6 result means nothing. Look at a faction's total over 45 or more games, and repeat on new seeds (`seed=`) before believing a difference of less than 15 points.
 - To test a change without touching your working tree, copy the repository to a scratch folder, link `node_modules` into it, change the number there and run the ladder from that folder.
 - **Older results need `wilds=0`.** `scripts/bench.ts` and `scripts/ladder.ts` play with the great beast unless told otherwise, as the menus do, and a map with its lair is laid out differently in the middle. Every ladder and bench line quoted in this document from before "The great beast: first numbers" replays the games it was measured on only with `wilds=0` added (Keepfall lines excepted: that mode has no beast). `tests/wilds.test.ts` checks that a match without wilds has the map it always had. The guarded camps are the same story: both scripts play with them unless told `camps=0`, and a map with camps is laid out differently beside every base, so a line quoted from before "The guarded camps" needs `camps=0` as well.
+- **A ladder with the factions of both sides in rotation plays every pairing on every map, in 72 games.** With `fa=cycle fb=cycle` the pairings of factions come round every twelve rounds, and the maps move on by one after every twelve, so that 36 rounds, which is 72 games, play every pairing on every map from both sides: use a multiple of 72 to compare factions. Until [Heroes: the balance pass](#heroes-the-balance-pass) the maps did not move on, a pairing met on one map for ever, and a faction of side B knew one or two maps only. So the faction figures of the earlier sections were measured on a schedule that was not level, and a line with `fa=cycle fb=cycle` quoted from before that pass replays its games only up to the twenty-fourth (with `heroes=1` not at all). With heroes, the classes of such a ladder stay for four rounds and then move on by one, so that every faction leads each class as often as the others; before that pass they moved with side A's factions.
 
 `tests/balance.test.ts` pins the relations in point 1 and the direction of the bot ladder, so a change that breaks the counter triangle fails CI. It runs in a few seconds because it uses the arena, not full games.
 
@@ -629,7 +630,7 @@ What they say:
 
 ## Heroes
 
-*This is the first pass, kept as it was written. Its controlled fights still hold. Bots look after their hero now, so what it says of how often a hero falls in their hands, and several points of the list at its end, are answered in [the next section](#bots-that-look-after-their-hero).*
+*This is the first pass, kept as it was written. Its controlled fights still hold for three of the classes; the Bulwark has been changed since, and what it does alone, behind soldiers and at a camp is in [Heroes: the balance pass](#heroes-the-balance-pass). Bots look after their hero now, so what this section says of how often a hero falls in their hands is answered in [the next section](#bots-that-look-after-their-hero), and the rest of the list at its end in the balance pass.*
 
 **Method.** Controlled fights first. `scripts/arena.ts duel <class> <unit> level=N` sets one hero against a number of soldiers, `duel <unit> <unit> heroA=<class> levelA=N` puts a hero behind one side of an ordinary fight by the rules of a match with heroes, and `arena.ts camp` and `arena.ts beast` take a hero as one of the army (`oathblade:1 level=4`). Then matches between bots, which lead a hero as one more soldier: `scripts/bench.ts ... heroes=1` lists every level and every fall, and `scripts/ladder.ts heroes=1` plays many and says where the heroes got to. Nobody has led a hero by hand in a match between people. The numbers are the four classes in `UNITS`, `HEROES`, `HERO_XP` and the growth of a level in `src/sim/defs.ts`, and the `HERO_*` constants in `src/sim/heroes.ts`.
 
@@ -762,6 +763,8 @@ What they say:
 
 ## Bots that look after their hero
 
+*Kept as it was written. What it left open about the levels, the sides of a ladder and the factions is answered in [the next section](#heroes-the-balance-pass).*
+
 **Why.** In the first round a bot led its hero as one more soldier, and a hero fell 4.4 times in a 4v4 and 3.5 times in a 2v2: a toll that everybody paid, in matches that could say nothing of what a hero that lives is worth. From Medium up a bot looks after its hero now (`src/sim/ai_heroes.ts`). What it does is under [Bots](GAME_DESIGN.md#bots) in the design document and how it does it under [Bots](ARCHITECTURE.md#bots) in the architecture; this section is what it was built on and what it changed.
 
 **Method.** Twelve 2v2 matches of forty minutes first, on the open map and the forest map: four between Hard bots, three between Brutal, three between Medium and two mixed, the same twelve before any change and after every one. A throwaway script played them, which is not in the repository, and wrote down where each hero fell and what its health had been in the half minute before. Twelve matches tell a rule that halves the falls from one that does not, and no more than that. What stays is in `scripts/ladder.ts`: the summary of a ladder with heroes says how often each side's heroes fell, and `herocare=A` lets only the bots of side A look after theirs, so that two sides that are the same in everything else can be set against each other. Then one round on GitHub, 176 games with no error in any.
@@ -870,3 +873,156 @@ What they say:
 - **With heroes the Thornwood Clans win more 2v2s and the Stormriders fewer.** 47 of 76 for the first and 28 of 74 for the second in this round's three 2v2 ladders with the factions in rotation, after 17 and 13 of 30 in the first round, and against 17 and 15 of 32 without heroes. The Solari League and Valemark, which stood furthest from a half in the first round, are at 39 of 77 and 36 of 73. It may be the pairs of the point above. It may also be that a hero helps an army of archers most and an army of riders least, since the riders leave it behind.
 - **Whether heroes make a 4v4 harder to finish.** 15 of 24 this time and 17 of 24 with the care on one side, against 17 of 24 without heroes and 13 in the first round. Nothing in it so far.
 - **How fast the last levels come, the Bulwark against arrows, the classes against each other and what a lead in levels is worth** stand as they are listed at the end of [Heroes](#heroes).
+
+## Heroes: the balance pass
+
+**What it had to answer.** The lists at the end of the two sections above: the classes against each other, the Bulwark against arrows, how fast the last levels come, what a lead in levels is worth, what a fall costs, why side A won the ladders with the factions in rotation, and whether heroes tilt the factions. It changed one class, the Bulwark, and nothing else in the rules.
+
+**Method.** Five rounds on GitHub, 1,488 games with no error in any, 1,176 of them with heroes: Hard against Hard, the three maps in turn, the great beast and the camps in every game, every map played twice with the seats swapped. The first two rounds were played with the Bulwark as it was, the last three with the Bulwark as it is. `scripts/ladder.ts` learned what the questions needed, and all of it stays:
+
+- `ha=` and `hb=` give each side a list of classes of its own. With the factions mirrored and the levels of the bots equal, the classes are then all that sets the sides apart.
+- `heroxp=A` lets only one side's heroes learn, `herofor=A` gives only one side heroes, and `wb=2` makes only one side's fallen heroes wait twice as long. Each is one difference between two sides that are the same in all else, so side A's share of the decided games is what that difference is worth.
+- The summary says when the levels came: how many heroes had each, and the minute by which half of them did.
+- With the factions in rotation, the classes of a ladder no longer follow the factions, and every pairing of factions meets on every map. Both were faults of the tool, and this pass found them in its own results (see "The sides of a ladder" below).
+
+A hero alone against soldiers is `scripts/arena.ts duel bulwark archer countB=15 age=3 techs=all level=8`, one fight for every cell of the tables.
+
+**What a hero is worth, and what its levels are worth** (round one). In the first two columns only side A has heroes: the others' are taken off the map in the first tick. In the last two both sides have them, and side B's stay at their first level.
+
+| | Only side A has heroes (`herofor=A`) | | Only side A's heroes learn (`heroxp=A`) | |
+|---|---|---|---|---|
+| | 2v2, 48 games | 4v4, 24 games | 2v2, 48 games | 4v4, 24 games |
+| Side A won | 36 of 46 decided games | 18 of 20 | 24 of 44 | 10 of 13 |
+| Banner Age reached, side A and side B | 6.9 and 7.5 | 6.8 and 7.4 | 6.8 and 6.8 | 6.8 and 6.8 |
+| Villagers a player at minute 10 | 32 and 29 | 32 and 29 | 32 and 32 | 32 and 32 |
+| Camps a side cleared in a game | 6.5 and 5.8 | 13.7 and 10.7 | 6.6 and 6.2 | 15.1 and 13.5 |
+| Games in which the side slew the great beast first | 23 and 25 | 22 and 2 | 30 and 18 | 13 and 11 |
+| Falls of the side's heroes in a game | 1.8 | 3.7 | 2.3 and 3.1 | 5.6 and 9.0 |
+| A hero's level at the end | 6.9 | 6.8 | 6.9 and 1 | 7.3 and 1 |
+
+- **A side with heroes beats a side without: four games in five in a 2v2, nine in ten in a 4v4.** Nobody plays that match, because heroes are a setting for the whole table. It says that a hero is not an ornament: with everything else equal, it and what it does for the soldiers round it decide most games.
+- **Part of that is how the bots take it.** A bot of Medium or above buys soldiers before it invests while its army is worth less than seven tenths of its share of the enemy's (`PRESSED` in `ai.ts`), and a hero counts as an army worth 300 from the first minute. So the side without heroes arms against them at once: in one game that was replayed both ways its two bots had five and six soldiers at minute five and a half where each has two in the match without heroes, and they reached the Banner Age at 7.4 where they reach it at 7.0. Over the ladders that side reached it at 7.5 and 7.4 and had 29 villagers at minute 10; in matches without heroes bots reach it at 7.1 with 31. A person would not have to answer that way, so these figures are an upper mark.
+- **Levels are worth little in a 2v2 and, it seems, a great deal in a 4v4.** A side whose heroes learn won 24 of 44 against one whose heroes stay at their first level, and 10 of 13 in a 4v4, where 11 of the 24 games were not decided. Thirteen games are few. If the difference is real, the likely reason is the auras, which are most of what a level adds for anybody but the hero: in a 4v4 a side leads all four classes, so the side that learns has the Warcry and the Shield Wall over an army of hundreds and the other has neither, and in a 2v2 a side leads two classes and its army is half that size.
+- **In a real match the two sides are never seven levels apart.** There the side that was ahead in levels at minute 15 won 64 of the 129 decided 2v2 games in which one was ahead (the ladders of rounds four and five with the classes in rotation) and 14 of 22 in the 4v4s of round three: a side that is ahead then is ahead in more than levels, and in a 2v2 it is still a coin.
+
+**The classes against each other** (round two). Both players of a side lead one class and both of the other side another, six pairs, 48 games each on the same maps (`seed=4100`), factions mirrored.
+
+| Side A against side B | Side A won | Falls of the side's two heroes in a game | A side's first camp | Slew the beast first |
+|---|---|---|---|---|
+| Oathblade against Bulwark | 13 of 46 decided games | 4.4 and 1.5 | minute 7.8 and 10.0 | 18 and 30 |
+| Oathblade against Farshot | 25 of 43 | 3.6 and 1.8 | 7.8 and 11.0 | 28 and 20 |
+| Oathblade against Wayseer | 26 of 44 | 3.5 and 2.5 | 7.8 and 12.0 | 24 and 24 |
+| Bulwark against Farshot | 25 of 45 | 1.3 and 1.5 | 9.8 and 10.9 | 33 and 15 |
+| Bulwark against Wayseer | 23 of 39 | 1.4 and 2.2 | 9.8 and 11.8 | 29 and 19 |
+| Farshot against Wayseer | 19 of 43 | 2.0 and 2.1 | 10.8 and 11.8 | 25 and 23 |
+
+The Bulwark won 81 of its 130 decided games, the Oathblade 64 of 133, the Wayseer 58 of 126 and the Farshot 57 of 131. So one class stood out, and against one class above all: 33 of 46 against the Oathblade.
+
+**What made the Bulwark win.** Two things stood out, and the levels show the first. Its Shield Wall came at level 2, which a Bulwark had at minute 10, and the Oathblade's Warcry at level 4, at minute 22 or 23. The two auras are the two skills that count in every hit of every soldier near the hero, and one takes off what the other adds. So for the twelve minutes in which the first fights are fought, the first camps cleared and the great beast first slain, one side had its aura and the other had none. The second is what the controlled fights had shown: from the Citadel Age on archers and spearmen did the Bulwark no harm, because its armour took their hits down to 1 and Unbowed mended more than that. A side's two Bulwarks fell 1.3 to 1.5 times in a game between them, and two Oathblades 3.5 to 4.4.
+
+**What was changed.** The Bulwark learns the same three skills in another order, and two of them are smaller (`HEROES`, `UNBOWED_SHARE`):
+
+| | Before | Now |
+|---|---|---|
+| Level 2 | Shield Wall: the units of its team within 6 tiles take 1 less from every hit | Bastion: +1 armour against blades and +2 against arrows |
+| Level 4 | Unbowed: it mends 1% of its health a second in a fight | Shield Wall, as it was |
+| Level 6 | Bastion: +2 armour against blades and +3 against arrows | Unbowed: half a percent of its health a second |
+
+The wall now comes at the level of the Warcry, so the two heroes that fight at the front have their aura at the same time. What the Bulwark learns first is its own: it is harder to bring down from its first camp on, which is what a tank is for, and the mending that made it stand against any number is the last thing it learns and half of what it was.
+
+The Bulwark alone, by the same fights as the table under [Heroes](#heroes), fought to the end with ten minutes at most for each (that table stopped a fight after two and a half minutes and counted who had more left, so its Bulwark beats fewer spearmen):
+
+| The most it beats alone | Militia | Spearmen | Archers | Lancers |
+|---|---|---|---|---|
+| Level 4, Citadel Age, upgraded: before | 4 | 23 | 10 | 2 |
+| Level 4: now | 3 | 13 | 12 | 1 |
+| Level 6, Crown Age, upgraded: before | 4 | 31 | 28 | 2 |
+| Level 6: now | 3 | 13 | 13 | 1 |
+| Level 8, Crown Age, upgraded: before | 5 | 39 | 33 | 2 |
+| Level 8: now | 3 | 15 | 15 | 2 |
+
+Before, a Bulwark of the last level beat 39 pikemen and had all its health at the end, and one of level 6 beat 28 arbalesters with 78% of it. Now thirteen to fifteen of either are its limit at every level from the fourth, and sixteen arbalesters bring one of the last level down in a minute and a half. It is still the hero to send against arrows and spears: an Oathblade of the last level beats 17 spearmen and 7 archers. Alone, it is at its first two levels what it was: Bastion does for it at level 2 what the Shield Wall did (4 militia, 13 spearmen, 11 archers or 8 outriders of the Banner Age, before and now).
+
+Behind twenty soldiers (the second table under [Heroes](#heroes)) it is worth what it was from level 4 on, and less before: with twenty militia against militia the twenty beat 24, 25, 19, 23, 23 and 24 at levels 1, 2, 3, 4, 6 and 8, where they beat 24, 28, 23, 23, 24 and 24; without a hero they beat 18 or 19. With twenty archers against archers it adds six to twelve, where it added six to twenty-three. At a camp it falls alone at its first level and clears alone from its second in two minutes, as before, with 16% of its health left at level 2 and 64% at level 4; without a scratch only from level 6, where that began at level 4.
+
+**The same pairs again** (round three, the same maps and seeds):
+
+| Side A against side B | Side A won, before | Side A won, now | Falls of the Bulwarks in a game, before and now |
+|---|---|---|---|
+| Oathblade against Bulwark | 13 of 46 | 23 of 43 | 1.5 and 1.8 |
+| Bulwark against Farshot | 25 of 45 | 24 of 40 | 1.3 and 1.7 |
+| Bulwark against Wayseer | 23 of 39 | 27 of 43 | 1.4 and 1.8 |
+
+The Bulwark and the Oathblade are level now, 20 games to 23, and the Bulwark has its fourth level at minute 22 or 23 as the Oathblade has. The order of the skills and their size were changed together, so these games do not say how much each did. With the three pairs that were not played again, the Oathblade has won 74 of 130 decided games, the Bulwark 71 of 126, the Wayseer 58 of 130 and the Farshot 53 of 126.
+
+**The two that fight at the front against the two that shoot.** That is the difference that is left: an Oathblade or a Bulwark side wins three games in five against a Farshot or a Wayseer side (102 of 170 over the four pairs), and so does a side of an Oathblade and a Bulwark against a side of a Farshot and a Wayseer (28 of 45, round four). Within each two the classes are level: 23 to 20, and 19 to 24. Three things are in it, and these games do not part them:
+
+- *The camps.* A bot goes for its camp when the soldiers it has at home can clear it at a price its level accepts, and with a hero that the guards run down it needs more of them. A side of Oathblades cleared its first camp at minute 7.8, a side of Bulwarks at 9.8 or 10.0, Farshots at 10.8 to 11.0 and Wayseers at 11.7 to 12.0, and in the four pairs in which they met, the side at the front cleared 7.0 to 7.9 camps in a game and the side that shoots 6.1 to 6.4. The first camp is the first level: half the Oathblades had level 2 at minute 7.8 and half the Wayseers at 13.6.
+- *The auras.* The Warcry and the Shield Wall grow with the army that stands in them. What a Farshot or a Wayseer adds in a fight is its own shots: the Wayseer's mending makes an army whole between fights and does nothing in one.
+- *The great beast.* A side with Bulwarks slew it first in two games of three (32 of 48, 34 of 48 and 25 of 47 in round three), most likely because a bot's estimate of that fight is content with fewer soldiers beside the hero with the most health.
+
+In a 4v4 it does not show. A side that leads all four classes against a side of two Oathblades and two Bulwarks won 9 of 19 decided games and lost 10 (round four): two auras of a kind do not add up, so the third and the fourth hero of a team are worth their own blows, and there the two that shoot hold their place. The default match is a 4v4, so nothing was changed for this. In a 2v2 or a duel between bots the two that shoot are the weaker choice, and whether they are in the hands of a person, who clears a camp when it suits and walks a Farshot round the enemy, only matches between people say.
+
+**When the levels come.** The minute by which half the heroes of a ladder had a level, and how many of them ever did. The 2v2 is round four's 96 games with the classes in rotation; the 4v4 is two ladders of round three, 24 games each.
+
+| | 2v2, 384 heroes | 4v4, 384 heroes |
+|---|---|---|
+| Level 2 | minute 9.7 (all of them) | 9.7 and 12.2 (all) |
+| Level 3 | 18.2 (all but one) | 18.9 and 19.6 (all) |
+| Level 4 | 23.4 (376) | 24.1 and 24.7 (378) |
+| Level 5 | 27.0 (360) | 28.2 and 28.8 (358) |
+| Level 6 | 30.9 (311) | 33.2 and 33.3 (326) |
+| Level 7 | 36.2 (258) | 38.6 and 39.2 (284) |
+| Level 8 | 52.1 (194) | 48.7 and 45.2 (234) |
+| The first hero of a game at level 8 | minute 32.2, in 84 of 96 games | 30.7 and 30.2, in 47 of 48 |
+| Mean length of a decided game | 43.3 min | 47.5 and 49.9 min |
+
+The earlier sections read the last line but one, the first hero of a game, and took the levels to come in a rush. The hero in the middle tells another story. It has its first skill at the first camp, its second at minute 23 to 25 and its third at 30 to 33, and it reaches the last level ten to twenty minutes after the first hero of its game, or not at all: a little over half the heroes of a 2v2 and three in five of a 4v4 ever do. (Round five's three 2v2 ladders, 864 heroes, say what the first column says: level 2 by minute 9.3 to 11.0, level 4 by 23.1 to 23.6, level 6 by 30.0 to 31.1, and the last level for 476 of them, with the first hero of a game there at minute 32 or 33.) That is a ladder that lasts the match, with all three skills in play for the last third of it and the last level for those who fought best. So `HERO_XP` stays as it is. What remains true is that the leading hero climbs fast once the armies are large, and that levels 5 to 7 come one to three minutes sooner in a 2v2 than in a 4v4, most likely because the heroes of a team share what falls near them and a 4v4 has four.
+
+**What a fall costs.** In round four a fallen hero of side B waited twice as long as the rules have it (`wb=2`): six minutes at the first level and ten and two thirds at the last, with the sides the same in all else.
+
+| | 2v2, 48 games | 4v4, 24 games |
+|---|---|---|
+| The side with the usual wait won | 22 of 45 decided games | 12 of 18 |
+| Falls of the side's heroes in a game, side A and side B | 2.4 and 2.0 | 4.9 and 5.1 |
+| A hero's level at the end | 6.7 and 6.6 | 7.4 and 6.9 |
+
+In a 2v2 the longer wait cost nothing that can be seen, and in a 4v4 the side that waited longer won 6 of 18, which is the same direction as the levels above and too few games to count on. Together with the round on the bots' care, where the side whose heroes fell a third as often won no more matches, it says that among bots the wait is not much of a punishment, at three to five minutes or at six to eleven. A bot's hero falls about once in a match, mostly on the side that is losing the fight anyway: the side that felled a hero first won 179 of the 284 decided games of the 2v2 ladders of rounds four and five with the classes in rotation, which says who was winning the first fights and not what the fall did. What a fall is to a person is not in these games. If it should weigh more, time alone is a weak dial; the others are in [ROADMAP.md](ROADMAP.md#decisions-waiting-for-the-owner).
+
+**The sides of a ladder.** In the earlier ladders with the factions in rotation side A won 56 of 90 decided games. The seats are swapped every game, so the two sides of such a ladder ought to be the same thing. They were not, in two ways, and this pass found both in its own results.
+
+- *The classes moved with the factions of one side.* In those ladders a faction of side A led the same class in every game (Thornwood the Bulwark, Valemark the Oathblade, the Solari League the Farshot, the Stormriders the Wayseer), and on side B it led the other three in turn. Round three's ladders had the fault the other way round: there the factions of side B kept a class in all but a few rounds (Thornwood the Oathblade, the Solari League the Bulwark, the Stormriders the Farshot, Valemark the Wayseer), and side A won 36 of 59. Where the sides did not differ in this (one class for everybody in round one, the classes as they rotate now in round four, and round four's ladder without heroes), side A won 112 of 238. So it seems that some pairs of faction and class are stronger than others between bots, and that both arrangements happened to favour side A; which pairs they are has not been measured. The classes of a ladder now stay for four rounds and then move on by one, so that every faction leads each class as often as every other faction does, on either side.
+- *A pair of factions kept to some maps.* With both sides' factions in rotation (`fa=cycle fb=cycle`) the pairings come round every twelve rounds, and three maps go into twelve. So a pairing met on one map for ever, and as side B a pair of factions knew one or two maps only: of the 45 decided games of the Stormriders and Valemark in round four's ladder with heroes, 30 were in Marchwood, and of the 45 of Valemark and Thornwood, 30 were on the steppe. That came out of reading round four by map. The tool has had this schedule since pass one. The maps now move on by one each time the pairings have come round, so that 72 games play every pairing on every map from both sides.
+
+Round five played three ladders on that schedule with heroes and the same three without, 432 games on new seeds. Side A won 94 of 197 decided games with heroes and 96 of 199 without.
+
+**The factions, with heroes and without.** The earlier 2v2 ladders had Thornwood ahead and the Stormriders behind with heroes, and level without, over 32 games. Round four played 96 with heroes and the same 96 without and found a spread in both, but on the old schedule, in which a pair of factions kept to some maps. So the table is round five's: three ladders of 72 games on the level schedule with heroes, every faction leading every class as often as the others, and the same three without.
+
+| 2v2, 216 games a column (`seed=5200`, `5300` and `5400`) | With heroes | Without heroes |
+|---|---|---|
+| Solari | 116 of 198 | 127 of 201 |
+| Thornwood | 110 of 199 | 111 of 199 |
+| Stormriders | 87 of 195 | 88 of 199 |
+| Valemark | 81 of 196 | 72 of 197 |
+| The pair Thornwood and Solari | 67 of 98 | 73 of 101 |
+| That pair on the steppe, in Gloamwood, in Marchwood | 22 of 34, 22 of 34, 23 of 30 | 23 of 34, 24 of 35, 26 of 32 |
+| The pair Solari and Stormriders | 49 of 100 | 54 of 100 |
+| The pair Valemark and Thornwood | 43 of 101 | 38 of 98 |
+| The pair Stormriders and Valemark | 38 of 95 | 34 of 99 |
+| That pair on the steppe, in Gloamwood, in Marchwood | 13 of 32, 14 of 33, 11 of 30 | 12 of 33, 12 of 33, 10 of 33 |
+
+- **Heroes do not tilt the factions.** The order is the same with them and without, and the spread is no wider with them: the best pair wins 68% for 72% and the worst 40% for 34%. What the earlier ladders seemed to show, Thornwood further ahead with heroes and the Stormriders further behind, does not come back on the level schedule: the Stormriders win 45% with heroes and 44% without, Thornwood 55% and 56%.
+- **The factions are not level in a 2v2 between Hard bots.** Without heroes the Solari League wins 63% of its games and Valemark 37%, over about two hundred games each. A ladder gives a side two factions that stand next to each other in the list, and the side of Thornwood and the Solari League wins seven games in ten, on every map, where the side of the Stormriders and Valemark wins one in three. [Pass one](#factions) had the four within 48 to 51 percent. That was in duels, before there were Markets, walls, camps or a great beast, and on the schedule that kept a faction of side B to some maps.
+- **So this is a question about the factions in team games, not about heroes**, and nothing was changed for it here. It may be a question about the bots as much as about the factions: most Thornwood bots field archers, most Stormriders bots riders and most Valemark bots infantry (`pickStyle()` in `ai.ts`), so among bots a faction's win rate is also its style's. It is item 13 of the roadmap, with the tool now fit to measure it: `ladder.ts teams=2v2 games=72 fa=cycle fb=cycle`, and the same line with `heroes=1`.
+
+**Without heroes nothing has moved.** The change is to `HEROES` and to one constant that only a hero reads. The four reference games end on the hashes they ended on before: the 2v2 on the open map with the beast and the camps (3724732557), with the beast alone (270550176) and with neither (1919286676), and the 4v4 on the forest map (1918819827).
+
+**Still open.**
+
+- **Nobody has led a hero by hand in a match.** As before, and it bounds everything above.
+- **The two classes that shoot in a 2v2**, three games in five against them. The dials, if matches between people show the same: the reach of the two auras (`r` in `HEROES`), what the two that shoot are worth at a camp at their first levels, and the bots, which could send a Farshot or a Wayseer to the camp with the soldiers they send an Oathblade with and lose one more.
+- **A side with Bulwarks slays the great beast first in two games of three.** Whether `huntOdds()` is right to count a Bulwark for that much, or sends such a side too early, has not been looked at. The match between Oathblades and Bulwarks is level all the same.
+- **What a fall costs**, above: among bots, little.
+- **The factions in a 2v2**, above: the largest thing these games found, and not about heroes.
+- **Which class beside which faction.** Seen only by accident, in the ladders whose sides differed in it ("The sides of a ladder"). `ladder.ts teams=2v2 heroes=1 fa=thornwood ha=bulwark hb=oathblade` sets two classes against each other beside one faction, and nobody has run it.
+- **A hero at home with the enemy in the town, and bots that go after an enemy's hero**: the next piece of work, as listed under [Bots that look after their hero](#bots-that-look-after-their-hero).
