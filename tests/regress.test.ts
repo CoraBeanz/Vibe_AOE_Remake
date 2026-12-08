@@ -1069,3 +1069,97 @@ describe('finding 14: pathfinder, state hash and snapshots', () => {
     expect(plain(b)).toEqual(plain(a));
   });
 });
+
+// ---------------------------------------------------------------------------
+describe('finding 15: a group lines up the same way whichever side it comes from', () => {
+  // Two equal groups sent at each other did not line up alike: the box was filled from the top of the map for
+  // both, so the one that came from the north had its short row in front and the one from the south had it
+  // behind, and the northern one won three fights in five (docs/BALANCE.md, "The outriders").
+  // Seven soldiers, strewn about; every offset is a sum of halves, so that the group turned round is exact.
+  const OFFS = [[0, 0], [0.75, 0.125], [-0.625, 0.25], [0.25, 0.75], [-0.25, -0.75], [1.125, -0.375], [-1.25, 0]];
+
+  /**
+   * Group A stands round (px + fromX, py + fromY) and is sent to (px + toX, py + toY); group B is A turned
+   * by half a circle about (px, py), and so is the place it is sent to. Returns where every soldier was told
+   * to go, as an offset from (px, py), A's and B's in the same order.
+   */
+  function sendBoth(
+    s: GameState, px: number, py: number, fromX: number, fromY: number, toX: number, toY: number,
+  ): { a: { x: number; y: number }[]; b: { x: number; y: number }[] } {
+    const a: number[] = [];
+    const b: number[] = [];
+    for (const [ox, oy] of OFFS) {
+      a.push(spawnUnit(s, 'militia', 0, px + fromX + ox, py + fromY + oy).id);
+      b.push(spawnUnit(s, 'militia', 1, px - fromX - ox, py - fromY - oy).id);
+    }
+    step(s, [cmd(0, { t: 'move', ids: a, x: px + toX, y: py + toY }), cmd(1, { t: 'move', ids: b, x: px - toX, y: py - toY })]);
+    const told = (ids: number[]) => ids.map((id) => {
+      const o = s.rt.byId.get(id)!.order;
+      if (!o || o.t !== 'move') throw new Error('a soldier of the group has no move order');
+      return { x: o.x - px, y: o.y - py };
+    });
+    return { a: told(a), b: told(b) };
+  }
+
+  // (No place of a box, and no spare place round it, lies on the line between two tiles for these goals: a
+  // place on such a line is in one tile for a group and in the tile next to it for the group turned round.)
+  const WAYS: { name: string; from: [number, number]; to: [number, number] }[] = [
+    { name: 'down the map', from: [0.5, -9], to: [1.23, -2.37] },
+    { name: 'up the map', from: [-0.5, 9], to: [0.73, 3.27] },
+    { name: 'to the right, level with its goal', from: [-9, 0], to: [-2.37, 0] },
+    { name: 'to the left, level with its goal', from: [9, 0], to: [3.27, 0] },
+    { name: 'down and to the left', from: [7, -6], to: [2.23, -1.73] },
+    { name: 'up and to the right, more across than up', from: [-9, 3], to: [-2.23, 0.73] },
+  ];
+
+  it('two groups, each the other turned by half a circle, are told to go to places that are each other\'s turned round', () => {
+    for (const way of WAYS) {
+      const { s, ax, ay } = arena();
+      const { a, b } = sendBoth(s, ax + 0.5, ay + 0.5, way.from[0], way.from[1], way.to[0], way.to[1]);
+      for (let i = 0; i < a.length; i++) {
+        expect(a[i].x + b[i].x, `${way.name}, soldier ${i}`).toBeCloseTo(0, 6);
+        expect(a[i].y + b[i].y, `${way.name}, soldier ${i}`).toBeCloseTo(0, 6);
+      }
+      // And no two soldiers of a group are sent to one place.
+      expect(new Set(a.map((p) => `${p.x.toFixed(3)},${p.y.toFixed(3)}`)).size, way.name).toBe(a.length);
+    }
+  });
+
+  it('the row in front is the full one and the short row is at the back, for a group going either way', () => {
+    for (const way of WAYS.slice(0, 2)) {
+      const { s, ax, ay } = arena();
+      const { a, b } = sendBoth(s, ax + 0.5, ay + 0.5, way.from[0], way.from[1], way.to[0], way.to[1]);
+      for (const [told, fromY] of [[a, way.from[1]], [b, -way.from[1]]] as const) {
+        // Rows by how far along its way a soldier is sent: three rows, of three, three and one.
+        const ahead = fromY < 0 ? 1 : -1; // down the map is ahead for a group that comes from the north
+        const rows = [...new Set(told.map((p) => Math.round(p.y * ahead * 1000)))].sort((p, q) => q - p);
+        expect(rows.length, way.name).toBe(3);
+        const count = rows.map((r) => told.filter((p) => Math.round(p.y * ahead * 1000) === r).length);
+        expect(count, `${way.name}: front, middle, back`).toEqual([3, 3, 1]);
+      }
+    }
+  });
+
+  it('a soldier whose place in the box is taken by a tree gets a spare place that is the other group\'s turned round', () => {
+    for (const way of WAYS) {
+      const { s, ax, ay } = arena();
+      // A tree on the place in the front corner of A's box, and its image on B's. (A tile turned by half a
+      // circle about the middle of tile (ax, ay) is a tile.)
+      const spacing = UNITS.militia.radius * 2 + 0.22;
+      const ahead = Math.abs(way.to[1] - way.from[1]) > 1e-9 ? (way.to[1] > way.from[1] ? 1 : -1) : (way.to[0] > way.from[0] ? 1 : -1);
+      const tx = Math.floor(ax + 0.5 + way.to[0] + ahead * spacing);
+      const ty = Math.floor(ay + 0.5 + way.to[1] + ahead * spacing);
+      plant(s, tx, ty);
+      plant(s, 2 * ax - tx, 2 * ay - ty);
+      rebuildBlock(s);
+      const { a, b } = sendBoth(s, ax + 0.5, ay + 0.5, way.from[0], way.from[1], way.to[0], way.to[1]);
+      for (let i = 0; i < a.length; i++) {
+        expect(a[i].x + b[i].x, `${way.name}, soldier ${i}`).toBeCloseTo(0, 6);
+        expect(a[i].y + b[i].y, `${way.name}, soldier ${i}`).toBeCloseTo(0, 6);
+        // Nobody is sent onto the tree.
+        expect(Math.floor(ax + 0.5 + a[i].x) === tx && Math.floor(ay + 0.5 + a[i].y) === ty, way.name).toBe(false);
+      }
+      expect(new Set(a.map((p) => `${p.x.toFixed(3)},${p.y.toFixed(3)}`)).size, way.name).toBe(a.length);
+    }
+  });
+});

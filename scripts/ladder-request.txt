@@ -4,18 +4,19 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# Bots that go for an enemy's hero, third round (docs/BALANCE.md): do the seats decide anything? In the first
-# two rounds the side in the first seats won 416 of 727 decided games (a match that a ladder played twice,
-# because its sides were the same in everything, counted once), where it won 650 of 1,329 in the five rounds
-# of the balance pass before them. A ladder swaps the seats within a round, so this does not touch what those
-# rounds say about the hunt. But a seat that is worth something would be a fault of the game, and it is cheap
-# to find out. Every line here has swap=0 and two sides that are the same in everything: every game is a
-# match of its own on a map of its own, side A always sits in the first seats, and its share of the decided
-# games is what the seats are worth. The same 200 maps of a 2v2 with heroes and the hunt, with heroes and no
-# hunt, and without heroes; the default 4v4 without heroes and with them; and 400 duels.
-teams=2v2 a=3 b=3 games=200 seed=9100 swap=0 heroes=1
-teams=2v2 a=3 b=3 games=200 seed=9100 swap=0 heroes=1 herohunt=0
-teams=2v2 a=3 b=3 games=200 seed=9100 swap=0
-teams=4v4 a=3 b=3 games=72 seed=9400 swap=0
-teams=4v4 a=3 b=3 games=72 seed=9400 swap=0 heroes=1
+# The outriders, first round (docs/BALANCE.md, "The outriders"): is a seat, or a side of the map, still worth
+# anything between equal bots? The third round of the bots that go for a hero found that between two Hard
+# bots the one in the west won 63 duels in a hundred. The cause was the two outriders, which were sent to one
+# waystone, where one cut the other down, and is mended: every outrider has a waystone of its own now and
+# starts as far from the middle as everybody else's. Every line here has swap=0 and two sides that are the
+# same in everything, as in that round, so every game is a match of its own on a map of its own and side A
+# always sits in the first seats. The first four lines are that round's ladders again, on its maps: the 400
+# duels, the 200 2v2s without heroes and with them, and the 72 4v4s. Then 144 4v4s on maps of their own,
+# because 72 are few for the default match; and 400 Keepfall duels on maps that nothing was tried on, for
+# the lean that Keepfall had of its own (the player in the south won 64 duels in a hundred).
 teams=1v1 a=3 b=3 games=400 seed=9700 swap=0
+teams=2v2 a=3 b=3 games=200 seed=9100 swap=0
+teams=2v2 a=3 b=3 games=200 seed=9100 swap=0 heroes=1
+teams=4v4 a=3 b=3 games=72 seed=9400 swap=0
+teams=4v4 a=3 b=3 games=144 seed=9500 swap=0
+mode=keepfall teams=1v1 a=3 b=3 games=400 seed=30000 swap=0

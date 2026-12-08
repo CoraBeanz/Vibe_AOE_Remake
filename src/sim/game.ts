@@ -7,7 +7,7 @@ import { isKeepfall, keepfallStart, MODES } from './keepfall';
 import { autoMapSize, generateMap, MAP_TYPES } from './mapgen';
 import { marketStart } from './market';
 import {
-  GameConfig, GameState, initRuntime, nearestFreeTile, Player, PlayerSetup, spawnBuilding, spawnUnit,
+  blockedAt, GameConfig, GameState, initRuntime, nearestFreeTile, Player, PlayerSetup, spawnBuilding, spawnUnit,
 } from './state';
 import { noBeast, placeBeast, placeCamps } from './wilds';
 
@@ -117,6 +117,34 @@ function freeTileNear(state: GameState, tx: number, ty: number): number {
   return t < 0 ? cy * w + cx : t;
 }
 
+/** A first building (a Great Hall, a keep) is four tiles square: its walls are two from its middle, and the walk round it is half a tile on. */
+const OUTRIDER_OUT = 2.5;
+
+/**
+ * A player's outrider at the start of a match: on the walk round the player's first building, on the side
+ * that faces the middle of the map. So every outrider is as far from the middle, and from the waystones on
+ * the way round, as everybody else's, and two players across the map from each other have theirs in each
+ * other's mirror image. (It used to stand at the east end of the row below the building, for everybody:
+ * the players in the north and the west then had theirs some ten tiles nearer the middle than the players
+ * opposite, which is five seconds of a rider's way and decided who reached a waystone first.)
+ */
+function placeOutrider(state: GameState, pid: number): void {
+  const { w, h } = state.map;
+  const s = state.map.starts[pid];
+  const dx = w / 2 - s.x;
+  const dy = h / 2 - s.y;
+  const m = Math.max(Math.abs(dx), Math.abs(dy));
+  // (A start in the very middle of the map faces nowhere: below the building then, as the villagers stand.)
+  let x = m > 0 ? s.x + (dx / m) * OUTRIDER_OUT : s.x;
+  let y = m > 0 ? s.y + (dy / m) * OUTRIDER_OUT : s.y + OUTRIDER_OUT;
+  if (blockedAt(state, x, y)) {
+    const t = freeTileNear(state, Math.floor(x), Math.floor(y));
+    x = (t % w) + 0.5;
+    y = Math.floor(t / w) + 0.5;
+  }
+  spawnUnit(state, 'scout', pid, x, y);
+}
+
 export function createGame(cfg: GameConfig): GameState {
   const config = normalizeConfig(cfg);
   const { map, waystones, lair, camps } = generateMap(config);
@@ -162,20 +190,19 @@ export function createGame(cfg: GameConfig): GameState {
   for (const ws of waystones) spawnBuilding(state, 'waystone', -1, ws.tx, ws.ty, true);
   if (isKeepfall(state)) {
     // No hall and no villagers: a keep on every start (keepfall.ts).
-    keepfallStart(state, (tx, ty) => freeTileNear(state, tx, ty));
+    keepfallStart(state, (pid) => placeOutrider(state, pid));
     return state;
   }
   for (const p of players) {
     const s = map.starts[p.id];
     const hall = spawnBuilding(state, 'hall', p.id, s.x - 2, s.y - 2, true);
     const w = map.w;
-    // Villagers in a row below the hall, the outrider beside them.
+    // Villagers in a row below the hall, and the outrider on the side of the hall that faces the middle of the map.
     for (let i = 0; i < START_VILLAGERS; i++) {
       const t = freeTileNear(state, s.x - 2 + i, s.y + 3);
       spawnUnit(state, 'villager', p.id, (t % w) + 0.5, Math.floor(t / w) + 0.5);
     }
-    const t = freeTileNear(state, s.x + 4, s.y + 3);
-    spawnUnit(state, 'scout', p.id, (t % w) + 0.5, Math.floor(t / w) + 0.5);
+    placeOutrider(state, p.id);
     hall.rx = -1;
   }
   // The wilds come last, so that everybody's first units have the ids they have in a match without them:

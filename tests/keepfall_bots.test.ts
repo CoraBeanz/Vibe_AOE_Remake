@@ -6,9 +6,10 @@
 
 import { describe, expect, it } from 'vitest';
 import type { AIState } from '../src/sim/ai';
+import { ownStone } from '../src/sim/ai_scout';
 import {
   canPlace, createGame, defaultConfig, deserializeState, Entity, GameState, hashState, K_BUILDING, K_UNIT, KEEPFALL_AGE_KILLS,
-  KEEPFALL_FIRST, musterOf, serializeState, spawnBuilding, spawnUnit, step, TICK_RATE, UNITS, WON_BY_CONQUEST,
+  KEEPFALL_FIRST, MAP_TYPES, musterOf, serializeState, spawnBuilding, spawnUnit, step, TICK_RATE, UNITS, WON_BY_CONQUEST,
 } from '../src/sim';
 
 const MINUTE = 60 * TICK_RATE;
@@ -244,5 +245,109 @@ describe('keepfall bots: giving up', () => {
     runUntil(regent, LOST + 200);
     expect(regent.players.some((p) => p.defeated)).toBe(false);
     expect(easy.rt.errors + person.rt.errors + regent.rt.errors).toBe(0);
+  });
+});
+
+describe('keepfall bots: the same from either side of the map', () => {
+  // Between two equal bots the one in the south of the map used to win two Keepfall duels in three, for three
+  // reasons that are each a thing done the same way round for everybody instead of the same way toward the
+  // middle (docs/BALANCE.md, "The outriders"). These hold the three.
+  const d2 = (ax: number, ay: number, bx: number, by: number): number => Math.sqrt((ax - bx) * (ax - bx) + (ay - by) * (ay - by));
+
+  it('a bot sends what its keeps muster to its rally point, so a soldier steps out on the side of the keep that faces the middle', () => {
+    for (const mapType of Object.keys(MAP_TYPES)) {
+      for (const seed of [3, 30007]) {
+        const s = game([3, 3], [0, 1], seed, mapType);
+        const first: (Entity | null)[] = [null, null];
+        const at: { x: number; y: number }[] = [];
+        runUntil(s, MINUTE, () => {
+          for (const e of s.ents) {
+            if (e.k !== K_UNIT || e.type === 'scout' || e.owner < 0 || first[e.owner]) continue;
+            first[e.owner] = e;
+            at[e.owner] = { x: e.x, y: e.y };
+          }
+          return first[0] !== null && first[1] !== null;
+        });
+        const tag = `${mapType}, seed ${seed}`;
+        for (const p of s.players) {
+          const keep = keeps(s, p.id)[0];
+          const ai = p.aiState as AIState;
+          // The keep's rally point is the bot's ...
+          expect(keep.rx, tag).toBeGreaterThanOrEqual(0);
+          expect(d2(keep.rx, keep.ry, ai.rallyX, ai.rallyY), tag).toBeLessThan(0.5);
+          // ... which lies toward the middle of the map, and that is the side the first soldier stepped out on.
+          expect(first[p.id], tag).not.toBeNull();
+          const mx = s.map.w / 2 - keep.x;
+          const my = s.map.h / 2 - keep.y;
+          expect((at[p.id].x - keep.x) * mx + (at[p.id].y - keep.y) * my, `${tag}, player ${p.id}`).toBeGreaterThan(0);
+        }
+        // The two first soldiers stand where the other does, turned by half a circle round the middle of the map.
+        const st = s.map.starts;
+        expect(Math.abs((at[0].x - st[0].x) + (at[1].x - st[1].x)), tag).toBeLessThan(1.01);
+        expect(Math.abs((at[0].y - st[0].y) + (at[1].y - st[1].y)), tag).toBeLessThan(1.01);
+        expect(s.rt.errors, tag).toBe(0);
+      }
+    }
+  });
+
+  it('a regent leaves the rally points of the person whose seat it holds as they are', () => {
+    const s = game([0, 0], [0, 1], 4);
+    const [mine, theirs] = [keeps(s, 0)[0], keeps(s, 1)[0]];
+    // The first player has sent their keep's soldiers somewhere; the second has not.
+    step(s, [{ p: 0, c: { t: 'rally', ids: [mine.id], x: mine.x - 6, y: mine.y + 1 } }]);
+    const before = [mine.rx, mine.ry, theirs.rx, theirs.ry];
+    expect(mine.rx).toBeGreaterThanOrEqual(0);
+    expect(theirs.rx).toBe(-1);
+    step(s, [{ p: 0, c: { t: 'regent', level: 3 } }, { p: 1, c: { t: 'regent', level: 3 } }]);
+    runUntil(s, MINUTE);
+    expect(s.players[0].regent && s.players[1].regent).toBe(true);
+    expect((s.players[0].aiState as AIState | null)?.kf).toBeDefined();
+    expect([mine.rx, mine.ry, theirs.rx, theirs.ry]).toEqual(before);
+    expect(s.rt.errors).toBe(0);
+  });
+
+  it('an army that goes for a waystone gathers beside it on the side of its own home', () => {
+    for (const mapType of Object.keys(MAP_TYPES)) {
+      const s = game([3, 3], [0, 1], 30011, mapType);
+      const seen = [0, 0];
+      runUntil(s, 5 * MINUTE, () => {
+        if (s.tick % 20 !== 0) return false;
+        for (const p of s.players) {
+          const kf = (p.aiState as AIState | null)?.kf;
+          if (!kf || kf.ws === 0 || kf.px < 0) continue;
+          const stone = s.rt.byId.get(kf.ws)!;
+          const home = keeps(s, p.id)[0];
+          seen[p.id]++;
+          // Within the reach a waystone is taken from, and nearer home than the stone is by all of that.
+          const out = d2(kf.px, kf.py, stone.x, stone.y);
+          expect(out, `${mapType}, player ${p.id}`).toBeGreaterThan(1.5);
+          expect(out, `${mapType}, player ${p.id}`).toBeLessThan(3);
+          expect(d2(kf.px, kf.py, home.x, home.y), `${mapType}, player ${p.id}`).toBeCloseTo(d2(stone.x, stone.y, home.x, home.y) - out, 6);
+        }
+        return false;
+      });
+      expect(seen[0], mapType).toBeGreaterThan(0);
+      expect(seen[1], mapType).toBeGreaterThan(0);
+      expect(s.rt.errors, mapType).toBe(0);
+    }
+  });
+
+  it('in a duel each bot\'s outrider takes the waystone that is its own, and neither goes for the other', () => {
+    for (const mapType of Object.keys(MAP_TYPES)) {
+      const s = game([3, 3], [0, 1], 30013, mapType);
+      const riders = s.players.map((p) => s.ents.find((e) => e.k === K_UNIT && e.owner === p.id && e.type === 'scout')!);
+      const own = s.players.map((p) => ownStone(s, p.id)!);
+      expect(own[0].id).not.toBe(own[1].id);
+      let fought = false;
+      let both = -1;
+      runUntil(s, 2 * MINUTE, () => {
+        for (const r of riders) if (!r.dead && r.order && r.order.t === 'attack') fought = true;
+        if (both < 0 && own[0].owner === 0 && own[1].owner === 1) both = s.tick;
+        return false;
+      });
+      expect(both, mapType).toBeGreaterThan(0);
+      expect(fought, mapType).toBe(false);
+      expect(s.rt.errors, mapType).toBe(0);
+    }
   });
 });

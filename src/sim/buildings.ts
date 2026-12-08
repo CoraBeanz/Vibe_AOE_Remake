@@ -127,7 +127,8 @@ function updateDefense(state: GameState, b: Entity): void {
   }
 }
 
-const WAYSTONE_RADIUS = 4;
+/** A waystone is taken, and kept from being taken, by the units that stand within this many tiles of its middle. */
+export const WAYSTONE_RADIUS = 4;
 
 function updateWaystone(state: GameState, b: Entity): void {
   if (b.owner >= 0 && state.tick % 100 === 0) {

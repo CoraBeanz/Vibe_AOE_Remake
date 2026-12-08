@@ -35,6 +35,7 @@
 import { DT, FOOD, GOLD, K_BUILDING, K_UNIT, WOOD } from './constants';
 import type { AIState, Level } from './ai';
 import { findBuildSpot, FOCUS_WINDOW, LEVELS, TEAM_BEAT } from './ai';
+import { scoutDuty } from './ai_scout';
 import { applyCommand } from './commands';
 import { BUILDINGS, UNITS } from './defs';
 import { dist } from './dmath';
@@ -72,6 +73,8 @@ const KF_MEDIUM_WS = 45;
 const KF_READY = 130;
 /** From Hard up, a team whose army is worth less than this share of the enemy's fights only on its own side. */
 const KF_FIELD = 0.8;
+/** An army that goes for a waystone gathers this far from its middle, on the side of the bot's home (a waystone is taken from within four tiles). */
+const KF_STAND = 2.2;
 /** Soldiers that leave the rally point together for the field (Easy waits for its first army size). */
 const KF_GROUP = 5;
 /** A keep held at the population cap changes its kind when that kind is this far above its share of the army. */
@@ -204,6 +207,16 @@ export function thinkKeepfall(state: GameState, p: Player, ai: AIState, lv: Leve
     const d = Math.sqrt(dx * dx + dy * dy) || 1;
     ai.rallyX = home.x + (dx / d) * 7;
     ai.rallyY = home.y + (dy / d) * 7;
+  }
+  // Its keeps send their soldiers there, with the order a player gives a keep. A soldier steps out of a keep
+  // on the side of the place it is sent to; one that is sent nowhere steps out below the keep, which is on
+  // the enemy's side for a player in the north of the map and behind the keep for one in the south, and the
+  // one in the north then won two Keepfall duels in three (docs/BALANCE.md, "The outriders"). A regent leaves
+  // the rally points alone: they are the person's.
+  if (!p.regent) {
+    for (const b of myKeeps) {
+      if (b.rx < 0 || dist(b.rx, b.ry, ai.rallyX, ai.rallyY) > 0.5) cmd({ t: 'rally', ids: [b.id], x: ai.rallyX, y: ai.rallyY });
+    }
   }
   // The starting outrider runs for the waystones. A bot that takes a seat later uses the outrider it finds, if any.
   if (!ai.scoutId && ai.n <= 2) {
@@ -660,7 +673,7 @@ export function thinkKeepfall(state: GameState, p: Player, ai: AIState, lv: Leve
   if (besieging || pinned) {
     // The reserve of a team player goes to an ally's keep under a real attack; otherwise it waits.
     if (besieging && lv.team && allyAt && allyFoe >= KF_RAID && !atDoor && reserve.length >= 4) killRams(reserve, allyRams, allyAt);
-    runScout(state, pid, ai, scout, stones, foeKeeps, myTeam);
+    scoutDuty(state, p, ai, scout, stones, cmd);
     return;
   }
 
@@ -780,7 +793,15 @@ export function thinkKeepfall(state: GameState, p: Player, ai: AIState, lv: Leve
     }
     let gx = -1;
     let gy = -1;
-    if (goal) { gx = goal.x + 1.6; gy = goal.y + 1.6; } else if (prey) { gx = prey.x; gy = prey.y; } else if (naive && state.tick >= KF_EASY_FIRST && target) {
+    if (goal) {
+      // Beside the waystone, on the side of the bot's home: the same place, turned round, for an army from
+      // either side. (It used to be a point south-east of the stone for everybody.)
+      const hx = home.x - goal.x;
+      const hy = home.y - goal.y;
+      const hd = Math.sqrt(hx * hx + hy * hy) || 1;
+      gx = goal.x + (hx / hd) * KF_STAND;
+      gy = goal.y + (hy / hd) * KF_STAND;
+    } else if (prey) { gx = prey.x; gy = prey.y; } else if (naive && state.tick >= KF_EASY_FIRST && target) {
       // Easy's mistake: it walks at the nearest keep long before it has the rams to hurt it.
       gx = target.x;
       gy = target.y;
@@ -822,24 +843,5 @@ export function thinkKeepfall(state: GameState, p: Player, ai: AIState, lv: Leve
       if (out.length > 0) cmd({ t: 'move', ids: out, x: ai.rallyX, y: ai.rallyY });
     }
   }
-  runScout(state, pid, ai, scout, stones, foeKeeps, myTeam);
-}
-
-/** The outrider: claims the nearest waystone that is not the team's yet and not under an enemy keep, then the next. */
-function runScout(state: GameState, pid: number, ai: AIState, scout: Entity | null, stones: Entity[], foeKeeps: Entity[], myTeam: number): void {
-  if (!scout || scout.order || scout.queue.length > 0) return;
-  const rt = state.rt;
-  let best: Entity | null = null;
-  let bestD = 1e18;
-  for (const s of stones) {
-    if (s.owner >= 0 && rt.teams[s.owner] === myTeam) continue;
-    let shot = false;
-    for (const b of foeKeeps) if (b.built && dist(s.x, s.y, b.x, b.y) < KF_COVER + 2) shot = true;
-    if (shot) continue;
-    const d = dist(s.x, s.y, scout.x, scout.y);
-    if (d < 4.5) return; // standing on one that is not the team's yet: stay until it is
-    if (d < bestD) { bestD = d; best = s; }
-  }
-  if (best) applyCommand(state, pid, { t: 'move', ids: [scout.id], x: best.x + 1.6, y: best.y + 1.6 });
-  else if (ai.rallyX >= 0 && dist(scout.x, scout.y, ai.rallyX, ai.rallyY) > 4) applyCommand(state, pid, { t: 'move', ids: [scout.id], x: ai.rallyX, y: ai.rallyY });
+  scoutDuty(state, p, ai, scout, stones, cmd);
 }
