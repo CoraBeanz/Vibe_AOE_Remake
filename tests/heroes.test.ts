@@ -9,12 +9,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyCommand, AURA_MEND, AURA_MIGHT, AURA_WARD, BEAST, CLEAVE_SHARE, computePlayerStats, createGame, defaultConfig,
-  deserializeState, Entity, FACTIONS, GameState, GUARD, hasHeroes, hashState, HERO_ATK_GROWTH, HERO_HP_GROWTH, HERO_KEYS,
-  HERO_MAX_LEVEL, HERO_MEND, HERO_REST, HERO_WAIT, HERO_WAIT_LEVEL, HERO_XP, HERO_XP_BEAST, HERO_XP_GUARD, HERO_XP_HERO,
-  HERO_XP_HERO_LEVEL, HERO_XP_RANGE, heroAuras, heroFold, heroForSeat, heroHas, heroNext, heroOf, HEROES, heroSkills,
-  heroBeastXp, heroSplash, heroWait, heroXp, K_BUILDING, K_UNIT, maxHpOf, musterChoices, normalizeConfig, PlayerCommand, rebuildBlock,
-  refreshStats, RT_NONE, serializeState, SimEvent, spawnBuilding, spawnUnit, Stats, statsOf, step, T_GRASS, TECHS, TICK_RATE,
-  UNBOWED_SHARE, UNITS,
+  deserializeState, ensureRegions, Entity, FACTIONS, GameState, GUARD, hasHeroes, hashState, HERO_ATK_GROWTH, HERO_BEHIND,
+  HERO_HP_GROWTH, HERO_KEYS, HERO_MAX_LEVEL, HERO_MEND, HERO_REST, HERO_WAIT, HERO_WAIT_LEVEL, HERO_XP, HERO_XP_BEAST,
+  HERO_XP_GUARD, HERO_XP_HERO, HERO_XP_HERO_LEVEL, HERO_XP_RANGE, heroAuras, heroFold, heroForSeat, heroHas, heroNext, heroOf,
+  heroPlace, HEROES, heroSkills, heroBeastXp, heroSplash, heroWait, heroXp, K_BUILDING, K_UNIT, MAP_TYPES, maxHpOf, musterChoices,
+  nearestFreeTile, normalizeConfig, PlayerCommand, rebuildBlock, refreshStats, RT_NONE, serializeState, SimEvent, spawnBuilding,
+  spawnUnit, Stats, statsOf, step, T_GRASS, TECHS, TICK_RATE, UNBOWED_SHARE, UNITS,
 } from '../src/sim';
 import { applyDamage } from '../src/sim/combat';
 
@@ -27,6 +27,7 @@ interface Opts {
   camps?: boolean;
   mode?: string;
   seed?: number;
+  map?: string;
 }
 
 /**
@@ -37,7 +38,7 @@ function match(picks: (string | undefined)[] | false = CLASSES, o: Opts = {}): G
   const teams = o.teams ?? [0, 1];
   const cfg = defaultConfig();
   cfg.seed = o.seed ?? 7;
-  cfg.mapType = 'steppe';
+  cfg.mapType = o.map ?? 'steppe';
   cfg.wilds = o.wilds === true;
   cfg.camps = o.camps === true;
   cfg.heroes = picks !== false;
@@ -269,7 +270,7 @@ describe('the classes', () => {
 });
 
 describe('the heroes of a new match', () => {
-  it('are one for every player, of the class the player picked, beside their Great Hall', () => {
+  it('are one for every player, of the class the player picked, by their Great Hall', () => {
     const s = match(['wayseer', 'farshot', 'bulwark', 'oathblade'], { teams: [0, 0, 1, 1] });
     expect(s.rt.heroic).toBe(true);
     for (const p of s.players) {
@@ -319,6 +320,131 @@ describe('the heroes of a new match', () => {
   });
 });
 
+// ---------------------------------------------------------------------------
+describe('a hero\'s place', () => {
+  // A hero starts behind its Great Hall and comes back there: on the side away from the middle of the map,
+  // so that it is the same place for every player seen from the middle. (It was the west end of the row
+  // below the hall at the start, and below the hall on the return, for everybody: toward the enemy for a
+  // player in the north and out of the way for one in the south. docs/BALANCE.md, "The outriders", has what
+  // a thing of that kind did to the outriders.)
+  const SIZES = [[0, 1], [0, 0, 1, 1], [0, 0, 0, 0, 1, 1, 1, 1]];
+
+  it('is behind the hall, away from the middle of the map, for every player on every map', () => {
+    let seen = 0;
+    for (const map of Object.keys(MAP_TYPES)) {
+      for (const teams of SIZES) {
+        for (const seed of [3, 11]) {
+          const s = match([], { teams, map, seed, camps: true, wilds: true });
+          const { w, h } = s.map;
+          for (const p of s.players) {
+            const e = hero(s, p.id);
+            const st = s.map.starts[p.id];
+            const at = `${map}, ${teams.length} players, seed ${seed}, player ${p.id}`;
+            // As far from the hall's middle as the rule says, measured the way the hall's walls are ...
+            expect(Math.max(Math.abs(e.x - st.x), Math.abs(e.y - st.y)), at).toBeCloseTo(HERO_BEHIND, 9);
+            // ... on the far side of it from the middle of the map ...
+            expect((e.x - st.x) * (st.x - w / 2) + (e.y - st.y) * (st.y - h / 2), at).toBeGreaterThan(0);
+            // ... on free ground, clear of the villagers and of the outrider.
+            expect(s.rt.block[Math.floor(e.y) * w + Math.floor(e.x)], at).toBe(0);
+            for (const u of s.ents) {
+              if (u === e || u.k !== K_UNIT || u.owner !== p.id) continue;
+              expect(Math.sqrt((u.x - e.x) * (u.x - e.x) + (u.y - e.y) * (u.y - e.y)), at).toBeGreaterThan(0.9);
+            }
+            seen++;
+          }
+        }
+      }
+    }
+    expect(seen).toBe(Object.keys(MAP_TYPES).length * 2 * (2 + 4 + 8));
+  });
+
+  it('is, for two players who face each other, where the other\'s is turned by half a circle', () => {
+    for (const map of Object.keys(MAP_TYPES)) {
+      const s = match(['oathblade', 'oathblade'], { map, seed: 5 });
+      const [a, b] = s.map.starts;
+      // (The two starts of a duel are each other turned round the middle of the map.)
+      expect([a.x + b.x, a.y + b.y], map).toEqual([s.map.w, s.map.h]);
+      const e = hero(s, 0);
+      const f = hero(s, 1);
+      expect(e.x - a.x, map).toBeCloseTo(-(f.x - b.x), 9);
+      expect(e.y - a.y, map).toBeCloseTo(-(f.y - b.y), 9);
+    }
+  });
+
+  it('is where a fallen hero comes back: the place it started at', () => {
+    for (const pid of [0, 1]) {
+      const s = match();
+      const mine = hero(s, pid);
+      const [x0, y0] = [mine.x, mine.y];
+      const [x, y] = field(s);
+      move(mine, x, y);
+      const foe = spawnUnit(s, 'ram', 1 - pid, x + 14, y);
+      step(s, []);
+      hurt(s, foe, mine, 99999);
+      const due = state(s, pid).due;
+      while (s.tick < due) step(s, []);
+      const e = hero(s, pid);
+      expect([e.x, e.y]).toEqual([x0, y0]);
+      expect(e.order).toBeNull();
+      expect(s.rt.errors).toBe(0);
+    }
+  });
+
+  it('with a building on it, or a wall round it, is the nearest ground from which the hall can be walked to', () => {
+    const s = match();
+    const { w } = s.map;
+    const hall = s.ents.find((b) => b.owner === 0 && b.type === 'hall')!;
+    const [px, py] = heroPlace(s, hall.x, hall.y);
+    const tx = Math.floor(px);
+    const ty = Math.floor(py);
+    const ground = ensureRegions(s)[nearestFreeTile(s, Math.floor(hall.x), Math.floor(hall.y), 6)];
+    expect(ensureRegions(s)[ty * w + tx]).toBe(ground);
+
+    // A house on the place (it reaches away from the hall): beside the house then.
+    const house = spawnBuilding(s, 'house', 0, px > hall.x ? tx : tx - 1, py > hall.y ? ty : ty - 1, true);
+    let [x, y] = heroPlace(s, hall.x, hall.y);
+    expect(s.rt.block[Math.floor(y) * w + Math.floor(x)]).toBe(0);
+    expect(ensureRegions(s)[Math.floor(y) * w + Math.floor(x)]).toBe(ensureRegions(s)[nearestFreeTile(s, Math.floor(hall.x), Math.floor(hall.y), 6)]);
+    expect(Math.max(Math.abs(x - px), Math.abs(y - py))).toBeLessThanOrEqual(2.5);
+    applyDamage(s, 0, -1, { ...statsOf(s, house), atk: 99999, bonus: {} } as Stats, 'siege', 0, house);
+    step(s, []);
+    expect(house.dead).toBe(true);
+    expect(heroPlace(s, hall.x, hall.y)).toEqual([px, py]);
+
+    // A ring of palisade round the place, with the place free inside it: outside the ring then, on the
+    // hall's ground, and not in the pen.
+    // (The hall's own wall is a part of the ring.)
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if ((dx !== 0 || dy !== 0) && s.rt.block[(ty + dy) * w + tx + dx] === 0) spawnBuilding(s, 'palisade', 0, tx + dx, ty + dy, true);
+      }
+    }
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) expect(s.rt.block[(ty + dy) * w + tx + dx] !== 0).toBe(dx !== 0 || dy !== 0);
+    }
+    expect(s.rt.block[ty * w + tx]).toBe(0);
+    [x, y] = heroPlace(s, hall.x, hall.y);
+    expect(Math.max(Math.abs(Math.floor(x) - tx), Math.abs(Math.floor(y) - ty))).toBeGreaterThanOrEqual(2);
+    expect(s.rt.block[Math.floor(y) * w + Math.floor(x)]).toBe(0);
+    expect(ensureRegions(s)[Math.floor(y) * w + Math.floor(x)]).toBe(ensureRegions(s)[nearestFreeTile(s, Math.floor(hall.x), Math.floor(hall.y), 6)]);
+
+    // And that is where the hero comes back.
+    const mine = hero(s, 0);
+    const [fx, fy] = field(s);
+    move(mine, fx, fy);
+    const foe = spawnUnit(s, 'ram', 1, fx + 14, fy);
+    step(s, []);
+    hurt(s, foe, mine, 99999);
+    const due = state(s).due;
+    while (s.tick < due) step(s, []);
+    const e = hero(s, 0);
+    expect([e.x, e.y]).toEqual(heroPlace(s, hall.x, hall.y));
+    expect([e.x, e.y]).toEqual([x, y]);
+    expect(s.rt.errors).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
 describe('experience', () => {
   it('is a fixed amount for everything that can fall', () => {
     const s = match(CLASSES, { wilds: true, camps: true });

@@ -2,7 +2,7 @@
 //
 // It is an optional rule and it is off unless the match asks for it: the default match has no heroes, and
 // then nothing in this file runs (Runtime.heroic). Keepfall never has heroes. With heroes on, every player
-// starts with one beside their Great Hall, of the class they picked before the match (PlayerSetup.hero; the
+// starts with one behind their Great Hall, of the class they picked before the match (PlayerSetup.hero; the
 // classes and their skills are HEROES in defs.ts, and each class is a unit in UNITS). Like the great beast
 // and the camps, a hero is made so that it can be planned with and planned against: nothing about it is
 // hidden, nothing is random and nothing has to be pressed at the right moment.
@@ -24,22 +24,27 @@
 //     for the units of its team around it. Auras of one kind do not add up.
 //   - Out of a fight it mends by itself (HERO_MEND, once its last cry of "under attack" is HERO_REST old).
 //   - When it falls it is gone for heroWait(level) seconds, longer with every level, and then comes back
-//     beside its player's oldest Great Hall with the level and the experience it had. While the player has
+//     behind its player's oldest Great Hall with the level and the experience it had. While the player has
 //     no finished Great Hall it waits. Whoever felled it gains experience for it. It cannot be deleted.
+//   - Its place is behind the hall: on the side away from the middle of the map (heroPlace()). That is
+//     where it starts and where it comes back, and it is the same place for every player seen from the
+//     middle. (It started at the west end of the row below the hall and came back below the hall once, for
+//     everybody: a place that faces the enemy for a player in the north and is out of the way for one in
+//     the south. See "The outriders" in docs/BALANCE.md for what such a thing can do.)
 //   - The hero of a defeated player is gone for good.
 //
 // The state is Player.hero (HeroState in state.ts): plain data, hashed and saved with the rest. The auras
 // are derived from it afresh at the start of every tick (Runtime.auras).
 
 import { FOOD, GOLD, K_BUILDING, K_UNIT, TICK_RATE, WILD, WOOD } from './constants';
-import { spawnAtBuilding } from './buildings';
 import { applyDamage, canAttack } from './combat';
 import {
   AtkType, AuraKind, CLEAVE_R, CLEAVE_SHARE, HERO_KEYS, HERO_MAX_LEVEL, HERO_XP, heroAuras, heroHas, HEROES, heroSplash,
   Stats, UNBOWED_SHARE, UNITS,
 } from './defs';
 import {
-  AURA_MEND, AURA_MIGHT, AURA_WARD, CELL, Entity, GameConfig, GameState, HeroState, maxHpOf, Player, refreshStats, spawnUnit,
+  AURA_MEND, AURA_MIGHT, AURA_WARD, blockedAt, CELL, ensureRegions, Entity, GameConfig, GameState, HeroState, maxHpOf,
+  nearestFreeTile, Player, refreshStats, spawnUnit,
 } from './state';
 import { BOUNTY_GROWTH, GUARD, onWildGround } from './wilds';
 
@@ -127,20 +132,61 @@ export function heroBeastXp(slain: number): number {
 }
 
 /**
- * Give every player of a new match their hero: beside their Great Hall, on the side away from the outrider.
- * `freeTile` finds a free tile near a wanted one (createGame() has it). Called last of all, so that
- * everything else on the map has the ids it has in a match without heroes.
+ * A hero's place is this far from the middle of its Great Hall, behind it: on the walk round the hall, half
+ * a tile from its walls, as the outrider's is in front (OUTRIDER_OUT in game.ts). The map generator keeps
+ * that walk free: the villagers of a new match stand a tile further out, the first trees and the berries
+ * further still.
  */
-export function placeHeroes(state: GameState, freeTile: (tx: number, ty: number) => number): void {
-  const w = state.map.w;
+export const HERO_BEHIND = 2.5;
+
+/**
+ * The place of a hero whose Great Hall has its middle at (cx, cy): behind the hall, which is the side away
+ * from the middle of the map, as the outrider's is the side toward it (placeOutrider() in game.ts). So two
+ * players who face each other across the map have their heroes where the other's is, turned by half a
+ * circle. The point itself when a unit can stand there and walk to the hall from it; otherwise the nearest
+ * tile for which both hold (a hall may stand against a wood, a wall or the edge of the map).
+ */
+export function heroPlace(state: GameState, cx: number, cy: number): [number, number] {
+  const { w, h } = state.map;
+  const dx = cx - w / 2;
+  const dy = cy - h / 2;
+  const m = Math.max(Math.abs(dx), Math.abs(dy));
+  // (A hall in the very middle of the map has no far side: below it then, as the villagers stand.)
+  let x = m > 0 ? cx + (dx / m) * HERO_BEHIND : cx;
+  let y = m > 0 ? cy + (dy / m) * HERO_BEHIND : cy + HERO_BEHIND;
+  x = Math.max(0.5, Math.min(w - 0.5, x));
+  y = Math.max(0.5, Math.min(h - 0.5, y));
+  // The ground a unit of the hall walks on: that of the free tile nearest the hall's middle, which is one
+  // beside its walls. (The grid with every gate shut, as for everything that is put down: a hero does not
+  // appear on the far side of its own wall.)
+  const reg = ensureRegions(state);
+  const door = nearestFreeTile(state, Math.floor(cx), Math.floor(cy), 6);
+  const ground = door >= 0 ? reg[door] : 0;
+  if (blockedAt(state, x, y) || (ground > 0 && reg[Math.floor(y) * w + Math.floor(x)] !== ground)) {
+    let t = ground > 0 ? nearestFreeTile(state, Math.floor(x), Math.floor(y), 8, ground) : -1;
+    if (t < 0) t = door;
+    if (t < 0) t = nearestFreeTile(state, Math.floor(x), Math.floor(y), w + h);
+    if (t >= 0) {
+      x = (t % w) + 0.5;
+      y = Math.floor(t / w) + 0.5;
+    }
+  }
+  return [x, y];
+}
+
+/**
+ * Give every player of a new match their hero, at its place behind their Great Hall (heroPlace()). Called
+ * last of all, so that everything else on the map has the ids it has in a match without heroes.
+ */
+export function placeHeroes(state: GameState): void {
   for (const p of state.players) {
     const setup = state.config.players[p.id];
     const cls = setup && typeof setup.hero === 'string' && Object.hasOwn(HEROES, setup.hero) ? setup.hero : heroForSeat(p.id);
     const s = state.map.starts[p.id];
-    const t = freeTile(s.x - 4, s.y + 3);
+    const [x, y] = heroPlace(state, s.x, s.y);
     p.hero = { cls, id: 0, level: 1, xp: 0, due: 0, falls: 0 };
     refreshStats(state, p.id);
-    const e = spawnUnit(state, cls, p.id, (t % w) + 0.5, Math.floor(t / w) + 0.5);
+    const e = spawnUnit(state, cls, p.id, x, y);
     p.hero.id = e.id;
   }
   state.rt.heroic = true;
@@ -247,11 +293,13 @@ export function updateHeroes(state: GameState): void {
     const h = p.hero;
     if (!h || p.defeated) continue;
     if (h.id === 0) {
-      // Fallen: back beside the Great Hall once its time is up, and as soon as there is a hall after that.
+      // Fallen: back at its place behind the Great Hall once its time is up, and as soon as there is a hall
+      // after that. It stands where it appears: the hall's rally point is for villagers.
       if (h.due > 0 && tick >= h.due) {
         const hall = hallOf(state, p.id);
         if (hall) {
-          const e = spawnAtBuilding(state, hall, h.cls, false);
+          const [x, y] = heroPlace(state, hall.x, hall.y);
+          const e = spawnUnit(state, h.cls, p.id, x, y);
           h.id = e.id;
           h.due = 0;
           state.events.push({ t: 'hero', what: 'back', player: p.id, level: h.level, by: -1 });
