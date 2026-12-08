@@ -75,6 +75,14 @@
 //                      herohunt=0 switches it off for both. With heroes every summary says how often each side
 //                      went for a hero, how often such a hunt ended with the hero down, and how often a hero
 //                      that had just come back from its fall fell again within a quarter of a minute
+//   order=B            an experiment: the bots of side B decide before those of side A. As the game has it, a
+//                      bot decides for the first time at tick 20 + 3 x its seat and then at every think of
+//                      its level, so the first seats decide a few ticks before the last ones for the whole
+//                      match. order=B gives side B's bots the earlier ticks whichever seats they sit in,
+//                      order=A gives them to side A's, and order=same lets every bot decide in the same tick
+//                      (they are still taken in the order of their seats within it). With swap=0 and two sides
+//                      that are the same in everything, this says how much of what a seat is worth is the
+//                      order of deciding: side A sits in the first seats, and order=B takes that from it
 //   quiet=1            print only the summary
 //
 // Example: is Hard clearly better than Medium?
@@ -148,6 +156,9 @@ const RETURN_SECS = 15;
 /** herohunt=A, B or 0: only that side's bots send their soldiers at an enemy's hero, or none do (an experiment: what is going for the hero worth?). */
 const heroHunt = opt.herohunt ?? '1';
 if (!['0', '1', 'A', 'B'].includes(heroHunt)) throw new Error('herohunt= is A, B or 0');
+/** order=A, B or same: which side's bots decide first, or all in one tick (an experiment: what is deciding first worth?). 'seat' is the game's own order. */
+const decideFirst = opt.order ?? 'seat';
+if (!['seat', 'A', 'B', 'same'].includes(decideFirst)) throw new Error('order= is A, B or same');
 
 interface SideStats {
   ages: (number | null)[]; // minutes at which the side's first player reached age 1, 2, 3
@@ -392,6 +403,20 @@ function play(g: number): GameResult {
       for (const p of s.players) {
         const ai = p.aiState as AIState | null;
         if (ai && sideOf[p.id] !== heroCare) ai.care = noCare();
+      }
+    }
+    if (decideFirst !== 'seat' && s.tick === 1) {
+      // A bot's first decision is at tick 20 + 3 x its seat (updateAI()), and it keeps that beat for the whole
+      // match. Here the side named takes the early ticks, in the order of its seats, and the other side the
+      // ticks after those; with order=same everybody has tick 20.
+      const early = decideFirst === 'B' ? 'B' : 'A';
+      const ahead = sizes[early === 'A' ? 0 : 1];
+      const taken: Record<string, number> = { A: 0, B: 0 };
+      for (const p of s.players) {
+        const ai = p.aiState as AIState | null;
+        if (!ai) continue;
+        const k = taken[sideOf[p.id]]++;
+        ai.next = decideFirst === 'same' ? 20 : 20 + 3 * (sideOf[p.id] === early ? k : ahead + k);
       }
     }
     if (heroesOn && heroHunt !== '1' && s.tick === 1) {
@@ -678,6 +703,7 @@ if (swap && decided.length) console.log(`   first seats won ${decided.filter((r)
   const south = ns.filter((r) => (r.winner === 'A') === (r.place!.dy > 0)).length;
   if (placed.length) console.log(`   by side of the map: the side to the east won ${east} of ${ew.length} decided games, the side to the south ${south} of ${ns.length}`);
 }
+if (decideFirst !== 'seat') console.log(`   order=${decideFirst}: in these games ${decideFirst === 'same' ? 'every bot decided in the same tick' : `the bots of side ${decideFirst} decided before those of side ${decideFirst === 'A' ? 'B' : 'A'}, whichever seats they sat in`}`);
 if (opt.concord || opt.limit) {
   console.log(`   won by: ${WON_BY.map((w, i) => `${w} ${decided.filter((r) => r.wonBy === i).length}`).join(', ')}${wins('draw') ? `, drawn at the time limit ${results.filter((r) => r.winner === 'draw' && r.wonBy === WON_BY_TIME).length}` : ''}`);
 }

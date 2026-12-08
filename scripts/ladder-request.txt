@@ -4,18 +4,20 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# The outriders, second round (docs/BALANCE.md, "The outriders"). The first round found the sides of the map
-# level, in duels and in Keepfall duels, and left one thing standing: with two sides that are the same in
-# everything, the first seats of a 2v2 won 105 of 177 decided games, and 111 of 176 with heroes. Every such
-# ladder so far was played on the same 200 maps (seed 9100), so the first question is whether that is those
-# maps or the game: 400 2v2s on maps that nothing was played on. The same line without the great beast and
-# the camps, to see whether the first seats owe it to them. The same line with heroes, in which the side to
-# the south also won more than half of the first round's games (102 of 176). Then what a seat is worth in a
-# 3v3, and between Brutal bots and between Medium ones. Every line has swap=0, as before: every game is a
-# match of its own on a map of its own, and side A always sits in the first seats.
-teams=2v2 a=3 b=3 games=400 seed=12000 swap=0
-teams=2v2 a=3 b=3 games=400 seed=12000 swap=0 wilds=0 camps=0
-teams=2v2 a=3 b=3 games=400 seed=12000 swap=0 heroes=1
-teams=3v3 a=3 b=3 games=200 seed=15000 swap=0
-teams=2v2 a=4 b=4 games=200 seed=14000 swap=0
-teams=2v2 a=2 b=2 games=200 seed=13000 swap=0
+# The outriders, third round (docs/BALANCE.md, "The outriders"). The second round played 400 2v2s on maps that
+# nothing had been played on, and there the first seats won 160 of 345 decided games, where they had won 105
+# of 177 on the 200 maps of every earlier ladder (seed 9100): so that lean is those maps' and not the seats'.
+# This round asks the one thing about a seat that is left, the order in which bots decide. A bot decides for
+# the first time at tick 20 + 3 x its seat, so the first seats decide a few ticks before the others for the
+# whole match; order=B gives the early ticks to side B, which sits in the last seats, and order=same lets
+# every bot decide in one tick. The first three lines play the second round's 400 maps and the 200 old ones
+# that way: if the order of deciding were worth anything, side A's share would move with it. The fourth is
+# 400 2v2s more on maps of their own, as the game has it, for a third set of maps. The last two are the first
+# round's Keepfall duels again, where the second seat won 233 of 400: on maps with nothing on them it is
+# the order of deciding that does it there, and this says whether it is on real maps too.
+teams=2v2 a=3 b=3 games=400 seed=12000 swap=0 order=B
+teams=2v2 a=3 b=3 games=400 seed=12000 swap=0 order=same
+teams=2v2 a=3 b=3 games=200 seed=9100 swap=0 order=B
+teams=2v2 a=3 b=3 games=400 seed=16000 swap=0
+mode=keepfall teams=1v1 a=3 b=3 games=400 seed=30000 swap=0 order=B
+mode=keepfall teams=1v1 a=3 b=3 games=400 seed=30000 swap=0 order=same
