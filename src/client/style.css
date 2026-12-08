@@ -198,6 +198,13 @@
 .players-row.out { opacity: 0.45; }
 .players-row.out .players-name { text-decoration: line-through; }
 .players-age { text-align: right; color: var(--gold-2); font-weight: 700; }
+/* In a match with heroes: every player's hero, its level, or the time until it is back. */
+.players-row.with-hero { grid-template-columns: 18px 1fr auto 142px 34px; }
+.players-hero { display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.players-hero .ic { width: 26px; height: 26px; flex: none; border-radius: 5px; }
+.players-hero b { margin-left: auto; }
+.players-hero.down b { color: #ff8b7d; }
+.players-hero.down .ic { opacity: 0.5; filter: grayscale(0.8); }
 .menu-btn {
   width: 32px; height: 30px; padding: 6px; border-radius: 8px; cursor: pointer; display: flex;
   background: rgba(255, 255, 255, 0.055); border: 1px solid var(--line);
@@ -271,6 +278,15 @@
 /* The local player's guarded camp shares the chip's look: red while roused (no pulse: it is a small fight), dimmed while empty. */
 .camp-chip.roused { animation: none; }
 .camp-chip.empty .ic { opacity: 0.55; filter: grayscale(0.7); }
+/* The local player's hero shares the chip's look too: its health along the foot, red while it is under attack, dimmed while it is gone. */
+.hero-chip { position: relative; color: var(--text); }
+.hero-chip .hero-hp { position: absolute; left: 4px; right: 4px; bottom: 1px; height: 3px; border-radius: 2px; overflow: hidden; background: rgba(0, 0, 0, 0.55); }
+.hero-chip .hero-hp i { display: block; height: 100%; background: var(--good); }
+.hero-chip.low .hero-hp i { background: var(--bad); }
+.hero-chip.roused { animation: none; }
+.hero-chip.empty { color: var(--muted); }
+.hero-chip.empty .ic { opacity: 0.55; filter: grayscale(0.7); }
+.hero-chip.empty .hero-hp { display: none; }
 /* The bar looks like the Concord bar and sits under it. */
 .beast-bar {
   align-self: center; display: flex; align-items: center; gap: 6px; max-width: min(640px, 96vw); height: 30px; padding: 0 14px 0 8px;
@@ -359,6 +375,14 @@
 .stat .glyph { width: 16px; height: 16px; }
 .sel-task { font-size: 12px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sel-task.muted { color: var(--muted); }
+/* A hero's panel: its level with the way to the next, and its three skills (lit once learned). */
+.hero-level { display: flex; align-items: center; gap: 8px; font-size: 12px; white-space: nowrap; }
+.hero-level b { color: var(--gold-2); }
+.hero-xp { flex: none; width: 84px; height: 6px; border-radius: 3px; overflow: hidden; background: rgba(255, 255, 255, 0.14); }
+.hero-xp i { display: block; height: 100%; background: var(--gold); }
+.hero-skills { display: flex; gap: 5px; flex-wrap: nowrap; }
+.hero-skill { padding: 1px 7px; border-radius: 999px; font-size: 11.5px; white-space: nowrap; color: var(--muted); border: 1px solid rgba(255, 255, 255, 0.14); }
+.hero-skill.on { color: var(--gold-2); border-color: rgba(226, 182, 89, 0.6); background: rgba(226, 182, 89, 0.12); }
 
 .queue { display: flex; flex-direction: column; gap: 3px; }
 .q-head { display: flex; justify-content: space-between; font-size: 12px; }

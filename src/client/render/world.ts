@@ -1061,11 +1061,12 @@ export class WorldRenderer implements WorldView {
           const h = state.players[ev.player]?.hero;
           const e = h && h.id !== 0 ? state.rt.byId.get(h.id) : undefined;
           if (!e || e.dead || !vision.isVisible(e.x, e.y)) break;
-          const gold = ev.what === 'level' ? 0xffd86a : 0xfff0c8;
-          this.flare(e.x, 0.3, e.y, ev.what === 'level' ? 18 : 12, gold, 1.2);
-          for (let i = 0; i < 10; i++) {
-            const a = (i / 10) * Math.PI * 2;
-            this.spawn(P_FIRE, e.x + Math.cos(a) * 0.45, 0.15, e.y + Math.sin(a) * 0.45, 0, 1.5 + Math.random() * 0.9, 0, 0.7 + Math.random() * 0.3, 0.1, gold);
+          const gold = ev.what === 'level' ? 0xffc640 : 0xfff0c8;
+          this.flare(e.x, 0.3, e.y, ev.what === 'level' ? 20 : 12, gold, 1.5);
+          // A ring of lights that rises round it, for a second and a little more.
+          for (let i = 0; i < 14; i++) {
+            const a = (i / 14) * Math.PI * 2;
+            this.spawn(P_FIRE, e.x + Math.cos(a) * 0.5, 0.1 + (i % 2) * 0.25, e.y + Math.sin(a) * 0.5, 0, 1.3 + Math.random() * 0.8, 0, 1.0 + Math.random() * 0.4, 0.17, gold);
           }
           break;
         }
@@ -1708,15 +1709,23 @@ export class WorldRenderer implements WorldView {
       const f1 = Math.min(1, f0 + 0.04);
       const len = Math.hypot(p.tx - p.sx, p.ty - p.sy);
       if (p.splash > 0 && UNITS[p.srcType]?.hero) {
-        // A hero's bolt is no stone: a light from the head of the staff, nearly level, with sparks falling behind it.
-        const y = 1.25 * (1 - f0) + 0.5 * f0 + len * 0.05 * 4 * f0 * (1 - f0);
+        // A hero's bolt is no stone: a shard of light from the head of the staff, nearly level, that draws two
+        // smaller ones after it and drops sparks.
         const x = p.sx + (p.tx - p.sx) * f0;
         const z = p.sy + (p.ty - p.sy) * f0;
         if (x < this.cullMinX || x > this.cullMaxX || z < this.cullMinZ || z > this.cullMaxZ || !vision.isVisible(x, z)) continue;
         const c = this.col.setHex(SEER_LIGHT);
-        const turn = this.fxTime * 9;
-        this.glowPool.addYS(x, y, z, 0.3, 0.3, 0.3, Math.cos(turn), Math.sin(turn), c.r, c.g, c.b);
-        if (fx) this.spawn(P_SPARK, x, y, z, (Math.random() - 0.5) * 0.5, 0.3, (Math.random() - 0.5) * 0.5, 0.28, 0.07, SEER_LIGHT);
+        const cs = Math.cos(this.fxTime * 9);
+        const sn = Math.sin(this.fxTime * 9);
+        for (let k = 0; k < 3; k++) {
+          const fk = Math.max(0, f0 - k * 0.09);
+          const size = 0.2 - k * 0.055;
+          this.glowPool.addYS(
+            p.sx + (p.tx - p.sx) * fk, 1.25 * (1 - fk) + 0.5 * fk + len * 0.05 * 4 * fk * (1 - fk), p.sy + (p.ty - p.sy) * fk,
+            size, size * 1.8, size, cs, sn, c.r, c.g, c.b,
+          );
+        }
+        if (fx) this.spawn(P_SPARK, x, 1.25 * (1 - f0) + 0.5 * f0, z, (Math.random() - 0.5) * 0.5, 0.3, (Math.random() - 0.5) * 0.5, 0.28, 0.07, SEER_LIGHT);
         continue;
       }
       const arc = Math.min(3.2, len * (p.splash > 0 ? 0.32 : 0.16));

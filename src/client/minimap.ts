@@ -298,6 +298,22 @@ export class Minimap {
       }
     }
 
+    // Heroes, where they can be seen: a round dot with a pale rim, bigger than a soldier's, found at a glance.
+    for (const p of players) {
+      const h = p.hero;
+      if (!h || h.id === 0) continue;
+      const e = state.rt.byId.get(h.id);
+      if (!e || e.dead) continue;
+      if (teams[p.id] !== team && !vision.isVisible(e.x, e.y)) continue;
+      ctx.beginPath();
+      ctx.arc(e.x * sc, e.y * sc, Math.max(2.6 * dpr, 1.05 * sc), 0, Math.PI * 2);
+      ctx.fillStyle = colors[p.color];
+      ctx.fill();
+      ctx.lineWidth = Math.max(1, dpr);
+      ctx.strokeStyle = '#fff3c4';
+      ctx.stroke();
+    }
+
     // The beast itself, where it can be seen: bigger than anyone's soldier.
     const beast = phase !== BEAST_NONE ? beastOf(state) : undefined;
     if (beast && !beast.dead && vision.isVisible(beast.x, beast.y)) {

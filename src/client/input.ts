@@ -410,6 +410,11 @@ export class Input {
         e.preventDefault();
         s.selectHall();
         return;
+      case 'Backquote':
+        // The key left of 1, beside the groups: the hero, in a match with heroes.
+        e.preventDefault();
+        s.selectHero();
+        return;
       case 'KeyN': {
         // The same as Alt+click, for desktops where Alt+click moves the window.
         const g = s.renderer.groundAt(this.mouseX, this.mouseY);

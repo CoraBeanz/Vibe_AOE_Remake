@@ -12,6 +12,7 @@ import { concordLeft, countHoldings, playerScore, TICK_RATE, timeLeft, WON_BY_CO
 import { isKeepfall, KEEPFALL_FOLLOW, KEEPFALL_WAYSTONE_PCT, keepfallProgress, musterOf, musterPace, musterTime } from '../sim';
 import { BEAST, BEAST_ASLEEP, BEAST_AWAKE, beastBounty, BEAST_GONE, beastHealth, BEAST_NONE, BEAST_ROUSED, beastLeader, beastOf, beastPhase, BOON_NAME, WILD } from '../sim';
 import { Camp, CAMP_GUARDS, CAMP_PRIZE, CAMP_RETURN, campGuards, campLeader, campOf, GUARD, hasCamps } from '../sim';
+import { HERO_XP, HEROES, heroNext, heroOf } from '../sim';
 import type { CmdButton, GameResult } from './cmd';
 import { SLOT_KEYS, STANCE_NAMES } from './cmd';
 import { clock, cssColor, el, esc, GLYPH, setClass, setText } from './dom';
@@ -82,6 +83,11 @@ export class Hud {
   private campChip!: HTMLButtonElement;
   private campN!: HTMLElement;
   private campSig = '';
+  private heroChip!: HTMLButtonElement;
+  private heroIc!: HTMLElement;
+  private heroN!: HTMLElement;
+  private heroHp!: HTMLElement;
+  private heroSig = '';
   private limitEl!: HTMLElement;
   private selPanel!: HTMLElement;
   private cmdPanel!: HTMLElement;
@@ -213,12 +219,22 @@ export class Hud {
     this.campChip.addEventListener('pointerdown', (e) => {
       if (e.button === 0) this.s.lookAtCamp();
     });
+    // The local player's hero, in a match with heroes: its level and its health, or the time until it is back.
+    // A click selects it, and a click on a selected hero looks at it.
+    this.heroIc = el('span', 'ic');
+    this.heroN = el('span', 'beast-n', '');
+    this.heroHp = el('i');
+    this.heroChip = el('button', 'beast-chip hero-chip', [this.heroIc, this.heroN, el('i', 'hero-hp', [this.heroHp])], { type: 'button' });
+    this.heroChip.hidden = true;
+    this.heroChip.addEventListener('pointerdown', (e) => {
+      if (e.button === 0) this.s.selectHero();
+    });
     const menuBtn = el('button', 'menu-btn', null, { title: 'Menu (F10)', type: 'button' });
     menuBtn.innerHTML = GLYPH.menu;
     menuBtn.addEventListener('click', () => this.toggleMenu());
     // Nobody is a villager in Keepfall.
     this.idleBtn.hidden = keepfall;
-    top.appendChild(el('div', 'top-right', [this.beastChip, this.campChip, this.idleBtn, this.clockEl, this.limitEl, this.perfEl, menuBtn]));
+    top.appendChild(el('div', 'top-right', [this.heroChip, this.beastChip, this.campChip, this.idleBtn, this.clockEl, this.limitEl, this.perfEl, menuBtn]));
     this.root.appendChild(top);
 
     this.specRow = el('div', 'spec-row');
@@ -281,10 +297,11 @@ export class Hud {
         // Skirmish bots already carry their level in the name.
         // A seat a regent holds is a person's: say that they are away, not that the seat is a bot's.
         const tag = p.id === s.localPlayer ? 'you' : p.regent ? 'away, a bot plays' : p.ai > 0 ? (p.name.includes(`(${AI_NAMES[p.ai]})`) ? 'bot' : `${AI_NAMES[p.ai]} bot`) : '';
-        html += `<div class="players-row${p.defeated ? ' out' : ''}${p.id === s.localPlayer ? ' me' : ''}">`
+        html += `<div class="players-row${p.defeated ? ' out' : ''}${p.id === s.localPlayer ? ' me' : ''}${p.hero ? ' with-hero' : ''}">`
           + `<i class="swatch" style="background:${cssColor(PLAYER_COLORS[p.color])}"></i>`
           + `<span class="players-name">${esc(p.name)}${tag ? ` <span class="muted">${tag}</span>` : ''}</span>`
           + `<span class="muted">${esc(FACTIONS[p.faction]?.name ?? '')}</span>`
+          + (p.hero ? this.playerHero(p) : '')
           + `<span class="players-age" title="${AGE_NAMES[p.age]}">${p.defeated ? 'out' : ROMAN[p.age]}</span></div>`;
       }
     }
@@ -292,6 +309,21 @@ export class Hud {
       this.playersSig = html;
       this.playersEl.innerHTML = html;
     }
+  }
+
+  /** A player's hero in the list of players: its class and level, or how long it is gone. Everybody sees everybody's. */
+  private playerHero(p: Player): string {
+    const h = p.hero;
+    if (!h) return '';
+    const state = this.s.state;
+    const name = UNITS[h.cls].name;
+    const icon = `<span class="ic ic-${h.cls}${this.pc(p.id)}"></span>`;
+    const who = `${icon}<span class="muted">${esc(name)}</span>`;
+    if (p.defeated) return `<span class="players-hero down" title="${esc(name)}">${who}</span>`;
+    if (heroOf(state, p.id)) return `<span class="players-hero" title="${esc(`${name}, level ${h.level}`)}">${who}<b>${h.level}</b></span>`;
+    const left = Math.ceil((h.due - state.tick) / TICK_RATE);
+    const back = left > 0 ? clock(left) : '…';
+    return `<span class="players-hero down" title="${esc(`${name}, level ${h.level}: fallen, ${left > 0 ? `back in ${back}` : 'back once there is a Great Hall'}`)}">${who}<b>${back}</b></span>`;
   }
 
   private buildBottom(): void {
@@ -387,6 +419,7 @@ export class Hud {
     this.updateVictory();
     this.updateBeast();
     this.updateCamp();
+    this.updateHero();
     this.updateSelection();
     this.updateCommands();
     this.updateTribute();
@@ -609,10 +642,28 @@ export class Hud {
     return `<div class="sel-single"><div class="sel-portrait"><span class="ic ic-${e.type}${this.pc(e.owner)}"></span></div><div class="sel-info">`
       + `<div class="sel-name">${esc(st.name)}${rank}${this.ownerTag(e)}</div>${this.hpBar(e.hp, max)}`
       + `<div class="sel-stats">${stats}</div>`
+      + (def.hero ? this.heroNotes(e) : '')
       + (def.wild ? (e.type === BEAST ? this.beastNotes() : this.campNotes(campOf(state, e.id)))
         : `<div class="sel-task">${mine ? esc(this.taskOf(e)) : ''}${e.kills > 0 ? `${mine ? ' · ' : ''}${e.kills} kills` : ''}</div>`)
       + (bonus ? `<div class="sel-task muted">${esc(bonus)}</div>` : '')
       + '</div></div>';
+  }
+
+  /** A hero's panel: its level, the experience to the next, and what it has learned and has yet to learn. Whoever selects it sees it all. */
+  private heroNotes(e: Entity): string {
+    const h = this.s.state.players[e.owner]?.hero;
+    if (!h || !HEROES[h.cls]) return '';
+    const next = heroNext(h.level);
+    const from = HERO_XP[h.level - 1] ?? 0;
+    const pct = next > 0 ? Math.max(0, Math.min(100, Math.round(((h.xp - from) / (next - from)) * 100))) : 100;
+    const xp = next > 0 ? `${h.xp} / ${next} experience` : 'The highest level';
+    let html = `<div class="hero-level" title="${esc(next > 0 ? `Level ${h.level}: ${h.xp} of the ${next} experience that level ${h.level + 1} takes` : `Level ${h.level}, the highest`)}">`
+      + `<b>Level ${h.level}</b><i class="hero-xp"><i style="width:${pct}%"></i></i><span class="muted">${xp}</span></div><div class="hero-skills">`;
+    for (const sk of HEROES[h.cls].skills) {
+      const on = h.level >= sk.level;
+      html += `<span class="hero-skill${on ? ' on' : ''}" title="${esc(`${sk.name}${on ? '' : `, learned at level ${sk.level}`}: ${sk.desc}`)}">${esc(sk.name)}${on ? '' : ` <span class="muted">${sk.level}</span>`}</span>`;
+    }
+    return `${html}</div>`;
   }
 
   /** The great beast's panel: what it is doing, who has done what to it, and what slaying it pays. */
@@ -1195,6 +1246,51 @@ export class Hud {
     this.campChip.className = cls;
     if (this.campChip.title !== tip) this.campChip.title = tip;
     setText(this.campN, chip);
+  }
+
+  /** The local player's hero in the top bar: level and health while it lives, the time until it is back once it has fallen. */
+  private updateHero(): void {
+    const s = this.s;
+    const state = s.state;
+    const me = s.localPlayer;
+    const h = me >= 0 && !state.players[me].defeated ? state.players[me].hero : null;
+    if (!h) {
+      if (this.heroSig !== '') {
+        this.heroSig = '';
+        this.heroChip.hidden = true;
+      }
+      return;
+    }
+    const name = UNITS[h.cls].name;
+    const e = heroOf(state, me);
+    let cls = 'beast-chip hero-chip';
+    let chip = '';
+    let tip = '';
+    let pct = 0;
+    if (e) {
+      pct = Math.max(0, Math.min(100, Math.round((e.hp / maxHpOf(state, e)) * 20) * 5));
+      chip = `Lv ${h.level}`;
+      // (Its last cry of "under attack" is a few seconds old at most while the blows keep coming.)
+      if (e.hitT > 0 && state.tick - e.hitT < 6 * TICK_RATE) cls += ' roused';
+      if (pct <= 35) cls += ' low';
+      const next = heroNext(h.level);
+      tip = `Your hero, the ${name}: level ${h.level}${next > 0 ? `, ${h.xp} of ${next} experience to the next` : ', the highest'}. `
+        + 'Click here or press ` (the key left of 1) to select it, and again to look at it.';
+    } else {
+      const left = Math.ceil((h.due - state.tick) / TICK_RATE);
+      chip = left > 0 ? clock(left) : '…';
+      cls += ' empty';
+      tip = `Your ${name} has fallen. ${left > 0 ? `It is back beside your Great Hall in ${clock(left)}` : 'It comes back as soon as you have a Great Hall'}, with the level it had.`;
+    }
+    const sig = `${cls}|${chip}|${pct}|${h.cls}`;
+    if (sig === this.heroSig) return;
+    this.heroSig = sig;
+    this.heroChip.hidden = false;
+    this.heroChip.className = cls;
+    this.heroIc.className = `ic ic-${h.cls}`;
+    this.heroHp.style.width = `${pct}%`;
+    if (this.heroChip.title !== tip) this.heroChip.title = tip;
+    setText(this.heroN, chip);
   }
 
   // ---- banners, alerts, chat ----------------------------------------------
