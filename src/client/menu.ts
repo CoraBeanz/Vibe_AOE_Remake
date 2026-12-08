@@ -357,14 +357,14 @@ export function showSkirmishSetup(root: HTMLElement, actions: SkirmishActions): 
     presetRow.appendChild(el('div', 'setup-mode-desc muted', MODES[setup.mode]?.desc ?? ''));
     panel.appendChild(presetRow);
 
-    const cols = el('div', 'setup-cols');
+    // In a match with heroes every row also chooses its hero's class, and the rows get more of the width.
+    const withHeroes = setup.heroes && setup.mode !== 'keepfall';
+    const cols = el('div', `setup-cols${withHeroes ? ' with-heroes' : ''}`);
     panel.appendChild(cols);
 
     // ---- seats ----
     const left = el('div', 'col setup-left');
     cols.appendChild(left);
-    // In a match with heroes every row also chooses its hero's class.
-    const withHeroes = setup.heroes && setup.mode !== 'keepfall';
     const table = el('div', `seat-table${withHeroes ? ' with-heroes' : ''}`);
     left.appendChild(table);
     table.appendChild(el('div', 'seat-row seat-head muted', [

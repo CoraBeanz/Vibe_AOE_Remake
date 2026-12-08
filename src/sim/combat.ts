@@ -378,7 +378,7 @@ export function updateProjectiles(state: GameState): void {
     let atkType = UNITS[p.srcType] ? UNITS[p.srcType].atkType : 'pierce';
     if (rt.heroic) atkType = heroShotType(state, p.owner, p.srcType, atkType);
     if (p.splash > 0) {
-      state.events.push({ t: 'impact', x: p.tx, y: p.ty, splash: p.splash });
+      state.events.push({ t: 'impact', x: p.tx, y: p.ty, splash: p.splash, type: p.srcType });
       const r = p.splash + 3;
       const cx0 = Math.max(0, Math.floor((p.tx - r) / CELL));
       const cy0 = Math.max(0, Math.floor((p.ty - r) / CELL));

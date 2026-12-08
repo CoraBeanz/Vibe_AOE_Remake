@@ -81,7 +81,10 @@
 /* The faction's cell; in a match with heroes it also holds the class of the seat's hero, and the row makes room. */
 .lobby-pick { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .lobby-pick > * { flex: 1 1 0; min-width: 0; }
-.lobby-seats.with-heroes .lobby-seat { grid-template-columns: 26px minmax(90px, 1fr) 90px 250px 106px minmax(130px, auto); gap: 8px; }
+/* The hero's class is the longer of the two choices, and the seats get more of the room's width. */
+.lobby-pick > .lobby-hero-pick { flex-grow: 1.09; }
+.lobby-body.with-heroes { grid-template-columns: minmax(0, 1.9fr) minmax(300px, 1fr); }
+.lobby-seats.with-heroes .lobby-seat { grid-template-columns: 26px minmax(60px, 1fr) 80px minmax(0, 308px) 110px minmax(72px, auto); gap: 7px; }
 .lobby-seat.lobby-human, .lobby-seat.lobby-bot { background: var(--panel-2); border-color: var(--line); }
 .lobby-seat.lobby-mine { border-color: rgba(226, 182, 89, 0.55); background: rgba(226, 182, 89, 0.08); }
 .lobby-seat.lobby-open .lobby-name, .lobby-seat.lobby-closed .lobby-name { color: var(--muted); font-style: italic; font-weight: 400; }
@@ -163,6 +166,9 @@
 /* My faction and, in a match with heroes, my hero: side by side, each as wide as the other. */
 .lobby-mine-cards { display: flex; align-items: stretch; gap: 10px; }
 .lobby-mine-cards > .lobby-faction { flex: 1 1 0; min-width: 0; }
+.lobby-seats.with-heroes .lobby-faction { padding: 10px 12px; font-size: 13px; }
+.lobby-seats.with-heroes .lobby-faction p { margin-top: 4px; line-height: 1.4; }
+.lobby-seats.with-heroes .lobby-perks { margin-top: 5px; line-height: 1.45; }
 .lobby-heroes { margin-right: 6px; color: var(--muted); font-size: 12px; }
 
 .lobby-h { margin: 0 0 8px; font-family: var(--display); font-size: 16px; color: var(--gold-2); letter-spacing: 0.03em; }

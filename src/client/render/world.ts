@@ -18,6 +18,7 @@ import {
 import { hash2, noise2 } from '../../sim/dmath';
 import type { QualityProfile } from '../settings';
 import { boneMatrix, clipOf, Figure, figureLook, FigureLook, FigurePool } from './figure';
+import { SEER_LIGHT } from './figures';
 import { FogOfWar } from './fow';
 import { DetailTemplate, getModels, Models } from './models';
 import { Pool } from './pool';
@@ -135,6 +136,8 @@ interface Marker {
 
 interface Bar {
   x: number; y: number; z: number; frac: number; w: number; kind: number; rank: number;
+  /** A hero's level, written at the head of its bar (0 for everything else). */
+  level: number;
 }
 
 interface Scratch {
@@ -266,6 +269,8 @@ export class WorldRenderer implements WorldView {
   /** Thinner ring for buildings (a scaled-up unit ring would be a fat band). */
   private bRingPool: Pool;
   private markerPool: Pool;
+  /** The mark every hero stands on (empty, and not drawn, in a match without heroes). */
+  private heroPool: Pool;
   /** Particles: lit and solid (rubble), lit and translucent (smoke, dust), unlit (fire, sparks). */
   private particlePool: Pool;
   private smokePool: Pool;
@@ -446,6 +451,8 @@ export class WorldRenderer implements WorldView {
     this.bRingPool.mesh.renderOrder = 5;
     this.markerPool = new Pool(this.scene, markerGeometry(), ringMat, 16, true, false);
     this.markerPool.mesh.renderOrder = 6;
+    this.heroPool = new Pool(this.scene, heroMarkGeometry(), ringMat, 8, true, false);
+    this.heroPool.mesh.renderOrder = 5;
     const partGeo = new THREE.BoxGeometry(1, 1, 1);
     this.partMat = this.fow.apply(new THREE.MeshLambertMaterial());
     this.particlePool = new Pool(this.scene, partGeo, this.partMat, 256, true, false);
@@ -1039,11 +1046,29 @@ export class WorldRenderer implements WorldView {
           if (vision.isVisible(ev.x, ev.y)) this.sparks(ev.x, ev.y);
           break;
         case 'impact':
-          if (vision.isVisible(ev.x, ev.y)) {
+          if (!vision.isVisible(ev.x, ev.y)) break;
+          if (UNITS[ev.type]?.hero) {
+            // A hero's bolt bursts into light, as wide as it reaches.
+            this.flare(ev.x, 0.45, ev.y, 12, SEER_LIGHT, 1.4 + ev.splash * 1.6);
+          } else {
             this.burst(ev.x, 0.2, ev.y, 12, 0x7a6a50, ev.splash * 0.5, 2.6, 0.13);
             this.dust(ev.x, ev.y, 10, 0.8 + ev.splash * 0.9, 0xb3a184);
           }
           break;
+        case 'hero': {
+          // A level gained, or a hero back from its fall: light rises where it stands, for whoever can see it.
+          if (ev.what === 'fell') break;
+          const h = state.players[ev.player]?.hero;
+          const e = h && h.id !== 0 ? state.rt.byId.get(h.id) : undefined;
+          if (!e || e.dead || !vision.isVisible(e.x, e.y)) break;
+          const gold = ev.what === 'level' ? 0xffd86a : 0xfff0c8;
+          this.flare(e.x, 0.3, e.y, ev.what === 'level' ? 18 : 12, gold, 1.2);
+          for (let i = 0; i < 10; i++) {
+            const a = (i / 10) * Math.PI * 2;
+            this.spawn(P_FIRE, e.x + Math.cos(a) * 0.45, 0.15, e.y + Math.sin(a) * 0.45, 0, 1.5 + Math.random() * 0.9, 0, 0.7 + Math.random() * 0.3, 0.1, gold);
+          }
+          break;
+        }
       }
     }
   }
@@ -1104,6 +1129,16 @@ export class WorldRenderer implements WorldView {
       const a = Math.random() * Math.PI * 2;
       const sp = 0.8 + Math.random() * 1.6;
       this.spawn(P_SPARK, x, 0.55 + Math.random() * 0.2, z, Math.cos(a) * sp, 1 + Math.random() * 1.5, Math.sin(a) * sp, 0.18 + Math.random() * 0.16, 0.05 + Math.random() * 0.035, 0xffe9a8);
+    }
+  }
+
+  /** Light thrown outward from a point: `n` sparks at about `speed` tiles a second. */
+  private flare(x: number, y: number, z: number, n: number, color: number, speed: number): void {
+    if (this.outOfView(x, z, 3)) return;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = speed * (0.45 + Math.random() * 0.75);
+      this.spawn(P_SPARK, x, y + Math.random() * 0.25, z, Math.cos(a) * sp, 0.9 + Math.random() * 1.6, Math.sin(a) * sp, 0.3 + Math.random() * 0.25, 0.06 + Math.random() * 0.04, color);
     }
   }
 
@@ -1237,6 +1272,7 @@ export class WorldRenderer implements WorldView {
     this.ringPool.begin();
     this.bRingPool.begin();
     this.markerPool.begin();
+    this.heroPool.begin();
     this.particlePool.begin();
     this.smokePool.begin();
     this.glowPool.begin();
@@ -1274,8 +1310,21 @@ export class WorldRenderer implements WorldView {
         // The bar of a wild creature grows with it: a little wider than a soldier's, up to the great beast's.
         const wild = e.owner < 0;
         if (selected) this.ring(x, z, UNITS[e.type].radius * 1.7 + 0.12, e.owner === f.localPlayer ? 0x7dff8a : mine || wild ? 0xffe066 : 0xff5a4d);
-        if (selected || e.hp < maxHp) {
-          this.bars.push({ x, y: model.height * UNIT_SCALE + 0.15, z, frac: e.hp / maxHp, w: wild ? Math.round(Math.max(32, Math.min(64, UNITS[e.type].radius * 56))) : 26, kind: wild ? 2 : mine ? 0 : 1, rank: e.rank });
+        // A hero is never one of the crowd: it stands on a mark in its owner's colour, and its bar, with its
+        // level at the head, shows whether it is hurt or not. Anybody who sees it sees both.
+        const hero = !wild && UNITS[e.type].hero === true;
+        if (hero) {
+          this.m1.makeRotationY(time * 0.5);
+          this.m1.scale(this.v1.set(UNITS[e.type].radius * 1.7 + 0.36, 1, UNITS[e.type].radius * 1.7 + 0.36));
+          this.m1.setPosition(x, 0.045, z);
+          this.heroPool.add(this.m1, color);
+        }
+        if (selected || e.hp < maxHp || hero) {
+          this.bars.push({
+            x, y: model.height * UNIT_SCALE + 0.15, z, frac: e.hp / maxHp,
+            w: hero ? 38 : wild ? Math.round(Math.max(32, Math.min(64, UNITS[e.type].radius * 56))) : 26,
+            kind: wild ? 2 : mine ? 0 : 1, rank: e.rank, level: hero ? players[e.owner].hero?.level ?? 0 : 0,
+          });
         }
       } else {
         if (e.x + e.size < minX || e.x - e.size > maxX || e.y + e.size < minZ || e.y - e.size > maxZ) continue;
@@ -1307,7 +1356,7 @@ export class WorldRenderer implements WorldView {
         if (!inv && (selected || e.hp < maxHp)) {
           this.bars.push({
             x: e.x, y: this.models.buildings[e.type].height + 0.3, z: e.y, frac: e.hp / maxHp,
-            w: 20 + e.size * 12, kind: !e.built ? 2 : mine ? 0 : 1, rank: 0,
+            w: 20 + e.size * 12, kind: !e.built ? 2 : mine ? 0 : 1, rank: 0, level: 0,
           });
         }
       }
@@ -1366,6 +1415,7 @@ export class WorldRenderer implements WorldView {
     this.ringPool.end();
     this.bRingPool.end();
     this.markerPool.end();
+    this.heroPool.end();
     this.particlePool.end();
     this.smokePool.end();
     this.glowPool.end();
@@ -1657,6 +1707,18 @@ export class WorldRenderer implements WorldView {
       const f0 = Math.min(1, (p.t + alpha) / p.dur);
       const f1 = Math.min(1, f0 + 0.04);
       const len = Math.hypot(p.tx - p.sx, p.ty - p.sy);
+      if (p.splash > 0 && UNITS[p.srcType]?.hero) {
+        // A hero's bolt is no stone: a light from the head of the staff, nearly level, with sparks falling behind it.
+        const y = 1.25 * (1 - f0) + 0.5 * f0 + len * 0.05 * 4 * f0 * (1 - f0);
+        const x = p.sx + (p.tx - p.sx) * f0;
+        const z = p.sy + (p.ty - p.sy) * f0;
+        if (x < this.cullMinX || x > this.cullMaxX || z < this.cullMinZ || z > this.cullMaxZ || !vision.isVisible(x, z)) continue;
+        const c = this.col.setHex(SEER_LIGHT);
+        const turn = this.fxTime * 9;
+        this.glowPool.addYS(x, y, z, 0.3, 0.3, 0.3, Math.cos(turn), Math.sin(turn), c.r, c.g, c.b);
+        if (fx) this.spawn(P_SPARK, x, y, z, (Math.random() - 0.5) * 0.5, 0.3, (Math.random() - 0.5) * 0.5, 0.28, 0.07, SEER_LIGHT);
+        continue;
+      }
       const arc = Math.min(3.2, len * (p.splash > 0 ? 0.32 : 0.16));
       a.set(p.sx + (p.tx - p.sx) * f0, 0.75 * (1 - f0) + 0.3 * f0 + arc * 4 * f0 * (1 - f0), p.sy + (p.ty - p.sy) * f0);
       if (a.x < this.cullMinX || a.x > this.cullMaxX || a.z < this.cullMinZ || a.z > this.cullMaxZ) continue;
@@ -1785,6 +1847,24 @@ export class WorldRenderer implements WorldView {
           ctx.arc(sx - w / 2 + 3 + r * 7 * scale, sy - 5 * scale, 2.4 * scale, 0, Math.PI * 2);
           ctx.fill();
         }
+      }
+      if (b.level > 0) {
+        // A hero's level: a number in a dark disc with a gold rim, at the head of its bar.
+        const r = 7.5 * scale;
+        const cx = sx - w / 2 - r;
+        const cy = sy + h / 2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(12,14,20,0.94)';
+        ctx.fill();
+        ctx.lineWidth = Math.max(1, 1.3 * scale);
+        ctx.strokeStyle = '#e2b659';
+        ctx.stroke();
+        ctx.fillStyle = '#ffe9a8';
+        ctx.font = `700 ${Math.round(10.5 * scale)}px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(String(b.level), cx, cy + 0.5);
       }
     }
   }
@@ -1915,6 +1995,7 @@ export class WorldRenderer implements WorldView {
     this.ringPool.mesh.geometry.dispose();
     this.bRingPool.mesh.geometry.dispose();
     this.markerPool.mesh.geometry.dispose();
+    this.heroPool.mesh.geometry.dispose();
     this.particlePool.mesh.geometry.dispose();
     this.smokePool.mesh.geometry.dispose();
     this.glowPool.mesh.geometry.dispose();
@@ -1922,6 +2003,7 @@ export class WorldRenderer implements WorldView {
     this.ringPool.dispose();
     this.bRingPool.dispose();
     this.markerPool.dispose();
+    this.heroPool.dispose();
     this.particlePool.dispose();
     this.smokePool.dispose();
     this.glowPool.dispose();
@@ -1957,15 +2039,22 @@ export class WorldRenderer implements WorldView {
 
 /** Order marker: a ring with four arrowheads inside it pointing at the centre (flat on the ground). */
 function markerGeometry(): THREE.BufferGeometry {
-  const ring = new THREE.RingGeometry(0.8, 1.0, 24).toNonIndexed();
+  return ringWithHeads(0.8, 24, Math.PI / 4, 0.16, 0.56, 0.15);
+}
+
+/** The mark under a hero: a ring with four points outward, so that it is never taken for the ring of a selected unit. */
+function heroMarkGeometry(): THREE.BufferGeometry {
+  return ringWithHeads(0.86, 32, 0, 1.3, 0.97, 0.17);
+}
+
+/** A flat ring of outer radius 1 with four arrowheads, each from `tip` to a base of half width `half` at `back`, the first at angle `turn`. */
+function ringWithHeads(inner: number, segments: number, turn: number, tip: number, back: number, half: number): THREE.BufferGeometry {
+  const ring = new THREE.RingGeometry(inner, 1.0, segments).toNonIndexed();
   const v: number[] = [];
   for (let k = 0; k < 4; k++) {
-    const a = (k * Math.PI) / 2 + Math.PI / 4;
+    const a = (k * Math.PI) / 2 + turn;
     const c = Math.cos(a);
     const s = Math.sin(a);
-    const tip = 0.16;
-    const back = 0.56;
-    const half = 0.15;
     v.push(c * tip, s * tip, 0, c * back - s * half, s * back + c * half, 0, c * back + s * half, s * back - c * half, 0);
   }
   const nor = new Float32Array(v.length);

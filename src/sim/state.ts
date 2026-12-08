@@ -306,7 +306,7 @@ export type SimEvent =
   | { t: 'attacked'; id: number; owner: number; x: number; y: number; k: number }
   | { t: 'res'; tile: number }
   | { t: 'fire'; x: number; y: number; type: string }
-  | { t: 'impact'; x: number; y: number; splash: number }
+  | { t: 'impact'; x: number; y: number; splash: number; type: string }
   | { t: 'strike'; x: number; y: number; type: string }
   | { t: 'defeat'; player: number }
   | { t: 'win'; team: number }

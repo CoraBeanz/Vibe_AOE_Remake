@@ -609,6 +609,7 @@ class RoomView implements View {
       const team = select(teamOptions, (v) => send({ t: 'set', seat: i, k: 'team', v: Number(v) }));
       const faction = select(factionOptions, (v) => send({ t: 'set', seat: i, k: 'faction', v }));
       const hero = select(heroOptions, (v) => send({ t: 'set', seat: i, k: 'hero', v }));
+      hero.classList.add('lobby-hero-pick');
       const pick = h('div', 'lobby-pick');
       pick.append(faction, hero);
       const cell = h('div', 'lobby-cell');
@@ -636,6 +637,7 @@ class RoomView implements View {
     // What my faction is good at and, in a match with heroes, what my hero is: side by side under the seats.
     this.factionCard = h('div', 'lobby-faction');
     this.heroCard = h('div', 'lobby-faction lobby-hero');
+    show(this.heroCard, false);
     const cards = h('div', 'lobby-mine-cards');
     cards.append(this.factionCard, this.heroCard);
     left.append(h('span', 'grow'), cards);
@@ -822,6 +824,7 @@ class RoomView implements View {
     // Heroes: every occupied seat shows the class of its hero, and mine is described under the seats.
     const withHeroes = r.cfg.heroes && r.cfg.mode !== 'keepfall';
     this.seatsEl.classList.toggle('with-heroes', withHeroes);
+    this.seatsEl.parentElement?.classList.toggle('with-heroes', withHeroes);
     show(this.heroHead, withHeroes);
     r.seats.forEach((s, i) => this.renderSeat(this.rows[i], s, i, { me, host, lobby, isSpectator: !mine, withHeroes }));
 

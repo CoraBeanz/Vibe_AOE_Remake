@@ -39,7 +39,9 @@
 .seat-table { display: flex; flex-direction: column; gap: 6px; }
 .seat-row { display: grid; grid-template-columns: 26px minmax(0, 1.25fr) minmax(0, 1.2fr) minmax(0, 0.85fr) 30px; gap: 8px; align-items: center; }
 /* A match with heroes: one more column, for the class of each seat's hero. */
-.seat-table.with-heroes .seat-row { grid-template-columns: 26px minmax(0, 1.1fr) minmax(0, 1.05fr) minmax(0, 1.2fr) minmax(0, 0.8fr) 30px; gap: 6px; }
+.setup-cols.with-heroes { grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr); gap: 18px; }
+.seat-table.with-heroes .seat-row { grid-template-columns: 26px minmax(0, 1.05fr) minmax(0, 1.2fr) minmax(0, 1.45fr) minmax(0, 0.78fr) 30px; gap: 6px; }
+.seat-table.with-heroes .seat-row .input { padding: 6px 6px; font-size: 13px; }
 .seat-head { font-size: 12px; }
 .seat-color { width: 26px; height: 26px; border-radius: 7px; border: 2px solid rgba(255, 255, 255, 0.25); cursor: pointer; padding: 0; }
 .seat-color:hover { border-color: #fff; }

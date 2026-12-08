@@ -15,12 +15,13 @@
 //     mode=keepfall     the game mode (a key of MODES; standard unless given)
 //     wilds=0           no great beast (a standard match has one unless told otherwise)
 //     camps=0           no guarded camps (a standard match has them unless told otherwise)
+//     heroes=1          every player leads a hero (off unless given); hero=<key> is the class of yours (see HEROES)
 //   ?room=CODE          open the multiplayer lobby for that room
 //   ?lab=figures        the figure lab: every unit's figure and clips, without a match (parameters: lab.ts)
 
 import './base.css';
 import './style.css';
-import { MAP_TYPES, MODES } from '../sim';
+import { HEROES, MAP_TYPES, MODES } from '../sim';
 import { LocalDriver } from '../net/driver';
 import type { Driver } from '../net/driver';
 import {
@@ -151,6 +152,10 @@ function boot(): void {
     setup.mode = mode && MODES[mode] ? mode : 'standard';
     setup.wilds = q.get('wilds') !== '0';
     setup.camps = q.get('camps') !== '0';
+    // Heroes are off unless asked for; the first seat is yours.
+    setup.heroes = q.get('heroes') === '1';
+    const hero = q.get('hero');
+    if (hero && HEROES[hero]) setup.seats[0].hero = hero;
     const speed = Math.max(0.25, Math.min(16, Number(q.get('speed')) || 1));
     startSkirmish(setup, spectate, level, speed);
     return;
