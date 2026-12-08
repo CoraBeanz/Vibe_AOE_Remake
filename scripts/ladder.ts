@@ -89,11 +89,12 @@
 //                      match between bots throws dice for. Give one side or both. With the factions mirrored,
 //                      the armies are then all that sets the sides apart: an army against an army. With both
 //                      sides given the same one, a ladder that compares factions compares the factions alone
-//   try=swordhp,foot   an experiment: play with trial changes to the game's data (scripts/trials.ts lists them:
-//                      other numbers for a unit, other shares for a bot's army). They hold for both sides of
-//                      every game; against the same line without them, this says what a change would do.
-//                      A trial that is a switch in the bots' code can be given to one side alone, try=save.A:
-//                      with both sides the same in all else, that says whether the change makes a bot better
+//   try=name,name      an experiment: play with trial changes to the game (scripts/trials.ts lists them and says
+//                      how to add one: other numbers for a unit, other shares for a bot's army). They hold for
+//                      both sides of every game; against the same line without them, this says what a change
+//                      would do. A trial that is a switch in the bots' code can be given to one side alone,
+//                      try=name.A: with both sides the same in all else (sa=archers sb=archers), that says
+//                      whether the change makes a bot better
 //   quiet=1            print only the summary
 //
 // Example: is Hard clearly better than Medium?
@@ -101,7 +102,7 @@
 // Keepfall between Hard bots, 4v4, two shards side by side:
 //   npx tsx scripts/ladder.ts teams=4v4 mode=keepfall games=4 shard=0/2
 import { appendFileSync, readFileSync } from 'node:fs';
-import { applyTrials, seatTrials, TRIALS } from './trials';
+import { applyTrials, seatTrials, trialText } from './trials';
 import type { AIState } from '../src/sim/ai';
 import { noFell } from '../src/sim/ai_fell';
 import { noCare } from '../src/sim/ai_heroes';
@@ -760,7 +761,7 @@ if (swap && decided.length) console.log(`   first seats won ${decided.filter((r)
   if (placed.length) console.log(`   by side of the map: the side to the east won ${east} of ${ew.length} decided games, the side to the south ${south} of ${ns.length}`);
 }
 if (styleFor.A >= 0 || styleFor.B >= 0) console.log(`   armies: ${(['A', 'B'] as const).map((k) => `every bot of side ${k} ${styleFor[k] >= 0 ? `favoured ${STYLES[styleFor[k]]}` : 'favoured the army it drew'}`).join(', ')}`);
-if (trials.length > 0) for (const t of trials) console.log(`   trial ${t}: ${TRIALS[t.split('.')[0]].what}${t.indexOf('.') > 0 ? ` (for the bots of side ${t.split('.')[1]} only)` : ''}`);
+if (trials.length > 0) for (const t of trials) console.log(`   trial ${t}: ${trialText(t)}`);
 if (decideFirst !== 'seat') console.log(`   order=${decideFirst}: in these games ${decideFirst === 'same' ? 'every bot decided in the same tick' : `the bots of side ${decideFirst} decided before those of side ${decideFirst === 'A' ? 'B' : 'A'}, whichever seats they sat in`}`);
 if (opt.concord || opt.limit) {
   console.log(`   won by: ${WON_BY.map((w, i) => `${w} ${decided.filter((r) => r.wonBy === i).length}`).join(', ')}${wins('draw') ? `, drawn at the time limit ${results.filter((r) => r.winner === 'draw' && r.wonBy === WON_BY_TIME).length}` : ''}`);

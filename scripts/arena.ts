@@ -42,7 +42,7 @@
 // deterministic; change budget or gap to see how robust a result is.
 import { UNITS } from '../src/sim';
 import { answerClass, answersTo, COMPOSITION } from '../src/sim/ai';
-import { applyTrials, TRIALS } from './trials';
+import { applyTrials, trialText } from './trials';
 import { Army, armyFight, beastFight, campFight, costFor, fight, FightResult, Micro, score, Side, siege } from './arena-lib';
 
 const args = process.argv.slice(2);
@@ -55,7 +55,7 @@ for (const a of args.slice(1)) {
   else pos.push(a);
 }
 const num = (k: string, d: number) => (opt[k] !== undefined ? Number(opt[k]) : d);
-for (const t of applyTrials(opt.try)) console.log(`trial ${t}: ${TRIALS[t.split('.')[0]].what}`);
+for (const t of applyTrials(opt.try)) console.log(`trial ${t}: ${trialText(t)}`);
 const techsOf = (v: string | undefined): Side['techs'] => (v === undefined || v === 'none' ? 'none' : v === 'all' ? 'all' : v.split(','));
 const budget = num('budget', 1200);
 const goldWeight = num('goldw', 1);
