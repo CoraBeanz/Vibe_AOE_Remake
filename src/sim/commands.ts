@@ -239,8 +239,9 @@ function formationMove(
   // with the units that are nearest to it already, and the row that may be short is the one at the back.
   // So a group that comes from the south lines up as one that comes from the north does, turned by half a
   // circle. (The box used to be filled from the top, for everybody: of two equal groups sent at each other
-  // the northern one then had its short row in front and the southern one behind, and the northern one won
-  // three fights in five. See "The outriders" in docs/BALANCE.md.)
+  // the northern one then had its short row in front and the southern one behind. Of two groups of five,
+  // the size a Keepfall bot sends out, the northern one won two fights in three. See "The outriders" in
+  // docs/BALANCE.md.)
   let gx = 0;
   let gy = 0;
   for (const u of units) { gx += u.x; gy += u.y; }

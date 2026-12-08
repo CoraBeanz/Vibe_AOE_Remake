@@ -1074,7 +1074,7 @@ describe('finding 14: pathfinder, state hash and snapshots', () => {
 describe('finding 15: a group lines up the same way whichever side it comes from', () => {
   // Two equal groups sent at each other did not line up alike: the box was filled from the top of the map for
   // both, so the one that came from the north had its short row in front and the one from the south had it
-  // behind, and the northern one won three fights in five (docs/BALANCE.md, "The outriders").
+  // behind, and of two groups of five the northern one won two fights in three (docs/BALANCE.md, "The outriders").
   // Seven soldiers, strewn about; every offset is a sum of halves, so that the group turned round is exact.
   const OFFS = [[0, 0], [0.75, 0.125], [-0.625, 0.25], [0.25, 0.75], [-0.25, -0.75], [1.125, -0.375], [-1.25, 0]];
 
