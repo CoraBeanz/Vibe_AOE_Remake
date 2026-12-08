@@ -4,25 +4,26 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# The factions, with the armies level (roadmap item 13; docs/BALANCE.md, "The armies" and "The factions").
+# The Stormriders (roadmap item 13; docs/BALANCE.md, "The factions, with the armies level").
 #
-# The round before this one confirmed the armies between Hard bots, each bot of a side given its army: on 640
-# games a pairing, infantry won 273 of 611 against archers and 309 of 616 against riders, and archers 335 of
-# 609 against riders (it was 26 of 361, 18 of 364 and 260 of 365). Medium is level too; Brutal is not yet.
+# With the bots' armies level, the Stormriders win 29 duels in a hundred between Hard bots and 41 2v2s,
+# whatever army their bots field. Their three bonuses (cavalry 5% faster, outriders a quarter cheaper,
+# stables that go up sooner) give nothing to the economy as a whole and nothing to a soldier in a fight.
 #
-# So the factions can be asked about. Twice as a player meets them, each bot with the army it draws; three
-# times with every bot of both sides given the same army, which leaves the factions' bonuses as the only
-# difference between the sides; and once in duels. Then the armies in a 4v4, the size of the default match,
-# and the levels against each other, which have to be in order still. All on maps nothing was played on.
-teams=2v2 a=3 b=3 games=360 seed=22000 fa=cycle fb=cycle
-teams=2v2 a=3 b=3 games=360 seed=22200 fa=cycle fb=cycle
-teams=2v2 a=3 b=3 games=360 seed=22000 fa=cycle fb=cycle sa=archers sb=archers
-teams=2v2 a=3 b=3 games=360 seed=22000 fa=cycle fb=cycle sa=riders sb=riders
-teams=2v2 a=3 b=3 games=360 seed=22000 fa=cycle fb=cycle sa=infantry sb=infantry
-teams=1v1 a=3 b=3 games=360 seed=23500 fa=cycle fb=cycle
-teams=4v4 a=3 b=3 games=72 seed=23000 sa=infantry sb=archers
-teams=4v4 a=3 b=3 games=72 seed=23000 sa=infantry sb=riders
-teams=4v4 a=3 b=3 games=72 seed=23000 sa=archers sb=riders
-teams=2v2 a=2 b=1 games=72 seed=22500
-teams=2v2 a=3 b=2 games=72 seed=22500
-teams=2v2 a=4 b=3 games=72 seed=22500
+# So: six candidate bonuses, each a trial in scripts/trials.ts, beside the game as it is. Side A is the
+# Stormriders in every game and side B each other faction in turn (fa=stormriders fb=cycle), so that no game
+# is played that a trial cannot change, and side A's share is the Stormriders'. Every candidate in duels; the
+# four that reach a whole economy or a whole army in 2v2s as well, two Stormriders against two of another
+# faction. All on maps nothing was played on.
+teams=1v1 a=3 b=3 games=360 seed=24000 fa=stormriders fb=cycle
+teams=1v1 a=3 b=3 games=360 seed=24000 fa=stormriders fb=cycle try=speed10
+teams=1v1 a=3 b=3 games=360 seed=24000 fa=stormriders fb=cycle try=ridertrain
+teams=1v1 a=3 b=3 games=360 seed=24000 fa=stormriders fb=cycle try=vilspeed
+teams=1v1 a=3 b=3 games=360 seed=24000 fa=stormriders fb=cycle try=cavhp
+teams=1v1 a=3 b=3 games=360 seed=24000 fa=stormriders fb=cycle try=ridercost
+teams=1v1 a=3 b=3 games=360 seed=24000 fa=stormriders fb=cycle try=farm10
+teams=2v2 a=3 b=3 games=360 seed=24500 fa=stormriders fb=cycle
+teams=2v2 a=3 b=3 games=360 seed=24500 fa=stormriders fb=cycle try=ridertrain
+teams=2v2 a=3 b=3 games=360 seed=24500 fa=stormriders fb=cycle try=vilspeed
+teams=2v2 a=3 b=3 games=360 seed=24500 fa=stormriders fb=cycle try=cavhp
+teams=2v2 a=3 b=3 games=360 seed=24500 fa=stormriders fb=cycle try=farm10
