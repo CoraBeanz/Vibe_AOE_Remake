@@ -7,6 +7,7 @@
 
 import { FOOD, GOLD, K_BUILDING, K_UNIT, RT_TO_RES, STONE, WOOD } from './constants';
 import { beastDuty, HuntMemory } from './ai_beast';
+import { CampMemory, campDuty } from './ai_camps';
 import { ConcordMemory, concordDuty } from './ai_concord';
 import { thinkKeepfall } from './ai_keepfall';
 import { botMarket, marketDue } from './ai_market';
@@ -145,6 +146,8 @@ export interface AIState {
   cc?: ConcordMemory;
   /** Matches with the great beast only: the memory of beastDuty() (ai_beast.ts), created there once the beast is awake. */
   hunt?: HuntMemory;
+  /** Matches with guarded camps only: the memory of campDuty() (ai_camps.ts), created there the first time it sends soldiers at its camp. */
+  camp?: CampMemory;
   /** Keepfall only: the memory of thinkKeepfall() (ai_keepfall.ts), created there on its first decision. */
   kf?: {
     /** The enemy keep the current siege wave is going for (0 = none). */
@@ -1019,10 +1022,23 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
     const n = Math.min(lv.armyMax - 4, lv.armyFirst + ai.wave * lv.armyGrow);
     return teamSize > 1 ? Math.ceil(n * 0.75) : n;
   };
+  const raided = foeHome >= RAID_WORTH || (allyThreat !== null && allyFoe >= RAID_WORTH);
+  // In a match with guarded camps, the soldiers a bot has sent at the camp beside its base (ai_camps.ts) are
+  // on a job of their own, for the minute it takes: neither the hunt nor the rest of this section sees them
+  // until they are done. Not while its town, or an ally's, is under a real attack, and not with soldiers
+  // that are on a hunt.
+  const atCamp = campDuty(state, p, ai, lv, ai.attacking ? reserve : army, raided, cmd);
+  if (atCamp.length > 0) {
+    let k = 0;
+    for (const u of army) if (atCamp.indexOf(u.id) < 0) army[k++] = u;
+    army.length = k;
+    k = 0;
+    for (const u of reserve) if (atCamp.indexOf(u.id) < 0) reserve[k++] = u;
+    reserve.length = k;
+  }
   // In a match with the great beast, the soldiers on the team's hunt (ai_beast.ts) are on a job of their own
   // as well: the rest of this section does not see them until the hunt is over. A bot whose town, or an
   // ally's, is under a real attack stays out of the hunt.
-  const raided = foeHome >= RAID_WORTH || (allyThreat !== null && allyFoe >= RAID_WORTH);
   const onHunt = beastDuty(state, p, ai, lv, ai.attacking ? reserve : army, raided, cmd);
   if (onHunt.length > 0) {
     let k = 0;
