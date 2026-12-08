@@ -1,0 +1,242 @@
+// The armies the bots favour (src/sim/ai.ts: COMPOSITION, PRODUCTION, ANSWERS, GOLD_RICH). A bot favours one
+// of three armies: archers, riders or infantry. Between equal bots the three used to be in an order: bots
+// that favoured infantry lost nineteen games in twenty to either of the others (docs/BALANCE.md, "The
+// armies"). Three things did it. A plan named soldiers the bot had no building for: the army of infantry
+// asked for lancers and never built a stable. A bot answered the enemy's army by heads, so that a quarter
+// of lancers, which is half of what an army cost, was no reason for spearmen, and the enemy's skirmishers
+// were a reason for more skirmishers. And the plan did not lead: a bot bought whatever it could pay at the
+// moment and added buildings in a fixed order, so every army was two fifths archers, and the dear kinds, the
+// lancers above all, came to the armies that happened to have the stables. Now a bot from Medium up keeps
+// aside the price of a kind its army is short of and adds the building that kind comes from.
+
+import { describe, expect, it } from 'vitest';
+import { AIState, answerClass, ANSWERS, answersTo, buildingFor, COMPOSITION, GOLD_RICH, orderSoldiers, PRODUCTION, shortfall, TRY } from '../src/sim/ai';
+import { BUILDINGS, createGame, defaultConfig, GameState, K_BUILDING, step, TICK_RATE, UNITS } from '../src/sim';
+
+const MINUTE = 60 * TICK_RATE;
+const STYLES = ['archers', 'riders', 'infantry'];
+
+describe('the armies: a bot can train what its plan names', () => {
+  it('every kind in a style\'s shares, its answers and its list for spare gold comes from one of its buildings', () => {
+    expect(COMPOSITION.length).toBe(STYLES.length);
+    expect(PRODUCTION.length).toBe(STYLES.length);
+    expect(GOLD_RICH.length).toBe(STYLES.length);
+    for (let style = 0; style < STYLES.length; style++) {
+      // The barracks every bot builds first, the style's own three, and the siege yard every bot builds.
+      const houses = ['barracks', ...PRODUCTION[style], 'siegeyard'];
+      const from = (u: string): string => houses.find((b) => (BUILDINGS[b].trains ?? []).indexOf(u) >= 0) ?? '';
+      const named: string[] = [];
+      for (const shares of COMPOSITION[style]) for (const u in shares) named.push(u);
+      for (const u in GOLD_RICH[style]) named.push(u);
+      for (const a of ANSWERS) named.push(a.unit);
+      // What a bot falls back on when it has no gold and none coming (think(), "Military production").
+      named.push('spearman', 'skirmisher', 'scout', 'ram');
+      for (const u of named) {
+        expect(UNITS[u], `${STYLES[style]}: ${u} is a unit`).toBeDefined();
+        expect(from(u), `${STYLES[style]}: no building of this army trains ${u}`).not.toBe('');
+      }
+    }
+  });
+
+  it('every style has shares for every age, and soldiers of the first age in the first', () => {
+    for (let style = 0; style < STYLES.length; style++) {
+      expect(COMPOSITION[style].length).toBe(4);
+      for (let age = 0; age < 4; age++) {
+        const shares = COMPOSITION[style][age];
+        // Something of it can be trained in that age, or the bot would stand idle.
+        expect(Object.keys(shares).some((u) => UNITS[u].age <= age), `${STYLES[style]}, age ${age}`).toBe(true);
+        for (const u in shares) expect(shares[u]).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('each army puts two kinds of building first, and no two armies the same two', () => {
+    const pairs = PRODUCTION.map((three) => {
+      expect([...three].sort()).toEqual(['barracks', 'range', 'stable']);
+      return [three[0], three[1]].sort().join('+');
+    });
+    expect(new Set(pairs).size).toBe(STYLES.length);
+  });
+
+  it('no experiment is switched on in the game as it is', () => {
+    expect(TRY).toEqual({});
+  });
+});
+
+describe('the armies: the plan leads', () => {
+  it('shortfall: how far each kind is below its share of the soldiers a bot has', () => {
+    const short = shortfall({ militia: 3, knight: 1 }, { militia: 6, knight: 0, archer: 50 });
+    // Six swords of seven counted (the archers have no share, and one is added so that nothing divides by nought).
+    expect(short('knight')).toBeCloseTo(0.25, 6);
+    expect(short('militia')).toBeCloseTo(0.75 - 6 / 7, 6);
+    // With nobody yet, every kind is short by its share.
+    const none = shortfall({ militia: 3, knight: 1 }, {});
+    expect(none('militia')).toBeCloseTo(0.75, 6);
+    expect(none('knight')).toBeCloseTo(0.25, 6);
+  });
+
+  it('buildingFor: one more of the building that trains what the army is most short of, if all of them are training', () => {
+    const plan = { militia: 3, spearman: 1.5, knight: 2, catapult: 0.6 };
+    const all = () => true;
+    // No lancers: the stable. No swords either, and swords are the larger share: the barracks.
+    expect(buildingFor(plan, { militia: 12, spearman: 6 }, 2, all, all)).toBe('stable');
+    expect(buildingFor(plan, { knight: 8 }, 2, all, all)).toBe('barracks');
+    // A stable that stands idle is not what the lancers are waiting for; then the next kind that is short.
+    expect(buildingFor(plan, { militia: 12, spearman: 6 }, 2, all, (b) => b !== 'stable')).toBe('siegeyard');
+    // Nor one the bot may not have more of.
+    expect(buildingFor(plan, { militia: 12, spearman: 6 }, 2, (b) => b !== 'stable' && b !== 'siegeyard', all)).toBe('');
+    // A kind of a later age is not waited for: in the Banner Age there are no lancers and no catapults.
+    expect(buildingFor(plan, { militia: 12, spearman: 2 }, 1, all, all)).toBe('barracks');
+    expect(buildingFor(plan, { militia: 12, spearman: 6 }, 1, all, all)).toBe('');
+    // Nothing is training anywhere: no building.
+    expect(buildingFor(plan, {}, 2, all, () => false)).toBe('');
+  });
+
+  it('orderSoldiers: a bot that saves keeps the price of a kind it is short of from the cheaper kinds', () => {
+    // A purse of food alone, and three kinds that cost 50, 30 and 60 of it.
+    const price: Record<string, number> = { militia: 50, spearman: 30, knight: 60 };
+    const plan = { militia: 3, spearman: 1.5, knight: 2 };
+    const order = (food: number, have: Record<string, number>, saves: boolean, free: (u: string) => boolean = () => true, batch = 2) => {
+      let held = 0;
+      const trained: string[] = [];
+      const kept: string[] = [];
+      orderSoldiers(
+        plan, have, 2, batch, saves,
+        (u) => food >= price[u] + held, free,
+        (u) => { food -= price[u]; trained.push(u); },
+        (u) => { held += price[u]; kept.push(u); },
+      );
+      return { trained, kept };
+    };
+    const foot = { militia: 12, spearman: 6 };
+    // No lancers, and food for a spearman but not for a lancer. As it was: the spearman, every time.
+    expect(order(55, foot, false)).toEqual({ trained: ['spearman'], kept: [] });
+    // A bot that saves buys nothing, and the food stays for the lancer.
+    expect(order(55, foot, true)).toEqual({ trained: [], kept: ['knight'] });
+    // With the food for it, the lancer first and then the next kind, up to the kinds of one decision.
+    expect(order(95, foot, true)).toEqual({ trained: ['knight', 'spearman'], kept: [] });
+    expect(order(500, foot, true, undefined, 1)).toEqual({ trained: ['knight'], kept: [] });
+    // Nothing is kept for a kind with no building free for it: then it is not money it is waiting for.
+    expect(order(55, foot, true, (u) => u !== 'knight')).toEqual({ trained: ['spearman'], kept: [] });
+    // Nor for a kind the army has its share of: an army of lancers alone saves for its swords and spearmen.
+    expect(order(40, { knight: 10 }, true)).toEqual({ trained: [], kept: ['militia', 'spearman'] });
+    // A kind of a later age is neither bought nor saved for.
+    const early: string[] = [];
+    orderSoldiers(plan, {}, 1, 2, true, () => true, () => true, (u) => early.push(u), () => {});
+    expect(early).toEqual(['militia', 'spearman']);
+  });
+
+  it('a Hard bot\'s army is the army of its plan: lancers beside the swords, archers behind spears', () => {
+    const cfg = defaultConfig();
+    cfg.seed = 7;
+    cfg.mapType = 'steppe';
+    cfg.wilds = true;
+    cfg.camps = true;
+    cfg.players = [0, 1].map((i) => ({ name: `P${i + 1}`, team: i, color: i, faction: 'solari', ai: 3 }));
+    const s: GameState = createGame(cfg);
+    const trained: Record<string, number>[] = [{}, {}];
+    let stableAt17 = false;
+    let lancersAt17 = 0;
+    for (let tick = 0; tick < 24 * MINUTE && s.winner === -1; tick++) {
+      step(s, []);
+      // A bot draws its army in its first decision; this one's is infantry, the other's archers.
+      if (s.tick === 1) {
+        (s.players[0].aiState as AIState).style = 2;
+        (s.players[1].aiState as AIState).style = 0;
+      }
+      for (const ev of s.events) {
+        if (ev.t === 'trained' && ev.owner >= 0 && ev.type !== 'villager') trained[ev.owner][ev.type] = (trained[ev.owner][ev.type] ?? 0) + 1;
+      }
+      if (s.tick === 17 * MINUTE) {
+        stableAt17 = s.ents.some((e) => e.k === K_BUILDING && e.owner === 0 && e.type === 'stable' && e.built && !e.dead);
+        lancersAt17 = trained[0].knight ?? 0;
+      }
+    }
+    expect(s.rt.errors).toBe(0);
+    expect(s.winner).toBe(-1);
+    const built = (pid: number, type: string) => s.ents.filter((e) => e.k === K_BUILDING && e.owner === pid && e.type === type && e.built && !e.dead).length;
+    const share = (pid: number, type: string) => {
+      let all = 0;
+      for (const u in trained[pid]) all += trained[pid][u];
+      return (trained[pid][type] ?? 0) / Math.max(1, all);
+    };
+    // The army of infantry: a stable and lancers early in the Citadel Age (it used to have neither), then a
+    // fifth of what it trains is lancers (it was a twelfth, and a third were archers: whatever it could pay).
+    expect(s.players[0].age).toBeGreaterThanOrEqual(2);
+    expect(stableAt17).toBe(true);
+    expect(lancersAt17).toBeGreaterThan(0);
+    expect(built(0, 'stable')).toBeGreaterThanOrEqual(2);
+    expect(share(0, 'knight')).toBeGreaterThan(0.15);
+    expect(share(0, 'archer')).toBeLessThan(0.15);
+    expect(share(0, 'militia') + share(0, 'spearman')).toBeGreaterThan(0.45);
+    // The army of archers: more ranges than stables, and more than a third archers (it had as many stables
+    // as ranges, and as many lancers as archers).
+    expect(built(1, 'range')).toBeGreaterThan(built(1, 'stable'));
+    expect(share(1, 'archer')).toBeGreaterThan(0.33);
+    expect(share(1, 'knight')).toBeLessThan(0.22);
+  });
+});
+
+describe('the armies: answers to what the enemy fields', () => {
+  const foe = (cavalry: number, archer: number, infantry: number, rest = 0) => ({ cavalry, archer, infantry, total: cavalry + archer + infantry + rest });
+
+  it('an enemy soldier is counted under the class that has an answer, and a skirmisher under none', () => {
+    expect(answerClass('knight')).toBe('cavalry');
+    expect(answerClass('scout')).toBe('cavalry');
+    expect(answerClass('archer')).toBe('archer');
+    expect(answerClass('militia')).toBe('infantry');
+    expect(answerClass('spearman')).toBe('infantry');
+    // A skirmisher has the class of an archer for what hits it; it is no reason for more skirmishers.
+    expect(UNITS.skirmisher.classes).toContain('archer');
+    expect(answerClass('skirmisher')).toBe('');
+    expect(answerClass('catapult')).toBe('');
+    expect(answerClass('ram')).toBe('');
+  });
+
+  it('nothing up to the share where an answer begins, all of it from the share where it is full, in proportion between', () => {
+    for (const a of ANSWERS) {
+      expect(a.full).toBeGreaterThan(a.over);
+      const at = (share: number) => {
+        const f = { cavalry: 0, archer: 0, infantry: 0, total: 1000 };
+        f[a.cls] = share * 1000;
+        return answersTo(f)[a.unit] ?? 0;
+      };
+      expect(at(0)).toBe(0);
+      expect(at(a.over)).toBe(0);
+      expect(at((a.over + a.full) / 2)).toBeCloseTo(a.add / 2, 6);
+      expect(at(a.full)).toBeCloseTo(a.add, 6);
+      expect(at(1)).toBeCloseTo(a.add, 6);
+      // More of the class never means less of the answer.
+      let last = 0;
+      for (let share = 0; share <= 1.0001; share += 0.05) {
+        const now = at(share);
+        expect(now).toBeGreaterThanOrEqual(last - 1e-9);
+        last = now;
+      }
+    }
+  });
+
+  it('no army, no answer; and an army of nothing but engines and skirmishers is answered by nothing', () => {
+    expect(answersTo(foe(0, 0, 0))).toEqual({});
+    expect(answersTo(foe(0, 0, 0, 5000))).toEqual({});
+  });
+
+  it('lancers count for what they cost: a quarter of an army by heads is reason for spearmen', () => {
+    // 25 lancers among 75 archers and spearmen: a quarter by heads, about four tenths of what the army cost.
+    const cost = (u: string) => UNITS[u].cost[0] + UNITS[u].cost[1] + UNITS[u].cost[2];
+    const army: Record<string, number> = { knight: 25, archer: 40, spearman: 35 };
+    const f = { cavalry: 0, archer: 0, infantry: 0, total: 0 };
+    let heads = 0;
+    for (const u in army) {
+      const c = answerClass(u);
+      f.total += army[u] * cost(u);
+      heads += army[u];
+      if (c !== '') f[c] += army[u] * cost(u);
+    }
+    expect(army.knight / heads).toBe(0.25);
+    expect(f.cavalry / f.total).toBeGreaterThan(0.35);
+    const spears = ANSWERS.find((a) => a.cls === 'cavalry')!;
+    expect(spears.unit).toBe('spearman');
+    expect(answersTo(f).spearman).toBeGreaterThan(spears.add / 2);
+  });
+});

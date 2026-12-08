@@ -298,7 +298,8 @@ export interface Projectile {
 }
 
 export type SimEvent =
-  | { t: 'death'; id: number; k: number; type: string; owner: number; x: number; y: number; by: number }
+  /** `by`: the owner of what killed it (-1: nobody's doing); `byType`: that unit's or building's type ('' for none). */
+  | { t: 'death'; id: number; k: number; type: string; owner: number; x: number; y: number; by: number; byType: string }
   | { t: 'built'; id: number; owner: number; type: string }
   | { t: 'trained'; id: number; owner: number; type: string }
   | { t: 'tech'; owner: number; key: string }

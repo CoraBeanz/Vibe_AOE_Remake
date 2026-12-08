@@ -96,9 +96,11 @@ export interface Level {
    * While its army is worth less than PRESSED of the enemy's, soldiers come
    * before the age, buildings and upgrades. Its villagers leave gold and
    * stone it has no use for, spare gold goes into soldiers that cost little
-   * food (and the other way round), production buildings are added when all
-   * of them are busy, and rams come first once its waves have come back
-   * twice (if a ram costs gold, its gold waits for the next one).
+   * food (and the other way round), and rams come first once its waves have
+   * come back twice (if a ram costs gold, its gold waits for the next one).
+   * Its army follows its plan: the price of a kind the army is short of is
+   * kept aside, and a building is added for the kind it is most short of
+   * when all that train it are busy.
    */
   thrift: boolean;
 }
@@ -203,15 +205,173 @@ const CONCEDE_TICKS = 9600;
 /** An enemy force near an ally's hall worth this much (about six soldiers) is a real attack, not a scout passing. */
 const RAID_WORTH = 350;
 
-/** Composition weights by style and age: unit -> weight. */
-const COMPOSITION: Record<string, number>[][] = [
+/**
+ * Composition weights by style (0 archers, 1 cavalry, 2 infantry) and age: unit -> weight, a share of the
+ * soldiers by count. This is the army a bot means to have, and from Medium up it is nearly the army it gets:
+ * such a bot keeps aside the price of a kind it is short of and adds the buildings that kind comes from
+ * (think(), "Military production" and "Buildings"). The three are: archers behind a line of spearmen;
+ * lancers with archers behind them; swords and spearmen with lancers beside them. Between equal bots the
+ * three are level within what a ladder can tell, and they were not (docs/BALANCE.md, "The armies"): a
+ * change to one of them, or to the buildings below, is a change to that, so measure it
+ * (`scripts/ladder.ts sa=infantry sb=archers`).
+ */
+export const COMPOSITION: Record<string, number>[][] = [
   // archers
-  [{ militia: 1 }, { archer: 3, spearman: 1, skirmisher: 1 }, { archer: 4, knight: 1.5, spearman: 1, catapult: 0.6 }, { archer: 4, knight: 2, spearman: 1, catapult: 0.8 }],
+  [{ militia: 1 }, { archer: 3, spearman: 1, skirmisher: 1 }, { archer: 4, spearman: 2, skirmisher: 1, knight: 0.5, catapult: 0.6 }, { archer: 4, spearman: 2, skirmisher: 1, knight: 0.7, catapult: 0.8 }],
   // cavalry
   [{ militia: 1 }, { scout: 3, spearman: 1, archer: 1 }, { knight: 4, scout: 1, archer: 1.5, catapult: 0.4 }, { knight: 5, archer: 2, catapult: 0.6 }],
   // infantry
-  [{ militia: 1 }, { militia: 2.5, spearman: 1, skirmisher: 1.5 }, { militia: 4, archer: 1.5, knight: 1, catapult: 0.6 }, { militia: 5, archer: 2, knight: 1, catapult: 0.8 }],
+  [{ militia: 1 }, { militia: 2.5, spearman: 1.5 }, { militia: 3, spearman: 1.5, knight: 2, skirmisher: 0.5, catapult: 0.6 }, { militia: 3.5, spearman: 1.5, knight: 2.5, skirmisher: 0.5, catapult: 0.8 }],
 ];
+
+/**
+ * The buildings a bot's soldiers come from, by style, in the order it puts the first of each up: the first
+ * is the one its army comes from, the second follows when it has soldiers or gold to spare, the third in the
+ * Citadel Age. (Every bot builds a barracks before any of these, so a barracks in the list is there already
+ * when its turn comes.) Each army puts two of the three kinds first, and no two armies the same two: archers
+ * the range and the barracks, riders the stable and the range, infantry the barracks and the stable. How
+ * many of each a bot has after the first follows what its army is short of (buildingFor()). (Every kind that
+ * COMPOSITION, ANSWERS and GOLD_RICH name for a style has to be trained in one of these or in the siege
+ * yard: tests/army_bots.test.ts.)
+ */
+export const PRODUCTION: [string, string, string][] = [
+  ['range', 'barracks', 'stable'],
+  ['stable', 'range', 'barracks'],
+  ['barracks', 'stable', 'range'],
+];
+
+/**
+ * What a bot that answers the enemy's army (Level.counters) adds to its shares: more of `unit` as the soldiers
+ * of the class `cls` take a larger share of the enemy's armies. The share is of what those armies cost, not
+ * of heads (a lancer is two spearmen's worth), and it is all the enemy's soldiers together. Nothing up to
+ * `over`, all of `add` from `full` on, and in proportion between the two, so that an answer does not come
+ * and go as a share crosses a line. Skirmishers are counted in the total and answered by nothing: they are
+ * themselves an answer, and more skirmishers are no answer to them.
+ */
+export const ANSWERS: { cls: 'cavalry' | 'archer' | 'infantry'; over: number; full: number; unit: string; add: number }[] = [
+  { cls: 'cavalry', over: 0.15, full: 0.45, unit: 'spearman', add: 3 },
+  { cls: 'archer', over: 0.15, full: 0.4, unit: 'skirmisher', add: 3 },
+  { cls: 'infantry', over: 0.3, full: 0.6, unit: 'archer', add: 2 },
+];
+
+/** The enemy's soldiers by class, in what they cost: what `answersTo()` reads. */
+export interface FoeArmy { cavalry: number; archer: number; infantry: number; total: number }
+
+/** The class an enemy soldier of that type is counted under, or '' for one that is in the total only. */
+export function answerClass(type: string): 'cavalry' | 'archer' | 'infantry' | '' {
+  const cls = UNITS[type].classes;
+  if (cls.indexOf('cavalry') >= 0) return 'cavalry';
+  if (cls.indexOf('skirmisher') >= 0) return '';
+  if (cls.indexOf('archer') >= 0) return 'archer';
+  if (cls.indexOf('infantry') >= 0) return 'infantry';
+  return '';
+}
+
+/** What the answers add to a bot's shares against that army: unit -> weight (see ANSWERS). */
+export function answersTo(foe: FoeArmy): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (foe.total <= 0) return out;
+  for (const a of ANSWERS) {
+    const share = foe[a.cls] / foe.total;
+    if (share <= a.over) continue;
+    const k = a.full > a.over ? Math.min(1, (share - a.over) / (a.full - a.over)) : 1;
+    out[a.unit] = (out[a.unit] ?? 0) + a.add * k;
+  }
+  return out;
+}
+
+/**
+ * What a thrifty bot adds to its shares while it has gold that its food cannot keep up with, by style: the
+ * soldiers of its army that cost little or no food. (A kind counts from the age it can be trained in: UNITS
+ * says which.)
+ */
+export const GOLD_RICH: Record<string, number>[] = [
+  { archer: 3 },
+  { archer: 3, knight: 1 },
+  { knight: 2, archer: 1 },
+];
+
+/** The buildings soldiers are trained in. */
+const SOLDIER_HOUSES = ['barracks', 'range', 'stable', 'siegeyard'];
+/** A thrifty bot has at most this many siege yards (of the other three: Level.prod). */
+const YARDS = 2;
+
+/**
+ * How far each kind is below its share of the army: the shares `comp` against the soldiers a bot has, by
+ * kind. The answer for a kind is a share of the army, above nought for a kind the army is short of. (Soldiers
+ * of kinds that have no share are not counted, nor are those still in training.)
+ */
+export function shortfall(comp: Record<string, number>, have: Record<string, number>): (u: string) => number {
+  let total = 0;
+  let wsum = 0;
+  for (const u in comp) { total += have[u] ?? 0; wsum += comp[u]; }
+  return (u: string) => comp[u] / wsum - (have[u] ?? 0) / (total + 1);
+}
+
+/**
+ * The building a thrifty bot adds for its army: the one that trains the kind furthest below its share, where
+ * the bot may have one more of it (`room`) and every one it has is training (`busy`). '' if there is none:
+ * then it is not buildings that the army is waiting for. So the buildings follow the plan, as the soldiers
+ * do: an army that is to be a quarter lancers gets the stables for it.
+ */
+export function buildingFor(
+  plan: Record<string, number>, have: Record<string, number>, age: number, room: (b: string) => boolean, busy: (b: string) => boolean,
+): string {
+  const short = shortfall(plan, have);
+  let worst = 0;
+  let out = '';
+  for (const u in plan) {
+    if (UNITS[u].age > age) continue;
+    const d = short(u);
+    if (d <= worst) continue;
+    for (const b of SOLDIER_HOUSES) {
+      const tr = BUILDINGS[b].trains;
+      if (tr && tr.indexOf(u) >= 0 && room(b) && busy(b)) { worst = d; out = b; }
+    }
+  }
+  return out;
+}
+
+/**
+ * One decision's orders for soldiers: the kinds furthest below their share of `comp` first, up to `batch`
+ * kinds. `can(u)` says whether the bot can pay for one now, `free(u)` whether a building has room for it,
+ * and `train(u)` orders it. A bot that `saves` keeps aside the price of a kind its army is short of when a
+ * building is free for it and the money is not there (`keep(u)`, after which `can` answers for what is
+ * left). Left alone, the cheaper kinds further down the list eat what it is waiting for, and the army is
+ * whatever could be paid at the moment: food is what runs short, so that was archers in every army, and the
+ * dear kinds, lancers and catapults, hardly came.
+ */
+export function orderSoldiers(
+  comp: Record<string, number>, have: Record<string, number>, age: number, batch: number, saves: boolean,
+  can: (u: string) => boolean, free: (u: string) => boolean, train: (u: string) => void, keep: (u: string) => void,
+): void {
+  const short = shortfall(comp, have);
+  const cands = Object.keys(comp).filter((u) => UNITS[u].age <= age);
+  cands.sort((a, b) => short(b) - short(a) || (a < b ? -1 : 1));
+  let trained = 0;
+  for (const u of cands) {
+    if (trained >= batch) break;
+    const ok = can(u);
+    if (!ok && !(saves && short(u) > 0)) continue;
+    if (!free(u)) continue;
+    if (!ok) { keep(u); continue; }
+    train(u);
+    trained++;
+  }
+}
+
+/**
+ * Switches for experiments on the bots, none of which is in the game: a change that is being measured sits
+ * behind `tryOn('name', p.id)` while it is, and scripts/trials.ts gives the name to the players of one side
+ * of a ladder (`try=name.A`) or to everybody (-1), so that a ladder between two sides that are the same in
+ * all else says whether the change makes a bot better. Nothing but those scripts writes here, and a change
+ * that is kept loses its switch.
+ */
+export const TRY: Record<string, number[]> = {};
+export function tryOn(name: string, pid: number): boolean {
+  const l = TRY[name];
+  return l !== undefined && (l.indexOf(pid) >= 0 || l.indexOf(-1) >= 0);
+}
 
 const ECO_TECHS = ['axes1', 'homespun', 'plows1', 'picks1', 'handcarts', 'axes2', 'plows2', 'picks2', 'chisels1', 'wagons', 'axes3', 'plows3', 'chisels2'];
 const MIL_TECHS = ['fletching', 'forging', 'scalemail', 'barding', 'paddedarmor', 'bodkin', 'ironcasting', 'chainmail', 'platebarding', 'leadingshots', 'blastfurnace'];
@@ -341,7 +501,8 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
   const gath = [0, 0, 0, 0];
   let builders = 0;
   const myCount: Record<string, number> = {};
-  const enemyCls = { cavalry: 0, archer: 0, infantry: 0, total: 0 };
+  const enemyCls: FoeArmy = { cavalry: 0, archer: 0, infantry: 0, total: 0 }; // in what the soldiers cost
+  let enemyN = 0; // enemy soldiers, by heads
   let scout: Entity | null = null;
   const stones: Entity[] = []; // the waystones of the match, whoever holds them
   const myTeam = rt.teams[pid];
@@ -379,10 +540,13 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
       const cls = UNITS[e.type].classes;
       if (cls.indexOf('villager') >= 0) continue;
       if (e.owner >= 0) foeWorth += worthOf(e);
-      enemyCls.total++;
-      if (cls.indexOf('cavalry') >= 0) enemyCls.cavalry++;
-      else if (cls.indexOf('archer') >= 0) enemyCls.archer++;
-      else if (cls.indexOf('infantry') >= 0) enemyCls.infantry++;
+      enemyN++;
+      if (e.owner >= 0) {
+        const v = worthOf(e);
+        const c = answerClass(e.type);
+        enemyCls.total += v;
+        if (c !== '') enemyCls[c] += v;
+      }
     }
   }
   // ---- A lost game: give up (see Level.concede).
@@ -570,8 +734,13 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
   };
 
   const style = ai.style;
-  const first = style === 1 ? 'stable' : style === 0 ? 'range' : 'barracks';
-  const second = style === 1 ? 'range' : style === 0 ? 'stable' : 'range';
+  const [first, second, third] = PRODUCTION[style];
+  /** The army this bot means to have: the shares of its style at its age, and its answers to the enemy's army. */
+  const plan = { ...COMPOSITION[style][Math.min(3, p.age)] };
+  if (lv.counters && enemyN >= 6) {
+    const more = answersTo(enemyCls);
+    for (const u in more) plan[u] = (plan[u] ?? 0) + more[u];
+  }
   /** A thrifty level in the Banner Age puts up the building its army comes from before it lays more farms. */
   const firstDue = thrift && p.age >= 1 && has('barracks') > 0 && has(first) === 0;
   if (thrift) {
@@ -756,9 +925,10 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
       return true;
     };
     if (thrift) {
-      // Food and wood left over although every building is training: time for another one.
+      // Food and wood left over although the buildings are training: time for another one, of the kind
+      // that trains what the army is most short of (buildingFor()).
       const over = Math.max(0, p.res[FOOD] - hold[FOOD]) + Math.max(0, p.res[WOOD] - hold[WOOD]);
-      const more = (type: string) => has(type) > 0 && has(type) < lv.prod && over > 250 && busy(type);
+      const room = (type: string) => has(type) > 0 && has(type) < (type === 'siegeyard' ? YARDS : lv.prod);
       // The first thing on the list that is wanted; its price is kept aside until it is paid.
       let next = '';
       if (has('barracks') === 0) { if (vils.length >= lv.barracksAt) next = 'barracks'; }
@@ -768,11 +938,13 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
         else if (has('hall') < lv.halls[Math.min(3, p.age)] && vils.length >= 22) next = 'hall';
         else if (lv.upgrades && has('forge') === 0 && army.length >= 4) next = 'forge';
         else if (has(second) === 0 && (army.length >= 6 || p.res[GOLD] - hold[GOLD] > 300)) next = second;
+        else if (p.age >= 2 && has(third) === 0 && army.length >= 8) next = third;
         else if (p.age >= 2 && has('siegeyard') === 0 && army.length >= 8) next = 'siegeyard';
-        else if (more(first)) next = first;
-        else if (has('tower') < p.age * lv.towers && p.res[STONE] >= 150) next = 'tower';
-        else if (more(second)) next = second;
-        else if (more('barracks')) next = 'barracks';
+        else {
+          // Nothing on the list is missing: one more building for what the army is most short of, or a tower.
+          if (over > 250) next = buildingFor(plan, myCount, p.age, room, busy);
+          if (next === '' && has('tower') < p.age * lv.towers && p.res[STONE] >= 150) next = 'tower';
+        }
       }
       if (next) {
         if (!spare(costOf(next))) { if (!pressed || next === first || next === 'barracks') claim(costOf(next)); }
@@ -786,6 +958,7 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
       else if (has('hall') < lv.halls[Math.min(3, p.age)] && vils.length >= 22 && spare(costOf('hall'))) tryBuild('hall', homeX, homeY, 9, 28, 1);
       else if (lv.upgrades && has('forge') === 0 && spare(costOf('forge')) && army.length >= 4) ring('forge');
       else if (has(second) === 0 && spare(costOf(second)) && army.length >= 6) ring(second);
+      else if (p.age >= 2 && has(third) === 0 && spare(costOf(third)) && army.length >= 8) ring(third);
       else if (p.age >= 2 && has('siegeyard') === 0 && spare(costOf('siegeyard')) && army.length >= 8) ring('siegeyard');
       else if (has(first) < lv.prod && p.res[WOOD] > 450 && spare(costOf(first)) && has(first) < 1 + Math.floor(vils.length / 18)) ring(first);
       else if (has('tower') < p.age * lv.towers && p.res[STONE] >= 150 && spare(costOf('tower'))) tryBuild('tower', homeX, homeY, 5, 12, 1);
@@ -846,12 +1019,7 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
   // from the Banner Age everything else is for soldiers.
   const armyCap = thrift && p.age >= 1 ? lv.armyMax : planned;
   if (army.length < armyCap && p.pop < cap) {
-    const comp = { ...COMPOSITION[style][Math.min(3, p.age)] };
-    if (lv.counters && enemyCls.total >= 6) {
-      if (enemyCls.cavalry / enemyCls.total > 0.35) comp.spearman = (comp.spearman ?? 0) + 3;
-      if (enemyCls.archer / enemyCls.total > 0.35) comp.skirmisher = (comp.skirmisher ?? 0) + 3;
-      if (enemyCls.infantry / enemyCls.total > 0.5) comp.archer = (comp.archer ?? 0) + 2;
-    }
+    const comp = { ...plan };
     // Rams bring buildings down. A thrifty level whose waves keep coming back
     // builds more of them and buys them first, or a won war drags on for want
     // of siege. Should a ram cost gold (as the prices stand it does not), the
@@ -864,8 +1032,8 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
     }
     // Gold that food cannot keep up with goes into the soldiers that cost little or no food.
     if (thrift && p.age >= 1 && p.res[GOLD] - hold[GOLD] > 300) {
-      comp.archer = (comp.archer ?? 0) + 3;
-      if (p.age >= 2) comp.knight = (comp.knight ?? 0) + 1;
+      const rich = GOLD_RICH[style];
+      for (const u in rich) if (UNITS[u].age <= p.age) comp[u] = (comp[u] ?? 0) + rich[u];
     } else if (thrift && p.age >= 1 && p.res[GOLD] - hold[GOLD] < 60 && p.res[FOOD] - hold[FOOD] > 200 && p.res[WOOD] - hold[WOOD] > 200) {
       // And the other way round: food and wood to spare but no gold buys the soldiers that need none.
       comp.spearman = (comp.spearman ?? 0) + 2;
@@ -877,27 +1045,23 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
       comp.skirmisher = (comp.skirmisher ?? 0) + 2;
       comp.scout = (comp.scout ?? 0) + 1.5;
     }
-    // Train the unit type furthest below its target share.
-    let total = 0;
-    let wsum = 0;
-    for (const u in comp) { total += myCount[u] ?? 0; wsum += comp[u]; }
-    const cands = Object.keys(comp).filter((u) => UNITS[u].age <= p.age);
-    cands.sort((a, b) => (comp[b] / wsum - (myCount[b] ?? 0) / (total + 1)) - (comp[a] / wsum - (myCount[a] ?? 0) / (total + 1)) || (a < b ? -1 : 1));
-    let trained = 0;
-    for (const u of cands) {
-      if (trained >= lv.batch) break;
-      if (!spare(costOf(u))) continue;
-      if (ramGold > 0 && u !== 'ram' && costOf(u)[GOLD] > 0) continue;
+    // The kinds furthest below their share, and for a thrifty level the price of those it cannot pay yet.
+    const houses = (u: string): number[] => {
       const ids: number[] = [];
       for (const bk in bl) {
         const tr = BUILDINGS[bk].trains;
         if (!tr || tr.indexOf(u) < 0) continue;
         for (const b of bl[bk]) if (b.built && b.q.length < 2) ids.push(b.id);
       }
-      if (ids.length === 0) continue;
-      cmd({ t: 'train', ids, unit: u });
-      trained++;
-    }
+      return ids;
+    };
+    orderSoldiers(
+      comp, myCount, p.age, lv.batch, thrift,
+      (u) => spare(costOf(u)) && !(ramGold > 0 && u !== 'ram' && costOf(u)[GOLD] > 0),
+      (u) => houses(u).length > 0,
+      (u) => cmd({ t: 'train', ids: houses(u), unit: u }),
+      (u) => claim(costOf(u)),
+    );
   }
 
   // ---- Army control.

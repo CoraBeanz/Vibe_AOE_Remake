@@ -309,7 +309,7 @@ export const UNITS: Record<string, UnitDef> = {
   catapult: U({
     key: 'catapult',
     name: 'Catapult',
-    desc: 'Lobs stones that damage everything in an area. Slow shots can be dodged.',
+    desc: 'Lobs stones that damage every enemy in an area. Slow shots can be dodged.',
     classes: ['siege'],
     cost: [0, 160, 130, 0],
     time: 38,

@@ -349,6 +349,135 @@ export function fight(a: Side, b: Side, opts: FightOptions = {}): FightResult {
   return { winner, count: [na, nb], left: [aliveA, aliveB], valueLeft: [va, vb], seconds: (tick + 1) / TICK_RATE, timedOut };
 }
 
+/** An army of several kinds of unit, for armyFight(). */
+export interface Army {
+  /** Unit key -> how many. */
+  units: Record<string, number>;
+  age?: number;
+  techs?: 'none' | 'all' | string[];
+  faction?: string;
+  /** 'bot': its shooters hit and run as the Brutal bot's do (kiteRanged in src/sim/ai.ts). */
+  micro?: 'none' | 'bot';
+}
+
+export interface ArmyFightResult {
+  /** 0 or 1 for the side that won, -1 for neither. */
+  winner: number;
+  sent: [Record<string, number>, Record<string, number>];
+  left: [Record<string, number>, Record<string, number>];
+  /** What each army cost (food, wood and gold, gold weighted). */
+  value: [number, number];
+  /** Share of that still alive at the end, by health. */
+  valueLeft: [number, number];
+  /** What each side's kinds brought down, in what the dead cost: who did the work of the fight. */
+  killed: [Record<string, number>, Record<string, number>];
+  seconds: number;
+  timedOut: boolean;
+}
+
+/**
+ * Fight an army of several kinds against another: the fight of fight(), with each side drawn up as an
+ * army walks, its blades in front, its shooters behind them and its engines last. Both attack-move at
+ * the other. This is how to set what a bot of one style fields against what a bot of another fields
+ * (scripts/arena.ts armies), at the size of a team game's fights, where a matrix of single kinds at a
+ * small budget says too little: shooters gain with every rank that can shoot over the one in front.
+ */
+export function armyFight(a: Army, b: Army, opts: { gap?: number; maxSeconds?: number; goldWeight?: number; trace?: boolean } = {}): ArmyFightResult {
+  const gw = opts.goldWeight ?? 1;
+  const gap = opts.gap ?? 12;
+  const maxTicks = Math.round((opts.maxSeconds ?? 240) * TICK_RATE);
+  const s = freshArena();
+  const sides = [a, b];
+  const lists: Entity[][] = [[], []];
+  const cx = fieldX;
+  const cy = fieldY;
+  for (let pid = 0; pid < 2; pid++) {
+    const army = sides[pid];
+    const keys = Object.keys(army.units).filter((k) => army.units[k] > 0);
+    for (const k of keys) if (!UNITS[k] || UNITS[k].hero || UNITS[k].wild) throw new Error(`arena: ${k} is not a soldier`);
+    if (keys.length === 0) throw new Error('arena: an army needs soldiers');
+    setUpPlayer(s, pid, { unit: keys[0], age: army.age, techs: army.techs, faction: army.faction });
+    // Blades first, then by how far a kind reaches; engines last whatever they reach.
+    const order = (k: string) => (UNITS[k].classes.indexOf('siege') >= 0 ? 100 : 0) + UNITS[k].range;
+    keys.sort((x, y) => order(x) - order(y) || (x < y ? -1 : 1));
+    const dir = pid === 0 ? 1 : -1;
+    let front = cx - dir * gap / 2;
+    for (const k of keys) {
+      const n = army.units[k];
+      const spacing = Math.max(0.75, UNITS[k].radius * 2.7);
+      const perRow = Math.max(1, Math.min(n, Math.floor(20 / spacing)));
+      for (const e of spawnBlock(s, pid, k, n, front, cy, dir, 0)) lists[pid].push(e);
+      front -= dir * (Math.ceil(n / perRow) * spacing + 0.3);
+    }
+  }
+  const [ua, ub] = lists;
+  const v0 = [sideValue(s, ua, gw), sideValue(s, ub, gw)];
+  const ids = (l: Entity[]) => l.filter((u) => !u.dead).map((u) => u.id);
+  let cmds: PlayerCommand[] = [
+    { p: 0, c: { t: 'move', ids: ids(ua), x: cx + gap / 2, y: cy, am: true } },
+    { p: 1, c: { t: 'move', ids: ids(ub), x: cx - gap / 2, y: cy, am: true } },
+  ];
+  const kite: number[][] = [[], []];
+  const killed: [Record<string, number>, Record<string, number>] = [{}, {}];
+  let tick = 0;
+  let aliveA = ua.length;
+  let aliveB = ub.length;
+  for (; tick < maxTicks; tick++) {
+    step(s, cmds);
+    cmds = [];
+    for (const ev of s.events) {
+      if (ev.t !== 'death' || ev.k !== K_UNIT || (ev.owner !== 0 && ev.owner !== 1)) continue;
+      const by = killed[1 - ev.owner];
+      const who = ev.byType || 'nobody';
+      by[who] = (by[who] ?? 0) + unitValue(s.rt.stats[ev.owner].types[ev.type].cost, gw);
+    }
+    if (a.micro === 'bot' && s.tick % 4 === 0) kite[0] = kiteRanged(s, 0, kite[0]);
+    if (b.micro === 'bot' && s.tick % 4 === 0) kite[1] = kiteRanged(s, 1, kite[1]);
+    aliveA = 0;
+    aliveB = 0;
+    for (const u of ua) if (!u.dead) aliveA++;
+    for (const u of ub) if (!u.dead) aliveB++;
+    if (opts.trace && tick % 100 === 99) {
+      const hp = (l: Entity[]) => l.reduce((t, u) => t + (u.dead ? 0 : u.hp), 0);
+      console.log(`  ${((tick + 1) / TICK_RATE).toFixed(0).padStart(3)}s  A ${aliveA} (${Math.round(hp(ua))} hp)  B ${aliveB} (${Math.round(hp(ub))} hp)`);
+    }
+    if (aliveA === 0 || aliveB === 0) break;
+    // Units that lost their order (target died, chase given up) go back to the fight.
+    if (tick % 40 === 39) {
+      const idle = (l: Entity[]) => l.filter((u) => !u.dead && !u.order && u.queue.length === 0).map((u) => u.id);
+      const ia = idle(ua);
+      const ib = idle(ub);
+      const ta = nearest({ x: cx, y: cy } as Entity, ub);
+      const tb = nearest({ x: cx, y: cy } as Entity, ua);
+      if (ia.length && ta) cmds.push({ p: 0, c: { t: 'move', ids: ia, x: ta.x, y: ta.y, am: true } });
+      if (ib.length && tb) cmds.push({ p: 1, c: { t: 'move', ids: ib, x: tb.x, y: tb.y, am: true } });
+    }
+  }
+  const count = (l: Entity[], all: boolean) => {
+    const o: Record<string, number> = {};
+    for (const u of l) if (all || !u.dead) o[u.type] = (o[u.type] ?? 0) + 1;
+    return o;
+  };
+  const va = sideValue(s, ua, gw) / v0[0];
+  const vb = sideValue(s, ub, gw) / v0[1];
+  const timedOut = aliveA > 0 && aliveB > 0;
+  let winner = -1;
+  if (!timedOut) winner = aliveA > 0 ? 0 : aliveB > 0 ? 1 : -1;
+  else if (va > vb + 0.15) winner = 0;
+  else if (vb > va + 0.15) winner = 1;
+  return {
+    winner, sent: [count(ua, true), count(ub, true)], left: [count(ua, false), count(ub, false)],
+    value: [Math.round(v0[0]), Math.round(v0[1])], valueLeft: [va, vb], killed, seconds: (tick + 1) / TICK_RATE, timedOut,
+  };
+}
+
+/** What `type` costs a player of that age, faction and upgrades (food, wood and gold, gold weighted). */
+export function costFor(type: string, army: Omit<Army, 'units'>, goldWeight = 1): number {
+  const s = freshArena();
+  setUpPlayer(s, 0, { unit: type, age: army.age, techs: army.techs, faction: army.faction });
+  return unitValue(s.rt.stats[0].types[type].cost, goldWeight);
+}
+
 /** Signed score of a fight from side a's point of view: +share of a's value left if a won, minus b's share if b won. */
 export function score(r: FightResult): number {
   if (r.winner === 0) return r.valueLeft[0];

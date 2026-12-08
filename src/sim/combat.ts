@@ -221,7 +221,7 @@ export function killEntity(state: GameState, t: Entity, byId: number): void {
   rt.anyDead = true;
   const killer = byId ? rt.byId.get(byId) : undefined;
   const byOwner = killer ? killer.owner : -1;
-  state.events.push({ t: 'death', id: t.id, k: t.k, type: t.type, owner: t.owner, x: t.x, y: t.y, by: byOwner });
+  state.events.push({ t: 'death', id: t.id, k: t.k, type: t.type, owner: t.owner, x: t.x, y: t.y, by: byOwner, byType: killer ? killer.type : '' });
   if (killer && !killer.dead && killer.owner !== t.owner) {
     if (t.k === K_UNIT) creditKill(state, killer);
     if (byOwner >= 0) {
@@ -294,7 +294,7 @@ export function defeatPlayer(state: GameState, pid: number): void {
     e.dead = true;
     e.hp = 0;
     state.rt.anyDead = true;
-    state.events.push({ t: 'death', id: e.id, k: e.k, type: e.type, owner: e.owner, x: e.x, y: e.y, by: -1 });
+    state.events.push({ t: 'death', id: e.id, k: e.k, type: e.type, owner: e.owner, x: e.x, y: e.y, by: -1, byType: '' });
     if (e.k === K_BUILDING) setBuildingTiles(state, e, false);
   }
   p.pop = 0;

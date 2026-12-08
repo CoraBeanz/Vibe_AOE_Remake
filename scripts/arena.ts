@@ -25,11 +25,25 @@
 //       pays. `micro` tries the same two tricks as with the beast. The six in the second row try other numbers
 //       for the guards than those in UNITS. One of the units may be a hero (`oathblade:1`), at `level`: a hero
 //       alone is `camp oathblade:1 level=4`.
+//   npx tsx scripts/arena.ts armies <army> <army> [age=2] [techs=none|all] [ageA=..] [ageB=..] [techsA=..] [techsB=..]
+//       [factionA=..] [factionB=..] [microA=bot] [microB=bot] [counters=1] [max=240] [trace=1]
+//       Two armies of several kinds against each other, each drawn up as an army walks: blades in front,
+//       shooters behind, engines last. An army is a list, `militia:20,archer:7,knight:4`, or what a bot
+//       of a style fields at that age for a sum: `infantry@4000` (archers, riders or infantry, by the
+//       shares of COMPOSITION in src/sim/ai.ts; rams are left out). `counters=1` lets each of two such
+//       armies answer the other as a Hard bot does (more spearmen against riders, more skirmishers
+//       against archers, more archers against infantry). The fight is played both ways round and the
+//       mean is given, since the side put down first acts first.
+//
+// Every mode takes try=name,name: trial changes to the game's data (scripts/trials.ts), to see what a
+// change would do to a fight before it is made.
 //
 // Notes: "equal value" counts food + wood + gold + stone (goldw=1.5 weights gold higher). Fights are
 // deterministic; change budget or gap to see how robust a result is.
 import { UNITS } from '../src/sim';
-import { beastFight, campFight, fight, FightResult, Micro, score, Side, siege } from './arena-lib';
+import { answerClass, answersTo, COMPOSITION } from '../src/sim/ai';
+import { applyTrials, trialText } from './trials';
+import { Army, armyFight, beastFight, campFight, costFor, fight, FightResult, Micro, score, Side, siege } from './arena-lib';
 
 const args = process.argv.slice(2);
 const mode = args[0] ?? 'matrix';
@@ -41,6 +55,7 @@ for (const a of args.slice(1)) {
   else pos.push(a);
 }
 const num = (k: string, d: number) => (opt[k] !== undefined ? Number(opt[k]) : d);
+for (const t of applyTrials(opt.try)) console.log(`trial ${t}: ${trialText(t)}`);
 const techsOf = (v: string | undefined): Side['techs'] => (v === undefined || v === 'none' ? 'none' : v === 'all' ? 'all' : v.split(','));
 const budget = num('budget', 1200);
 const goldWeight = num('goldw', 1);
@@ -61,6 +76,89 @@ if (mode === 'duel') {
     hero: opt.heroB, level: num('levelB', num('level', 1)),
   };
   console.log(`${ua} vs ${ub}: ${describe(fight(a, b, { budget, goldWeight, gap, maxSeconds: num('max', 150), trace: opt.trace === '1' }))}`);
+} else if (mode === 'armies') {
+  const STYLES = ['archers', 'riders', 'infantry'];
+  const setup = (k: string): Omit<Army, 'units'> => ({
+    age: num(`age${k}`, num('age', 2)), techs: techsOf(opt[`techs${k}`] ?? opt.techs), faction: opt[`faction${k}`] ?? 'none',
+    micro: (opt[`micro${k}`] ?? 'none') as 'none' | 'bot',
+  });
+  /** The shares a bot of the style trains to at that age, of the kinds that age has (no rams: they fight no soldier). */
+  const sharesOf = (style: number, age: number): Record<string, number> => {
+    const o: Record<string, number> = {};
+    const comp = COMPOSITION[style][Math.min(3, age)];
+    for (const u in comp) if (UNITS[u].age <= age) o[u] = comp[u];
+    return o;
+  };
+  /** What a Hard bot adds against an army with those shares (answersTo() in ai.ts, which think() asks as well). */
+  const answer = (mine: Record<string, number>, theirs: Record<string, number>, age: number): Record<string, number> => {
+    const o = { ...mine };
+    const foe = { cavalry: 0, archer: 0, infantry: 0, total: 0 };
+    for (const u in theirs) {
+      // As a bot's census: in what the soldiers cost, skirmishers in the total only.
+      const v = theirs[u] * (UNITS[u].cost[0] + UNITS[u].cost[1] + UNITS[u].cost[2]);
+      const c = answerClass(u);
+      foe.total += v;
+      if (c !== '') foe[c] += v;
+    }
+    const more = answersTo(foe);
+    for (const u in more) o[u] = (o[u] ?? 0) + more[u];
+    for (const u in o) if (UNITS[u].age > age) delete o[u];
+    return o;
+  };
+  /** As many soldiers in those shares as the sum buys. */
+  const buy = (shares: Record<string, number>, sum: number, as: Omit<Army, 'units'>): Record<string, number> => {
+    let w = 0;
+    let each = 0;
+    for (const u in shares) w += shares[u];
+    for (const u in shares) each += (shares[u] / w) * costFor(u, as, goldWeight);
+    const o: Record<string, number> = {};
+    for (const u in shares) {
+      const n = Math.round((sum / each) * (shares[u] / w));
+      if (n > 0) o[u] = n;
+    }
+    return o;
+  };
+  const parse = (text: string, k: string): { shares?: Record<string, number>; sum: number; units?: Record<string, number> } => {
+    const at = text.indexOf('@');
+    if (at > 0) {
+      const style = STYLES.indexOf(text.slice(0, at));
+      if (style < 0) throw new Error(`a style is ${STYLES.join(', ')}`);
+      return { shares: sharesOf(style, setup(k).age ?? 2), sum: Number(text.slice(at + 1)) };
+    }
+    const units: Record<string, number> = {};
+    for (const part of text.split(',')) {
+      const [u, n] = part.split(':');
+      if (!UNITS[u]) throw new Error(`unknown unit ${u}`);
+      units[u] = Number(n ?? 1);
+    }
+    return { units, sum: 0 };
+  };
+  const pa = parse(pos[0] ?? 'infantry@3000', 'A');
+  const pb = parse(pos[1] ?? 'archers@3000', 'B');
+  const withCounters = opt.counters === '1' && pa.shares && pb.shares;
+  const ua = pa.units ?? buy(withCounters ? answer(pa.shares!, pb.shares!, setup('A').age ?? 2) : pa.shares!, pa.sum, setup('A'));
+  const ub = pb.units ?? buy(withCounters ? answer(pb.shares!, pa.shares!, setup('B').age ?? 2) : pb.shares!, pb.sum, setup('B'));
+  const a: Army = { units: ua, ...setup('A') };
+  const b: Army = { units: ub, ...setup('B') };
+  const o = { goldWeight, gap, maxSeconds: num('max', 240), trace: opt.trace === '1' };
+  const r1 = armyFight(a, b, o);
+  const r2 = armyFight(b, a, o); // the same fight with the sides put down the other way round
+  const list = (x: Record<string, number>) => Object.keys(x).sort((p, q) => x[q] - x[p] || (p < q ? -1 : 1)).map((k) => `${x[k]} ${k}`).join(', ') || 'nobody';
+  const leftA = (r1.valueLeft[0] + r2.valueLeft[1]) / 2;
+  const leftB = (r1.valueLeft[1] + r2.valueLeft[0]) / 2;
+  console.log(`A: ${list(r1.sent[0])} (worth ${r1.value[0]})`);
+  console.log(`B: ${list(r1.sent[1])} (worth ${r1.value[1]})`);
+  console.log(`   A kept ${(leftA * 100).toFixed(0)}% of its value and B ${(leftB * 100).toFixed(0)}% (the mean of both ways round: ${(r1.valueLeft[0] * 100).toFixed(0)}/${(r1.valueLeft[1] * 100).toFixed(0)} and ${(r2.valueLeft[1] * 100).toFixed(0)}/${(r2.valueLeft[0] * 100).toFixed(0)}), after ${r1.seconds.toFixed(0)}s and ${r2.seconds.toFixed(0)}s${r1.timedOut || r2.timedOut ? ' (timed out)' : ''}`);
+  console.log(`   left, the first way round: A ${list(r1.left[0])}; B ${list(r1.left[1])}`);
+  // Who did the work: what each side's kinds brought down, in what the dead cost, both ways round together.
+  const work = (x: Record<string, number>, y: Record<string, number>) => {
+    const o: Record<string, number> = {};
+    let sum = 0;
+    for (const k in x) { o[k] = (o[k] ?? 0) + x[k]; sum += x[k]; }
+    for (const k in y) { o[k] = (o[k] ?? 0) + y[k]; sum += y[k]; }
+    return Object.keys(o).sort((p, q) => o[q] - o[p] || (p < q ? -1 : 1)).map((k) => `${k} ${((o[k] / Math.max(1, sum)) * 100).toFixed(0)}%`).join(', ') || 'nothing';
+  };
+  console.log(`   the killing, by what the dead cost: A's ${work(r1.killed[0], r2.killed[1])}; B's ${work(r1.killed[1], r2.killed[0])}`);
 } else if (mode === 'beast') {
   const units: Record<string, number> = {};
   for (const part of (pos[0] ?? 'militia:20').split(',')) {
