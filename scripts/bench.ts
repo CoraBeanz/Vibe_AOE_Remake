@@ -20,6 +20,9 @@
 //   concord=10 limit=90  a Concord countdown and a time limit, in minutes (both off unless given)
 //   wilds=0          no great beast (a standard match has one unless told otherwise, as in the menus)
 //   camps=0          no guarded camps (the same: a standard match has them unless told otherwise)
+//   heroes=1         a hero for every player (off unless asked for, as in the menus); heroes=oathblade,farshot,...
+//                    gives the players those classes in order (a HEROES key each; whoever is left gets one by seat).
+//                    Levels and falls are listed as they happen, and the summary says where every hero got to
 //   every=2          minutes between progress lines (0 = none)
 //   quiet=1          only print the final summary
 //
@@ -32,7 +35,7 @@
 // are inflated, the worst tick most of all. "cpu" is the processor time the run itself used
 // (garbage collection included) and is the figure to compare between runs.
 import {
-  AGE_NAMES, AI_NAMES, createGame, defaultConfig, FACTION_KEYS, hashState, K_BUILDING, K_UNIT, step,
+  AGE_NAMES, AI_NAMES, createGame, defaultConfig, FACTION_KEYS, hashState, HEROES, K_BUILDING, K_UNIT, step, UNITS,
 } from '../src/sim';
 
 const positional: string[] = [];
@@ -62,6 +65,8 @@ if (opts.concord) cfg.concord = Number(opts.concord);
 if (opts.limit) cfg.timeLimit = Number(opts.limit);
 cfg.wilds = opts.wilds !== '0';
 cfg.camps = opts.camps !== '0';
+cfg.heroes = !!opts.heroes && opts.heroes !== '0';
+const heroPicks = cfg.heroes ? opts.heroes.split(',').filter((k) => Object.hasOwn(HEROES, k)) : [];
 const keepfall = opts.mode === 'keepfall';
 cfg.players = [];
 const teamOf: number[] = [];
@@ -73,6 +78,7 @@ for (let i = 0; i < nPlayers; i++) {
     color: i,
     faction: factions[i] ?? FACTION_KEYS[i % FACTION_KEYS.length],
     ai: levels[i] ?? 3,
+    ...(heroPicks[i] ? { hero: heroPicks[i] } : {}),
   });
 }
 const state = createGame(cfg);
@@ -99,6 +105,8 @@ for (let i = 0; i < ticks && state.winner === -1; i++) {
       else if (ev.t === 'spoils') console.log(`  ${min(state.tick)}m P${ev.player} razed a keep`);
       else if (ev.t === 'beast' && ev.what === 'slain') console.log(`  ${min(state.tick)}m team ${ev.team} slew the great beast`);
       else if (ev.t === 'camp' && ev.what === 'cleared') console.log(`  ${min(state.tick)}m ${ev.player >= 0 ? `P${ev.player}` : 'nobody'} has the hoard of the camp beside P${state.camps[ev.camp].home}`);
+      else if (ev.t === 'hero' && ev.what === 'level') console.log(`  ${min(state.tick)}m P${ev.player}'s ${UNITS[state.players[ev.player].hero!.cls].name} reached level ${ev.level}`);
+      else if (ev.t === 'hero' && ev.what === 'fell') console.log(`  ${min(state.tick)}m P${ev.player}'s ${UNITS[state.players[ev.player].hero!.cls].name} (level ${ev.level}) fell${ev.by >= 0 ? ` to P${ev.by}` : ''}`);
       else if (keepfall && ev.t === 'built' && ev.type === 'keep') console.log(`  ${min(state.tick)}m P${ev.owner} finished raising a keep`);
       else if (keepfall && ev.t === 'death' && ev.type === 'keep') console.log(`  ${min(state.tick)}m P${ev.owner} lost a keep`);
     }
@@ -121,5 +129,7 @@ const result = state.winner === -1 ? 'no winner yet' : state.winner === -2 ? `dr
 console.log(`done at tick ${state.tick} (${(state.tick / 1200).toFixed(1)} min): ${result}; hash ${hashState(state)}`);
 console.log(`avg ${(total / ran).toFixed(3)} ms/tick wall, ${((cpu.user + cpu.system) / 1000 / ran).toFixed(3)} cpu; worst tick ${worst.toFixed(1)} ms wall, ticks >8ms: ${slow}, peak entities ${peakEnts}, sim errors ${state.rt.errors}${state.rt.errors ? ` (${state.rt.lastError})` : ''}`);
 for (const p of state.players) {
-  console.log(`P${p.id} team ${p.team} ${AI_NAMES[p.ai]} ${p.faction}${p.defeated ? ' (defeated)' : ''}: ${AGE_NAMES[p.age]}, score ${JSON.stringify(p.score)}`);
+  const h = p.hero;
+  const hero = h ? `, ${UNITS[h.cls].name} level ${h.level} (${h.xp} xp, fell ${h.falls} times)` : '';
+  console.log(`P${p.id} team ${p.team} ${AI_NAMES[p.ai]} ${p.faction}${p.defeated ? ' (defeated)' : ''}: ${AGE_NAMES[p.age]}${hero}, score ${JSON.stringify(p.score)}`);
 }

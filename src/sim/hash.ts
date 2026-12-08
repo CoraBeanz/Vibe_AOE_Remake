@@ -165,6 +165,17 @@ export function hashState(state: GameState): number {
     mix(plainHash(p.score));
     // Bot memory decides what a bot does next, long before it shows anywhere else.
     mix(plainHash(p.aiState));
+    // The player's hero: its level and experience, and when it is back. Mixed only where there is one, so
+    // that a match without heroes hashes as it always did. (The hero itself is an entity, further down.)
+    const hero = p.hero;
+    if (hero) {
+      mix(strHash(hero.cls));
+      mix(hero.id);
+      mix(hero.level);
+      mix(hero.xp);
+      mix(hero.due);
+      mix(hero.falls);
+    }
   }
   for (const e of state.ents) {
     mix(e.id);

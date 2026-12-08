@@ -86,6 +86,9 @@ export function deserializeState(json: string): GameState {
   if (!Array.isArray(state.camps)) state.camps = [];
   // A snapshot from before regents existed: nobody's seat is held by one.
   for (const p of state.players) if (typeof p.regent !== 'boolean') p.regent = false;
+  // A snapshot from before there were heroes: nobody has one.
+  if (typeof state.config.heroes !== 'boolean') state.config.heroes = false;
+  for (const p of state.players) if (p.hero === undefined) p.hero = null;
   initRuntime(state);
   return state;
 }

@@ -83,7 +83,7 @@ describe('counters at equal cost, Citadel Age with every upgrade', () => {
 describe('no unit is good against everything and none is useless', () => {
   for (const [name, age, techs] of [['Banner Age, no upgrades', BANNER, 'none'], ['Crown Age, every upgrade', CROWN, 'all']] as const) {
     it(name, () => {
-      const units = Object.keys(UNITS).filter((k) => UNITS[k].age <= age && !UNITS[k].onlyBuildings && !UNITS[k].canGather && !UNITS[k].wild);
+      const units = Object.keys(UNITS).filter((k) => UNITS[k].age <= age && !UNITS[k].onlyBuildings && !UNITS[k].canGather && !UNITS[k].wild && !UNITS[k].hero);
       const wins: Record<string, number> = {};
       for (const u of units) wins[u] = 0;
       for (let i = 0; i < units.length; i++) {

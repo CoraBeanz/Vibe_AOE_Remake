@@ -221,6 +221,7 @@ export function buildSkirmish(setup: SkirmishSetup, spectate = false, spectateLe
     mode: setup.mode,
     wilds: setup.wilds,
     camps: setup.camps,
+    heroes: false,
   };
   return { config, localPlayer: spectate ? -1 : 0, seed };
 }

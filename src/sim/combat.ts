@@ -3,6 +3,7 @@
 import { DT, K_BUILDING, K_UNIT, TICK_RATE, WILD } from './constants';
 import { BUILDINGS, Stats, UnitDef, UNITS } from './defs';
 import { dist, distToRect } from './dmath';
+import { auraDamage, heroDeath, heroShotType } from './heroes';
 import { keepRazed } from './keepfall';
 import { lineClear } from './path';
 import { wildFight, wildHit, wildSlain } from './wilds';
@@ -167,6 +168,8 @@ export function applyDamage(
   for (const c in srcStats.bonus) if (classes.indexOf(c) >= 0) dmg += srcStats.bonus[c];
   const armor = atkType === 'melee' ? ts.armorM : atkType === 'pierce' ? ts.armorP : 0;
   dmg = Math.max(1, dmg - armor);
+  // (Heroes: a hit dealt out of an aura of might is harder, one taken inside a ward is lighter.)
+  if (state.rt.auras.length > 0) dmg = auraDamage(state, srcId, srcOwner, t, dmg);
   // (The wilds keep count of who hurt them: the great beast, and the guards of a camp.)
   if (t.owner === WILD) wildHit(state, t, srcOwner, dmg);
   t.hp -= dmg;
@@ -239,6 +242,9 @@ export function killEntity(state: GameState, t: Entity, byId: number): void {
       for (const item of t.q) if (item.tech) delete p.researching[item.tech];
     }
   }
+  // (Heroes: one that falls is gone for a while, and the heroes near a kill of their team gain experience.
+  // Before the wilds settle their accounts, so that it does not matter what those reset.)
+  if (rt.heroic && t.k === K_UNIT) heroDeath(state, t, killer);
   if (t.owner === WILD) wildSlain(state, t, byOwner);
   if (t.k === K_BUILDING) {
     setBuildingTiles(state, t, false);
@@ -294,6 +300,11 @@ export function defeatPlayer(state: GameState, pid: number): void {
   p.pop = 0;
   p.popCap = 0;
   p.researching = {};
+  // (Their hero is gone with everything else, and does not come back.)
+  if (p.hero) {
+    p.hero.id = 0;
+    p.hero.due = 0;
+  }
 }
 
 /**
@@ -364,7 +375,8 @@ export function updateProjectiles(state: GameState): void {
     // Impact.
     const ps = p.owner >= 0 ? rt.stats[p.owner] : rt.neutralStats;
     const stats = ps.types[p.srcType];
-    const atkType = UNITS[p.srcType] ? UNITS[p.srcType].atkType : 'pierce';
+    let atkType = UNITS[p.srcType] ? UNITS[p.srcType].atkType : 'pierce';
+    if (rt.heroic) atkType = heroShotType(state, p.owner, p.srcType, atkType);
     if (p.splash > 0) {
       state.events.push({ t: 'impact', x: p.tx, y: p.ty, splash: p.splash });
       const r = p.splash + 3;

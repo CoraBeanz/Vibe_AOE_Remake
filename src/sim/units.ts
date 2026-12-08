@@ -8,6 +8,7 @@ import {
 import { applyDamage, canAttack, canReach, canWalkTo, findTarget, fireProjectile, REACH, reachOf, targetDist } from './combat';
 import { BASE_CARRY, BUILDINGS, FARM_RATE, GATHER_RATE, Stats, UnitDef, UNITS } from './defs';
 import { dist, distToRect } from './dmath';
+import { heroCleave, heroShotSplash } from './heroes';
 import { face, PATH_FAIL, PATH_OK, PATH_WAIT, pathToPoint, pathToRect, stepAlongPath } from './move';
 import {
   blockedAt, blockFor, ensureRegions, Entity, GameState, maxHpOf, nearestFreeTile, Order, removeResource, SOLID_AT, solidify,
@@ -389,10 +390,13 @@ function orderAttack(state: GameState, e: Entity, o: Extract<Order, { t: 'attack
       e.wind--;
       if (e.wind === 0) {
         if (ranged) {
-          fireProjectile(state, e, e.x, e.y, t, def.projSpeed, def.splash, e.rank, stats.range);
+          // (A hero's shot bursts as wide as its skills make it.)
+          fireProjectile(state, e, e.x, e.y, t, def.projSpeed, def.hero ? heroShotSplash(state, e) : def.splash, e.rank, stats.range);
         } else {
           applyDamage(state, e.id, e.owner, stats, def.atkType, e.rank, t);
           state.events.push({ t: 'strike', x: t.k === K_BUILDING ? e.x : t.x, y: t.k === K_BUILDING ? e.y : t.y, type: e.type });
+          // (A hero that has learned to cleave strikes the enemies beside its target with the same blow.)
+          if (def.hero && t.k === K_UNIT) heroCleave(state, e, t, stats);
         }
         e.cd = Math.round(stats.reload * TICK_RATE);
       }

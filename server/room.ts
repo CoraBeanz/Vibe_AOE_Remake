@@ -809,6 +809,7 @@ export class Room {
       mode: this.cfg.mode,
       wilds: this.cfg.wilds,
       camps: this.cfg.camps,
+      heroes: false,
     };
     let state: GameState;
     try {

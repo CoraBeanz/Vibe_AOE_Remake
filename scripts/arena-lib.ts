@@ -10,8 +10,8 @@
 
 import {
   BEAST_TEAM, beastOf, BUILDINGS, Camp, CAMP_R, Command, createGame, defaultConfig, deserializeState, Entity, FOOD, GameState, GOLD, GUARD,
-  K_BUILDING, K_UNIT, LAIR_R, maxHpOf, PlayerCommand, rebuildBlock, refreshStats, serializeState, spawnBuilding, spawnUnit, Stats, statsOf,
-  step, T_GRASS, TECHS, TICK_RATE, UNITS,
+  HERO_MAX_LEVEL, HERO_XP, HEROES, K_BUILDING, K_UNIT, LAIR_R, maxHpOf, PlayerCommand, rebuildBlock, refreshStats, serializeState,
+  spawnBuilding, spawnUnit, Stats, statsOf, step, T_GRASS, TECHS, TICK_RATE, UNITS,
 } from '../src/sim';
 import { kiteRanged } from '../src/sim/ai';
 import { killEntity } from '../src/sim/combat';
@@ -40,6 +40,13 @@ export interface Side {
   micro?: Micro;
   /** Veterancy rank 0..3 for every unit of the side. */
   rank?: number;
+  /**
+   * A hero that fights with the side: a class (a HEROES key), by the rules of a match with heroes. When
+   * `unit` is itself a class, the side is that hero alone and `count` is ignored (a player has one hero).
+   */
+  hero?: string;
+  /** The hero's level, 1 to HERO_MAX_LEVEL (default 1). It has just reached it: it is a level's worth of kills from the next. */
+  level?: number;
 }
 
 export interface FightOptions {
@@ -144,7 +151,33 @@ function setUpPlayer(s: GameState, pid: number, side: Side): void {
     }
   }
   p.res = [100000, 100000, 100000, 100000];
+  const cls = UNITS[side.unit] && UNITS[side.unit].hero ? side.unit : side.hero;
+  if (cls) {
+    if (!HEROES[cls]) throw new Error(`arena: unknown hero ${cls}`);
+    const level = Math.max(1, Math.min(HERO_MAX_LEVEL, Math.floor(side.level ?? 1)));
+    p.hero = { cls, id: 0, level, xp: HERO_XP[level - 1], due: 0, falls: 0 };
+    s.rt.heroic = true;
+  } else p.hero = null;
   refreshStats(s, pid);
+}
+
+/** A unit that has just been put on the field is its player's hero, if it is of the hero's class and the player has none yet. */
+function adopt(s: GameState, e: Entity): Entity {
+  const h = e.owner >= 0 ? s.players[e.owner].hero : null;
+  if (h && h.id === 0 && h.cls === e.type) h.id = e.id;
+  else if (UNITS[e.type].hero) throw new Error(`arena: one hero for each side, and ${e.type} is not that of this side`);
+  return e;
+}
+
+/** The hero among the units of an army (a class with a count of one), if it has one. */
+function heroIn(units: Record<string, number>): string | undefined {
+  let cls: string | undefined;
+  for (const type in units) {
+    if (!UNITS[type] || !UNITS[type].hero) continue;
+    if (cls || units[type] !== 1) throw new Error('arena: an army has one hero at most');
+    cls = type;
+  }
+  return cls;
 }
 
 function spawnBlock(s: GameState, pid: number, type: string, n: number, frontX: number, cy: number, dir: number, rank: number): Entity[] {
@@ -158,8 +191,8 @@ function spawnBlock(s: GameState, pid: number, type: string, n: number, frontX: 
     const inRow = Math.min(perRow, n - row * perRow);
     const x = frontX - dir * row * spacing;
     const y = cy + (col - (inRow - 1) / 2) * spacing;
-    const e = spawnUnit(s, type, pid, x, y);
-    if (rank > 0) {
+    const e = adopt(s, spawnUnit(s, type, pid, x, y));
+    if (rank > 0 && !def.hero) {
       e.rank = rank;
       e.hp = maxHpOf(s, e);
     }
@@ -257,10 +290,14 @@ export function fight(a: Side, b: Side, opts: FightOptions = {}): FightResult {
   setUpPlayer(s, 1, b);
   const cx = fieldX;
   const cy = fieldY;
-  const na = a.count ?? Math.max(1, Math.round(budget / unitValue(s.rt.stats[0].types[a.unit].cost, gw)));
-  const nb = b.count ?? Math.max(1, Math.round(budget / unitValue(s.rt.stats[1].types[b.unit].cost, gw)));
+  const na = UNITS[a.unit].hero ? 1 : a.count ?? Math.max(1, Math.round(budget / unitValue(s.rt.stats[0].types[a.unit].cost, gw)));
+  const nb = UNITS[b.unit].hero ? 1 : b.count ?? Math.max(1, Math.round(budget / unitValue(s.rt.stats[1].types[b.unit].cost, gw)));
   const ua = spawnBlock(s, 0, a.unit, na, cx - gap / 2, cy, 1, a.rank ?? 0);
   const ub = spawnBlock(s, 1, b.unit, nb, cx + gap / 2, cy, -1, b.rank ?? 0);
+  // A hero that fights with its side stands behind the middle of it. (It is one of the side: it is counted in
+  // what is left of it, at what the bots count a hero as.)
+  if (a.hero && !UNITS[a.unit].hero) ua.push(...spawnBlock(s, 0, a.hero, 1, cx - gap / 2 - 1.2 * Math.ceil(na / 20) - 1, cy, 1, 0));
+  if (b.hero && !UNITS[b.unit].hero) ub.push(...spawnBlock(s, 1, b.hero, 1, cx + gap / 2 + 1.2 * Math.ceil(nb / 20) + 1, cy, -1, 0));
   const va0 = sideValue(s, ua, gw);
   const vb0 = sideValue(s, ub, gw);
   const bounds = [cx - ARENA_W / 2 + 2, cy - ARENA_H / 2 + 2, cx + ARENA_W / 2 - 2, cy + ARENA_H / 2 - 2];
@@ -373,11 +410,14 @@ export function siege(
 
 /** An army sent at the great beast: how many of which unit, and how far along its owner is. */
 export interface BeastArmy {
+  /** How many of which unit. One of them may be a hero: a class (a HEROES key) with a count of one. */
   units: Record<string, number>;
   /** Age 0..3 (default 1). */
   age?: number;
   techs?: 'none' | 'all' | string[];
   faction?: string;
+  /** The level of the army's hero, if it has one (default 1). */
+  level?: number;
 }
 
 export interface BeastFightOptions {
@@ -446,7 +486,7 @@ export function beastFight(army: BeastArmy, opts: BeastFightOptions = {}): Beast
   const s = beastArena();
   const maxTicks = Math.round((opts.maxSeconds ?? 300) * TICK_RATE);
   const micro = opts.micro ?? 'none';
-  setUpPlayer(s, 0, { unit: 'militia', age: army.age, techs: army.techs, faction: army.faction });
+  setUpPlayer(s, 0, { unit: 'militia', age: army.age, techs: army.techs, faction: army.faction, hero: heroIn(army.units), level: army.level });
   const b = s.beast;
   const beast = beastOf(s);
   if (!beast) throw new Error('arena: no beast');
@@ -470,7 +510,7 @@ export function beastFight(army: BeastArmy, opts: BeastFightOptions = {}): Beast
       const r = row + Math.floor(i / perRow);
       const col = (i % perRow) - (Math.min(perRow, n) - 1) / 2;
       const d = LAIR_R + 1.5 + r * spacing;
-      const e = spawnUnit(s, type, 0, b.x + ux * d - uy * col * spacing, b.y + uy * d + ux * col * spacing);
+      const e = adopt(s, spawnUnit(s, type, 0, b.x + ux * d - uy * col * spacing, b.y + uy * d + ux * col * spacing));
       all.push(e);
       value += unitValue(statsOf(s, e).cost, 1);
     }
@@ -618,7 +658,7 @@ export function campFight(army: BeastArmy, opts: CampFightOptions = {}): CampFig
   const s = campArena();
   const maxTicks = Math.round((opts.maxSeconds ?? 240) * TICK_RATE);
   const micro = opts.micro ?? 'none';
-  setUpPlayer(s, 0, { unit: 'militia', age: army.age, techs: army.techs, faction: army.faction });
+  setUpPlayer(s, 0, { unit: 'militia', age: army.age, techs: army.techs, faction: army.faction, hero: heroIn(army.units), level: army.level });
   const camp = s.camps.find((c) => c.home === 0)!;
   const guards = camp.ids.map((id) => s.rt.byId.get(id)!);
   if (opts.guard) {
@@ -645,7 +685,7 @@ export function campFight(army: BeastArmy, opts: CampFightOptions = {}): CampFig
       const r = row + Math.floor(i / perRow);
       const col = (i % perRow) - (Math.min(perRow, n) - 1) / 2;
       const d = CAMP_R + 1.5 + r * spacing;
-      const e = spawnUnit(s, type, 0, camp.x + ux * d - uy * col * spacing, camp.y + uy * d + ux * col * spacing);
+      const e = adopt(s, spawnUnit(s, type, 0, camp.x + ux * d - uy * col * spacing, camp.y + uy * d + ux * col * spacing));
       all.push(e);
       value += unitValue(statsOf(s, e).cost, 1);
     }

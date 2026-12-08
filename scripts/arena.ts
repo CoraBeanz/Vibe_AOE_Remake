@@ -6,19 +6,25 @@
 //       unit kept 45%. `micro` applies to ranged row units only (the column side just attack-moves).
 //   npx tsx scripts/arena.ts duel <unitA> <unitB> [age=1] [techs=none|all] [budget=1200] [countA=N] [countB=N]
 //       [microA=..] [microB=..] [ageA=..] [ageB=..] [techsA=..] [techsB=..] [factionA=..] [factionB=..] [rankA=N] [rankB=N]
+//       [heroA=class] [heroB=class] [levelA=N] [levelB=N]
+//       A unit may be a hero (oathblade, bulwark, farshot, wayseer): then the side is that one hero, at `level`.
+//       With heroA or heroB a side of soldiers has a hero of that class behind it, by the rules of a match with
+//       heroes (its blows, its auras), which is how to see what an aura is worth: the same fight with and without.
 //   npx tsx scripts/arena.ts siege <unit> <building> [count=10] [age=2] [techs=none|all] [ownerAge=2] [ownerTechs=none|all]
-//   npx tsx scripts/arena.ts beast <unit>:<count>[,<unit>:<count>..] [age=1] [techs=none|all] [faction=key] [micro=none|edge|bait] [max=300] [trace=1] [size=4] [falls=0]
+//   npx tsx scripts/arena.ts beast <unit>:<count>[,<unit>:<count>..] [age=1] [techs=none|all] [faction=key] [micro=none|edge|bait] [max=300] [trace=1] [size=4] [falls=0] [level=1]
 //       An army sent at the great beast (src/sim/wilds.ts) from outside its ring: does the beast fall, how
 //       long does it take, and what does it cost. `micro` tries the two tricks the ring's rules are there
 //       to make pointless: shooting from the edge of the ring, and an outrider that draws the beast off.
 //       `size` is the largest team of the match the beast is from (it is as big as the teams: 4 is the
 //       beast of a 4v4, 1 that of a duel) and `falls` how often it has been slain before (it returns tougher).
+//       One of the units may be a hero (`oathblade:1`), at `level`.
 //   npx tsx scripts/arena.ts camp <unit>:<count>[,<unit>:<count>..] [age=0] [techs=none|all] [faction=key] [micro=none|edge|bait] [max=240] [trace=1]
-//       [hp=N] [atk=N] [armorM=N] [armorP=N] [speed=N] [reload=N]
+//       [hp=N] [atk=N] [armorM=N] [armorP=N] [speed=N] [reload=N] [level=1]
 //       An army sent at the guarded camp beside its owner's base (src/sim/wilds.ts) from outside the ring of
 //       stones: is the camp cleared, how long does it take, and what does it cost against what the hoard
-//       pays. `micro` tries the same two tricks as with the beast. The last six try other numbers for the
-//       guards than those in UNITS.
+//       pays. `micro` tries the same two tricks as with the beast. The six in the second row try other numbers
+//       for the guards than those in UNITS. One of the units may be a hero (`oathblade:1`), at `level`: a hero
+//       alone is `camp oathblade:1 level=4`.
 //
 // Notes: "equal value" counts food + wood + gold + stone (goldw=1.5 weights gold higher). Fights are
 // deterministic; change budget or gap to see how robust a result is.
@@ -47,10 +53,12 @@ if (mode === 'duel') {
   const a: Side = {
     unit: ua, age: num('ageA', num('age', 1)), techs: techsOf(opt.techsA ?? opt.techs), faction: opt.factionA ?? 'none',
     micro: (opt.microA ?? 'none') as Micro, rank: num('rankA', 0), count: opt.countA ? Number(opt.countA) : undefined,
+    hero: opt.heroA, level: num('levelA', num('level', 1)),
   };
   const b: Side = {
     unit: ub, age: num('ageB', num('age', 1)), techs: techsOf(opt.techsB ?? opt.techs), faction: opt.factionB ?? 'none',
     micro: (opt.microB ?? 'none') as Micro, rank: num('rankB', 0), count: opt.countB ? Number(opt.countB) : undefined,
+    hero: opt.heroB, level: num('levelB', num('level', 1)),
   };
   console.log(`${ua} vs ${ub}: ${describe(fight(a, b, { budget, goldWeight, gap, maxSeconds: num('max', 150), trace: opt.trace === '1' }))}`);
 } else if (mode === 'beast') {
@@ -60,7 +68,7 @@ if (mode === 'duel') {
     units[u] = Number(n ?? 1);
   }
   const r = beastFight(
-    { units, age: num('age', 1), techs: techsOf(opt.techs), faction: opt.faction ?? 'none' },
+    { units, age: num('age', 1), techs: techsOf(opt.techs), faction: opt.faction ?? 'none', level: num('level', 1) },
     { maxSeconds: num('max', 300), micro: (opt.micro ?? 'none') as 'none' | 'edge' | 'bait', trace: opt.trace === '1', size: num('size', 4), falls: num('falls', 0) },
   );
   const list = (o: Record<string, number>) => Object.keys(o).map((k) => `${o[k]} ${k}`).join(', ') || 'nobody';
@@ -77,7 +85,7 @@ if (mode === 'duel') {
   const guard: Record<string, number> = {};
   for (const k of ['hp', 'atk', 'armorM', 'armorP', 'speed', 'reload']) if (opt[k] !== undefined) guard[k] = Number(opt[k]);
   const r = campFight(
-    { units, age: num('age', 0), techs: techsOf(opt.techs), faction: opt.faction ?? 'none' },
+    { units, age: num('age', 0), techs: techsOf(opt.techs), faction: opt.faction ?? 'none', level: num('level', 1) },
     { maxSeconds: num('max', 240), micro: (opt.micro ?? 'none') as 'none' | 'edge' | 'bait', trace: opt.trace === '1', guard },
   );
   const list = (o: Record<string, number>) => Object.keys(o).map((k) => `${o[k]} ${k}`).join(', ') || 'nobody';
@@ -98,7 +106,7 @@ if (mode === 'duel') {
   const age = num('age', 1);
   const techs = techsOf(opt.techs);
   const micro = (opt.micro ?? 'none') as Micro;
-  const units = opt.units ? opt.units.split(',') : Object.keys(UNITS).filter((k) => UNITS[k].age <= age && !UNITS[k].onlyBuildings && !UNITS[k].wild && k !== 'villager');
+  const units = opt.units ? opt.units.split(',') : Object.keys(UNITS).filter((k) => UNITS[k].age <= age && !UNITS[k].onlyBuildings && !UNITS[k].wild && !UNITS[k].hero && k !== 'villager');
   console.log(`matrix: age ${age}, techs ${opt.techs ?? 'none'}, budget ${budget}, gold weight ${goldWeight}, ranged row micro ${micro}`);
   const pad = (s: string, n: number) => (s.length >= n ? s : ' '.repeat(n - s.length) + s);
   console.log(pad('', 11) + units.map((u) => pad(u.slice(0, 9), 10)).join(''));

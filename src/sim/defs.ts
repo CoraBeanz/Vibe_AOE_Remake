@@ -46,6 +46,14 @@ export interface UnitDef {
    * Whatever lists the units a player can have must leave these out.
    */
   wild?: boolean;
+  /**
+   * A hero (heroes.ts): in a match with heroes every player has exactly one, of the class picked before the
+   * match (HEROES has the classes, by the same key). Nobody trains it, and it is in no roster: whatever lists
+   * the units a player can train must leave these out too. Its numbers here are those of a hero of the first
+   * level; heroFold() raises them with its level. Nobody pays its `cost`: that is what the arithmetic of the
+   * bots counts it as.
+   */
+  hero?: boolean;
 }
 
 export interface BuildingDef {
@@ -361,6 +369,88 @@ export const UNITS: Record<string, UnitDef> = {
     windup: 0.5,
     armor: [1, 2],
     wild: true,
+  }),
+  // The heroes (heroes.ts has their rules, HEROES below their classes and skills; these are the numbers of a
+  // hero of the first level). A hero is of no class that a bonus or an upgrade names: nothing counters it and
+  // no Forge makes it better. What it is comes from its level alone, and everybody can read that off it.
+  oathblade: U({
+    key: 'oathblade',
+    name: 'Oathblade',
+    desc: 'A sworn sword who fights at the front. Worth three or four of your first soldiers, and more with every level.',
+    classes: ['hero'],
+    cost: [200, 0, 100, 0],
+    time: 0,
+    pop: 0,
+    hp: 180,
+    speed: 1.4,
+    radius: 0.3,
+    los: 6,
+    atk: 9,
+    reload: 1.6,
+    armor: [1, 1],
+    hero: true,
+  }),
+  bulwark: U({
+    key: 'bulwark',
+    name: 'Bulwark',
+    desc: 'A wall of a warrior behind a tower shield. Hard to bring down, and the soldiers beside it are harder to bring down too.',
+    classes: ['hero'],
+    cost: [200, 0, 100, 0],
+    time: 0,
+    pop: 0,
+    hp: 300,
+    speed: 1.2,
+    radius: 0.34,
+    los: 6,
+    atk: 6,
+    reload: 1.9,
+    windup: 0.35,
+    armor: [3, 4],
+    hero: true,
+  }),
+  farshot: U({
+    key: 'farshot',
+    name: 'Farshot',
+    desc: 'A hunter with a great bow who outranges every archer. Deadly from a distance, in trouble up close.',
+    classes: ['hero'],
+    cost: [200, 0, 100, 0],
+    time: 0,
+    pop: 0,
+    hp: 130,
+    speed: 1.45,
+    radius: 0.27,
+    los: 8,
+    atk: 10,
+    atkType: 'pierce',
+    range: 6,
+    reload: 1.7,
+    windup: 0.35,
+    projSpeed: 11,
+    armor: [0, 1],
+    hero: true,
+  }),
+  wayseer: U({
+    key: 'wayseer',
+    name: 'Wayseer',
+    desc: 'A reader of the Waystones. Its bolt bursts where it lands and no armour turns it; later it mends the soldiers around it.',
+    classes: ['hero'],
+    cost: [200, 0, 100, 0],
+    time: 0,
+    pop: 0,
+    hp: 110,
+    speed: 1.3,
+    radius: 0.27,
+    los: 7,
+    atk: 7,
+    // (Like a catapult's stone, the bolt is turned by no armour.)
+    atkType: 'siege',
+    range: 5.5,
+    reload: 2.2,
+    windup: 0.5,
+    projSpeed: 8,
+    splash: 0.8,
+    armor: [0, 0],
+    hero: true,
   }),
 };
 
@@ -967,4 +1057,180 @@ export function techCost(t: TechDef, mods: PlayerMods): number[] {
 
 export function techTime(t: TechDef, mods: PlayerMods): number {
   return t.toAge !== undefined ? t.time * mods.ageTime : t.time;
+}
+
+// ---------------------------------------------------------------------------
+// Heroes (the rules are in heroes.ts; this is their data)
+// ---------------------------------------------------------------------------
+//
+// In a match with heroes every player has one hero, of a class picked before the match. A class is a unit
+// in UNITS (same key, `hero: true`) and an entry here with its skills. Everything about a hero is fixed and
+// can be read off the screen by everybody: its numbers follow from its level by the two growth rates below,
+// and its three skills come at fixed levels and hold all the time from then on. There is nothing to press.
+
+/** A rule a skill switches on, which heroes.ts reads by name. */
+export type HeroRule =
+  /** Every blow also strikes the other enemies close to its target. */
+  | 'cleave'
+  /** Its shots are turned by no armour. */
+  | 'pierce'
+  /** It mends in a fight too. */
+  | 'unbowed';
+
+/** What an aura gives: more damage with every hit, less damage from every hit, or mending out of a fight. */
+export type AuraKind = 'might' | 'ward' | 'mend';
+
+/**
+ * An aura: what every unit of the hero's team within `r` tiles of it gets while the hero lives. Auras of
+ * one kind do not add up: a unit in two of them has the stronger one.
+ */
+export interface HeroAura {
+  kind: AuraKind;
+  r: number;
+  /** might: damage added to each of its hits. ward: damage taken off each hit on it. mend: health a second. */
+  n: number;
+}
+
+export interface HeroSkill {
+  key: string;
+  name: string;
+  /** The level at which the hero has it. */
+  level: number;
+  /** What the screens say it does. Nothing checks it against the fields below. */
+  desc: string;
+  /** Changes to the hero's own numbers (heroFold()). */
+  stats?: { stat: 'armorM' | 'armorP' | 'range' | 'los' | 'reload'; add?: number; mul?: number }[];
+  rule?: HeroRule;
+  /** From this level on its shots burst this wide (tiles). */
+  splash?: number;
+  /** Of two auras of one kind that a hero has learned, the later one counts. */
+  aura?: HeroAura;
+}
+
+export interface HeroDef {
+  /** The key of the class, and of its unit in UNITS. */
+  key: string;
+  /** The kind of hero in one plain word, for the setup screens. */
+  role: string;
+  /** One line on how it plays. */
+  desc: string;
+  /** In the order they are learned. */
+  skills: HeroSkill[];
+}
+
+/** How far the Oathblade's Cleave reaches from the target of its blow (edge to edge), and the share of the blow it deals there. */
+export const CLEAVE_R = 1;
+export const CLEAVE_SHARE = 0.5;
+/** The share of its health a second that the Bulwark's Unbowed mends in a fight. */
+export const UNBOWED_SHARE = 0.01;
+
+export const HEROES: Record<string, HeroDef> = {
+  oathblade: {
+    key: 'oathblade',
+    role: 'Warrior',
+    desc: 'Fights at the front and makes the soldiers around it hit harder.',
+    skills: [
+      { key: 'cleave', name: 'Cleave', level: 2, desc: 'Every blow also strikes the other enemies within 1 tile of its target, for half as much.', rule: 'cleave' },
+      { key: 'warcry', name: 'Warcry', level: 4, desc: 'Allied units within 6 tiles deal 1 more damage with every hit.', aura: { kind: 'might', r: 6, n: 1 } },
+      { key: 'relentless', name: 'Relentless', level: 6, desc: 'Strikes a quarter faster.', stats: [{ stat: 'reload', mul: 0.75 }] },
+    ],
+  },
+  bulwark: {
+    key: 'bulwark',
+    role: 'Tank',
+    desc: 'Very hard to bring down, and it shields the soldiers around it.',
+    skills: [
+      { key: 'shieldwall', name: 'Shield Wall', level: 2, desc: 'Allied units within 6 tiles take 1 less damage from every hit (never less than 1).', aura: { kind: 'ward', r: 6, n: 1 } },
+      { key: 'unbowed', name: 'Unbowed', level: 4, desc: 'Mends 1% of its health a second, in a fight too.', rule: 'unbowed' },
+      { key: 'bastion', name: 'Bastion', level: 6, desc: '+2 armour against blades and +3 against arrows.', stats: [{ stat: 'armorM', add: 2 }, { stat: 'armorP', add: 3 }] },
+    ],
+  },
+  farshot: {
+    key: 'farshot',
+    role: 'Archer',
+    desc: 'Outranges every archer and picks its targets off one by one.',
+    skills: [
+      { key: 'keeneye', name: 'Keen Eye', level: 2, desc: '+1.5 range and +2 sight.', stats: [{ stat: 'range', add: 1.5 }, { stat: 'los', add: 2 }] },
+      { key: 'piercing', name: 'Piercing Shots', level: 4, desc: 'Its arrows are turned by no armour.', rule: 'pierce' },
+      { key: 'quickdraw', name: 'Quick Draw', level: 6, desc: 'Shoots 30% faster.', stats: [{ stat: 'reload', mul: 0.7 }] },
+    ],
+  },
+  wayseer: {
+    key: 'wayseer',
+    role: 'Mage',
+    desc: 'Its bolt bursts among the enemy, and it mends the soldiers around it.',
+    skills: [
+      { key: 'mendinglight', name: 'Mending Light', level: 2, desc: 'Allied units within 6 tiles that are out of a fight mend 2 health a second.', aura: { kind: 'mend', r: 6, n: 2 } },
+      { key: 'widebolt', name: 'Wide Bolt', level: 4, desc: 'Its bolt bursts half as wide again: 1.2 tiles.', splash: 1.2 },
+      { key: 'renewal', name: 'Renewal', level: 6, desc: 'Mending Light reaches 8 tiles and mends 4 health a second.', aura: { kind: 'mend', r: 8, n: 4 } },
+    ],
+  },
+};
+export const HERO_KEYS = Object.keys(HEROES);
+
+/**
+ * The experience at which each level begins: HERO_XP[l - 1] for level l. A hero starts at level 1 with none
+ * and cannot go past the last level.
+ */
+export const HERO_XP = [0, 100, 240, 420, 640, 900, 1200, 1540];
+export const HERO_MAX_LEVEL = HERO_XP.length;
+/** Every level after the first adds this share of the hero's first health and of its first attack (rounded). */
+export const HERO_HP_GROWTH = 0.18;
+export const HERO_ATK_GROWTH = 0.12;
+/** ... and this share to what the arithmetic of the bots counts it as (its `cost`). */
+export const HERO_WORTH_GROWTH = 0.35;
+
+/** The skills a hero of class `cls` has at `level`, in the order it learned them. */
+export function heroSkills(cls: string, level: number): HeroSkill[] {
+  const def = HEROES[cls];
+  return def ? def.skills.filter((s) => s.level <= level) : [];
+}
+
+/** Does a hero of class `cls` at `level` have the rule `rule`? */
+export function heroHas(cls: string, level: number, rule: HeroRule): boolean {
+  const def = HEROES[cls];
+  if (!def) return false;
+  for (const s of def.skills) if (s.rule === rule && s.level <= level) return true;
+  return false;
+}
+
+/** How wide the shots of a hero of class `cls` at `level` burst (0: they hit one target). */
+export function heroSplash(cls: string, level: number): number {
+  const def = HEROES[cls];
+  let splash = UNITS[cls] ? UNITS[cls].splash : 0;
+  if (def) for (const s of def.skills) if (s.splash !== undefined && s.level <= level) splash = s.splash;
+  return splash;
+}
+
+/** The auras of a hero of class `cls` at `level`: of each kind, the one it learned last. */
+export function heroAuras(cls: string, level: number): HeroAura[] {
+  const def = HEROES[cls];
+  const out: HeroAura[] = [];
+  if (!def) return out;
+  for (const s of def.skills) {
+    if (!s.aura || s.level > level) continue;
+    let at = -1;
+    for (let i = 0; i < out.length; i++) if (out[i].kind === s.aura.kind) at = i;
+    if (at >= 0) out[at] = s.aura; else out.push(s.aura);
+  }
+  return out;
+}
+
+/**
+ * Raise the numbers of a hero's unit in a player's stats to those of its level: health, attack and worth by
+ * the growth rates, then the changes of the skills it has. `ps` must come fresh from computePlayerStats():
+ * folding the same stats twice would count every level twice. A hero of the first level is as UNITS has it.
+ */
+export function heroFold(ps: PlayerStats, cls: string, level: number): void {
+  const def = HEROES[cls];
+  const s = ps.types[cls];
+  if (!def || !s) return;
+  const up = Math.max(0, Math.min(HERO_MAX_LEVEL, level) - 1);
+  s.hp = Math.round(s.hp * (1 + HERO_HP_GROWTH * up));
+  s.atk = Math.round(s.atk * (1 + HERO_ATK_GROWTH * up));
+  s.cost = s.cost.map((c) => Math.round(c * (1 + HERO_WORTH_GROWTH * up)));
+  for (const sk of def.skills) {
+    if (sk.level > level || !sk.stats) continue;
+    for (const c of sk.stats) s[c.stat] = s[c.stat] * (c.mul ?? 1) + (c.add ?? 0);
+  }
 }
