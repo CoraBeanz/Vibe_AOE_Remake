@@ -1298,9 +1298,58 @@ Over the two sets of 2v2 maps the first seats won 265 of 522 games deciding firs
 **Still open.**
 
 - **In a Keepfall duel the first seat wins 46 games in a hundred.** 549 of 1,200 on the game as it is (382 of 800 and 167 of 400), where it had won 581 of 1,200 before this work. A Keepfall duel is a coin on every map, so those are 1,200 matches, and chance alone gives a share that far from a half about three times in a thousand. The order of deciding is in it: with the second seat deciding first the first seat won 206 of 400, and with both in one tick 192 of 400. And one thing more is in those ladders that is not understood: with the order turned round the player to the east won 231 of 397 duels, where the game's own order gives 619 of 1,191 and both in one tick 200 of 397. So something in Keepfall between bots depends on the tick in which a bot decides. A candidate that has not been tested: the keeps of two equal bots muster in the same ticks, a bot sees a new soldier at its next turn, and the turn of one of the two always comes sooner after those ticks than the other's, so its groups set out a third of a second earlier every time. Nothing was changed for it, because every change to when bots decide makes every bot match another match again, and this pull request's rounds would have had to be played over.
-- **Whether the first seats of a team game are worth two games in a hundred.** 820 of 1,563. More maps would say, or better a game and its twin: the same map with the two teams' seats exchanged and the bots' armies pinned, which takes the map and the draw out of the question. The ladder cannot do either yet.
-- **With heroes, the south.** In the two ladders with heroes the team to the south won 102 of 176 games and 186 of 346, 55 in a hundred together, where it won 94 of 177 and 175 of 345 on the same maps without. That is not far enough from chance to claim. But a hero starts at the south-west corner of its hall's row for everybody and comes back below its hall for everybody (`placeHeroes()`, `spawnAtBuilding()`), which is the kind of thing this section is about, so it is the next thing to be made the same from every side, with a ladder before and after.
+- **Whether the first seats of a team game are worth two games in a hundred.** 820 of 1,563. More maps would say, or better a game and its twin: the same map with the two teams' seats exchanged and the bots' armies pinned, which takes the map and the draw out of the question. The ladder cannot do either yet. (*Since done:* they are not, see "The seats, asked again" under [A hero's place](#a-heros-place).)
+- **With heroes, the south.** In the two ladders with heroes the team to the south won 102 of 176 games and 186 of 346, 55 in a hundred together, where it won 94 of 177 and 175 of 345 on the same maps without. That is not far enough from chance to claim. But a hero starts at the south-west corner of its hall's row for everybody and comes back below its hall for everybody (`placeHeroes()`, `spawnAtBuilding()`), which is the kind of thing this section is about, so it is the next thing to be made the same from every side, with a ladder before and after. (*Since done:* [A hero's place](#a-heros-place).)
 - **A unit steps out below its building**, for everybody, unless the building has a rally point. A Keepfall bot gives its keeps one now. In the standard game the place is level with it, so it was left: it is listed under Pitfalls in `CLAUDE.md`.
 - **What a bot's outrider does not do.** Between bots the waystone at the middle belongs to nobody until soldiers come by, on their way or for the great beast, whose lair is round it. When a bot's outrider has fallen, none of its other riders takes its place. An Easy bot's claims its own stone and nothing else. And no bot sends its outrider to look at an enemy, since a bot sees the whole map anyway.
 - **Nobody has played a match against these bots.** A person's outrider is theirs to send. What a person will find is that a bot's outrider holds the bot's own waystone within the first minutes, leaves the person's alone, and from Medium up rides off from soldiers that are too much for it.
 - **The infantry style and the factions.** The side with more infantry bots loses three games in four, so among bots a faction's result is the result of the army its bots prefer. Item 13 of the roadmap, next.
+
+## A hero's place
+
+8 December 2026, pull request 22: the first thing [the outriders](#the-outriders) left on their list.
+
+**Why.** When a match began a hero stood at the west end of the row of villagers below its Great Hall, and a fallen hero came back below its hall, for every player. For a player in the north of the map that is the side of the town that faces the middle, and the enemy; for a player in the south it is the far side. In the two ladders with heroes of the outriders' rounds the side to the south won 288 of 522 decided games, where it won 269 of 522 on the same maps without heroes. Chance gives a lean like that about once in fifty tries, and that section has a dozen such figures, so it was a reason to look and not a finding.
+
+**What was changed.** A hero has one place, where it starts and where it comes back (`heroPlace()` in `src/sim/heroes.ts`): on the walk round its Great Hall, on the side away from the middle of the map (`HERO_BEHIND`, measured as the outrider's place is in front of the hall). It is the same place for everybody seen from the middle, so two players who face each other have their heroes where the other's is, turned by half a circle. It is behind the hall and not in front because the outrider stands in front, and because behind is the side that a hero coming back into a town under attack is furthest from the attack on. Where a building stands on the place, or a wall has shut it off, it is the nearest free ground from which the hall can be walked to. `tests/heroes.test.ts` ("a hero's place") holds it on every map type, for 2, 4 and 8 players.
+
+**The ladders.** Three ladders of 2v2s between Hard bots with heroes, `swap=0`, the two sides the same in everything, played on GitHub: the 600 maps of the earlier ladders again, and 400 that nothing had been played on. 1,000 games, 892 decided, no error inside the simulation.
+
+| 2v2 with heroes | As it was: the first seats won | The side to the east | The side to the south | As it is: the first seats won | The side to the east | The side to the south |
+|---|---|---|---|---|---|---|
+| 400 maps (`seed=12000`) | 171 of 346 | 175 of 346 | 186 of 346 | 173 of 355 | 198 of 355 | 182 of 355 |
+| 200 maps (`seed=9100`) | 111 of 176 | 89 of 176 | 102 of 176 | 99 of 186 | 96 of 186 | 99 of 186 |
+| 400 new maps (`seed=17000`) | | | | 162 of 351 | 174 of 351 | 181 of 351 |
+| Together | 282 of 522 | 264 of 522 | 288 of 522 | 434 of 892 | 468 of 892 | 462 of 892 |
+
+- **The south won 462 of 892**, 51.8 games in a hundred where it was 55.2, and 181 of 351 on the new maps. Chance gives a share that far from a half more than one time in four.
+- **The east won 468 of 892**, 52.5 in a hundred, which chance gives one time in seven. Nearly all of the surplus is one set of maps: on those of `seed=12000` the east won 198 of 355, where it had won 175 of 346 with the old place and 155 of 345 without heroes. That is three versions of the game on one set of maps, between 45 and 56 in a hundred, and it is what the last section said a single set is worth. On the new maps the east won 174 of 351.
+- **What the ladders cannot say is whether the old place made the south win.** Of the 474 maps that were decided before and after, 287 name the same winner. Of the 187 whose winner changed, 88 went to the side to the south and 99 to the side to the north, and eleven games' difference in 187 is well inside chance. Heroes of the team to the south fell 1,978 times and those of the team to the north 2,080 before; now it is 3,289 and 3,363. So the place is the same for everybody because it is laid out that way and tested, not because a ladder shows it.
+
+**What stayed.** Matches with heroes are what they were:
+
+| | `seed=12000`, as it was | As it is | `seed=9100`, as it was | As it is | `seed=17000` |
+|---|---|---|---|---|---|
+| Mean length of a decided game | 45.2 min | 44.9 min | 45.0 min | 44.6 min | 45.6 min |
+| Heroes that fell, a game | 6.7 | 6.6 | 6.8 | 6.6 | 6.7 |
+| The first fall, minute | 20.5 | 20.3 | 20.3 | 20.0 | 20.5 |
+| A hero's level at the end | 6.8 | 6.8 | 6.8 | 6.7 | 6.8 |
+| A game in which a hero had the last level | 334 of 400 | 332 of 400 | 164 of 200 | 159 of 200 | 335 of 400 |
+| A hero that came back fell again within 15 seconds | 31 of 1,996 | 10 of 1,990 | 11 of 1,017 | 15 of 969 | 18 of 2,015 |
+| The side that slew the great beast first won | 220 of 345 | 224 of 354 | 124 of 176 | 125 of 186 | 227 of 351 |
+
+A hero that comes back behind its hall falls again at once in 43 returns of 4,974, where it was 42 of 3,013: a little less often, and still almost only on the side that goes on to lose (3 of the 43 were the winners').
+
+**A match without heroes is bit for bit what it was**: `npx tsx scripts/bench.ts 4 30 steppe 7 3,3,2,2 teams=2v2` ends on 287357362 and `npx tsx scripts/bench.ts 8 30 gloamwood 11 3,3,3,3,2,2,2,2 teams=4v4` on 2933562021, as in the table of the last section. Every bot match with heroes is another match: the 2v2 with `heroes=1` now ends on 2605827427 (it was 3644411538) and the 4v4 on 2582394960 (it was 897548137), each played twice.
+
+**The seats, asked again.** The last section left open whether the first seats of a team game are worth two games in a hundred (820 of 1,563), and wanted a game and its twin: the same map with the two teams' seats exchanged and the bots' armies pinned. The ladder can pin them now (`sa=`, `sb=`: the army every bot of a side favours), and the three ladders below are 576 such pairs. In the 517 pairs that were decided both ways, the same army won both games of 400. Where the seat decided, the first seats won both games of 54 pairs and the last seats both of 63. With the three ladders above, in which the first seats won 434 of 892, that settles it: a seat is worth nothing in a team game.
+
+**Played in the same round, for the factions** (roadmap item 13). The lead of the last section was that a side with more bots of the infantry style loses three games in four. With every bot of a side given its army and the factions mirrored, each pairing on the same 192 maps from both seats (`teams=2v2 a=3 b=3 games=384 seed=18000 sa=infantry sb=archers`, and so on):
+
+| An army against an army, 2v2, Hard | Won | Mean length |
+|---|---|---|
+| Infantry against archers | 26 of 361 | 44.4 min |
+| Infantry against riders | 18 of 364 | 41.4 min |
+| Archers against riders | 260 of 365 | 45.0 min |
+
+So it is worse than the lead said, and it is not the infantry alone: among bots the three armies are in an order, and a faction's bots draw their army by their faction three times in four. The economies are the same (the ages come at minute 6.9, 12.6 to 12.8 and 19.7 to 20.2 on every side, with 56 to 59 villagers a player at minute 20): it is the fights. What does it, and what to change, is the next piece of work.
