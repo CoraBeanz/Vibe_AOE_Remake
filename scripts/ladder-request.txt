@@ -4,19 +4,18 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# The outriders, first round (docs/BALANCE.md, "The outriders"): is a seat, or a side of the map, still worth
-# anything between equal bots? The third round of the bots that go for a hero found that between two Hard
-# bots the one in the west won 63 duels in a hundred. The cause was the two outriders, which were sent to one
-# waystone, where one cut the other down, and is mended: every outrider has a waystone of its own now and
-# starts as far from the middle as everybody else's. Every line here has swap=0 and two sides that are the
-# same in everything, as in that round, so every game is a match of its own on a map of its own and side A
-# always sits in the first seats. The first four lines are that round's ladders again, on its maps: the 400
-# duels, the 200 2v2s without heroes and with them, and the 72 4v4s. Then 144 4v4s on maps of their own,
-# because 72 are few for the default match; and 400 Keepfall duels on maps that nothing was tried on, for
-# the lean that Keepfall had of its own (the player in the south won 64 duels in a hundred).
-teams=1v1 a=3 b=3 games=400 seed=9700 swap=0
-teams=2v2 a=3 b=3 games=200 seed=9100 swap=0
-teams=2v2 a=3 b=3 games=200 seed=9100 swap=0 heroes=1
-teams=4v4 a=3 b=3 games=72 seed=9400 swap=0
-teams=4v4 a=3 b=3 games=144 seed=9500 swap=0
-mode=keepfall teams=1v1 a=3 b=3 games=400 seed=30000 swap=0
+# The outriders, second round (docs/BALANCE.md, "The outriders"). The first round found the sides of the map
+# level, in duels and in Keepfall duels, and left one thing standing: with two sides that are the same in
+# everything, the first seats of a 2v2 won 105 of 177 decided games, and 111 of 176 with heroes. Every such
+# ladder so far was played on the same 200 maps (seed 9100), so the first question is whether that is those
+# maps or the game: 400 2v2s on maps that nothing was played on. The same line without the great beast and
+# the camps, to see whether the first seats owe it to them. The same line with heroes, in which the side to
+# the south also won more than half of the first round's games (102 of 176). Then what a seat is worth in a
+# 3v3, and between Brutal bots and between Medium ones. Every line has swap=0, as before: every game is a
+# match of its own on a map of its own, and side A always sits in the first seats.
+teams=2v2 a=3 b=3 games=400 seed=12000 swap=0
+teams=2v2 a=3 b=3 games=400 seed=12000 swap=0 wilds=0 camps=0
+teams=2v2 a=3 b=3 games=400 seed=12000 swap=0 heroes=1
+teams=3v3 a=3 b=3 games=200 seed=15000 swap=0
+teams=2v2 a=4 b=4 games=200 seed=14000 swap=0
+teams=2v2 a=2 b=2 games=200 seed=13000 swap=0
