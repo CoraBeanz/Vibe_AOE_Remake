@@ -4,15 +4,13 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# Heroes, the balance pass, first round (docs/BALANCE.md). What is a hero worth, and what are its levels worth?
-# In the first two lines only side A has heroes (herofor=A); in the next two both sides have them and only
-# side A's learn (heroxp=A). Factions and classes are mirrored and the seats swapped every game, so the heroes,
-# or their levels, are all that sets the sides apart. The last two give every player the same class, with the
-# factions in rotation: in the second round the side whose factions always led the same classes won 56 of 90
-# decided games, and with one class for everybody the factions are all that is left to differ.
-teams=2v2 a=3 b=3 games=48 seed=3100 heroes=1 herofor=A
-teams=4v4 a=3 b=3 games=24 seed=3200 heroes=1 herofor=A
-teams=2v2 a=3 b=3 games=48 seed=3300 heroes=1 heroxp=A
-teams=4v4 a=3 b=3 games=24 seed=3400 heroes=1 heroxp=A
-teams=2v2 a=3 b=3 games=32 seed=2200 fa=cycle fb=cycle heroes=bulwark
-teams=2v2 a=3 b=3 games=32 seed=2200 fa=cycle fb=cycle heroes=farshot
+# Heroes, the balance pass, second round (docs/BALANCE.md). The classes against each other, as they stand:
+# both players of side A lead one class and both of side B another (ha=, hb=). Factions are mirrored, the
+# levels of the bots equal and the seats swapped every game, so the class is all that sets the sides apart.
+# Six lines for the six pairs, on the same maps. Every summary also says when the levels came.
+teams=2v2 a=3 b=3 games=48 seed=4100 heroes=1 ha=oathblade hb=bulwark
+teams=2v2 a=3 b=3 games=48 seed=4100 heroes=1 ha=oathblade hb=farshot
+teams=2v2 a=3 b=3 games=48 seed=4100 heroes=1 ha=oathblade hb=wayseer
+teams=2v2 a=3 b=3 games=48 seed=4100 heroes=1 ha=bulwark hb=farshot
+teams=2v2 a=3 b=3 games=48 seed=4100 heroes=1 ha=bulwark hb=wayseer
+teams=2v2 a=3 b=3 games=48 seed=4100 heroes=1 ha=farshot hb=wayseer
