@@ -4,15 +4,18 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# Heroes, the balance pass, third round (docs/BALANCE.md). In the second round the Bulwark won 81 of 130
-# decided games against the other classes, and 33 of 46 against the Oathblade. Its skills now come in
-# another order (Bastion, then the Shield Wall at level 4 as the Warcry does, then Unbowed) and two of them
-# are smaller. The first three lines play its three pairs again on the same maps. The others are matches
-# with the classes as a team picks them, a different set every round: when the levels come in a 4v4, and
-# how the factions stand now that a faction no longer leads the same class in every game.
-teams=2v2 a=3 b=3 games=48 seed=4100 heroes=1 ha=oathblade hb=bulwark
-teams=2v2 a=3 b=3 games=48 seed=4100 heroes=1 ha=bulwark hb=farshot
-teams=2v2 a=3 b=3 games=48 seed=4100 heroes=1 ha=bulwark hb=wayseer
-teams=4v4 a=3 b=3 games=24 seed=2100 fa=cycle fb=cycle heroes=1
-teams=2v2 a=3 b=3 games=32 seed=2200 fa=cycle fb=cycle heroes=1
-teams=4v4 a=3 b=3 games=24 seed=3600 fa=cycle fb=cycle heroes=1
+# Heroes, the balance pass, fourth round (docs/BALANCE.md). With the Bulwark changed, the two classes that
+# fight at the front are level with each other and each wins about three games in five against the two
+# that shoot. Three questions are left.
+# - The factions. In every 2v2 ladder with heroes so far Thornwood won more and the Stormriders fewer than
+#   without, but in those ladders a faction led the same class in most of its games. The first two lines
+#   play 96 games with heroes, each faction leading every class equally often, and the same 96 without.
+# - What a fall costs. In the next two a fallen hero of side B waits twice as long (wb=2).
+# - Whether the classes that shoot have a place in a team. A 4v4 with all four classes against one with
+#   two Oathblades and two Bulwarks, and a 2v2 of the two that fight at the front against the two that shoot.
+teams=2v2 a=3 b=3 games=96 seed=2200 fa=cycle fb=cycle heroes=1
+teams=2v2 a=3 b=3 games=96 seed=2200 fa=cycle fb=cycle
+teams=2v2 a=3 b=3 games=48 seed=4300 heroes=1 wb=2
+teams=4v4 a=3 b=3 games=24 seed=4400 heroes=1 wb=2
+teams=4v4 a=3 b=3 games=24 seed=4500 heroes=1 ha=oathblade,bulwark,farshot,wayseer hb=oathblade,bulwark,oathblade,bulwark
+teams=2v2 a=3 b=3 games=48 seed=4100 heroes=1 ha=oathblade,bulwark hb=farshot,wayseer

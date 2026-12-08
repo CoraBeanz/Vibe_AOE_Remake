@@ -38,8 +38,9 @@
 //   camppay=0          an experiment, like beastpay=0: a cleared camp pays nothing (the hoard is taken back in
 //                      the tick it is paid), while the bots go for their camps as before
 //   heroes=1           a hero for every player (off unless asked for, as in the menus). The two sides lead the same
-//                      classes, a different set every round, and with fa=cycle every faction of side A has led
-//                      every class after sixteen rounds; heroes=oathblade,wayseer gives every side those
+//                      classes, a different set every four rounds (in which, with the factions in rotation,
+//                      every faction leads each of them equally often, on either side); in a 2v2 that is four
+//                      sets in sixteen rounds. heroes=oathblade,wayseer gives every side those
 //                      classes in that order. With heroes every game also reports the levels its heroes ended
 //                      at, how often they fell, and how the two sides' heroes stood at minute 15; and the
 //                      summary says when the levels came: how many heroes had each, and by what minute half did
@@ -54,6 +55,9 @@
 //   herofor=A          an experiment: only side A has heroes (herofor=B: only side B). The other side's are taken
 //                      off the map in the first tick and do not come back, and its bots play as they do in a
 //                      match without heroes. This says what a hero is worth to a side
+//   wb=2               an experiment, in a match with heroes: a fallen hero of side B waits twice as long for its
+//                      return as the rules have it (wa= for side A; any number, 0.5 is half as long). The two
+//                      sides are the same in all else, so this says what the wait is worth: how much a fall costs
 //   herocare=A         an experiment, in a match with heroes: only the bots of side A look after their heroes
 //                      (ai_heroes.ts), and the bots of side B lead theirs as one more soldier, which stays to
 //                      the end of every fight. herocare=B is the other way round, and herocare=0 switches it
@@ -116,6 +120,10 @@ if (!['0', '1', 'A', 'B'].includes(heroXp)) throw new Error('heroxp= is 0, A or 
 const learns = (side: string): boolean => heroXp === '1' || heroXp === side;
 /** herofor=A or B: only that side has heroes (an experiment: what is a hero worth to a side?). */
 const heroFor = opt.herofor ?? '';
+/** wa= and wb=: the wait of a fallen hero of each side, as a multiple of what the rules have (an experiment). */
+const waitOf: Record<string, number> = { A: num('wa', 1), B: num('wb', 1) };
+if (!(waitOf.A > 0) || !(waitOf.B > 0)) throw new Error('wa= and wb= are numbers above 0');
+if (!heroesOn && (waitOf.A !== 1 || waitOf.B !== 1)) throw new Error('wa= and wb= need heroes=1');
 if (!['', 'A', 'B'].includes(heroFor)) throw new Error('herofor= is A or B');
 if (heroFor !== '' && !heroesOn) throw new Error('herofor= needs heroes=1');
 /** herocare=A, B or 0: only that side's bots look after their heroes, or none do (an experiment: what is the care worth?). */
@@ -248,9 +256,11 @@ function play(g: number): GameResult {
   // asked for, or a different set every round. Unless a side has a list of its own (ha=, hb=).
   const classOf = (side: string, i: number): string => {
     const list = heroPicksOf[side].length > 0 ? heroPicksOf[side] : heroPicks;
-    // The set moves on by one every round, as the factions do, and by one more every four rounds: or a faction
-    // of side A would lead the same class in every game, and a ladder would take the pair for the faction.
-    return list.length > 0 ? list[i % list.length] : HERO_KEYS[(round + i + Math.floor(round / HERO_KEYS.length)) % HERO_KEYS.length];
+    // The set stays for as many rounds as there are factions and then moves on by one. In those rounds a seat
+    // of either side has had every faction in turn (fa=cycle, fb=cycle), so every faction has led each class
+    // of the set equally often: a set that moved with the factions would give a faction the same class in
+    // every game, and the ladder would take the one for the other.
+    return list.length > 0 ? list[i % list.length] : HERO_KEYS[(i + Math.floor(round / FACTION_KEYS.length)) % HERO_KEYS.length];
   };
   cfg.players = [];
   const sideOf: string[] = [];
@@ -361,6 +371,12 @@ function play(g: number): GameResult {
         if (ev.what === 'fell') {
           heroes.falls[sideOf[ev.player]]++;
           if (!heroes.firstFall) heroes.firstFall = { side: sideOf[ev.player], at: s.tick / 1200 };
+          const longer = waitOf[sideOf[ev.player]];
+          if (longer !== 1) {
+            // Its return was set in this tick: move it, before anybody has acted on it.
+            const h = s.players[ev.player].hero!;
+            h.due = s.tick + Math.max(1, Math.round((h.due - s.tick) * longer));
+          }
         } else if (ev.what === 'level') {
           if (!learns(sideOf[ev.player])) {
             // It gained the level in this tick: take it back, and the health that came with it, before it strikes a blow with it.
@@ -704,6 +720,7 @@ if (withHeroes.length) {
   if (heroXp === '0') console.log('   heroxp=0: in these games heroes learned nothing and stayed at their first level, and the bots led them as before');
   else if (heroXp !== '1') console.log(`   heroxp=${heroXp}: in these games only the heroes of side ${heroXp} learned: the others stayed at their first level, and the bots led them as before`);
   if (heroFor !== '') console.log(`   herofor=${heroFor}: in these games only side ${heroFor} had heroes: the others' left the map in the first tick`);
+  for (const k of ['A', 'B']) if (waitOf[k] !== 1) console.log(`   w${k.toLowerCase()}=${waitOf[k]}: in these games a fallen hero of side ${k} waited ${waitOf[k]} times as long for its return as the rules have it`);
   if (heroPicksOf.A.length > 0 || heroPicksOf.B.length > 0) {
     const led = (k: string) => (heroPicksOf[k].length > 0 ? heroPicksOf[k] : heroPicks).map((c) => UNITS[c].name).join(', ') || 'a different set every round';
     console.log(`   classes: side A led ${led('A')}; side B led ${led('B')}`);
