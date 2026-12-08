@@ -109,7 +109,7 @@ Like the beast, nothing about a camp is hidden or left to chance, and a match ca
 
 <p align="center"><img src="docs/images/heroes.jpg" alt="A militiaman, for the size, and the four heroes in blue: the Oathblade in plate and a plumed helm with a great sword on its shoulder, the Bulwark in a great helm behind a tower shield, the Farshot in a feathered hat with a longbow, and the Wayseer, a bearded mage in a pointed hat with a staff" width="100%"></p>
 
-Tick **Heroes** when you set up a match, and every player leads one hero of a class chosen beside their seat. It is off unless you switch it on: the plain game stays exactly as it is, and Keepfall never has heroes.
+Tick **Heroes** when you set up a match, and every player leads one hero of a class chosen beside their seat. It is off unless you switch it on: the plain game stays exactly as it is, and Keepfall never has heroes. Your hero starts behind your Great Hall, on the side away from the middle of the map, and that is where it comes back after a fall: the same place for everybody, seen from the middle.
 
 | Class | Its part | What it learns at levels 2, 4 and 6 |
 |---|---|---|

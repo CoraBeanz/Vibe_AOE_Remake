@@ -211,6 +211,6 @@ export function createGame(cfg: GameConfig): GameState {
   if (camps.length > 0) placeCamps(state, camps);
   // And the heroes after the wilds, for the same reason: a match with them has the same map, the same beast
   // and the same camps as the match without.
-  if (config.heroes) placeHeroes(state, (tx, ty) => freeTileNear(state, tx, ty));
+  if (config.heroes) placeHeroes(state);
   return state;
 }
