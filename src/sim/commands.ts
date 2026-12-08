@@ -235,32 +235,53 @@ function formationMove(
   const spacing = rad * 2 + 0.22;
   const cols = Math.ceil(Math.sqrt(n));
   const rows = Math.ceil(n / cols);
-  units.sort((a, b) => a.y - b.y || a.x - b.x || a.id - b.id);
+  // The box is laid out from its front: the row nearest the place the group is going to is filled first,
+  // with the units that are nearest to it already, and the row that may be short is the one at the back.
+  // So a group that comes from the south lines up as one that comes from the north does, turned by half a
+  // circle. (The box used to be filled from the top, for everybody: of two equal groups sent at each other
+  // the northern one then had its short row in front and the southern one behind. Of two groups of five,
+  // the size a Keepfall bot sends out, the northern one won two fights in three. See "The outriders" in
+  // docs/BALANCE.md.)
+  let gx = 0;
+  let gy = 0;
+  for (const u of units) { gx += u.x; gy += u.y; }
+  // `turn` is 1 for a group that is going up the map (or, level with its goal, to the left) and -1 for one
+  // going down (or to the right): the two halves of the compass, each the other turned round. (Level: to
+  // within what the sum of the units' places rounds off, so that two groups on one line are told apart by
+  // the way they go and not by the last bit of a sum.)
+  const fy = y * n - gy;
+  const turn = (Math.abs(fy) < 1e-6 * n ? x * n - gx > 0 : fy > 0) ? -1 : 1;
+  units.sort((a, b) => turn * (a.y - b.y) || turn * (a.x - b.x) || a.id - b.id);
   const spill: Entity[] = [];
   for (let r = 0; r < rows; r++) {
     const row = units.slice(r * cols, Math.min(n, (r + 1) * cols));
-    row.sort((a, b) => a.x - b.x || a.id - b.id);
+    row.sort((a, b) => turn * (a.x - b.x) || a.id - b.id);
     for (let i = 0; i < row.length; i++) {
-      const ux = x + (i - (row.length - 1) / 2) * spacing;
-      const uy = y + (r - (rows - 1) / 2) * spacing;
+      const ux = x + turn * (i - (row.length - 1) / 2) * spacing;
+      const uy = y + turn * (r - (rows - 1) / 2) * spacing;
       if (usable(ux, uy)) give(state, row[i], order(ux, uy), queue);
       else spill.push(row[i]);
     }
   }
   if (spill.length === 0) return;
 
-  // Spare slots: rings around the box, nearest to the target first.
+  // Spare slots: rings around the box, nearest to the target first (and, of two as near, the one further
+  // to the front of the box, so that this too is the same for a group from either side).
   for (let k = 1; k <= SPARE_RINGS && spill.length > 0; k++) {
     const ring: { x: number; y: number; d: number }[] = [];
     for (let gr = -k; gr <= rows - 1 + k; gr++) {
       const edgeRow = gr === -k || gr === rows - 1 + k;
       for (let gi = -k; gi <= cols - 1 + k; gi += edgeRow ? 1 : cols - 1 + 2 * k) {
-        const ux = x + (gi - (cols - 1) / 2) * spacing;
-        const uy = y + (gr - (rows - 1) / 2) * spacing;
-        if (usable(ux, uy)) ring.push({ x: ux, y: uy, d: (ux - x) * (ux - x) + (uy - y) * (uy - y) });
+        // (How far a slot is from the target is reckoned from its place in the box, not from the two places on
+        // the map: two slots that are as far are then exactly as far, wherever on the map the box lies.)
+        const ox = (gi - (cols - 1) / 2) * spacing;
+        const oy = (gr - (rows - 1) / 2) * spacing;
+        const ux = x + turn * ox;
+        const uy = y + turn * oy;
+        if (usable(ux, uy)) ring.push({ x: ux, y: uy, d: ox * ox + oy * oy });
       }
     }
-    ring.sort((a, b) => a.d - b.d || a.y - b.y || a.x - b.x);
+    ring.sort((a, b) => a.d - b.d || turn * (a.y - b.y) || turn * (a.x - b.x));
     for (const slot of ring) {
       if (spill.length === 0) break;
       // The waiting unit closest to this slot takes it.

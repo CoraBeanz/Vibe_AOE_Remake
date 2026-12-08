@@ -1372,6 +1372,8 @@ describe('heroes in a room', () => {
     const b = peer(server);
     b.client.join(code, 'Blake');
     await until(() => b.client.state === 'open', 'B to be welcomed');
+    // (B has its welcome; the host hears of B in a message of its own, which may come a moment later.)
+    await until(() => a.room.seats.some((x) => x.name === 'Blake'), 'A to see B');
     const seatA = a.room.seats.findIndex((x) => x.name === 'Avery');
     let seatB = a.room.seats.findIndex((x) => x.name === 'Blake');
 

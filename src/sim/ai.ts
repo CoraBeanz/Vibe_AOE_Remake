@@ -13,6 +13,7 @@ import { fellDuty, FellMemory } from './ai_fell';
 import { HeroCare, heroDuty, heroOut } from './ai_heroes';
 import { thinkKeepfall } from './ai_keepfall';
 import { botMarket, marketDue } from './ai_market';
+import { scoutDuty } from './ai_scout';
 import { applyCommand } from './commands';
 import { findTarget } from './combat';
 import { BUILDINGS, techCost, TECHS, UNITS } from './defs';
@@ -342,6 +343,7 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
   const myCount: Record<string, number> = {};
   const enemyCls = { cavalry: 0, archer: 0, infantry: 0, total: 0 };
   let scout: Entity | null = null;
+  const stones: Entity[] = []; // the waystones of the match, whoever holds them
   const myTeam = rt.teams[pid];
   const allyHalls: Entity[] = [];
   /** Army value: what the soldiers alive cost (food, wood and gold). */
@@ -353,6 +355,7 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
   let foeWorth = 0; // every enemy army together
   for (const e of state.ents) {
     if (e.dead) continue;
+    if (e.type === 'waystone') stones.push(e);
     if (e.owner !== pid && e.owner >= 0 && e.type === 'hall' && rt.teams[e.owner] === myTeam) allyHalls.push(e);
     if (e.owner === pid) {
       if (e.k === K_UNIT) {
@@ -545,7 +548,10 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
   // Further behind, soldiers come first: a bigger town is no use to a bot that cannot hold it.
   let mates = 0;
   for (const q of state.players) if (!q.defeated && rt.teams[q.id] === myTeam) mates++;
-  const pressed = thrift && myWorth < (PRESSED * foeWorth) / Math.max(1, mates);
+  // (Its outrider is not of its army, but the enemy's outriders are of theirs, since nobody can tell an outrider
+  // from a rider that is a soldier: so it counts here, or the bot would feel pressed from the first minute, by
+  // riders that stand at their waystones.)
+  const pressed = thrift && myWorth + (scout ? worthOf(scout) : 0) < (PRESSED * foeWorth) / Math.max(1, mates);
   /**
    * What is kept aside, by resource: the price of the next age and, for a
    * thrifty level, whatever else comes before soldiers (see `claim`).
@@ -1174,20 +1180,8 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
   // for the hero, and they are this section's again when it has fallen or got away.
   fellDuty(state, p, ai, army, cmd);
 
-  // ---- Scout: claim waystones, then wander.
-  if (scout && !scout.order && scout.queue.length === 0 && ai.n % 2 === 0) {
-    let best: Entity | null = null;
-    let bestD = 1e18;
-    for (const e of state.ents) {
-      if (e.type !== 'waystone') continue;
-      if (e.owner >= 0 && rt.teams[e.owner] === myTeam) continue;
-      const d = dist(e.x, e.y, scout.x, scout.y);
-      if (d < 4.5) { best = null; bestD = -1; break; } // already standing on one that is not ours yet: stay
-      if (d < bestD) { bestD = d; best = e; }
-    }
-    if (best) cmd({ t: 'move', ids: [scout.id], x: best.x + 1.6, y: best.y + 1.6 });
-    else if (bestD > 0) cmd({ t: 'move', ids: [scout.id], x: 4 + randInt(state, w - 8), y: 4 + randInt(state, h - 8) });
-  }
+  // ---- The outrider: its own waystone, then those on its team's side, and away from what outmatches it (ai_scout.ts).
+  scoutDuty(state, p, ai, scout, stones, cmd);
 }
 
 /**

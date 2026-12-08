@@ -27,7 +27,7 @@ import {
 } from './defs';
 import {
   areEnemies, canAfford, canPlace, Entity, GameState, maxHpOf, pay, refreshStats, SOLID_AT, solidify, spawnBuilding,
-  spawnUnit, statsOf,
+  statsOf,
 } from './state';
 import { completeBuilding } from './units';
 
@@ -255,14 +255,13 @@ export function keepRazed(state: GameState, keep: Entity, byOwner: number): void
  * out a hall and villagers): empty stockpiles, one finished keep on every
  * start, and an outrider to look for waystones.
  */
-export function keepfallStart(state: GameState, freeTileNear: (tx: number, ty: number) => number): void {
-  const w = state.map.w;
+export function keepfallStart(state: GameState, placeOutrider: (pid: number) => void): void {
   for (const p of state.players) {
     for (let r = 0; r < p.res.length; r++) p.res[r] = 0;
     const s = state.map.starts[p.id];
     const keep = spawnBuilding(state, 'keep', p.id, s.x - 2, s.y - 2, true);
     keep.q.push({ u: KEEPFALL_FIRST, p: 0 });
-    const t = freeTileNear(s.x + 4, s.y + 3);
-    spawnUnit(state, 'scout', p.id, (t % w) + 0.5, Math.floor(t / w) + 0.5);
+    // (Where it stands is createGame()'s business, in game.ts: the same place as in the standard game.)
+    placeOutrider(p.id);
   }
 }
