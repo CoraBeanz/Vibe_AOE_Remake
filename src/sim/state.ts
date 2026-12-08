@@ -417,7 +417,7 @@ export interface Camp {
   ids: number[];
   /** Tick of the last wound to one of its guards; 0 while every guard it has left is whole. */
   hurt: number;
-  /** Damage each player has done to its guards since the camp was last full (index = player). */
+  /** Damage each player has done to its guards since the camp was last at rest (index = player). */
   dmg: number[];
   /** The tick at which its guards are back, while it is empty; else 0. */
   due: number;

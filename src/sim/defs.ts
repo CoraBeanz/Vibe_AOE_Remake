@@ -343,7 +343,8 @@ export const UNITS: Record<string, UnitDef> = {
     wild: true,
   }),
   // A guard of a camp (wilds.ts has the rules of the camps; these are only its numbers). Three of them hold
-  // a den: a handful of the first soldiers a player has can clear one, and pays for it with some of them.
+  // a den: a warband of the first soldiers a player has can clear one, and pays for it with some of them.
+  // Like the great beast it is faster than anything a player can have, so that nothing leads it a dance.
   cairnling: U({
     key: 'cairnling',
     name: 'Cairnling',
@@ -351,11 +352,11 @@ export const UNITS: Record<string, UnitDef> = {
     classes: ['beast'],
     time: 0,
     pop: 0,
-    hp: 130,
-    speed: 1.8,
+    hp: 110,
+    speed: 2.4,
     radius: 0.45,
     los: 6,
-    atk: 8,
+    atk: 7,
     reload: 2,
     windup: 0.5,
     armor: [1, 2],

@@ -13,7 +13,7 @@ import { PATH_BUDGET } from './move';
 import { blockedAt, CELL, Entity, GameState, viewTeam } from './state';
 import { updateUnit } from './units';
 import { updateVictory } from './victory';
-import { updateWilds } from './wilds';
+import { keepWilds, updateWilds } from './wilds';
 
 export interface PlayerCommand {
   /** Player id issuing the command. */
@@ -94,6 +94,8 @@ export function step(state: GameState, commands: PlayerCommand[]): void {
     updateUnit(state, e);
   }
   separate(state);
+  // Matches with wilds only: no creature of the wilds is left standing outside its ring.
+  keepWilds(state);
   updateProjectiles(state);
 
   // Everyone who fell this tick is out before the result is decided, so two

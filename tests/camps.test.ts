@@ -4,7 +4,8 @@
 // guards go for nobody who has not gone for them, that nothing fights them by accident or from outside their
 // ring, that a roused camp fights whoever stands inside the ring and nobody else, that the guards never
 // leave it and mend when it is empty, that the fallen stay fallen, who has the hoard, that the camp is back
-// the same as before after a fixed time, and that a match without camps has none of it.
+// the same as before after a fixed time, what it takes to clear one, and that a match without camps has
+// none of it.
 // Where the camps lie on the maps is checked in tests/mapgen.test.ts ("guarded camps").
 
 import { describe, expect, it } from 'vitest';
@@ -12,9 +13,10 @@ import {
   applyCommand, blockedAt, BUILDINGS, Camp, CAMP_GUARDS, CAMP_HEAL, CAMP_POST, CAMP_PRIZE, CAMP_R, CAMP_RETURN, CAMP_STONES, campGuards,
   campLeader, campOf, canAttack, canPlace, createGame, defaultConfig, deserializeState, Entity, FACTIONS, FOOD, GameState, GOLD,
   GUARD, hasCamps, hashState, inCamp, K_UNIT, LAIR_R, maxHpOf, NEUTRAL, normalizeConfig, PlayerCommand, serializeState, SimEvent,
-  spawnBuilding, spawnUnit, Stats, statsOf, step, TICK_RATE, UNITS, WILD,
+  refreshStats, spawnBuilding, spawnUnit, Stats, statsOf, step, TECHS, TICK_RATE, UNITS, WILD,
 } from '../src/sim';
 import { applyDamage } from '../src/sim/combat';
+import { BeastArmy, campFight } from '../scripts/arena-lib';
 import { defaultRoomConfig, parseClientMsg } from '../src/net/protocol';
 
 const FAC = Object.keys(FACTIONS);
@@ -296,13 +298,16 @@ describe('fighting a camp', () => {
     let chased = false;
     let furthest = 0;
     let wounded = -1;
+    let leftAt = 0;
+    let restAt = 0;
     const out = until(s, 400, () => {
       for (const g of guards) {
         furthest = Math.max(furthest, fromMiddle(camp, g));
         if (g.order && g.order.t === 'attack' && g.order.id === knight.id) chased = true;
       }
       // (What the guard has left at the moment the lancer is out of the ring.)
-      if (wounded < 0 && !inCamp(camp, knight.x, knight.y)) wounded = guards[0].hp;
+      if (wounded < 0 && !inCamp(camp, knight.x, knight.y)) { wounded = guards[0].hp; leftAt = s.tick; }
+      if (restAt === 0 && wounded >= 0 && camp.hurt === 0) restAt = s.tick;
       return Math.hypot(knight.x - ox, knight.y - oy) < 0.8;
     }, [{ p: 0, c: { t: 'move', ids: [knight.id], x: ox, y: oy } }]);
     expect(out).toBeGreaterThan(0);
@@ -311,18 +316,23 @@ describe('fighting a camp', () => {
     expect(furthest).toBeLessThanOrEqual(CAMP_R + 0.05);
     expect(knight.dead).toBe(false);
     for (const g of guards) expect(g.order === null || g.order.t === 'move').toBe(true);
-    // With nobody inside they walk back to their places and mend: a twentieth of their health a second.
+    // With nobody inside they walk back to their places and mend, CAMP_HEAL health a second from the moment
+    // the ring is empty: stepping out gives back more than a volley took.
     const whole = maxHpOf(s, guards[0]);
     expect(wounded).toBeGreaterThan(0);
     expect(wounded).toBeLessThan(whole - 60);
-    expect(guards[0].hp).toBeGreaterThan(wounded);
-    const mended = until(s, 60 * TICK_RATE, () => camp.hurt === 0);
-    expect(mended).toBeGreaterThan(0);
-    expect(out + mended).toBeLessThanOrEqual(400 + (Math.ceil((whole - wounded) / Math.round(whole * CAMP_HEAL)) + 1) * TICK_RATE);
+    if (restAt === 0) {
+      expect(guards[0].hp).toBeGreaterThan(wounded);
+      expect(until(s, 60 * TICK_RATE, () => camp.hurt === 0)).toBeGreaterThan(0);
+      restAt = s.tick;
+    }
+    const need = ((whole - wounded) / CAMP_HEAL) * TICK_RATE;
+    expect(restAt - leftAt).toBeGreaterThanOrEqual(Math.floor(need));
+    expect(restAt - leftAt).toBeLessThanOrEqual(Math.ceil(need) + 2);
     for (const g of guards) expect(g.hp).toBe(maxHpOf(s, g));
     for (let i = 0; i < 100; i++) step(s, []);
     guards.forEach((g, j) => expect(fromPost(camp, j, g)).toBeLessThan(0.7));
-    // None of them fell, so what the lancer did is forgotten: the camp is as it was.
+    // What the lancer did is forgotten: the camp is as it was.
     expect(camp.dmg.every((d) => d === 0)).toBe(true);
     expect(campGuards(camp)).toBe(CAMP_GUARDS);
     expect(s.rt.errors).toBe(0);
@@ -345,7 +355,7 @@ describe('fighting a camp', () => {
     expect(camp.hurt).toBeGreaterThan(0);
   });
 
-  it('keeps its fallen guards fallen, and what was done to it on the books, until it has been cleared', () => {
+  it('keeps its fallen guards fallen, and forgets who did what once the ones that are left are whole again', () => {
     const s = match();
     const camp = campFor(s);
     const [g0, g1, g2] = guardsOf(s, camp);
@@ -363,14 +373,24 @@ describe('fighting a camp', () => {
     leave(camp, striker);
     const mended = until(s, 60 * TICK_RATE, () => camp.hurt === 0);
     expect(mended).toBeGreaterThan(0);
+    expect(mended).toBeLessThanOrEqual((40 / CAMP_HEAL) * TICK_RATE + 2);
     expect(g1.hp).toBe(maxHpOf(s, g1));
     expect(g2.hp).toBe(maxHpOf(s, g2));
-    // Three minutes on, the fallen guard has not come back and the account still stands.
+    // The camp is at rest: the one who walked away has no claim on its hoard any more...
+    expect(camp.dmg.every((d) => d === 0)).toBe(true);
+    expect(campLeader(camp)).toBe(-1);
+    // ...and three minutes on the fallen guard has not come back.
     for (let i = 0; i < 180 * TICK_RATE; i++) step(s, []);
     expect(campGuards(camp)).toBe(CAMP_GUARDS - 1);
     expect(s.ents.filter((e) => e.type === GUARD && campOf(s, e.id) === s.camps.indexOf(camp)).length).toBe(CAMP_GUARDS - 1);
-    expect(camp.dmg[0]).toBe(UNITS[GUARD].hp + 40);
     expect(camp.cleared).toBe(0);
+    // Whoever deals with the two that are left has the whole hoard, the first player or anybody else.
+    const other = put(s, camp, 'knight', 1, CAMP_POST + 1, 2);
+    const gold = s.players[1].res[GOLD];
+    hurt(s, other, g1, 500);
+    hurt(s, other, g2, 500);
+    expect(campEvents(s)).toEqual([{ t: 'camp', what: 'cleared', camp: s.camps.indexOf(camp), player: 1 }]);
+    expect(s.players[1].res[GOLD]).toBe(gold + CAMP_PRIZE);
     expect(s.rt.errors).toBe(0);
   });
 
@@ -398,6 +418,87 @@ describe('fighting a camp', () => {
     expect(left.length).toBeGreaterThan(0);
     for (let i = 0; i < 40; i++) step(s, []);
     for (const u of left) expect(u.order).toBe(null);
+    expect(s.rt.errors).toBe(0);
+  });
+});
+
+describe('what it takes to clear a camp', () => {
+  // Real fights (scripts/arena-lib.ts): an army walks into the ring from outside and is given the one order.
+  // These pin the camp's place in the match, not exact figures: it is for a warband of a player's first
+  // soldiers, it costs that warband some of its number, and a bigger or better army has it for nothing.
+  it('falls to a warband of the first soldiers a player has, at a price below its hoard', () => {
+    const r = campFight({ units: { militia: 8 }, age: 0 });
+    expect(r.cleared).toBe(true);
+    expect(r.paid).toBe(2 * CAMP_PRIZE);
+    expect(r.lost.militia ?? 0).toBeGreaterThanOrEqual(1);
+    expect(r.valueLost).toBeLessThan(2 * CAMP_PRIZE);
+    expect(r.seconds).toBeLessThan(60);
+  });
+
+  it('is too much for a handful of them, and no work for villagers', () => {
+    const few = campFight({ units: { militia: 6 }, age: 0 });
+    expect(few.cleared).toBe(false);
+    expect(few.lost.militia).toBe(6);
+    expect(few.paid).toBe(0);
+    expect(campFight({ units: { villager: 8 }, age: 0 }).cleared).toBe(false);
+    // (A dozen villagers can do it: that is most of the villagers a player has at minute four, away from
+    // their work for a minute and a half, and some of them dead.)
+    expect(campFight({ units: { villager: 12 }, age: 0 }).valueLost).toBeGreaterThanOrEqual(100);
+  });
+
+  it('costs a bigger or a better army nothing', () => {
+    const armies: BeastArmy[] = [{ units: { militia: 16 }, age: 0 }, { units: { knight: 4 }, age: 2 }, { units: { militia: 10, archer: 10 }, age: 2, techs: 'all' }];
+    for (const army of armies) {
+      const r = campFight(army);
+      expect(r.cleared, JSON.stringify(army.units)).toBe(true);
+      expect(r.valueLost, JSON.stringify(army.units)).toBe(0);
+    }
+  });
+
+  it('is no work for shooters alone: the guards are on them at once', () => {
+    const r = campFight({ units: { archer: 8 }, age: 1 });
+    expect(r.cleared).toBe(false);
+    expect(r.lost.archer).toBe(8);
+    // With soldiers in front of them it is.
+    const mixed = campFight({ units: { militia: 6, archer: 6 }, age: 1 });
+    expect(mixed.cleared).toBe(true);
+    expect(mixed.lost.archer ?? 0).toBe(0);
+  });
+
+  it('cannot be worn down from the edge of the ring: stepping out gives back more than a volley took', () => {
+    const r = campFight({ units: { archer: 12 }, age: 1 }, { micro: 'edge', maxSeconds: 120 });
+    expect(r.cleared).toBe(false);
+    expect(r.guardsLeft).toBe(CAMP_GUARDS);
+    expect(r.healthLeft).toBeGreaterThan(0.9);
+  });
+
+  it('cannot be led a dance: its guards are faster than anything a player can have', () => {
+    const guard = UNITS[GUARD].speed;
+    const s = match();
+    for (let f = 0; f < FAC.length; f++) {
+      const p = s.players[0];
+      p.faction = FAC[f];
+      p.age = 3;
+      for (const k in TECHS) if (TECHS[k].toAge === undefined) p.techs[k] = true;
+      refreshStats(s, 0);
+      for (const k in UNITS) if (!UNITS[k].wild) expect(s.rt.stats[0].types[k].speed, `${FAC[f]} ${k}`).toBeLessThan(guard);
+    }
+    // So an outrider that rides round inside the ring of a roused camp is caught: it draws the guards for
+    // as long as it stands their blows, like any other soldier, and no longer.
+    const camp = campFor(s);
+    const [g0] = guardsOf(s, camp);
+    const rider = put(s, camp, 'scout', 0, CAMP_R - 1, Math.PI);
+    step(s, []);
+    hurt(s, rider, g0, 5);
+    const died = until(s, 60 * TICK_RATE, () => {
+      if (!rider.dead && s.tick % 4 === 0) {
+        const a = Math.atan2(rider.y - camp.y, rider.x - camp.x) + 0.9;
+        applyCommand(s, 0, { t: 'move', ids: [rider.id], x: camp.x + Math.cos(a) * (CAMP_R - 1), y: camp.y + Math.sin(a) * (CAMP_R - 1) });
+      }
+      return rider.dead;
+    });
+    expect(died).toBeGreaterThan(0);
+    expect(died).toBeLessThan(45 * TICK_RATE);
     expect(s.rt.errors).toBe(0);
   });
 });

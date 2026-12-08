@@ -642,7 +642,7 @@ export class Hud {
     return html + `<div class="sel-task muted">${esc(CAMP_PRIZE_LINE)}</div>`;
   }
 
-  /** What each player has done to a camp's guards since it was last full, the most first: "You 62% · Ada 38%". */
+  /** What each player has done to a camp's guards since it was last at rest, the most first: "You 62% · Ada 38%". */
   private campShares(camp: Camp): string {
     const s = this.s;
     const dmg = camp.dmg;

@@ -9,9 +9,9 @@
 // player would.
 
 import {
-  BEAST_TEAM, beastOf, BUILDINGS, Command, createGame, defaultConfig, deserializeState, Entity, GameState, K_BUILDING, K_UNIT, LAIR_R,
-  maxHpOf, PlayerCommand, rebuildBlock, refreshStats, serializeState, spawnBuilding, spawnUnit, statsOf, step, T_GRASS,
-  TECHS, TICK_RATE, UNITS,
+  BEAST_TEAM, beastOf, BUILDINGS, Camp, CAMP_R, Command, createGame, defaultConfig, deserializeState, Entity, FOOD, GameState, GOLD, GUARD,
+  K_BUILDING, K_UNIT, LAIR_R, maxHpOf, PlayerCommand, rebuildBlock, refreshStats, serializeState, spawnBuilding, spawnUnit, Stats, statsOf,
+  step, T_GRASS, TECHS, TICK_RATE, UNITS,
 } from '../src/sim';
 import { kiteRanged } from '../src/sim/ai';
 import { killEntity } from '../src/sim/combat';
@@ -533,5 +533,188 @@ export function beastFight(army: BeastArmy, opts: BeastFightOptions = {}): Beast
     value,
     valueLost,
     beastLeft: b.id === 0 ? 0 : beast.hp / maxHpOf(s, beast),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Guarded camps
+// ---------------------------------------------------------------------------
+
+export interface CampFightOptions {
+  /** Give up after this many seconds (default 240). */
+  maxSeconds?: number;
+  /**
+   * How the army is handled.
+   * - 'none': one order to attack the guard that faces home, and that is all.
+   * - 'edge': shooters stand at the edge of the ring, step in to shoot and out again when a guard comes for
+   *   them (the trick the ring's rules are there to make pointless).
+   * - 'bait': an outrider that takes no part in the fight rides round inside the ring to draw the guards off.
+   */
+  micro?: 'none' | 'edge' | 'bait';
+  /** Print the state of the fight every 5 seconds. */
+  trace?: boolean;
+  /** Other numbers for the guards than those in UNITS, to try them out (health, attack, armour, speed, reload). */
+  guard?: Partial<Pick<Stats, 'hp' | 'atk' | 'armorM' | 'armorP' | 'speed' | 'reload'>>;
+  /** Called once with the match, the army and the camp, just before the order to attack is given. */
+  onStart?: (state: GameState, army: Entity[], camp: Camp) => void;
+}
+
+export interface CampFightResult {
+  cleared: boolean;
+  /** Seconds from the order to the end: the camp's fall, the army's, or the time running out. */
+  seconds: number;
+  /** Soldiers at the start and soldiers lost, by unit. */
+  sent: Record<string, number>;
+  lost: Record<string, number>;
+  /** What the army cost and what the fallen cost (food + wood + gold + stone). */
+  value: number;
+  valueLost: number;
+  /** The guards still standing at the end, and their health as a share of a full camp's. */
+  guardsLeft: number;
+  healthLeft: number;
+  /** The food and gold the army's owner had from the hoard. */
+  paid: number;
+}
+
+let campSnapshot: string | null = null;
+
+/** A match with guarded camps and nothing else on the map but the two Great Halls; the ground round the first player's camp is cleared. */
+function campArena(): GameState {
+  if (!campSnapshot) {
+    const cfg = defaultConfig();
+    cfg.seed = 4242;
+    cfg.mapType = 'steppe';
+    cfg.popCap = 300;
+    cfg.camps = true;
+    cfg.players = [
+      { name: 'A', team: 0, color: 0, faction: 'valemark', ai: 0 },
+      { name: 'B', team: 1, color: 1, faction: 'valemark', ai: 0 },
+    ];
+    const s = createGame(cfg);
+    const camp = s.camps.find((c) => c.home === 0);
+    if (!camp) throw new Error('arena: the map has no camps');
+    for (const e of s.ents) if (e.k === K_UNIT && e.owner >= 0) killEntity(s, e, 0);
+    // An army of any size has to be able to stand before the camp: nothing grows within 20 tiles of it.
+    const { w, h } = s.map;
+    const r = CAMP_R + 20;
+    for (let y = Math.max(0, Math.floor(camp.y - r)); y <= Math.min(h - 1, Math.ceil(camp.y + r)); y++) {
+      for (let x = Math.max(0, Math.floor(camp.x - r)); x <= Math.min(w - 1, Math.ceil(camp.x + r)); x++) {
+        if ((x + 0.5 - camp.x) * (x + 0.5 - camp.x) + (y + 0.5 - camp.y) * (y + 0.5 - camp.y) > r * r) continue;
+        const i = y * w + x;
+        s.map.terrain[i] = T_GRASS;
+        s.map.resT[i] = 0;
+        s.map.resA[i] = 0;
+      }
+    }
+    rebuildBlock(s);
+    step(s, []);
+    campSnapshot = serializeState(s);
+  }
+  return deserializeState(campSnapshot);
+}
+
+/** Send an army at the camp beside its owner's base and report how it went. A real simulation, like every fight here. */
+export function campFight(army: BeastArmy, opts: CampFightOptions = {}): CampFightResult {
+  const s = campArena();
+  const maxTicks = Math.round((opts.maxSeconds ?? 240) * TICK_RATE);
+  const micro = opts.micro ?? 'none';
+  setUpPlayer(s, 0, { unit: 'militia', age: army.age, techs: army.techs, faction: army.faction });
+  const camp = s.camps.find((c) => c.home === 0)!;
+  const guards = camp.ids.map((id) => s.rt.byId.get(id)!);
+  if (opts.guard) {
+    Object.assign(s.rt.neutralStats.types[GUARD], opts.guard);
+    for (const g of guards) g.hp = maxHpOf(s, g);
+  }
+  const full = guards.reduce((sum, g) => sum + maxHpOf(s, g), 0);
+  const hall = s.ents.find((e) => e.k === K_BUILDING && e.owner === 0 && e.type === 'hall')!;
+  // The army stands outside the ring on the side of its own hall, in rows, the way it would arrive.
+  const hl = Math.sqrt((hall.x - camp.x) * (hall.x - camp.x) + (hall.y - camp.y) * (hall.y - camp.y));
+  const ux = (hall.x - camp.x) / hl;
+  const uy = (hall.y - camp.y) / hl;
+  const all: Entity[] = [];
+  const sent: Record<string, number> = {};
+  let row = 0;
+  let value = 0;
+  for (const type in army.units) {
+    if (!UNITS[type] || UNITS[type].wild) throw new Error(`arena: unknown unit ${type}`);
+    const n = army.units[type];
+    sent[type] = n;
+    const spacing = Math.max(0.75, UNITS[type].radius * 2.7);
+    const perRow = Math.max(1, Math.floor(10 / spacing));
+    for (let i = 0; i < n; i++) {
+      const r = row + Math.floor(i / perRow);
+      const col = (i % perRow) - (Math.min(perRow, n) - 1) / 2;
+      const d = CAMP_R + 1.5 + r * spacing;
+      const e = spawnUnit(s, type, 0, camp.x + ux * d - uy * col * spacing, camp.y + uy * d + ux * col * spacing);
+      all.push(e);
+      value += unitValue(statsOf(s, e).cost, 1);
+    }
+    row += Math.ceil(n / perRow);
+  }
+  let bait: Entity | null = null;
+  if (micro === 'bait') {
+    // The outrider that draws the guards off is one of the army: it is counted in what was sent and what it cost.
+    bait = spawnUnit(s, 'scout', 0, camp.x - ux * (CAMP_R - 1), camp.y - uy * (CAMP_R - 1));
+    sent.scout = (sent.scout ?? 0) + 1;
+    value += unitValue(statsOf(s, bait).cost, 1);
+  }
+  const alive = (): number[] => all.filter((u) => !u.dead).map((u) => u.id);
+  const standing = (): Entity[] => guards.filter((g) => !g.dead);
+  const nearestGuard = (u: Entity): Entity | null => nearest(u, standing());
+  const p = s.players[0];
+  const purse = p.res[FOOD] + p.res[GOLD];
+  if (opts.onStart) opts.onStart(s, all, camp);
+  let cmds: PlayerCommand[] = [{ p: 0, c: { t: 'attack', ids: alive(), id: guards[0].id } }];
+  let tick = 0;
+  for (; tick < maxTicks; tick++) {
+    step(s, cmds);
+    cmds = [];
+    if (camp.due > 0 || alive().length === 0) break;
+    if (opts.trace && tick % 100 === 99) {
+      console.log(`  ${((tick + 1) / TICK_RATE).toFixed(0).padStart(3)}s  army ${alive().length}/${all.length}  guards ${standing().map((g) => Math.round(g.hp)).join(' ')}`);
+    }
+    if (micro === 'edge' && tick % 2 === 0) {
+      // Step out of the ring when a guard is close, back in to shoot when none is.
+      for (const u of all) {
+        if (u.dead || UNITS[u.type].range <= 0) continue;
+        const g = nearestGuard(u);
+        if (!g) continue;
+        const dGuard = Math.sqrt((u.x - g.x) * (u.x - g.x) + (u.y - g.y) * (u.y - g.y));
+        const dc = Math.sqrt((u.x - camp.x) * (u.x - camp.x) + (u.y - camp.y) * (u.y - camp.y));
+        const o = u.order;
+        if (dGuard < 2.6 && u.wind === 0) {
+          if (!o || o.t !== 'move') {
+            const k = (CAMP_R + 1.2) / (dc || 1);
+            cmds.push({ p: 0, c: { t: 'move', ids: [u.id], x: camp.x + (u.x - camp.x) * k, y: camp.y + (u.y - camp.y) * k } });
+          }
+        } else if ((!o || o.t !== 'attack') && dGuard >= 2.6) {
+          cmds.push({ p: 0, c: { t: 'attack', ids: [u.id], id: g.id } });
+        }
+      }
+    }
+    if (bait && !bait.dead && tick % 4 === 0) {
+      // Round and round just inside the ring, a quarter of a turn ahead of where the bait stands.
+      const a = Math.atan2(bait.y - camp.y, bait.x - camp.x) + 0.9;
+      cmds.push({ p: 0, c: { t: 'move', ids: [bait.id], x: camp.x + Math.cos(a) * (CAMP_R - 1), y: camp.y + Math.sin(a) * (CAMP_R - 1) } });
+    }
+  }
+  const lost: Record<string, number> = {};
+  let valueLost = 0;
+  for (const u of all) {
+    if (!u.dead) continue;
+    lost[u.type] = (lost[u.type] ?? 0) + 1;
+    valueLost += unitValue(s.rt.stats[0].types[u.type].cost, 1);
+  }
+  if (bait && bait.dead) { lost.scout = (lost.scout ?? 0) + 1; valueLost += unitValue(s.rt.stats[0].types.scout.cost, 1); }
+  return {
+    cleared: camp.due > 0,
+    seconds: (tick + 1) / TICK_RATE,
+    sent,
+    lost,
+    value,
+    valueLost,
+    guardsLeft: standing().length,
+    healthLeft: standing().reduce((sum, g) => sum + g.hp, 0) / full,
+    paid: p.res[FOOD] + p.res[GOLD] - purse,
   };
 }

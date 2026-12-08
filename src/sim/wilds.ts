@@ -32,7 +32,7 @@
 
 import { BEAST_TEAM, CAMP_R, FOOD, GOLD, K_UNIT, LAIR_R, MAX_PLAYERS, NEUTRAL, TICK_RATE, WILD } from './constants';
 import { UNITS } from './defs';
-import { Beast, Camp, CELL, Entity, GameConfig, GameState, maxHpOf, spawnBuilding, spawnUnit } from './state';
+import { Beast, blockedAt, Camp, CELL, Entity, GameConfig, GameState, maxHpOf, spawnBuilding, spawnUnit } from './state';
 
 /** The beast's key in UNITS. */
 export const BEAST = 'cairnback';
@@ -68,8 +68,8 @@ export const CAMP_POST = 2.4;
 export const CAMP_STONES = 6;
 /** Seconds from the fall of a camp's last guard until its guards are back. */
 export const CAMP_RETURN = 8 * 60;
-/** The share of its health a wounded guard mends every second while nobody stands on its camp's ground. */
-export const CAMP_HEAL = 0.05;
+/** The health a wounded guard mends every second while nobody stands on its camp's ground. */
+export const CAMP_HEAL = 20;
 /** Food, and as much gold, for the player who clears a camp: its hoard. */
 export const CAMP_PRIZE = 150;
 
@@ -268,6 +268,43 @@ export function onWildGround(state: GameState, t: Entity, x: number, y: number):
   return c >= 0 && inCamp(state.camps[c], x, y);
 }
 
+/** Put the creature of the wilds `e` back on the ring of radius `r` round (gx, gy), if it stands outside it. */
+function keepIn(state: GameState, e: Entity, gx: number, gy: number, r: number): void {
+  const dx = e.x - gx;
+  const dy = e.y - gy;
+  const d2 = dx * dx + dy * dy;
+  if (d2 <= r * r) return;
+  const k = r / Math.sqrt(d2);
+  // (A hair inside the line, so that rounding never leaves it a hair outside.)
+  const nx = gx + dx * k * 0.999;
+  const ny = gy + dy * k * 0.999;
+  if (blockedAt(state, nx, ny, -1)) return;
+  e.x = nx;
+  e.y = ny;
+}
+
+/**
+ * No creature of the wilds leaves its ring: not the beast, not a camp's guard. It does not walk out of it
+ * (see wildMind() in units.ts); and where the press of a fight at the very edge has put one over the line
+ * all the same, this puts it back. Called by step() once everything has moved.
+ */
+export function keepWilds(state: GameState): void {
+  const byId = state.rt.byId;
+  const b = state.beast;
+  if (b.on && b.id !== 0) {
+    const e = byId.get(b.id);
+    if (e && !e.dead) keepIn(state, e, b.x, b.y, LAIR_R);
+  }
+  const camps = state.camps;
+  for (let c = 0; c < camps.length; c++) {
+    const camp = camps[c];
+    for (let j = 0; j < camp.ids.length; j++) {
+      const e = camp.ids[j] !== 0 ? byId.get(camp.ids[j]) : undefined;
+      if (e && !e.dead) keepIn(state, e, camp.x, camp.y, CAMP_R);
+    }
+  }
+}
+
 /** A creature of the wilds is about to lose `dmg` health to something of player `srcOwner`. Called by applyDamage() before the health comes off. */
 export function wildHit(state: GameState, t: Entity, srcOwner: number, dmg: number): void {
   if (t.id === state.beast.id) beastHit(state, t, srcOwner, dmg);
@@ -392,12 +429,13 @@ export function updateWilds(state: GameState): void {
 //   - A guard can be fought only from inside the camp's ring. Whoever is sent at one walks in first.
 //   - Once one of them is wounded the camp is roused: all its guards fight whoever stands inside the ring,
 //     the nearest first. They never leave the ring.
-//   - While nobody stands inside the ring they go back to their places and mend fast. A guard that has fallen
-//     stays fallen until the camp is full again.
+//   - While nobody stands inside the ring they go back to their places and mend fast: CAMP_HEAL health a
+//     second each. Once they are whole the camp is at rest again, and what anybody did to it is forgotten. A
+//     guard that has fallen stays fallen all the same, until the camp has been cleared and is full again.
 //   - Whoever is sent at a guard goes on to the next one when it falls: the order is against the camp.
 //   - When the last guard falls the camp is cleared, and the player whose units did most of the damage to
-//     its guards since it was last full has its hoard, whoever struck the last blow: CAMP_PRIZE food and as
-//     much gold. It is one player's prize, not a team's, and it is the same every time.
+//     its guards since it was last at rest has its hoard, whoever struck the last blow: CAMP_PRIZE food and
+//     as much gold. It is one player's prize, not a team's, and it is the same every time.
 //   - CAMP_RETURN later the guards are back, the same as before, and the hoard with them.
 //
 // The state is GameState.camps (Camp in state.ts): plain data, hashed and saved with the rest.
@@ -501,7 +539,7 @@ function guardHit(state: GameState, t: Entity, srcOwner: number, dmg: number): v
 }
 
 /**
- * The player who has done most to the camp's guards since it was last full (-1: nobody has touched them). Of
+ * The player who has done most to the camp's guards since it was last at rest (-1: nobody has touched them). Of
  * players who have done as much as each other, `first` if it is one of them (the player of the last blow),
  * else the one with the lowest number.
  */
@@ -580,21 +618,22 @@ function updateCamps(state: GameState): void {
       state.events.push({ t: 'camp', what: 'back', camp: c, player: -1 });
       continue;
     }
-    // Once a second, while nobody stands inside the ring of a roused camp, the guards it has left mend. Once
-    // they are whole the camp is at rest again; and if none of them has fallen, what each player did to them
-    // is forgotten, as with the beast. (With one fallen it is kept: the fallen stay fallen.)
-    if (camp.hurt === 0 || (tick + c) % TICK_RATE !== 0) continue;
+    // While nobody stands inside the ring of a roused camp, the guards it has left mend, and fast: stepping
+    // out of the ring gives back more than a volley took. Once they are whole the camp is at rest again and
+    // what each player did to them is forgotten, as with the beast: the hoard is for whoever does most in
+    // the fight that ends it, and a player who walked away has no claim. (The fallen stay fallen all the same.)
+    if (camp.hurt === 0) continue;
     if (nearestOnGround(state, camp.x, camp.y, CAMP_R, camp.x, camp.y) !== 0) continue;
     let whole = true;
     for (let j = 0; j < camp.ids.length; j++) {
       const e = camp.ids[j] !== 0 ? byId.get(camp.ids[j]) : undefined;
       if (!e || e.dead) continue;
       const max = maxHpOf(state, e);
-      if (e.hp < max) e.hp = Math.min(max, e.hp + Math.max(1, Math.round(max * CAMP_HEAL)));
+      if (e.hp < max) e.hp = Math.min(max, e.hp + CAMP_HEAL / TICK_RATE);
       if (e.hp < max) whole = false;
     }
     if (!whole) continue;
     camp.hurt = 0;
-    if (campGuards(camp) === camp.ids.length) for (let i = 0; i < camp.dmg.length; i++) camp.dmg[i] = 0;
+    for (let i = 0; i < camp.dmg.length; i++) camp.dmg[i] = 0;
   }
 }
