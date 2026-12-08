@@ -4,16 +4,16 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# Bots that go for an enemy's hero, and a hero's refuge, first round (docs/BALANCE.md). Two things are new
-# in what bots do with heroes: their soldiers turn on an enemy's hero that they can bring down (ai_fell.ts),
-# and a hero whose town the enemy holds goes to another Great Hall of its team (ai_heroes.ts). Each line gives
-# one of the two to side A alone, the sides being the same in all else, so the summary says what it is worth
-# to a side, how often it happens and what it does to the falls: between Hard bots in a 2v2 and in a 4v4,
-# and the hunt also between Brutal bots (whose archers step away between shots) and between Medium ones
-# (which only finish a hero that is nearly down).
-teams=2v2 a=3 b=3 games=144 seed=7200 heroes=1 herohunt=A
-teams=2v2 a=3 b=3 games=144 seed=7400 heroes=1 herorefuge=A
-teams=4v4 a=3 b=3 games=48 seed=7600 heroes=1 herohunt=A
-teams=4v4 a=3 b=3 games=48 seed=7700 heroes=1 herorefuge=A
-teams=2v2 a=4 b=4 games=72 seed=7800 heroes=1 herohunt=A
-teams=2v2 a=2 b=2 games=72 seed=7900 heroes=1 herohunt=A
+# Bots that go for an enemy's hero, second round (docs/BALANCE.md). The first round gave the hunt to one side:
+# the other side's heroes fell four times for every three, and neither side won more. It also tried a refuge
+# for a hero whose town the enemy holds, which saved no hero and is out again. This round plays the same
+# matches with the hunt and without it, in a 2v2 and in a 4v4, to see what it does to a match as a whole. It
+# gives the hunt to one side again between Brutal bots, where the first round had 24 games to 32, and in a
+# 4v4, where it had 17 to 19. And every summary now counts the heroes that fall again within a quarter of a
+# minute of coming back, which is what was left of the question about a town that the enemy holds.
+teams=2v2 a=3 b=3 games=96 seed=8200 heroes=1
+teams=2v2 a=3 b=3 games=96 seed=8200 heroes=1 herohunt=0
+teams=4v4 a=3 b=3 games=48 seed=8300 heroes=1
+teams=4v4 a=3 b=3 games=48 seed=8300 heroes=1 herohunt=0
+teams=2v2 a=4 b=4 games=144 seed=8400 heroes=1 herohunt=A
+teams=4v4 a=3 b=3 games=48 seed=8600 heroes=1 herohunt=A

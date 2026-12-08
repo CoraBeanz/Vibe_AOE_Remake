@@ -9,6 +9,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AIState } from '../src/sim/ai';
 import { fellOdds, fellSecs, fellsHeroes, noFell } from '../src/sim/ai_fell';
+import { heroOut } from '../src/sim/ai_heroes';
 import { killEntity } from '../src/sim/combat';
 import {
   applyCommand, blockedAt, createGame, defaultConfig, deserializeState, Entity, GameState, hashState, HERO_XP, heroOf, K_UNIT, maxHpOf,
@@ -322,6 +323,35 @@ describe('bots and the enemy\'s heroes', () => {
       expect(prey(s)).toBe(0);
     });
     expect(run(s, 3 * SECOND, () => prey(s) === hero.id, () => { hero.hp = low; })).toBe(true);
+    expect(s.rt.errors).toBe(0);
+  });
+
+  it('a bot\'s own hero goes for the enemy\'s with the rest, and is off the hunt when its bot takes it out of the fight', () => {
+    const s = game([3, 0], ['oathblade', 'farshot']);
+    // The enemy's hero stands alone and nearly down, and the bot's own, whole, is three steps from it.
+    const hero = target(s, 1, 'farshot', ...spot(s, 46));
+    hero.hp = Math.round(maxHpOf(s, hero) * 0.1);
+    const own = raise(s, 0, 3);
+    put(own, ...spot(s, 43.6));
+    step(s, []);
+    expect(fellOdds(s, 0, hero, [own]).party).toEqual([own]);
+    expect(fellOdds(s, 0, hero, [own]).secs).toBeLessThan(fellSecs(3));
+    expect(run(s, 1 * SECOND, () => prey(s) === hero.id)).toBe(true);
+    expect(fell(s)!.ids).toEqual([own.id]);
+    expect(heroOut(s.players[0], ai(s))).toBe(0);
+    expect(!!own.order && own.order.t === 'attack' && own.order.id === hero.id).toBe(true);
+
+    // Hurt, it is looked after first (ai_heroes.ts): it is no longer one of the soldiers that are after the
+    // hero, it has no order to strike at it, and with nobody left to bring the hero down the hunt is over.
+    own.hp = Math.round(maxHpOf(s, own) * 0.2);
+    expect(run(s, 1 * SECOND, () => heroOut(s.players[0], ai(s)) === own.id)).toBe(true);
+    expect(fell(s)!.ids).toEqual([]);
+    expect(prey(s)).toBe(0);
+    run(s, 3 * SECOND, () => false, () => {
+      expect(sentAt(own, hero)).toBe(false);
+      expect(prey(s)).toBe(0);
+    });
+    expect(hero.dead).toBe(false);
     expect(s.rt.errors).toBe(0);
   });
 
