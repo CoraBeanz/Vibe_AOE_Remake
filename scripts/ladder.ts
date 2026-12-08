@@ -44,6 +44,10 @@
 //   heroxp=0           an experiment, like beastpay=0: heroes learn nothing (what a hero gains is taken back in
 //                      the tick it gains it, so every hero stays at its first level), while the bots lead them as
 //                      before. Against the same line without it, this says what the levels do to a match
+//   herocare=A         an experiment, in a match with heroes: only the bots of side A look after their heroes
+//                      (ai_heroes.ts), and the bots of side B lead theirs as one more soldier, which stays to
+//                      the end of every fight. herocare=B is the other way round, and herocare=0 switches it
+//                      off for both. This says what the care is worth: the two sides are the same in all else
 //   quiet=1            print only the summary
 //
 // Example: is Hard clearly better than Medium?
@@ -51,6 +55,8 @@
 // Keepfall between Hard bots, 4v4, two shards side by side:
 //   npx tsx scripts/ladder.ts teams=4v4 mode=keepfall games=4 shard=0/2
 import { appendFileSync, readFileSync } from 'node:fs';
+import type { AIState } from '../src/sim/ai';
+import { noCare } from '../src/sim/ai_heroes';
 import {
   AGE_NAMES, AI_NAMES, beastBounty, CAMP_PRIZE, CAMP_R, createGame, defaultConfig, FACTION_KEYS, FOOD, GOLD, hashState, HERO_KEYS, HERO_MAX_LEVEL, heroOf,
   HEROES, K_UNIT, MAP_TYPES, maxHpOf, refreshStats, step, teamScores, UNITS, WILD, WON_BY_CONCORD, WON_BY_TIME,
@@ -88,6 +94,9 @@ const heroesOn = !!opt.heroes && opt.heroes !== '0';
 const heroPicks = heroesOn ? opt.heroes.split(',').filter((k) => Object.hasOwn(HEROES, k)) : [];
 /** heroxp=0: heroes learn nothing (an experiment: what do the levels do to a match?). */
 const heroXp = (opt.heroxp ?? '1') !== '0';
+/** herocare=A, B or 0: only that side's bots look after their heroes, or none do (an experiment: what is the care worth?). */
+const heroCare = opt.herocare ?? '1';
+if (!['0', '1', 'A', 'B'].includes(heroCare)) throw new Error('herocare= is A, B or 0');
 
 interface SideStats {
   ages: (number | null)[]; // minutes at which the side's first player reached age 1, 2, 3
@@ -294,6 +303,13 @@ function play(g: number): GameResult {
   const maxTicks = minutes * 1200;
   while (s.tick < maxTicks && s.winner === -1) {
     step(s, []);
+    if (heroesOn && heroCare !== '1' && s.tick === 1) {
+      // The bots have their memory since this first tick, and decide nothing before the twentieth.
+      for (const p of s.players) {
+        const ai = p.aiState as AIState | null;
+        if (ai && sideOf[p.id] !== heroCare) ai.care = noCare();
+      }
+    }
     if (heroesOn && s.tick === 18000) heroes.at15 = levelsNow();
     for (const ev of s.events) {
       if (ev.t === 'hero') {
@@ -628,6 +644,8 @@ if (withHeroes.length) {
   }
   console.log(`   by class (level at the end, heroes): ${Object.keys(byClass).sort().map((c) => `${UNITS[c].name} ${(byClass[c].level / byClass[c].n).toFixed(1)} (${byClass[c].n})`).join(', ')}`);
   if (!heroXp) console.log('   heroxp=0: in these games heroes learned nothing and stayed at their first level, and the bots led them as before');
+  console.log(`   side A's heroes fell ${mean(hs.map((h) => h.falls.A)).toFixed(1)} times a game and ended at level ${mean(hs.flatMap((h) => h.levels.A)).toFixed(1)}, side B's ${mean(hs.map((h) => h.falls.B)).toFixed(1)} times and at level ${mean(hs.flatMap((h) => h.levels.B)).toFixed(1)}`);
+  if (heroCare !== '1') console.log(`   herocare=${heroCare}: in these games ${heroCare === '0' ? 'no bot looked after its hero' : `only the bots of side ${heroCare} looked after their heroes`}: the ${heroCare === '0' ? 'bots' : 'others'} led theirs as one more soldier`);
   if (told.length) {
     const ahead = told.filter((r) => r.heroes!.at15 && r.heroes!.at15.A !== r.heroes!.at15.B);
     const fell = told.filter((r) => r.heroes!.firstFall);
