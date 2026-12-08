@@ -83,6 +83,12 @@
 //                      (they are still taken in the order of their seats within it). With swap=0 and two sides
 //                      that are the same in everything, this says how much of what a seat is worth is the
 //                      order of deciding: side A sits in the first seats, and order=B takes that from it
+//   sa=infantry sb=archers   an experiment: the army every bot of side A favours, and of side B: archers, riders
+//                      or infantry. As the game has it, a bot draws that in the first tick of a match (pickStyle()
+//                      in ai.ts: three times in four the one its faction is good at), and it is the only thing a
+//                      match between bots throws dice for. Give one side or both. With the factions mirrored,
+//                      the armies are then all that sets the sides apart: an army against an army. With both
+//                      sides given the same one, a ladder that compares factions compares the factions alone
 //   quiet=1            print only the summary
 //
 // Example: is Hard clearly better than Medium?
@@ -156,6 +162,15 @@ const RETURN_SECS = 15;
 /** herohunt=A, B or 0: only that side's bots send their soldiers at an enemy's hero, or none do (an experiment: what is going for the hero worth?). */
 const heroHunt = opt.herohunt ?? '1';
 if (!['0', '1', 'A', 'B'].includes(heroHunt)) throw new Error('herohunt= is A, B or 0');
+/** sa=, sb=: the army every bot of a side favours, in place of the one it draws (AIState.style: 0 archers, 1 riders, 2 infantry). -1: as drawn. */
+const STYLES = ['archers', 'riders', 'infantry'];
+const styleOpt = (key: string): number => {
+  const v = opt[key];
+  if (v === undefined) return -1;
+  if (!STYLES.includes(v)) throw new Error(`${key}= is ${STYLES.join(', ')}`);
+  return STYLES.indexOf(v);
+};
+const styleFor: Record<string, number> = { A: styleOpt('sa'), B: styleOpt('sb') };
 /** order=A, B or same: which side's bots decide first, or all in one tick (an experiment: what is deciding first worth?). 'seat' is the game's own order. */
 const decideFirst = opt.order ?? 'seat';
 if (!['seat', 'A', 'B', 'same'].includes(decideFirst)) throw new Error('order= is A, B or same');
@@ -403,6 +418,13 @@ function play(g: number): GameResult {
       for (const p of s.players) {
         const ai = p.aiState as AIState | null;
         if (ai && sideOf[p.id] !== heroCare) ai.care = noCare();
+      }
+    }
+    if ((styleFor.A >= 0 || styleFor.B >= 0) && s.tick === 1) {
+      // A bot has drawn its army in this first tick and decides nothing before the twentieth.
+      for (const p of s.players) {
+        const ai = p.aiState as AIState | null;
+        if (ai && styleFor[sideOf[p.id]] >= 0) ai.style = styleFor[sideOf[p.id]];
       }
     }
     if (decideFirst !== 'seat' && s.tick === 1) {
@@ -703,6 +725,7 @@ if (swap && decided.length) console.log(`   first seats won ${decided.filter((r)
   const south = ns.filter((r) => (r.winner === 'A') === (r.place!.dy > 0)).length;
   if (placed.length) console.log(`   by side of the map: the side to the east won ${east} of ${ew.length} decided games, the side to the south ${south} of ${ns.length}`);
 }
+if (styleFor.A >= 0 || styleFor.B >= 0) console.log(`   armies: ${(['A', 'B'] as const).map((k) => `every bot of side ${k} ${styleFor[k] >= 0 ? `favoured ${STYLES[styleFor[k]]}` : 'favoured the army it drew'}`).join(', ')}`);
 if (decideFirst !== 'seat') console.log(`   order=${decideFirst}: in these games ${decideFirst === 'same' ? 'every bot decided in the same tick' : `the bots of side ${decideFirst} decided before those of side ${decideFirst === 'A' ? 'B' : 'A'}, whichever seats they sat in`}`);
 if (opt.concord || opt.limit) {
   console.log(`   won by: ${WON_BY.map((w, i) => `${w} ${decided.filter((r) => r.wonBy === i).length}`).join(', ')}${wins('draw') ? `, drawn at the time limit ${results.filter((r) => r.winner === 'draw' && r.wonBy === WON_BY_TIME).length}` : ''}`);
