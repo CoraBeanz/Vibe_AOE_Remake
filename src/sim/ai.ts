@@ -214,35 +214,44 @@ export const COMPOSITION: Record<string, number>[][] = [
 ];
 
 /**
- * What a bot that answers the enemy's army (Level.counters) adds to its shares: more of `unit` once the
- * soldiers of the class `cls` are more than `over` of all the enemy's soldiers, by count. With `full`, the
- * answer grows with the share: nothing at `over`, all of `add` from `full` on.
+ * What a bot that answers the enemy's army (Level.counters) adds to its shares: more of `unit` as the soldiers
+ * of the class `cls` take a larger share of the enemy's armies. The share is of what those armies cost, not
+ * of heads (a lancer is two spearmen's worth), and it is all the enemy's soldiers together. Nothing up to
+ * `over`, all of `add` from `full` on, and in proportion between the two, so that an answer does not come
+ * and go as a share crosses a line. Skirmishers are counted in the total and answered by nothing: they are
+ * themselves an answer, and more skirmishers are no answer to them.
  */
-export const ANSWERS: { cls: 'cavalry' | 'archer' | 'infantry'; over: number; full?: number; unit: string; add: number }[] = [
-  { cls: 'cavalry', over: 0.35, unit: 'spearman', add: 3 },
-  { cls: 'archer', over: 0.35, unit: 'skirmisher', add: 3 },
-  { cls: 'infantry', over: 0.5, unit: 'archer', add: 2 },
+export const ANSWERS: { cls: 'cavalry' | 'archer' | 'infantry'; over: number; full: number; unit: string; add: number }[] = [
+  { cls: 'cavalry', over: 0.15, full: 0.45, unit: 'spearman', add: 3 },
+  { cls: 'archer', over: 0.15, full: 0.4, unit: 'skirmisher', add: 3 },
+  { cls: 'infantry', over: 0.3, full: 0.6, unit: 'archer', add: 2 },
 ];
+
+/** The enemy's soldiers by class, in what they cost: what `answersTo()` reads. */
+export interface FoeArmy { cavalry: number; archer: number; infantry: number; total: number }
+
+/** What the answers add to a bot's shares against that army: unit -> weight (see ANSWERS). */
+export function answersTo(foe: FoeArmy): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (foe.total <= 0) return out;
+  for (const a of ANSWERS) {
+    const share = foe[a.cls] / foe.total;
+    if (share <= a.over) continue;
+    const k = a.full > a.over ? Math.min(1, (share - a.over) / (a.full - a.over)) : 1;
+    out[a.unit] = (out[a.unit] ?? 0) + a.add * k;
+  }
+  return out;
+}
 
 /**
  * What a thrifty bot adds to its shares while it has gold that its food cannot keep up with, by style: the
- * soldiers that cost little or no food. (Lancers from the Citadel Age: UNITS says when a kind can be trained.)
+ * soldiers that cost little or no food. (A kind counts from the age it can be trained in: UNITS says which.)
  */
 export const GOLD_RICH: Record<string, number>[] = [
   { archer: 3, knight: 1 },
   { archer: 3, knight: 1 },
   { archer: 3, knight: 1 },
 ];
-
-/** Switches for what is being tried and not yet decided (scripts/trials.ts sets them). All off: the game as it is. */
-export const TRY = {
-  /** The enemy's army is counted by what it cost, not by heads, and its skirmishers are not counted as archers. */
-  value: false,
-  /** A bot whose army is infantry builds stables from the Citadel Age, for the lancers its army asks for. */
-  stable: false,
-  /** A bot's wave keeps together on the way: nobody walks faster than its slowest (the `pace` of a move command). */
-  pace: false,
-};
 
 const ECO_TECHS = ['axes1', 'homespun', 'plows1', 'picks1', 'handcarts', 'axes2', 'plows2', 'picks2', 'chisels1', 'wagons', 'axes3', 'plows3', 'chisels2'];
 const MIL_TECHS = ['fletching', 'forging', 'scalemail', 'barding', 'paddedarmor', 'bodkin', 'ironcasting', 'chainmail', 'platebarding', 'leadingshots', 'blastfurnace'];
@@ -372,7 +381,7 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
   const gath = [0, 0, 0, 0];
   let builders = 0;
   const myCount: Record<string, number> = {};
-  const enemyCls = { cavalry: 0, archer: 0, infantry: 0, total: 0 };
+  const enemyCls: FoeArmy = { cavalry: 0, archer: 0, infantry: 0, total: 0 }; // in what the soldiers cost
   let enemyN = 0; // enemy soldiers, by heads
   let scout: Entity | null = null;
   const stones: Entity[] = []; // the waystones of the match, whoever holds them
@@ -412,12 +421,14 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
       if (cls.indexOf('villager') >= 0) continue;
       if (e.owner >= 0) foeWorth += worthOf(e);
       enemyN++;
-      const wgt = TRY.value ? (e.owner >= 0 ? worthOf(e) : 0) : 1;
-      enemyCls.total += wgt;
-      if (cls.indexOf('cavalry') >= 0) enemyCls.cavalry += wgt;
-      else if (TRY.value && cls.indexOf('skirmisher') >= 0) { /* nobody's answer is more skirmishers */ }
-      else if (cls.indexOf('archer') >= 0) enemyCls.archer += wgt;
-      else if (cls.indexOf('infantry') >= 0) enemyCls.infantry += wgt;
+      if (e.owner >= 0) {
+        const v = worthOf(e);
+        enemyCls.total += v;
+        if (cls.indexOf('cavalry') >= 0) enemyCls.cavalry += v;
+        else if (cls.indexOf('skirmisher') >= 0) { /* in the total, and nobody's reason for an answer (see ANSWERS) */ }
+        else if (cls.indexOf('archer') >= 0) enemyCls.archer += v;
+        else if (cls.indexOf('infantry') >= 0) enemyCls.infantry += v;
+      }
     }
   }
   // ---- A lost game: give up (see Level.concede).
@@ -607,8 +618,12 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
   const style = ai.style;
   const first = style === 1 ? 'stable' : style === 0 ? 'range' : 'barracks';
   const second = style === 1 ? 'range' : style === 0 ? 'stable' : 'range';
-  /** The third kind of building its soldiers come from: the barracks every bot starts with, unless that is its first. */
-  const third = style === 2 && TRY.stable ? 'stable' : 'barracks';
+  /**
+   * The third kind of building its soldiers come from. For the armies of archers and of riders that is the
+   * barracks every bot starts with. An army of infantry starts from its barracks, so its third is the stable
+   * its lancers come from, in the Citadel Age, when there are lancers to train.
+   */
+  const third = style === 2 ? 'stable' : 'barracks';
   /** A thrifty level in the Banner Age puts up the building its army comes from before it lays more farms. */
   const firstDue = thrift && p.age >= 1 && has('barracks') > 0 && has(first) === 0;
   if (thrift) {
@@ -886,13 +901,9 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
   const armyCap = thrift && p.age >= 1 ? lv.armyMax : planned;
   if (army.length < armyCap && p.pop < cap) {
     const comp = { ...COMPOSITION[style][Math.min(3, p.age)] };
-    if (lv.counters && enemyN >= 6 && enemyCls.total > 0) {
-      for (const a of ANSWERS) {
-        const share = enemyCls[a.cls] / enemyCls.total;
-        if (share <= a.over) continue;
-        const k = a.full !== undefined && a.full > a.over ? Math.min(1, (share - a.over) / (a.full - a.over)) : 1;
-        comp[a.unit] = (comp[a.unit] ?? 0) + a.add * k;
-      }
+    if (lv.counters && enemyN >= 6) {
+      const more = answersTo(enemyCls);
+      for (const u in more) comp[u] = (comp[u] ?? 0) + more[u];
     }
     // Rams bring buildings down. A thrifty level whose waves keep coming back
     // builds more of them and buys them first, or a won war drags on for want
@@ -1145,7 +1156,7 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
     ai.atkTick = state.tick;
     ai.waveSize = army.length;
     ai.waveIds = ids(army);
-    cmd({ t: 'move', ids: ai.waveIds, x: target.x, y: target.y, am: true, pace: TRY.pace });
+    cmd({ t: 'move', ids: ai.waveIds, x: target.x, y: target.y, am: true });
   };
   const standDown = () => {
     ai.attacking = false;
@@ -1196,13 +1207,13 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
         if (help.length > 0) cmd({ t: 'move', ids: help, x: allyThreat.x, y: allyThreat.y, am: true });
       } else if (reserve.length >= Math.max(4, Math.ceil(ai.waveSize * 0.25))) {
         for (const u of reserve) ai.waveIds.push(u.id);
-        cmd({ t: 'move', ids: ids(reserve), x: nearestEnemyB.x, y: nearestEnemyB.y, am: true, pace: TRY.pace });
+        cmd({ t: 'move', ids: ids(reserve), x: nearestEnemyB.x, y: nearestEnemyB.y, am: true });
       } else {
         gather(reserve);
       }
       const on: number[] = [];
       for (const u of wave) if (idle(u)) on.push(u.id);
-      if (on.length > 0) cmd({ t: 'move', ids: on, x: nearestEnemyB.x, y: nearestEnemyB.y, am: true, pace: TRY.pace });
+      if (on.length > 0) cmd({ t: 'move', ids: on, x: nearestEnemyB.x, y: nearestEnemyB.y, am: true });
     }
   } else if (onBeat && (army.length >= launchSize() || full) && state.tick >= lv.firstAttack * 20 && nearestEnemyB && strong(nearestEnemyB)
     && !(lv.team && allyThreat && allyFoe >= RAID_WORTH) && onHunt.length === 0) {

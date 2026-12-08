@@ -97,7 +97,7 @@ export function hashState(state: GameState): number {
   const mixOrder = (o: Order) => {
     mix(ORDER_CODE[o.t]);
     switch (o.t) {
-      case 'move': mixF(o.x); mixF(o.y); mix(o.am ? 1 : 0); if (o.pace) mixF(o.pace); break;
+      case 'move': mixF(o.x); mixF(o.y); mix(o.am ? 1 : 0); break;
       case 'attack': mix(o.id); mix(o.auto ? 1 : 0); break;
       case 'gather': mix(o.tile); mix(o.res); break;
       case 'farm': mix(o.id); break;

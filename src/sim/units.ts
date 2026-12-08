@@ -279,7 +279,7 @@ function engageOnTheWay(state: GameState, e: Entity, o: Order, def: UnitDef, sta
 
 function orderMove(state: GameState, e: Entity, o: Extract<Order, { t: 'move' }>, def: UnitDef, stats: Stats): void {
   if (o.am && engageOnTheWay(state, e, o, def, stats)) return;
-  if (travel(state, e, o.x, o.y, stats, o.pace ?? 0) !== TRAVEL_GOING) {
+  if (travel(state, e, o.x, o.y, stats) !== TRAVEL_GOING) {
     // Back where it left its route (or as near as it gets): the route is next in the queue, and the point has served.
     if (e.gx >= 0 && e.queue.length > 0 && isWalkBack(e, o)) e.gx = -1;
     finishOrder(state, e);
@@ -305,9 +305,7 @@ function orderPatrol(state: GameState, e: Entity, o: Extract<Order, { t: 'patrol
 }
 
 /** One tick of walking to the point (x,y), for move and patrol orders. Returns a TRAVEL_* code. */
-function travel(state: GameState, e: Entity, x: number, y: number, stats: Stats, pace = 0): number {
-  // A unit sent with a group that keeps together walks no faster than the slowest of it (Order `pace`).
-  const speed = pace > 0 && pace < stats.speed ? pace : stats.speed;
+function travel(state: GameState, e: Entity, x: number, y: number, stats: Stats): number {
   if (!e.path) {
     if (dist(e.x, e.y, x, y) < 0.05) return TRAVEL_DONE;
     const r = pathToPoint(state, e, x, y);
@@ -315,7 +313,7 @@ function travel(state: GameState, e: Entity, x: number, y: number, stats: Stats,
     if (r === PATH_WAIT) return TRAVEL_GOING;
   }
   e.act = ACT_MOVE;
-  if (stepAlongPath(state, e, speed)) {
+  if (stepAlongPath(state, e, stats.speed)) {
     // A search that ran out of nodes returns a path that stops short of the goal: plan the next leg from here.
     if (e.goalT >= 0 && e.fail < MOVE_RETRIES) {
       const w = state.map.w;
@@ -327,7 +325,7 @@ function travel(state: GameState, e: Entity, x: number, y: number, stats: Stats,
     }
     return TRAVEL_DONE;
   }
-  trackStuck(e, speed);
+  trackStuck(e, stats.speed);
   if (e.stuck > 12 && e.path) {
     const n = e.path.length;
     const ex = e.path[n - 2];

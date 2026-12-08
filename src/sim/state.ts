@@ -137,8 +137,7 @@ export interface HeroState {
 }
 
 export type Order =
-  /** `pace`: tiles a second that the unit does not walk faster than under this order (a group sent to keep together). */
-  | { t: 'move'; x: number; y: number; am?: boolean; pace?: number }
+  | { t: 'move'; x: number; y: number; am?: boolean }
   | { t: 'attack'; id: number; auto?: boolean }
   | { t: 'gather'; tile: number; res: number }
   | { t: 'farm'; id: number }
@@ -299,7 +298,8 @@ export interface Projectile {
 }
 
 export type SimEvent =
-  | { t: 'death'; id: number; k: number; type: string; owner: number; x: number; y: number; by: number }
+  /** `by`: the owner of what killed it (-1: nobody's doing); `byType`: that unit's or building's type ('' for none). */
+  | { t: 'death'; id: number; k: number; type: string; owner: number; x: number; y: number; by: number; byType: string }
   | { t: 'built'; id: number; owner: number; type: string }
   | { t: 'trained'; id: number; owner: number; type: string }
   | { t: 'tech'; owner: number; key: string }

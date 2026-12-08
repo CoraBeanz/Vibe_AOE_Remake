@@ -4,27 +4,31 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# The armies, second round of trials (roadmap item 13; scripts/trials.ts).
+# The armies, third round of trials (roadmap item 13; scripts/trials.ts).
 #
-# Without any of this, between Hard bots in a 2v2 with every bot of a side given its army, infantry won 12
-# of 121 games against archers and 3 of 122 against riders on these 64 maps, and archers 87 of 121 against
-# riders. The first round said: a stable for the infantry bots (their army asks for lancers and they never
-# built one) brings infantry to 24 and 18 in a hundred; answers that count what the enemy spent bring archers
-# against riders to 59; a spear line adds little; swords in the riders' army make it lose more. What is left
-# is the sword line itself, the weak part of any army from the Citadel Age. This round tries it stronger:
-#   swordhp    Longsword Drill gives 20 health (15 now), Champion Drill 15 (10 now)
-#   swordhp2   Longsword Drill gives 25 health, Champion Drill 20
-#   swordam    Longsword Drill gives 2 armour against blades and lances (1 now)
-#   pace       an attack wave keeps together on the way, at the pace of its slowest
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=stable,value,swordhp
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=stable,value,swordhp
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=stable,value,swordhp2
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=stable,value,swordhp2
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=stable,value,swordam
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=stable,value,swordam
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=stable,value,swordhp,swordam
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=stable,value,swordhp,swordam
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=value,swordhp2
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=value,swordhp2
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=archers sb=riders try=value,swordhp2
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=stable,value,pace
+# Where it started, between Hard bots in a 2v2 with every bot of a side given its army, on these 64 maps:
+# infantry won 12 of 121 games against archers and 3 of 122 against riders, and archers 87 of 121 against
+# riders. Two rounds of trials settled two things, which are in the game from this commit on: a bot whose
+# army is infantry builds stables (its army asks for lancers and it never built one), and a bot's answer to
+# the enemy's army counts what the enemy spent, not heads. With both, infantry won 30 of 125 and 27 of 113,
+# and archers 64 of 109 against riders. A stronger sword line added 6 to 10 games in a hundred; a spear
+# line, armour against blades and a wave that keeps together added nothing; swords in the riders' army made
+# it lose more. Who kills whom in twelve of those games says the two sides lose nearly the same in soldiers'
+# worth: the armies are a few parts in a hundred apart, and that decides two games in three. So this round
+# tries the infantry army's mix, with the smaller of the two sword changes:
+#   swordhp    Longsword Drill gives 20 health (15 now), Champion Drill 15 (10 now); swordhp2: 25 and 20
+#   heavy      the infantry army has more lancers (a fifth, as the archers' army has) and a spear line
+#   goldk      an infantry bot puts gold it has to spare into lancers first, not into archers
+#   siege      the infantry army has twice the catapults
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=swordhp,heavy
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=swordhp,heavy
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=swordhp,goldk
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=swordhp,goldk
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=swordhp,heavy,goldk
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=swordhp,heavy,goldk
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=swordhp,siege
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=swordhp,siege
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=swordhp2,heavy,goldk
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=swordhp2,heavy,goldk
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=heavy,goldk
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=heavy,goldk

@@ -89,7 +89,7 @@
 //                      match between bots throws dice for. Give one side or both. With the factions mirrored,
 //                      the armies are then all that sets the sides apart: an army against an army. With both
 //                      sides given the same one, a ladder that compares factions compares the factions alone
-//   try=foot,value     an experiment: play with trial changes to the game's data (scripts/trials.ts lists them:
+//   try=swordhp,heavy  an experiment: play with trial changes to the game's data (scripts/trials.ts lists them:
 //                      other numbers for a unit, other shares for a bot's army). They hold for both sides of
 //                      every game; against the same line without them, this says what a change would do
 //   quiet=1            print only the summary

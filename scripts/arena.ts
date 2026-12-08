@@ -41,7 +41,7 @@
 // Notes: "equal value" counts food + wood + gold + stone (goldw=1.5 weights gold higher). Fights are
 // deterministic; change budget or gap to see how robust a result is.
 import { UNITS } from '../src/sim';
-import { ANSWERS, COMPOSITION, TRY } from '../src/sim/ai';
+import { answersTo, COMPOSITION } from '../src/sim/ai';
 import { applyTrials, TRIALS } from './trials';
 import { Army, armyFight, beastFight, campFight, costFor, fight, FightResult, Micro, score, Side, siege } from './arena-lib';
 
@@ -89,27 +89,22 @@ if (mode === 'duel') {
     for (const u in comp) if (UNITS[u].age <= age) o[u] = comp[u];
     return o;
   };
-  /** What a Hard bot adds against an army with those shares (the "counters" of think() in ai.ts). */
+  /** What a Hard bot adds against an army with those shares (answersTo() in ai.ts, which think() asks as well). */
   const answer = (mine: Record<string, number>, theirs: Record<string, number>, age: number): Record<string, number> => {
     const o = { ...mine };
-    let total = 0, cav = 0, arch = 0, inf = 0;
+    const foe = { cavalry: 0, archer: 0, infantry: 0, total: 0 };
     for (const u in theirs) {
       const cls = UNITS[u].classes;
-      // As a bot's census in think(): by heads, or (the trial `value`) by what the soldiers cost, skirmishers apart.
-      const n = theirs[u] * (TRY.value ? UNITS[u].cost[0] + UNITS[u].cost[1] + UNITS[u].cost[2] : 1);
-      total += n;
-      if (cls.indexOf('cavalry') >= 0) cav += n;
-      else if (TRY.value && cls.indexOf('skirmisher') >= 0) continue;
-      else if (cls.indexOf('archer') >= 0) arch += n;
-      else if (cls.indexOf('infantry') >= 0) inf += n;
+      // As a bot's census: in what the soldiers cost, skirmishers in the total only.
+      const v = theirs[u] * (UNITS[u].cost[0] + UNITS[u].cost[1] + UNITS[u].cost[2]);
+      foe.total += v;
+      if (cls.indexOf('cavalry') >= 0) foe.cavalry += v;
+      else if (cls.indexOf('skirmisher') >= 0) continue;
+      else if (cls.indexOf('archer') >= 0) foe.archer += v;
+      else if (cls.indexOf('infantry') >= 0) foe.infantry += v;
     }
-    const of = { cavalry: cav, archer: arch, infantry: inf };
-    for (const a of ANSWERS) {
-      const share = of[a.cls] / total;
-      if (share <= a.over) continue;
-      const k = a.full !== undefined && a.full > a.over ? Math.min(1, (share - a.over) / (a.full - a.over)) : 1;
-      o[a.unit] = (o[a.unit] ?? 0) + a.add * k;
-    }
+    const more = answersTo(foe);
+    for (const u in more) o[u] = (o[u] ?? 0) + more[u];
     for (const u in o) if (UNITS[u].age > age) delete o[u];
     return o;
   };
