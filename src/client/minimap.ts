@@ -6,7 +6,7 @@ import {
   K_BUILDING, K_UNIT, PLAYER_COLORS, RT_BERRY, RT_GOLD, RT_NONE, RT_STONE, RT_TREE, SimEvent, T_DIRT, T_GRASS, T_ROCK,
   T_SAND, T_VOID, T_WATER,
 } from '../sim';
-import { BEAST_AWAKE, BEAST_NONE, BEAST_ROUSED, beastOf, beastPhase, LAIR_R, WILD } from '../sim';
+import { BEAST_AWAKE, BEAST_NONE, BEAST_ROUSED, beastOf, beastPhase, CAMP_R, campGuards, LAIR_R, WILD } from '../sim';
 import { buildingVisible } from './render';
 import type { GameSession } from './session';
 
@@ -24,6 +24,12 @@ const RES_RGB: Record<number, [number, number, number]> = {
   [RT_GOLD]: [246, 200, 50],
   [RT_STONE]: [176, 180, 186],
 };
+
+/** The guarded camps on the minimap: rings and dots, the local player's own a little brighter. */
+const CAMP_RING = 'rgba(232,226,208,0.32)';
+const CAMP_RING_OWN = 'rgba(240,220,160,0.7)';
+const CAMP_DOT = 'rgba(214,196,150,0.8)';
+const CAMP_DOT_OWN = 'rgba(250,228,160,1)';
 
 interface Ping {
   x: number;
@@ -226,6 +232,19 @@ export class Minimap {
       ctx.stroke();
     }
 
+    // The guarded camps: public like the lair, so their rings are drawn whatever the fog hides. Lighter than the
+    // lair's; the local player's own a little brighter than the others.
+    const camps = state.camps;
+    const me = s.localPlayer;
+    ctx.lineWidth = Math.max(1, dpr) * 0.75;
+    for (let c = 0; c < camps.length; c++) {
+      const camp = camps[c];
+      ctx.beginPath();
+      ctx.arc(camp.x * sc, camp.y * sc, CAMP_R * sc, 0, Math.PI * 2);
+      ctx.strokeStyle = camp.home === me ? CAMP_RING_OWN : CAMP_RING;
+      ctx.stroke();
+    }
+
     // Buildings, then units on top.
     const team = s.team;
     const teams = state.rt.teams;
@@ -289,6 +308,24 @@ export class Minimap {
       ctx.lineWidth = Math.max(1, dpr);
       ctx.strokeStyle = phase === BEAST_ROUSED ? '#ff8b7d' : '#e8e2d0';
       ctx.stroke();
+    }
+
+    // The middle of every camp: a dot, filled while it has guards and hollow while it is empty.
+    if (camps.length > 0) {
+      const r = Math.max(1.6 * dpr, 0.8 * sc);
+      ctx.lineWidth = Math.max(1, dpr);
+      for (let c = 0; c < camps.length; c++) {
+        const camp = camps[c];
+        const own = camp.home === me;
+        ctx.beginPath();
+        ctx.arc(camp.x * sc, camp.y * sc, r, 0, Math.PI * 2);
+        if (campGuards(camp) > 0) {
+          ctx.fillStyle = own ? CAMP_DOT_OWN : CAMP_DOT;
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+        } else ctx.strokeStyle = own ? CAMP_RING_OWN : CAMP_RING;
+        ctx.stroke();
+      }
     }
 
     // The camera's view of the ground.

@@ -5,7 +5,8 @@
 //   npx tsx scripts/mapview.ts gloamwood 8 4242 4v4 /tmp/map.png
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
-  autoMapSize, createGame, FACTION_KEYS, generateMap, K_BUILDING, K_UNIT, MAP_TYPES, RES_AMOUNT, RT_NONE, step, T_WATER,
+  autoMapSize, CAMP_GUARDS, CAMP_R, createGame, FACTION_KEYS, generateMap, K_BUILDING, K_UNIT, MAP_TYPES, RES_AMOUNT, RT_NONE,
+  step, T_WATER,
 } from '../src/sim';
 import type { GameConfig, GeneratedMap } from '../src/sim';
 import { analyzeMap, mapConfig, SEAL_CAP, seatingFault, spread, teamsFromSpec } from '../scripts/mapview';
@@ -31,10 +32,11 @@ function teamsOf(layout: string): number[] {
   return layout.startsWith('ffa') ? teamsFromSpec('ffa', Number(layout.slice(3))) : teamsFromSpec(layout, 0);
 }
 
-function makeCase(type: string, layout: string, seed: number, size = 0): Case {
-  const cfg = mapConfig(type, teamsOf(layout), seed, size);
+/** A map and its measurements. `wilds` asks for the great beast's lair and the guarded camps, as the menus do. */
+function makeCase(type: string, layout: string, seed: number, size = 0, wilds = false): Case {
+  const cfg = mapConfig(type, teamsOf(layout), seed, size, wilds, wilds);
   const gen = generateMap(cfg);
-  const label = `${type} ${layout} seed ${seed}${size ? ` size ${size}` : ''}`;
+  const label = `${type} ${layout} seed ${seed}${size ? ` size ${size}` : ''}${wilds ? ' wilds=1 camps=1' : ''}`;
   return { label, type, layout, cfg, gen, rep: analyzeMap(cfg, gen) };
 }
 
@@ -52,7 +54,12 @@ function digest(gen: GeneratedMap): string {
   }
   for (const s of map.starts) { mix(s.x); mix(s.y); }
   for (const ws of waystones) { mix(ws.tx); mix(ws.ty); }
-  return `${map.type}/${map.biome}/${map.starts.length}/${waystones.length}/${h.toString(16)}`;
+  for (const c of gen.camps) {
+    mix(c.x); mix(c.y); mix(c.home);
+    for (const v of c.posts) mix(Math.round(v * 256));
+    for (const st of c.stones) { mix(st.tx); mix(st.ty); }
+  }
+  return `${map.type}/${map.biome}/${map.starts.length}/${waystones.length}/${gen.camps.length}/${h.toString(16)}`;
 }
 
 /** The gaps between neighbours going round the ring of starts, in degrees. */
@@ -78,6 +85,57 @@ function isFlank(rep: MapReport, id: number): boolean {
   const k = seats.findIndex((s) => s.id === id);
   const n = seats.length;
   return seats[(k + 1) % n].team !== seats[k].team || seats[(k + n - 1) % n].team !== seats[k].team;
+}
+
+/** Every hall has room to build and the whole starting kit within reach. */
+function expectKit(c: Case): void {
+  for (const p of c.rep.players) {
+    const who = `${c.label} P${p.id}`;
+    expect(p.room, who).toBeGreaterThanOrEqual(360);
+    // Food at the door, gold and stone a short walk away (distances are walked, from the hall's walls)...
+    expect(p.berry[0], who).toBeLessThanOrEqual(8);
+    expect(p.berryN[0], who).toBeGreaterThanOrEqual(5);
+    expect(p.gold[0], who).toBeLessThanOrEqual(12);
+    expect(p.goldN[0], who).toBeGreaterThanOrEqual(5);
+    expect(p.stone[0], who).toBeLessThanOrEqual(13);
+    expect(p.stoneN[0], who).toBeGreaterThanOrEqual(3);
+    // ...second helpings of each further out...
+    expect(p.gold[1], who).toBeLessThanOrEqual(25);
+    expect(p.stone[1], who).toBeLessThanOrEqual(26);
+    expect(p.berry[1], who).toBeLessThanOrEqual(23);
+    // ...a few lone trees beside the hall and a proper wood within reach.
+    expect(p.wood, who).toBeLessThanOrEqual(4);
+    expect(p.trees20, who).toBeGreaterThanOrEqual(70);
+    expect(p.waystone, who).toBeLessThanOrEqual(45);
+  }
+}
+
+/** No seat has its kit much closer than another. */
+function expectFair(c: Case): void {
+  const of = (get: (p: PlayerReport) => number) => spread(c.rep.players.map(get));
+  expect(of((p) => p.berry[0]), `${c.label} berries`).toBeLessThanOrEqual(5.5);
+  expect(of((p) => p.gold[0]), `${c.label} gold`).toBeLessThanOrEqual(6);
+  expect(of((p) => p.stone[0]), `${c.label} stone`).toBeLessThanOrEqual(6);
+  expect(of((p) => p.gold[1]), `${c.label} second gold`).toBeLessThanOrEqual(7);
+  expect(of((p) => p.stone[1]), `${c.label} second stone`).toBeLessThanOrEqual(7);
+  expect(of((p) => p.berry[1]), `${c.label} second berries`).toBeLessThanOrEqual(8);
+  expect(of((p) => p.wood), `${c.label} wood`).toBeLessThanOrEqual(3);
+  expect(of((p) => p.room), `${c.label} room`).toBeLessThanOrEqual(40);
+  expect(of((p) => p.berryN[0] + p.goldN[0] + p.stoneN[0]), `${c.label} kit size`).toBeLessThanOrEqual(2);
+}
+
+/** Real chokepoints on the forest maps and none on the open map. */
+function expectChokes(c: Case): void {
+  for (const p of c.rep.players) {
+    const who = `${c.label} P${p.id}`;
+    if (FOREST.includes(c.type)) {
+      // A base can be walled in with a handful of tiles, but its ways out are not cracks either.
+      expect(p.seal, who).toBeGreaterThanOrEqual(4);
+      expect(p.seal, who).toBeLessThanOrEqual(16);
+    } else {
+      expect(p.seal, who).toBeGreaterThanOrEqual(15);
+    }
+  }
 }
 
 describe('map types', () => {
@@ -240,40 +298,11 @@ describe('maps at the automatic size', () => {
   });
 
   it('give every hall room to build and the same starting kit within reach', () => {
-    each((c, p) => {
-      const who = `${c.label} P${p.id}`;
-      expect(p.room, who).toBeGreaterThanOrEqual(360);
-      // Food at the door, gold and stone a short walk away (distances are walked, from the hall's walls)...
-      expect(p.berry[0], who).toBeLessThanOrEqual(8);
-      expect(p.berryN[0], who).toBeGreaterThanOrEqual(5);
-      expect(p.gold[0], who).toBeLessThanOrEqual(12);
-      expect(p.goldN[0], who).toBeGreaterThanOrEqual(5);
-      expect(p.stone[0], who).toBeLessThanOrEqual(13);
-      expect(p.stoneN[0], who).toBeGreaterThanOrEqual(3);
-      // ...second helpings of each further out...
-      expect(p.gold[1], who).toBeLessThanOrEqual(25);
-      expect(p.stone[1], who).toBeLessThanOrEqual(26);
-      expect(p.berry[1], who).toBeLessThanOrEqual(23);
-      // ...a few lone trees beside the hall and a proper wood within reach.
-      expect(p.wood, who).toBeLessThanOrEqual(4);
-      expect(p.trees20, who).toBeGreaterThanOrEqual(70);
-      expect(p.waystone, who).toBeLessThanOrEqual(45);
-    });
+    for (const c of cases) expectKit(c);
   });
 
   it('are fair: no seat has its kit much closer than another', () => {
-    for (const c of cases) {
-      const of = (get: (p: PlayerReport) => number) => spread(c.rep.players.map(get));
-      expect(of((p) => p.berry[0]), `${c.label} berries`).toBeLessThanOrEqual(5.5);
-      expect(of((p) => p.gold[0]), `${c.label} gold`).toBeLessThanOrEqual(6);
-      expect(of((p) => p.stone[0]), `${c.label} stone`).toBeLessThanOrEqual(6);
-      expect(of((p) => p.gold[1]), `${c.label} second gold`).toBeLessThanOrEqual(7);
-      expect(of((p) => p.stone[1]), `${c.label} second stone`).toBeLessThanOrEqual(7);
-      expect(of((p) => p.berry[1]), `${c.label} second berries`).toBeLessThanOrEqual(8);
-      expect(of((p) => p.wood), `${c.label} wood`).toBeLessThanOrEqual(3);
-      expect(of((p) => p.room), `${c.label} room`).toBeLessThanOrEqual(40);
-      expect(of((p) => p.berryN[0] + p.goldN[0] + p.stoneN[0]), `${c.label} kit size`).toBeLessThanOrEqual(2);
-    }
+    for (const c of cases) expectFair(c);
   });
 
   it('share the waystones evenly between two equal teams', () => {
@@ -301,17 +330,126 @@ describe('maps at the automatic size', () => {
   });
 
   it('have real chokepoints on the forest maps and none on the open map', () => {
-    each((c, p) => {
-      const who = `${c.label} P${p.id}`;
-      if (FOREST.includes(c.type)) {
-        // A base can be walled in with a handful of tiles, but its ways out are not cracks either.
-        expect(p.seal, who).toBeGreaterThanOrEqual(4);
-        expect(p.seal, who).toBeLessThanOrEqual(16);
-      } else {
-        expect(p.seal, who).toBeGreaterThanOrEqual(15);
-      }
-    });
+    for (const c of cases) expectChokes(c);
     expect(SEAL_CAP).toBeGreaterThan(16);
+  });
+});
+
+describe('guarded camps', () => {
+  const cases: Case[] = [];
+  beforeAll(() => {
+    TYPES.forEach((type, ti) => {
+      LAYOUTS.forEach((layout, li) => {
+        for (let s = 0; s < 3; s++) cases.push(makeCase(type, layout, 2003 + s * 6007 + li * 137 + ti * 23, 0, true));
+      });
+    });
+  }, 180_000);
+
+  it('are one for every player on a sound map, with the den, its stones and its guards on free ground', () => {
+    expect(cases.length).toBe(TYPES.length * LAYOUTS.length * 3);
+    for (const c of cases) {
+      const n = c.cfg.players.length;
+      // (analyzeMap reports a den or a stone on a resource or on water, a guard's post that is blocked,
+      // and a camp that cannot be reached on foot.)
+      expect(c.rep.problems, c.label).toEqual([]);
+      expect(c.gen.camps.length, c.label).toBe(n);
+      expect(c.gen.camps.map((k) => k.home).sort((a, b) => a - b), c.label).toEqual(c.cfg.players.map((_, i) => i));
+      for (const k of c.gen.camps) {
+        expect(k.posts.length, c.label).toBe(CAMP_GUARDS * 2);
+        // The ring keeps most of its stones wherever it stands, and none of them is in the den.
+        expect(k.stones.length, c.label).toBeGreaterThanOrEqual(4);
+        for (const st of k.stones) expect(Math.hypot(st.tx + 0.5 - k.x, st.ty + 0.5 - k.y), c.label).toBeGreaterThan(CAMP_R - 1);
+        // Nothing grows inside the ring and no water stands there.
+        for (let y = Math.floor(k.y - CAMP_R); y <= k.y + CAMP_R; y++) {
+          for (let x = Math.floor(k.x - CAMP_R); x <= k.x + CAMP_R; x++) {
+            if (Math.hypot(x + 0.5 - k.x, y + 0.5 - k.y) > CAMP_R) continue;
+            const i = y * c.gen.map.w + x;
+            expect(c.gen.map.resT[i], `${c.label} tile ${x},${y}`).toBe(RT_NONE);
+            expect(c.gen.map.terrain[i], `${c.label} tile ${x},${y}`).not.toBe(T_WATER);
+          }
+        }
+      }
+    }
+  });
+
+  it('are the same walk from home for everybody, and nearer to home than to any enemy', () => {
+    for (const c of cases) {
+      for (const p of c.rep.players) {
+        const who = `${c.label} P${p.id}`;
+        // A short march off to the side of the base: not on its doorstep, not out in the middle of the map.
+        expect(p.camp, who).toBeGreaterThanOrEqual(16);
+        expect(p.camp, who).toBeLessThanOrEqual(31);
+        // An enemy has a good deal further to walk to it than its owner.
+        expect(p.raid, who).toBeGreaterThanOrEqual(p.camp + 6);
+        const k = c.gen.camps.find((q) => q.home === p.id)!;
+        const s = c.gen.map.starts[p.id];
+        const own = Math.hypot(k.x - s.x, k.y - s.y);
+        c.gen.map.starts.forEach((o, q) => {
+          if (c.cfg.players[q].team !== p.team) expect(Math.hypot(k.x - o.x, k.y - o.y), who).toBeGreaterThanOrEqual(own + 3.5);
+          // Its ring touches nobody's base.
+          expect(Math.hypot(k.x - o.x, k.y - o.y), who).toBeGreaterThanOrEqual(CAMP_R + 16);
+        });
+      }
+      expect(spread(c.rep.players.map((p) => p.camp)), c.label).toBeLessThanOrEqual(5);
+    }
+  });
+
+  it('are a dead end behind the base on the forest maps: no second way in', () => {
+    let checked = 0;
+    for (const c of cases) {
+      expectChokes(c);
+      if (!FOREST.includes(c.type)) continue;
+      for (const p of c.rep.players) {
+        // Whoever comes for a camp from another base has to come through the base it belongs to.
+        if (p.enemy < Infinity) expect(p.raid, `${c.label} P${p.id}`).toBeGreaterThanOrEqual(p.enemy);
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+
+  it('leave everybody the same kit, as fair as on a map without them', () => {
+    for (const c of cases) {
+      expectKit(c);
+      expectFair(c);
+      expect(seatingFault(c.rep), c.label).toBe('');
+      expect(c.gen.waystones.length, c.label).toBe(c.cfg.players.length + 1);
+    }
+  });
+
+  it('are laid out only when the match asks for them, never in Keepfall, and always the same from one config', () => {
+    for (const type of TYPES) {
+      const cfg = mapConfig(type, teamsOf('4v4'), 4242, 0, true, true);
+      const a = generateMap(cfg);
+      expect(a.camps.length, type).toBe(8);
+      expect(digest(generateMap(mapConfig(type, teamsOf('4v4'), 4242, 0, true, true))), type).toBe(digest(a));
+      expect(generateMap(mapConfig(type, teamsOf('4v4'), 4242, 0, true, false)).camps, type).toEqual([]);
+      const keepfall = mapConfig(type, teamsOf('4v4'), 4242, 0, true, true);
+      keepfall.mode = 'keepfall';
+      expect(generateMap(keepfall).camps, type).toEqual([]);
+      // The camps do not depend on the great beast: a match without it has them all the same.
+      expect(generateMap(mapConfig(type, teamsOf('4v4'), 4242, 0, false, true)).camps.length, type).toBe(8);
+    }
+  });
+
+  it('are all there or not there at all on a map too small for them, and the map is sound either way', () => {
+    // [layout, map size]: sizes under the automatic one, down to the smallest the game allows.
+    const combos: [string, number][] = [['1v1', 64], ['2v2', 80], ['2v2', 96], ['3v3', 104], ['3v3', 120], ['4v4', 128], ['4v4', 144], ['ffa8', 144]];
+    let none = 0;
+    let all = 0;
+    for (const type of TYPES) {
+      combos.forEach(([layout, size], ci) => {
+        const c = makeCase(type, layout, 97 + ci * 211, size, true);
+        const n = c.cfg.players.length;
+        expect(c.rep.problems, c.label).toEqual([]);
+        expect([0, n], c.label).toContain(c.gen.camps.length);
+        if (c.gen.camps.length === 0) none++;
+        else all++;
+      });
+    }
+    // (Both happen: this is not a test of one branch only.)
+    expect(none).toBeGreaterThan(0);
+    expect(all).toBeGreaterThan(0);
   });
 });
 

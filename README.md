@@ -54,7 +54,7 @@ Every unit is a figure with joints, and so is the great beast. Soldiers walk wit
 
 <table>
   <tr>
-    <td width="33%"><img src="docs/images/map-steppe.jpg" alt="Highgrass Steppe: open grassland with scattered woods, ore, a pond and two Waystones in front of a town"></td>
+    <td width="33%"><img src="docs/images/map-steppe.jpg" alt="Highgrass Steppe: open grassland with scattered woods, ore and three Waystones in front of a town"></td>
     <td width="33%"><img src="docs/images/map-gloamwood.jpg" alt="Gloamwood: narrow trails through dense forest in front of a town"></td>
     <td width="33%"><img src="docs/images/map-marchwood.jpg" alt="Marchwood: a town behind a belt of forest, with open land rich in gold beyond it"></td>
   </tr>
@@ -84,9 +84,26 @@ The team that did most of the damage is paid, whoever strikes the last blow: foo
 
 Nothing about it is hidden or left to chance. Where it lies, when it wakes, how strong it is and what it pays are fixed, the top bar says them, and every player is told when a team goes for it, so taking it is a plan, and so is striking the town of the team that went. A match can be set up without it.
 
-<p align="center"><img src="docs/images/hunt.jpg" alt="Minute seventeen of a 4v4: the soldiers of four allied bots, in blue, red, green and yellow, crowd round the Cairnback inside its ring of standing stones. A bar under the top bar shows the beast's health and that all the damage so far is their team's" width="100%"></p>
+<p align="center"><img src="docs/images/hunt.jpg" alt="Twenty minutes into a 4v4: the soldiers of four allied bots, in teal, purple, orange and grey, crowd round the Cairnback inside its ring of standing stones. A bar under the top bar shows the beast's health and that all the damage so far is their team's" width="100%"></p>
 
 Bots go for it too, as a team, and only when the sum says they can: they add up what their armies deal and how long their soldiers stand, gather beside the ring, go in together, and walk away from a fight that is lost. Easy bots never go. Hard and Brutal bots go only when the enemy could not take the kill from them, and they come when an enemy team tries it with too few soldiers. Allied bots tell you when they gather.
+
+### Guarded camps
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/camp.jpg" alt="A den of earth and stones with a pile of gold and sacks at its mouth, inside a ring of six standing stones at the edge of a wood. Three Cairnlings, horned beasts the size of a boar with a stone on their backs, stand round it"></td>
+    <td width="50%"><img src="docs/images/clearing.jpg" alt="Minute nine of a 4v4: a bot's militia fight the three Cairnlings inside the ring. One guard is selected: its panel says 6 of 110 health, that the camp is roused, that three of three guards are left, that all the damage so far is this player's, and that the hoard is 150 food and 150 gold. The top bar has the camp's chip beside the beast's, and the minimap marks every camp with a ring"></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>A den beside every base.</b> Three Cairnlings guard a hoard of 150 food and 150 gold. Every player has a camp the same walk from home, and anybody may clear anybody's.</td>
+    <td valign="top"><b>A small errand with a known price.</b> Eight of your first soldiers clear it and lose about three; ten or more lose nobody. The player whose soldiers did most of the work has the hoard.</td>
+  </tr>
+</table>
+
+The guards harm nobody who has not harmed them. They are fought from inside the ring of stones, archers too; they never leave it, they are faster than anything you can train, and they mend within seconds once the ring is empty, so a camp falls to a warband that goes in together and stays, not to a raid or a trick. Eight minutes after it is cleared the guards are back, and the hoard with them, the same every time.
+
+Like the beast, nothing about a camp is hidden or left to chance, and a match can be set up without them. Bots clear the camp beside their own base from Medium up, when the sum says the hoard pays for the fallen: they gather outside the ring, go in together, and go home if their town is attacked.
 
 ### Keepfall, the battle mode
 
@@ -103,10 +120,11 @@ For a fight without an economy, choose **Keepfall** under Mode in the skirmish s
 - **Walls and gates:** palisades from the first age, stone walls and gates from the second. Drag to lay a line; your team walks through your gates and enemies do not; armies break in where a wall is in their way.
 - **Waystones:** standing stones that give gold and vision to whoever holds them.
 - **The great beast:** the Cairnback, asleep in its lair at the middle of the map until minute twelve. The team that slays it is paid in food and gold, and its soldiers mend between battles until the beast is back, tougher and worth more. It is as big as the teams of the match. Its state is on every player's screen, and a match can be set up without it.
+- **Guarded camps:** a den beside every player's base where three Cairnlings guard a hoard of food and gold. Whoever clears it with their soldiers has the hoard, and the guards are back eight minutes later. A match can be set up without them.
 - **Market and tribute:** sell food, wood and stone for gold or buy them back on one price list the whole match shares and every trade moves; send resources to an ally for a fee.
 - **Ways to win:** conquest, and two endings a match can switch on: Concord (hold most Waystones through a countdown that everyone sees) and a time limit decided on score.
 - **Keepfall:** the battle mode above, a match of keeps and armies with no villagers at all. Bots play it at all four levels, and from Medium up they resign a match that is lost.
-- **Bots** at four levels (Easy, Medium, Hard, Brutal). They act only through the same commands a player has and get no free resources. From Medium up they pick one enemy as a team, come to an ally's aid, trade at the Market and resign a lost game. In a Concord match they march to break an enemy countdown (Easy wakes up in its last two minutes), and from Medium up they guard their own Waystones and claim the ones on their side of the map. From Medium up they also go for the great beast together when their armies are enough, and Hard and Brutal bots march on an enemy team that tries it.
+- **Bots** at four levels (Easy, Medium, Hard, Brutal). They act only through the same commands a player has and get no free resources. From Medium up they pick one enemy as a team, come to an ally's aid, trade at the Market and resign a lost game. In a Concord match they march to break an enemy countdown (Easy wakes up in its last two minutes), and from Medium up they guard their own Waystones and claim the ones on their side of the map. From Medium up they also go for the great beast together when their armies are enough, and Hard and Brutal bots march on an enemy team that tries it; and each clears the guarded camp beside its base once the soldiers it has at home are enough.
 - **Multiplayer:** rooms, teams, chat, pause, reconnect, spectators. When a player's connection drops, a bot holds their seat within seconds and hands it back the moment they return, so nobody's team plays a town short. One deterministic simulation runs on every player's machine and on the server, which compares them and repairs a client that drifts.
 
 ## Play it
@@ -123,7 +141,7 @@ npm start
 
 Then open <http://localhost:8787>. **Skirmish** starts a game against bots (the default is a 4v4 with three allied bots). **Multiplayer** opens a room with a five-letter code.
 
-<p align="center"><img src="docs/images/skirmish.jpg" alt="The skirmish setup screen: eight seats with factions and teams, the mode, three maps, starting resources, population cap and the optional endings" width="80%"></p>
+<p align="center"><img src="docs/images/skirmish.jpg" alt="The skirmish setup screen: eight seats with factions and teams, the mode, three maps, starting resources, population cap, the optional endings, and the great beast and the guarded camps ticked" width="80%"></p>
 
 ### Play with friends
 
@@ -160,6 +178,7 @@ Left click selects, right click gives the order that fits what is under the poin
 | . and , | Next idle villager (Shift+. selects all idle villagers) / all military units |
 | H or Home, Space | Jump to your Great Hall (in Keepfall, your keep) / to the last alert |
 | Click the beast's chip in the top bar | Look at the great beast's lair (right click the beast to attack it, once it is awake) |
+| Click the camp's chip in the top bar | Look at the guarded camp beside your base (right click a guard to attack it) |
 | Tab (hold) | Show the players: teams, colours, factions and ages |
 | Arrow keys, screen edges, middle-drag, mouse wheel | Move and zoom the camera |
 | Delete | Destroy the selected unit or building |
@@ -185,7 +204,7 @@ Handy URLs while developing (on the dev client):
 
 - `/?quick=1&bots=3&teams=2v2&seed=7` starts a skirmish at once.
 - `/?quick=1&spectate=1&bots=8&reveal=1` watches an all-bot game.
-- `/?quick=1&bots=1&concord=6&limit=30` adds a Concord countdown and a time limit, both in minutes; `&wilds=0` leaves the great beast out.
+- `/?quick=1&bots=1&concord=6&limit=30` adds a Concord countdown and a time limit, both in minutes; `&wilds=0` leaves the great beast out and `&camps=0` the guarded camps.
 - `/?lab=figures` opens the figure lab: every unit's figure and animations, without a match.
 - `window.__hm` in the browser console holds the running session and driver.
 
@@ -197,7 +216,7 @@ Handy URLs while developing (on the dev client):
 | `src/client/` | The browser game: the Three.js renderer (behind one interface, so that it can be replaced), the units' figures and animations, HUD, input, minimap, menus, lobby, sound. |
 | `src/net/` | The driver interface, the local (single-player) driver, the network driver and the wire protocol. |
 | `server/` | The game server: static files, rooms, authoritative simulation, WebSocket. |
-| `tests/` | Vitest suites: simulation, regressions, networking, balance, map generation, and one per feature (stances, endings, market, walls, Keepfall, the great beast and the bots that hunt it, the units' figures). |
+| `tests/` | Vitest suites: simulation, regressions, networking, balance, map generation, and one per feature (stances, endings, market, walls, Keepfall, the great beast and the bots that hunt it, the guarded camps and the bots that clear them, the units' figures). |
 | `scripts/` | Development tools (`dev.mjs`, `bench.ts`), balance tools, `screenshots.cjs`, which retakes the pictures on this page, and `renderstats.cjs`, which counts what the renderer draws. |
 | `docs/` | Architecture, game design, roadmap, contributing, hosting, balance and design research; `docs/images/` holds the pictures. |
 
@@ -223,4 +242,4 @@ The full set of rules, with reasons, is in [CLAUDE.md](CLAUDE.md#hard-rules) and
 
 ## What is next
 
-The great beast is the first of three ideas from the people who play it: it is in, the bots go for it, and its strength and reward have had a first tuning on some six hundred and fifty bot matches. Next come small guarded camps with a modest, known prize, and heroes as an optional setting. The art is kept apart from the rules, so that the units' figures, or the whole renderer, can be swapped; whether model packs join the figures made in code is an open choice. After that, bots that wall their towns and use stances, campaigns and a map set in space, with more from [docs/DESIGN_RESEARCH.md](docs/DESIGN_RESEARCH.md). [docs/ROADMAP.md](docs/ROADMAP.md) has the full list with sizes and the files each item touches.
+Two of three ideas from the people who play it are in: the great beast, and now the guarded camps. Bots go for both, and both have had a first tuning on bot matches, some six hundred and fifty for the beast and a hundred and seventy for the camps; neither has been played between people yet. Next come heroes as an optional setting. The art is kept apart from the rules, so that the units' figures, or the whole renderer, can be swapped; whether model packs join the figures made in code is an open choice. After that, bots that wall their towns and use stances, campaigns and a map set in space, with more from [docs/DESIGN_RESEARCH.md](docs/DESIGN_RESEARCH.md). [docs/ROADMAP.md](docs/ROADMAP.md) has the full list with sizes and the files each item touches.

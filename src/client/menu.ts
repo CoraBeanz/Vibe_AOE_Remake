@@ -8,6 +8,7 @@ import {
 } from '../sim';
 import { BUILDINGS, KEEPFALL_FOLLOW, MARKET_LOT, MARKET_MAX_LOTS, MODE_KEYS, MODES, TRIBUTE_FEE_PCT, UNITS } from '../sim';
 import { BEAST, beastBounty, beastHealth, BEAST_RETURN, BEAST_WAKE, MEND_SHARE } from '../sim';
+import { CAMP_GUARDS, CAMP_PRIZE, CAMP_RETURN, GUARD } from '../sim';
 import { cssColor, el } from './dom';
 import { loadJson, onSettings, Quality, QUALITY_NAMES, saveJson, settings, updateSettings } from './settings';
 import { getAudio } from './audio';
@@ -46,6 +47,8 @@ export interface SkirmishSetup {
   mode: string;
   /** The wilds: the great beast in its lair at the middle of the map (not in Keepfall). */
   wilds: boolean;
+  /** The guarded camps: a den with its guards for every player (not in Keepfall). */
+  camps: boolean;
 }
 
 /** What the setup screens say about the wilds. */
@@ -53,6 +56,8 @@ export interface SkirmishSetup {
 const beastHp = (size: number, slain: number) => beastHealth(UNITS[BEAST].hp, size, slain);
 
 export const WILDS_HINT = `The ${UNITS[BEAST].name} wakes in its lair at the middle of the map, ${BEAST_WAKE / 60} minutes in. The team that slays it is paid in food and gold, and its soldiers mend out of battle until the beast is back. (A map set too small for the lair has no beast.)`;
+/** What the setup screens say about the guarded camps. */
+export const CAMPS_HINT = `Every player has a den beside their base, guarded by ${CAMP_GUARDS} ${UNITS[GUARD].name}s that go for nobody who has not gone for them. The player whose soldiers hurt them most has their hoard of ${CAMP_PRIZE} food and ${CAMP_PRIZE} gold, and ${CAMP_RETURN / 60} minutes later the guards and the hoard are back. (A map set smaller than the automatic size may have no room for them.)`;
 
 export type Preset = '1v1' | '2v2' | '3v3' | '4v4' | 'ffa';
 export const PRESETS: Preset[] = ['1v1', '2v2', '3v3', '4v4', 'ffa'];
@@ -117,6 +122,7 @@ export function defaultSetup(): SkirmishSetup {
     timeLimit: 0,
     mode: MODE_KEYS[0],
     wilds: true,
+    camps: true,
   };
 }
 
@@ -158,6 +164,7 @@ export function loadSetup(): SkirmishSetup {
   if (typeof j.timeLimit === 'number' && TIME_LIMIT_CHOICES.indexOf(j.timeLimit) >= 0) out.timeLimit = j.timeLimit;
   if (typeof j.mode === 'string' && MODE_KEYS.indexOf(j.mode) >= 0) out.mode = j.mode;
   if (typeof j.wilds === 'boolean') out.wilds = j.wilds;
+  if (typeof j.camps === 'boolean') out.camps = j.camps;
   return out;
 }
 
@@ -213,6 +220,7 @@ export function buildSkirmish(setup: SkirmishSetup, spectate = false, spectateLe
     timeLimit: setup.timeLimit,
     mode: setup.mode,
     wilds: setup.wilds,
+    camps: setup.camps,
   };
   return { config, localPlayer: spectate ? -1 : 0, seed };
 }
@@ -489,6 +497,13 @@ export function showSkirmishSetup(root: HTMLElement, actions: SkirmishActions): 
       const label = el('label', 'check', [wilds, el('span', null, 'The great beast')]);
       label.title = WILDS_HINT;
       rules.appendChild(label);
+      const camps = el('input');
+      camps.type = 'checkbox';
+      camps.checked = setup.camps;
+      camps.addEventListener('change', () => { setup.camps = camps.checked; });
+      const campsLabel = el('label', 'check', [camps, el('span', null, 'Guarded camps')]);
+      campsLabel.title = CAMPS_HINT;
+      rules.appendChild(campsLabel);
     }
     right.appendChild(rules);
     const last = loadJson<number>('hm.lastSeed');
@@ -597,6 +612,7 @@ const HOTKEYS: [string, string][] = [
   ['H or Home', 'Jump to your Great Hall (in Keepfall: select your keeps, press again for the next)'],
   ['Space', 'Jump to the last alert'],
   ["Click the beast's chip in the top bar", "Look at the great beast's lair (right click the beast to attack it, once it is awake)"],
+  ["Click your camp's chip in the top bar", 'Look at the guarded camp beside your base (right click a guard to send your soldiers at it)'],
   ['Tab (hold)', 'Show the players: teams, colours, factions and ages'],
   ['Alt + click, or N', 'Signal the spot under the pointer (on the map or the minimap) to your allies'],
   ['Arrow keys, screen edges, middle-drag', 'Move the camera'],
@@ -685,6 +701,14 @@ export function howToContent(): HTMLElement {
     `When it falls, the team that did most of the damage (not the one that struck last) is paid ${beastBounty(0)} food and ${beastBounty(0)} gold for each of its players. Until the beast returns, ${BEAST_RETURN / 60} minutes later, that team's soldiers also mend ${Math.round(MEND_SHARE * 100)}% of their health a second once they have been out of battle for a while. A fight with it is shown to everyone, so expect company.`,
     `The beast is as big as the teams of the match, and it comes back awake, tougher and worth more every time. In a 4v4 it has ${beastHp(4, 0)} health the first time, ${beastHp(4, 1)} the second and ${beastHp(4, 2)} the third, and pays ${beastBounty(1)} and then ${beastBounty(2)} of each a player. A 2v2 begins with a beast of ${beastHp(2, 0)} and a duel with one of ${beastHp(1, 0)}. The chip in the top bar always says what the beast has and what it pays.`,
     'Bots weigh it up as a team of people would. Easy bots never go for it. From Medium up they go when their armies together are enough, gather beside the ring first, and walk away from a fight that is lost. Hard and Brutal bots go only when the enemy could not take the kill from them, and they march on the lair when an enemy team fights the beast with too few soldiers to hold them off as well. Allied bots tell you when they gather for it. Send your own soldiers at the beast first and they come straight in, if your armies together are enough.',
+  );
+  section(
+    basics,
+    'Guarded camps',
+    `In a match with guarded camps, every player has a den beside their base, inside a ring of stones, where ${CAMP_GUARDS} ${UNITS[GUARD].name}s guard a hoard. On the maps set in the trees a path leads to it from your hall. Your chip in the top bar and the minimap show how your camp stands; a click on the chip looks at it.`,
+    'The guards go for nobody who has not gone for them, and they can be fought only from inside the ring: archers have to step in too. Once one is wounded they all fight whoever stands inside the ring, the nearest first. They never leave the ring, and they are faster than anything you can train, so nothing leads them a dance. When nobody is left inside they go back to their places and mend within seconds; a guard that has fallen stays fallen.',
+    `When the last guard falls, the one player whose soldiers did most of the damage in that fight (not a team, and not the one who struck last) has the hoard: ${CAMP_PRIZE} food and ${CAMP_PRIZE} gold. Whoever walks away before the end has no claim: once the guards have mended, what was done to them is forgotten. ${CAMP_RETURN / 60} minutes later the guards are back, and the hoard with them, the same every time. Anybody may clear anybody's camp, so keep an eye on yours.`,
+    'Eight of your first soldiers can clear a camp and will lose some of their number; ten or more, or better soldiers, lose next to nobody. A handful is not enough, and neither are archers without soldiers in front of them. Send them in together: soldiers who arrive one by one are beaten one by one. Easy bots leave their camps alone. From Medium up a bot clears the camp beside its own base once the soldiers it has at home are enough: it gathers them outside the ring first, and it calls them home if its town or an ally\'s comes under attack.',
   );
   section(
     basics,

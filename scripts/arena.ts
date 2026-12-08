@@ -13,11 +13,17 @@
 //       to make pointless: shooting from the edge of the ring, and an outrider that draws the beast off.
 //       `size` is the largest team of the match the beast is from (it is as big as the teams: 4 is the
 //       beast of a 4v4, 1 that of a duel) and `falls` how often it has been slain before (it returns tougher).
+//   npx tsx scripts/arena.ts camp <unit>:<count>[,<unit>:<count>..] [age=0] [techs=none|all] [faction=key] [micro=none|edge|bait] [max=240] [trace=1]
+//       [hp=N] [atk=N] [armorM=N] [armorP=N] [speed=N] [reload=N]
+//       An army sent at the guarded camp beside its owner's base (src/sim/wilds.ts) from outside the ring of
+//       stones: is the camp cleared, how long does it take, and what does it cost against what the hoard
+//       pays. `micro` tries the same two tricks as with the beast. The last six try other numbers for the
+//       guards than those in UNITS.
 //
 // Notes: "equal value" counts food + wood + gold + stone (goldw=1.5 weights gold higher). Fights are
 // deterministic; change budget or gap to see how robust a result is.
 import { UNITS } from '../src/sim';
-import { beastFight, fight, FightResult, Micro, score, Side, siege } from './arena-lib';
+import { beastFight, campFight, fight, FightResult, Micro, score, Side, siege } from './arena-lib';
 
 const args = process.argv.slice(2);
 const mode = args[0] ?? 'matrix';
@@ -61,6 +67,23 @@ if (mode === 'duel') {
   console.log(
     `${list(r.sent)} (worth ${r.value}) vs the beast: ${r.slain ? 'slain' : `not slain, ${(r.beastLeft * 100).toFixed(0)}% of its health left`} after ${r.seconds.toFixed(0)}s; `
     + `lost ${list(r.lost)} (worth ${r.valueLost}, ${((r.valueLost / Math.max(1, r.value)) * 100).toFixed(0)}% of the army)`,
+  );
+} else if (mode === 'camp') {
+  const units: Record<string, number> = {};
+  for (const part of (pos[0] ?? 'militia:10').split(',')) {
+    const [u, n] = part.split(':');
+    units[u] = Number(n ?? 1);
+  }
+  const guard: Record<string, number> = {};
+  for (const k of ['hp', 'atk', 'armorM', 'armorP', 'speed', 'reload']) if (opt[k] !== undefined) guard[k] = Number(opt[k]);
+  const r = campFight(
+    { units, age: num('age', 0), techs: techsOf(opt.techs), faction: opt.faction ?? 'none' },
+    { maxSeconds: num('max', 240), micro: (opt.micro ?? 'none') as 'none' | 'edge' | 'bait', trace: opt.trace === '1', guard },
+  );
+  const list = (o: Record<string, number>) => Object.keys(o).map((k) => `${o[k]} ${k}`).join(', ') || 'nobody';
+  console.log(
+    `${list(r.sent)} (worth ${r.value}) vs a camp: ${r.cleared ? 'cleared' : `not cleared, ${r.guardsLeft} guards left with ${(r.healthLeft * 100).toFixed(0)}% of the camp's health`} after ${r.seconds.toFixed(0)}s; `
+    + `lost ${list(r.lost)} (worth ${r.valueLost}), paid ${r.paid}`,
   );
 } else if (mode === 'siege') {
   const [unit, building] = pos;

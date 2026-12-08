@@ -16,11 +16,14 @@
 //   cols=3        maps per row on a sheet of several maps
 //   stats=0       do not print the fairness table
 //   wilds=0       no great beast's lair (the tool draws one unless told otherwise, as the menus ask for one)
+//   camps=0       no guarded camps (drawn unless told otherwise, as the menus ask for them)
 //
 // The table gives, per player: free tiles to build on round the hall, walking distance from the hall's
 // walls to the nearest tree, trees within 20 and 32 tiles' walk, the walk to the two nearest clusters of
 // berries, gold and stone, to the nearest enemy hall and waystone, and "seal": how many tiles of wall
 // would close the base off ("open" on open ground, a handful where the map has real chokepoints).
+// With guarded camps there are two more columns: "camp", the walk from the hall to the player's own camp,
+// and "raid", the walk to that camp from the nearest enemy hall.
 //
 // Examples:
 //   npx tsx scripts/mapview.ts marchwood 8 11 4v4 /tmp/marchwood.png
@@ -29,7 +32,8 @@
 // The picture shows grass, dirt, sand and water, trees (dark green), berries (red), gold (yellow),
 // stone (grey), each Great Hall as a square in its team's colour with the player number beside it,
 // and waystones as white squares with a violet rim. The great beast's lair is the bare ring round the
-// centre waystone: its standing stones are black, and the beast's place is a red square.
+// centre waystone: its standing stones are black, and the beast's place is a red square. A guarded camp
+// is a bare disc with black stones round an orange den, and its guards' posts are red dots.
 //
 // The analysis functions are exported: tests/mapgen.test.ts uses them, so the tool and the tests
 // always measure a map the same way. Nothing here is part of the simulation, so ordinary Math is fine.
@@ -38,7 +42,7 @@ import { deflateSync } from 'node:zlib';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
-  defaultConfig, FACTION_KEYS, generateMap, MAP_TYPES, RT_BERRY, RT_GOLD, RT_NONE, RT_STONE, RT_TREE,
+  CAMP_R, defaultConfig, FACTION_KEYS, generateMap, MAP_TYPES, RT_BERRY, RT_GOLD, RT_NONE, RT_STONE, RT_TREE,
   T_DIRT, T_SAND, T_WATER,
 } from '../src/sim';
 import type { GameConfig, GeneratedMap } from '../src/sim';
@@ -56,12 +60,13 @@ export function teamsFromSpec(spec: string, players: number): number[] {
   return out;
 }
 
-export function mapConfig(mapType: string, teams: number[], seed: number, mapSize = 0, wilds = false): GameConfig {
+export function mapConfig(mapType: string, teams: number[], seed: number, mapSize = 0, wilds = false, camps = false): GameConfig {
   const cfg = defaultConfig();
   cfg.seed = seed;
   cfg.mapType = mapType;
   cfg.mapSize = mapSize;
   cfg.wilds = wilds;
+  cfg.camps = camps;
   cfg.players = teams.map((team, i) => ({
     name: `P${i + 1}`, team, color: i, faction: FACTION_KEYS[i % FACTION_KEYS.length], ai: 0,
   }));
@@ -98,6 +103,10 @@ export interface PlayerReport {
   waystone: number;
   /** Tiles of wall it would take to close the base off (see sealCost); SEAL_CAP means wide open. */
   seal: number;
+  /** Walking distance from the hall to the nearest guard of the player's own camp (Infinity without camps). */
+  camp: number;
+  /** Walking distance to that camp from the nearest enemy hall (Infinity when there is none). */
+  raid: number;
 }
 
 export interface MapReport {
@@ -108,6 +117,8 @@ export interface MapReport {
   waystones: number;
   /** Walkable share of the map, 0..1. */
   open: number;
+  /** Guarded camps on the map. */
+  camps: number;
 }
 
 /** Shortest walking distances (8 directions, no cutting corners) from a set of tiles; blocked tiles stay Infinity. */
@@ -197,8 +208,11 @@ export const SEAL_CAP = 40;
  * blocked, leave no way on foot from the ground within `inner` tiles of the hall centre to anything further
  * than `outer` tiles from it. A handful on a forest map with real chokepoints, SEAL_CAP on an open map.
  * It is found as the largest number of routes that share no tile, which is the same number.
+ * Tiles marked in `dead` are never "far enough away": the ground of a guarded camp, which on a forest map
+ * is a dead end behind its base. (A camp that did lead on somewhere would still be counted, by what lies
+ * beyond it.)
  */
-function sealCost(w: number, h: number, blocked: Uint8Array, sx: number, sy: number, inner = 9, outer = 30): number {
+function sealCost(w: number, h: number, blocked: Uint8Array, sx: number, sy: number, dead: Uint8Array | null = null, inner = 9, outer = 30): number {
   const n = w * h;
   /** 1: the base (where routes start), 2: far enough away (where they end). */
   const role = new Uint8Array(n);
@@ -208,7 +222,7 @@ function sealCost(w: number, h: number, blocked: Uint8Array, sx: number, sy: num
     const dx = (i % w) + 0.5 - sx;
     const dy = Math.floor(i / w) + 0.5 - sy;
     const dd = dx * dx + dy * dy;
-    if (dd <= inner * inner) { role[i] = 1; sources.push(i); } else if (dd > outer * outer) role[i] = 2;
+    if (dd <= inner * inner) { role[i] = 1; sources.push(i); } else if (dd > outer * outer && !(dead && dead[i])) role[i] = 2;
   }
   // Every tile is two nodes, "in" (2 * tile) and "out" (2 * tile + 1), so that a tile carries one route at most.
   const through = new Uint8Array(n); // a route passes through the tile
@@ -340,6 +354,28 @@ export function analyzeMap(config: GameConfig, gen: GeneratedMap): MapReport {
     const lt = Math.floor(gen.lair.hy) * w + Math.floor(gen.lair.hx);
     if (blocked[lt]) problems.push('the great beast\'s place is blocked');
   }
+  // Guarded camps: the den and the stones round it stand in the way; the guards' posts must be free ground.
+  const postTiles = (c: GeneratedMap['camps'][number]): number[] => {
+    const out: number[] = [];
+    for (let j = 0; j + 1 < c.posts.length; j += 2) out.push(Math.floor(c.posts[j + 1]) * w + Math.floor(c.posts[j]));
+    return out;
+  };
+  gen.camps.forEach((c, i) => {
+    stamp(c.x - 1, c.y - 1, 2, `camp ${i} den`);
+    c.stones.forEach((st, j) => stamp(st.tx, st.ty, 1, `camp ${i} stone ${j}`));
+  });
+  gen.camps.forEach((c, i) => {
+    for (const t of postTiles(c)) if (blocked[t]) problems.push(`camp ${i}: a guard's post at ${t % w},${Math.floor(t / w)} is blocked`);
+  });
+  /** The ground of the camps (for sealCost). */
+  const campGround = new Uint8Array(w * h);
+  for (const c of gen.camps) {
+    for (let y = Math.floor(c.y - CAMP_R - 2); y <= c.y + CAMP_R + 2; y++) {
+      for (let x = Math.floor(c.x - CAMP_R - 2); x <= c.x + CAMP_R + 2; x++) {
+        if (inb(x, y) && (x + 0.5 - c.x) * (x + 0.5 - c.x) + (y + 0.5 - c.y) * (y + 0.5 - c.y) <= (CAMP_R + 1.5) * (CAMP_R + 1.5)) campGround[y * w + x] = 1;
+      }
+    }
+  }
   // Where the starting units appear (see createGame): a row under the hall.
   const spawn = (p: number): number[] => {
     const s = starts[p];
@@ -389,6 +425,9 @@ export function analyzeMap(config: GameConfig, gen: GeneratedMap): MapReport {
         problems.push(`${kindName(c.kind)} cluster at ${t % w},${Math.floor(t / w)} cannot be reached`);
       }
     }
+    gen.camps.forEach((c, i) => {
+      if (!postTiles(c).every((t) => f0[t] < Infinity)) problems.push(`camp ${i} at ${c.x},${c.y} cannot be reached`);
+    });
   }
 
   const players: PlayerReport[] = starts.map((s, p) => {
@@ -438,14 +477,26 @@ export function analyzeMap(config: GameConfig, gen: GeneratedMap): MapReport {
     }
     let angle = (Math.atan2(s.y - cym, s.x - cxm) * 180) / Math.PI;
     if (angle < 0) angle += 360;
+    // The player's own camp: how far the walk is from home, and from the nearest enemy's home.
+    let camp = Infinity;
+    let raid = Infinity;
+    for (const c of gen.camps) {
+      if (c.home !== p) continue;
+      for (const t of postTiles(c)) {
+        if (f[t] < camp) camp = f[t];
+        starts.forEach((_, q) => {
+          if ((config.players[q]?.team ?? q) !== team && fields[q][t] < raid) raid = fields[q][t];
+        });
+      }
+    }
     return {
       id: p, team, angle, room, wood, trees20, trees32,
       berry: berry.map((c) => c.d), gold: gold.map((c) => c.d), stone: stone.map((c) => c.d),
       berryN: berry.map((c) => c.n), goldN: gold.map((c) => c.n), stoneN: stone.map((c) => c.n),
-      enemy, waystone, seal: sealCost(w, h, blocked, s.x, s.y),
+      enemy, waystone, seal: sealCost(w, h, blocked, s.x, s.y, campGround), camp, raid,
     };
   });
-  return { size: w, problems, players, waystones: waystones.length, open: open / (w * h) };
+  return { size: w, problems, players, waystones: waystones.length, open: open / (w * h), camps: gen.camps.length };
 }
 
 function kindName(kind: number): string {
@@ -477,19 +528,22 @@ export function seatingFault(report: MapReport): string {
 export function formatReport(report: MapReport): string {
   const f = (v: number) => (v === Infinity ? '  inf' : v.toFixed(1).padStart(5));
   const two = (a: number[]) => `${f(a[0] ?? Infinity)} ${f(a[1] ?? Infinity)}`;
+  const camps = report.camps > 0;
   const lines = [
-    `size ${report.size}, ${report.waystones} waystones, ${(report.open * 100).toFixed(0)}% walkable`,
-    ' P team angle room  wood t<=20 t<=32   berries       gold         stone      enemy waystone seal',
+    `size ${report.size}, ${report.waystones} waystones, ${camps ? `${report.camps} guarded camps, ` : ''}${(report.open * 100).toFixed(0)}% walkable`,
+    ` P team angle room  wood t<=20 t<=32   berries       gold         stone      enemy waystone seal${camps ? '   camp  raid' : ''}`,
   ];
   for (const p of report.players) {
     lines.push(
-      `${String(p.id).padStart(2)} ${String(p.team).padStart(4)} ${p.angle.toFixed(0).padStart(5)} ${String(p.room).padStart(4)} ${f(p.wood)} ${String(p.trees20).padStart(5)} ${String(p.trees32).padStart(5)}  ${two(p.berry)}  ${two(p.gold)}  ${two(p.stone)}  ${f(p.enemy)}    ${f(p.waystone)} ${(p.seal >= SEAL_CAP ? 'open' : String(p.seal)).padStart(4)}`,
+      `${String(p.id).padStart(2)} ${String(p.team).padStart(4)} ${p.angle.toFixed(0).padStart(5)} ${String(p.room).padStart(4)} ${f(p.wood)} ${String(p.trees20).padStart(5)} ${String(p.trees32).padStart(5)}  ${two(p.berry)}  ${two(p.gold)}  ${two(p.stone)}  ${f(p.enemy)}    ${f(p.waystone)} ${(p.seal >= SEAL_CAP ? 'open' : String(p.seal)).padStart(4)}` +
+      (camps ? `  ${f(p.camp)} ${f(p.raid)}` : ''),
     );
   }
   const col = (get: (p: PlayerReport) => number) => spread(report.players.map(get)).toFixed(1);
   lines.push(
     `spread: room ${col((p) => p.room)}, wood ${col((p) => p.wood)}, berries ${col((p) => p.berry[0] ?? 0)}/${col((p) => p.berry[1] ?? 0)}, ` +
-    `gold ${col((p) => p.gold[0] ?? 0)}/${col((p) => p.gold[1] ?? 0)}, stone ${col((p) => p.stone[0] ?? 0)}/${col((p) => p.stone[1] ?? 0)}`,
+    `gold ${col((p) => p.gold[0] ?? 0)}/${col((p) => p.gold[1] ?? 0)}, stone ${col((p) => p.stone[0] ?? 0)}/${col((p) => p.stone[1] ?? 0)}` +
+    (camps ? `, camp ${col((p) => p.camp)}` : ''),
   );
   if (report.problems.length) lines.push(`PROBLEMS (${report.problems.length}):`, ...report.problems.slice(0, 12).map((p) => `  ${p}`));
   else lines.push('no structural problems');
@@ -548,6 +602,13 @@ export function drawMap(config: GameConfig, gen: GeneratedMap, scale = 4): Pictu
   if (gen.lair) {
     for (const st of gen.lair.stones) rect(st.tx * scale, st.ty * scale, (st.tx + 1) * scale, (st.ty + 1) * scale, [20, 20, 20]);
     rect((gen.lair.hx - 1) * scale, (gen.lair.hy - 1) * scale, (gen.lair.hx + 1) * scale, (gen.lair.hy + 1) * scale, [200, 40, 40]);
+  }
+  for (const c of gen.camps) {
+    for (const st of c.stones) rect(st.tx * scale, st.ty * scale, (st.tx + 1) * scale, (st.ty + 1) * scale, [20, 20, 20]);
+    rect((c.x - 1) * scale, (c.y - 1) * scale, (c.x + 1) * scale, (c.y + 1) * scale, [236, 128, 36]);
+    for (let j = 0; j + 1 < c.posts.length; j += 2) {
+      rect((c.posts[j] - 0.35) * scale, (c.posts[j + 1] - 0.35) * scale, (c.posts[j] + 0.35) * scale, (c.posts[j + 1] + 0.35) * scale, [200, 40, 40]);
+    }
   }
   starts.forEach((s, p) => {
     const team = config.players[p]?.team ?? p;
@@ -661,7 +722,7 @@ function main(): void {
       process.exit(1);
     }
     for (const seed of seeds) {
-      const cfg = mapConfig(type, teamsFromSpec(teamSpec, players), seed, Number(opts.size ?? 0), opts.wilds !== '0');
+      const cfg = mapConfig(type, teamsFromSpec(teamSpec, players), seed, Number(opts.size ?? 0), opts.wilds !== '0', opts.camps !== '0');
       const t0 = performance.now();
       const gen = generateMap(cfg);
       const ms = performance.now() - t0;

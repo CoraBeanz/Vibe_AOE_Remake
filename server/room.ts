@@ -808,6 +808,7 @@ export class Room {
       timeLimit: this.cfg.timeLimit,
       mode: this.cfg.mode,
       wilds: this.cfg.wilds,
+      camps: this.cfg.camps,
     };
     let state: GameState;
     try {

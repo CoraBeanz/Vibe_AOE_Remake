@@ -14,7 +14,7 @@ import {
   AI_NAMES, CONCORD_CHOICES, FACTIONS, FACTION_KEYS, MAP_TYPES, MODE_KEYS, MODES, PLAYER_COLOR_NAMES, PLAYER_COLORS,
   TIME_LIMIT_CHOICES,
 } from '../sim';
-import { modeIgnoresStartRes, WILDS_HINT } from './menu';
+import { CAMPS_HINT, modeIgnoresStartRes, WILDS_HINT } from './menu';
 import type { Driver } from '../net/driver';
 import { NetClient, rememberedRoom } from '../net/netdriver';
 import {
@@ -488,6 +488,8 @@ class RoomView implements View {
   private readonly reveal: HTMLInputElement;
   private readonly wilds: HTMLInputElement;
   private readonly wildsField: HTMLElement;
+  private readonly camps: HTMLInputElement;
+  private readonly campsField: HTMLElement;
   private readonly seed: HTMLInputElement;
   private readonly settingsNote: HTMLElement;
   private readonly specs: HTMLElement;
@@ -678,15 +680,22 @@ class RoomView implements View {
     this.reveal.addEventListener('change', () => send({ t: 'cfg', k: 'reveal', v: this.reveal.checked }));
     const revealLabel = h('label', 'lobby-check');
     revealLabel.append(this.reveal, 'Reveal the whole map');
-    // The wilds share the cell of the other check box: the panel has no row to spare for them.
+    // The wilds (the great beast and the guarded camps) share the cell of the other check box: the panel has no
+    // row to spare for them.
     this.wilds = h('input');
     this.wilds.type = 'checkbox';
     this.wilds.addEventListener('change', () => send({ t: 'cfg', k: 'wilds', v: this.wilds.checked }));
     this.wildsField = h('label', 'lobby-check');
     this.wildsField.append(this.wilds, 'The great beast');
     this.wildsField.title = WILDS_HINT;
+    this.camps = h('input');
+    this.camps.type = 'checkbox';
+    this.camps.addEventListener('change', () => send({ t: 'cfg', k: 'camps', v: this.camps.checked }));
+    this.campsField = h('label', 'lobby-check');
+    this.campsField.append(this.camps, 'Guarded camps');
+    this.campsField.title = CAMPS_HINT;
     const revealField = h('div', 'lobby-checks');
-    revealField.append(revealLabel, this.wildsField);
+    revealField.append(revealLabel, this.wildsField, this.campsField);
     this.revealField = revealField;
     this.startResField = field('Starting resources', this.startRes);
     grid.append(
@@ -811,10 +820,12 @@ class RoomView implements View {
     setValue(this.seed, cfg.seed ? String(cfg.seed) : '');
     if (this.reveal.checked !== cfg.reveal) this.reveal.checked = cfg.reveal;
     if (this.wilds.checked !== cfg.wilds) this.wilds.checked = cfg.wilds;
-    // Keepfall has no wilds, so the choice is not shown there.
+    if (this.camps.checked !== cfg.camps) this.camps.checked = cfg.camps;
+    // Keepfall has no wilds, so the choices are not shown there.
     show(this.wildsField, cfg.mode !== 'keepfall');
+    show(this.campsField, cfg.mode !== 'keepfall');
     const canEdit = host && lobby && online;
-    for (const e of [this.mode, this.map, this.mapSize, this.startRes, this.popCap, this.seed, this.reveal, this.wilds, this.concord, this.timeLimit]) {
+    for (const e of [this.mode, this.map, this.mapSize, this.startRes, this.popCap, this.seed, this.reveal, this.wilds, this.camps, this.concord, this.timeLimit]) {
       e.disabled = !canEdit;
     }
     setText(

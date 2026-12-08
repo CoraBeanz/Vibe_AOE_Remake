@@ -16,7 +16,8 @@
 //
 // Scenes: battle (hero.jpg, battle.jpg, siege.jpg, town.jpg), maps (map-<type>.jpg),
 //         screens (skirmish.jpg, lobby.jpg; the lobby needs the game server),
-//         keepfall (keepfall.jpg), beast (lair.jpg, beast.jpg), units (units.jpg).
+//         keepfall (keepfall.jpg), beast (lair.jpg, beast.jpg, hunt.jpg), camps (camp.jpg, clearing.jpg),
+//         units (units.jpg).
 // Environment: BASE (default http://localhost:5173), OUT (default docs/images),
 //              SCALE (device pixels per CSS pixel, default 1.5: 1920 x 1080 pictures), SEED (default 7).
 //
@@ -365,6 +366,60 @@ async function sceneBeast(browser) {
   await page.context().close();
 }
 
+/**
+ * camp.jpg and clearing.jpg: the guarded camp beside the player's own base in
+ * a 4v4 that bots play, with the whole map shown (a camp lies in the dark until
+ * somebody has been there). The first is the camp at rest, close up, a few
+ * minutes in. The second is taken while the bot in the player's seat fights it, with
+ * one of the guards selected as a click on it would, so that the picture has
+ * the camp's chip in the top bar, the guard's panel and the rings on the minimap.
+ */
+async function sceneCamps(browser) {
+  log('camps: the camp beside the player\'s base in a 4v4 on Highgrass Steppe');
+  const page = await openGame(browser, `teams=4v4&level=3&seed=${SEED}&map=steppe&reveal=1`);
+  const camp = await page.evaluate(() => {
+    const c = window.__hm.session.state.camps.find((c) => c.home === 0);
+    return c ? { x: c.x, y: c.y } : null;
+  });
+  if (!camp) {
+    log('  no pictures: this match has no guarded camps.');
+    await page.context().close();
+    return;
+  }
+  // At rest: three minutes in, from close by.
+  await ff(page, 3 * 1200);
+  await hud(page, false);
+  await look(page, camp.x, camp.y + 1, 15);
+  await snap(page, 'camp');
+  // The clearing: on in steps of two seconds until the bot's party is well into its fight with the guards.
+  let fight = null;
+  for (let i = 0; i < 900 && !fight; i++) {
+    await ff(page, 40);
+    fight = await page.evaluate(() => {
+      const st = window.__hm.session.state;
+      if (st.winner !== -1) return { over: true };
+      const c = st.camps.find((c) => c.home === 0);
+      if (!c || c.hurt === 0) return null;
+      const guards = c.ids.filter((id) => id !== 0).map((id) => st.rt.byId.get(id)).filter((g) => g && !g.dead);
+      // (All three still up, one of them well wounded, and a real party inside the ring.)
+      const inside = st.ents.filter((e) => !e.dead && e.k === 0 && e.owner === 0 && (e.x - c.x) * (e.x - c.x) + (e.y - c.y) * (e.y - c.y) < 36).length;
+      if (guards.length < 3 || inside < 6 || !guards.some((g) => g.hp < 80)) return null;
+      const g = guards.reduce((a, b) => (a.hp < b.hp ? a : b));
+      window.__hm.session.select([g]);
+      return { x: c.x, y: c.y };
+    });
+  }
+  if (fight && !fight.over) {
+    log(`  a clearing at minute ${(await minute(page)).toFixed(1)}`);
+    await hud(page, true);
+    await look(page, fight.x, fight.y + 2.2, 19);
+    await snap(page, 'clearing');
+  } else {
+    log('  no picture of a clearing: the bot in the player\'s seat did not go for its camp within half an hour.');
+  }
+  await page.context().close();
+}
+
 /** units.jpg: every unit's figure once, standing ready, as the figure lab draws them. */
 async function sceneUnits(browser) {
   log('units: the line-up of the figure lab');
@@ -379,7 +434,7 @@ async function sceneUnits(browser) {
   await page.context().close();
 }
 
-const SCENES = { battle: sceneBattle, maps: sceneMaps, screens: sceneScreens, keepfall: sceneKeepfall, beast: sceneBeast, units: sceneUnits };
+const SCENES = { battle: sceneBattle, maps: sceneMaps, screens: sceneScreens, keepfall: sceneKeepfall, beast: sceneBeast, camps: sceneCamps, units: sceneUnits };
 
 (async () => {
   const names = process.argv.slice(2);

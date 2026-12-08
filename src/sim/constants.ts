@@ -65,6 +65,11 @@ export const BEAST_TEAM = 4;
 export const BEAST_SEAT = 0.1875;
 /** Every time the great beast comes back after being slain, it has this share of its first health more. */
 export const BEAST_GROWTH = 1.5;
+/**
+ * Radius of a guarded camp's ground, the ring of stones round its den, in tiles. Its guards are fought from
+ * inside it and never leave it, and nothing can be built there (wilds.ts).
+ */
+export const CAMP_R = 5.5;
 
 export const MAX_PLAYERS = 8;
 export const MAX_QUEUE = 15;

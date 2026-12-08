@@ -346,7 +346,7 @@ function leadHunt(state: GameState, p: Player, lv: Level, hunt: HuntMemory, play
   // ---- Who is in: the team's bots that hunt and are not kept at home, and what each of them has in hand.
   const hunts: boolean[] = [];
   for (let i = 0; i < state.players.length; i++) hunts.push(false);
-  const busy = new Set<number>(); // soldiers of theirs with other business: an attack wave, a waystone, scouting
+  const busy = new Set<number>(); // soldiers of theirs with other business: an attack wave, a waystone, a camp, scouting
   let seats = 0; // players of the team, for the reward
   for (const q of state.players) {
     if (q.defeated || rt.teams[q.id] !== myTeam) continue;
@@ -357,6 +357,7 @@ function leadHunt(state: GameState, p: Player, lv: Level, hunt: HuntMemory, play
     hunts[q.id] = true;
     if (m.attacking) for (const id of m.waveIds) busy.add(id);
     if (m.cc) for (const id of m.cc.ids) busy.add(id);
+    if (m.camp) for (const id of m.camp.ids) busy.add(id);
     if (m.scoutId) busy.add(m.scoutId);
   }
 

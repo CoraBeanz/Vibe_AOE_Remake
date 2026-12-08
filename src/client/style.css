@@ -264,6 +264,9 @@
 .beast-chip.roused { color: #ff8b7d; border-color: var(--bad); background: rgba(239, 106, 91, 0.16); animation: hud-pulse 1s ease-in-out infinite; }
 .beast-chip.gone.ours { color: var(--good); }
 .beast-chip.gone.theirs { color: #ff8b7d; }
+/* The local player's guarded camp shares the chip's look: red while roused (no pulse: it is a small fight), dimmed while empty. */
+.camp-chip.roused { animation: none; }
+.camp-chip.empty .ic { opacity: 0.55; filter: grayscale(0.7); }
 /* The bar looks like the Concord bar and sits under it. */
 .beast-bar {
   align-self: center; display: flex; align-items: center; gap: 6px; max-width: min(640px, 96vw); height: 30px; padding: 0 14px 0 8px;

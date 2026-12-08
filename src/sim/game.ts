@@ -8,7 +8,7 @@ import { marketStart } from './market';
 import {
   GameConfig, GameState, initRuntime, nearestFreeTile, Player, PlayerSetup, spawnBuilding, spawnUnit,
 } from './state';
-import { noBeast, placeBeast } from './wilds';
+import { noBeast, placeBeast, placeCamps } from './wilds';
 
 export const START_RES = [
   [200, 200, 0, 100],
@@ -33,6 +33,7 @@ export function defaultConfig(): GameConfig {
     timeLimit: 0,
     mode: 'standard',
     wilds: false,
+    camps: false,
   };
 }
 
@@ -93,6 +94,8 @@ export function normalizeConfig(c: GameConfig): GameConfig {
     mode: typeof src.mode === 'string' && Object.hasOwn(MODES, src.mode) ? src.mode : 'standard',
     // (Only `true` switches the wilds on: a config from before there were any means what it meant then.)
     wilds: src.wilds === true,
+    // (The same goes for the guarded camps.)
+    camps: src.camps === true,
   };
 }
 
@@ -108,7 +111,7 @@ function freeTileNear(state: GameState, tx: number, ty: number): number {
 
 export function createGame(cfg: GameConfig): GameState {
   const config = normalizeConfig(cfg);
-  const { map, waystones, lair } = generateMap(config);
+  const { map, waystones, lair, camps } = generateMap(config);
   const players: Player[] = config.players.map((s, id) => ({
     id,
     name: s.name,
@@ -143,6 +146,7 @@ export function createGame(cfg: GameConfig): GameState {
     concord: { team: -1, since: 0 },
     kfAges: [0, 0, 0],
     beast: noBeast(),
+    camps: [],
     rt: null as any,
   };
   initRuntime(state);
@@ -165,7 +169,9 @@ export function createGame(cfg: GameConfig): GameState {
     spawnUnit(state, 'scout', p.id, (t % w) + 0.5, Math.floor(t / w) + 0.5);
     hall.rx = -1;
   }
-  // The wilds come last, so that everybody's first units have the ids they have in a match without them.
+  // The wilds come last, so that everybody's first units have the ids they have in a match without them:
+  // the beast first, then the camps, so that the beast too is the same with camps and without.
   if (lair) placeBeast(state, lair);
+  if (camps.length > 0) placeCamps(state, camps);
   return state;
 }

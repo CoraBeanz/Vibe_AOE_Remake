@@ -1497,6 +1497,155 @@ function cairnback(): Figure {
   return { ...m.done(), rig, baked: bake(rig, clips), two: false, flat: true, height: 2.05, kind: 'beast', stride: BOUND.step / BOUND.duty, carry: null, tools: {} };
 }
 
+// ---------------------------------------------------------------- the lesser kin
+
+/** Where the short legs of a cairnling hang from its body (y, z) and how high the joint in the middle is. */
+const K_FORE = { y: 0.32, z: 0.15, knee: 0.15 };
+const K_HIND = { y: 0.32, z: -0.19, knee: 0.15 };
+/** The four legs, and when in a trot each one lands: the diagonal pairs together, half a pass apart. */
+const KIN_LEGS = [
+  { up: 'hl', lo: 'hlo', x: 0.12, at: K_HIND, front: false, phase: 0.5 },
+  { up: 'hr', lo: 'hro', x: -0.12, at: K_HIND, front: false, phase: 0 },
+  { up: 'fl', lo: 'flo', x: 0.12, at: K_FORE, front: true, phase: 0 },
+  { up: 'fr', lo: 'fro', x: -0.12, at: K_FORE, front: true, phase: 0.5 },
+];
+type KinLeg = (typeof KIN_LEGS)[number];
+/**
+ * Its trot: how far a foot travels on the ground, what part of a pass it is down, how high it lifts. The legs
+ * are short and the creature is quick, so each pair is in the air for longer than it is down: a pass covers
+ * `step / duty`, and at its speed it takes about two of them a second, as a horse does.
+ */
+const TROT = { step: 0.3, duty: 0.42, lift: 0.085 };
+/** It stands with its legs a little bent. */
+const K_SQUAT = 0.02;
+
+/** Put a cairnling's feet down, each under its hip or where `to` says (model space). Set the body first. */
+function kinFeet(p: Pose, to?: (l: KinLeg) => V3): void {
+  for (const l of KIN_LEGS) reach(p, l.up, l.lo, 0, to ? to(l) : [l.x, 0, l.at.z], turnOf(p, 'body', [0, 0, l.front ? 1 : -1]), l.front ? 1 : -1);
+}
+
+/**
+ * A cairnling: one of the lesser kin of the Cairnback, a stocky youngster about the size of a boar, with a head
+ * too big for it, stubby horns and tusks, and its first standing stone grown into its back. Its colours and its
+ * ember eyes are the great beast's; its size and its single stone tell them apart.
+ */
+function cairnling(): Figure {
+  const defs: BoneDef[] = [
+    ['body', null, 0, 0.36, -0.02],
+    ['khead', 'body', 0, 0.44, 0.22],
+    ['tail', 'body', 0, 0.52, -0.32],
+  ];
+  for (const l of KIN_LEGS) defs.push([l.up, 'body', l.x, l.at.y, l.at.z], [l.lo, l.up, l.x, l.at.knee, l.at.z]);
+  const rig = new Rig(defs);
+  const m = new Mesh(rig);
+
+  // Barrel, the fringe under it, a rounded back, the heavy shoulders and the rump.
+  m.on('body').taper(0.36, 0.5, 0.34, 0.46, 0.26, 0, 0.38, -0.03, HIDE);
+  m.on('body').taper(0.26, 0.36, 0.34, 0.46, 0.06, 0, 0.22, -0.03, HIDE_DARK);
+  m.on('body').taper(0.34, 0.44, 0.2, 0.28, 0.09, 0, 0.555, -0.02, HIDE);
+  m.on('body').taper(0.38, 0.2, 0.3, 0.16, 0.26, 0, 0.42, 0.17, HIDE);
+  m.on('body').taper(0.34, 0.18, 0.28, 0.14, 0.22, 0, 0.41, -0.25, HIDE);
+  // Its one stone, leaning a little, moss at its foot and on its top; a mane along the neck, pebbles in the hide.
+  m.on('body').taper(0.15, 0.12, 0.09, 0.07, 0.26, 0.01, 0.69, -0.05, C.stoneLight, 0, -0.08, 0.06);
+  m.on('body').box(0.22, 0.04, 0.18, -0.01, 0.6, -0.05, MOSS);
+  m.fine('body').box(0.08, 0.03, 0.06, 0.018, 0.82, -0.06, shade(MOSS, 0.85), 0, -0.08, 0.06);
+  m.fine('body').box(0.08, 0.05, 0.2, 0, 0.6, 0.13, HIDE_DARK, 0, -0.2);
+  m.fine('body').gem(0.045, 0.1, 0.59, -0.18, C.stoneDark, 0.8);
+  m.fine('body').gem(0.04, -0.1, 0.59, 0.05, C.stone, 0.8);
+  // Head: a big blunt skull, a muzzle that points down ahead, a brow of rock, stubby horns, tusks, ember eyes.
+  m.on('khead').box(0.3, 0.26, 0.26, 0, 0.45, 0.34, HIDE, 0, 0.25);
+  m.on('khead').taper(0.24, 0.2, 0.17, 0.13, 0.16, 0, 0.36, 0.49, HIDE_DARK, 0, 1.9);
+  m.on('khead').box(0.21, 0.05, 0.13, 0, 0.59, 0.36, C.stoneDark, 0, 0.25);
+  for (const sx of [-1, 1]) {
+    m.on('khead').taper(0.075, 0.075, 0.05, 0.05, 0.12, sx * 0.16, 0.58, 0.32, shade(HORN, 0.8), 0, 0, -sx * 0.9);
+    m.on('khead').taper(0.05, 0.05, 0.014, 0.014, 0.13, sx * 0.223, 0.668, 0.356, HORN, 0, 0.6, -sx * 0.25);
+    m.on('khead').plate(0.075, 0.05, sx * 0.153, 0.47, 0.41, EMBER, sx * HALF);
+    m.fine('khead').taper(0.035, 0.035, 0.01, 0.01, 0.09, sx * 0.085, 0.36, 0.57, HORN, 0, -0.4, -sx * 0.25);
+    m.fine('khead').box(0.04, 0.08, 0.07, sx * 0.16, 0.56, 0.24, HIDE_DARK, 0, -0.3, -sx * 0.9);
+  }
+  m.on('tail').taper(0.04, 0.04, 0.07, 0.07, 0.15, 0, 0.45, -0.35, HIDE_DARK, 0, 0.3);
+  for (const l of KIN_LEGS) {
+    const a = l.at;
+    m.on(l.up).taper(0.1, 0.12, 0.13, l.front ? 0.14 : 0.17, 0.2, l.x, 0.235, a.z, HIDE);
+    m.on(l.lo).taper(0.085, 0.095, 0.095, 0.105, 0.12, l.x, 0.09, a.z, HIDE);
+    m.on(l.lo).box(0.11, 0.05, 0.13, l.x, 0.025, a.z + 0.015, HIDE_DARK);
+  }
+
+  const clips: Record<string, ClipDef> = {
+    // On guard: it breathes, shifts its weight, looks one way and then the other, flicks its tail.
+    idle: {
+      secs: 4.4,
+      loop: true,
+      pose: (t, p) => {
+        const b = sin(t * TAU);
+        const sway = sin(t * TAU + 0.8);
+        const look = ease(0.2, 0.3, t) - ease(0.48, 0.58, t);
+        const back = ease(0.68, 0.75, t) - ease(0.86, 0.94, t);
+        const sniff = ease(0.6, 0.63, t) - ease(0.65, 0.7, t);
+        const swish = ease(0.05, 0.1, t) - ease(0.3, 0.36, t);
+        p.shift('body', 0.012 * sway, -K_SQUAT + 0.006 * b, 0).turn('body', 0.012 * b, 0, 0.03 * sway);
+        kinFeet(p);
+        p.turn('khead', 0.04 * b + 0.15 * sniff, 0.55 * look - 0.4 * back, 0.08 * look - 0.06 * back);
+        p.turn('tail', 0.1, 0, 0.4 * swish * sin(t * TAU * 7));
+      },
+    },
+    // A trot: the diagonal pairs land together, the body bobs twice a pass, the big head nods along.
+    walk: {
+      secs: 0.42,
+      loop: true,
+      pose: (t, p) => {
+        const a = t * TAU;
+        p.shift('body', 0, -0.035 + 0.014 * cos(2 * a), 0).turn('body', 0.02 * cos(2 * a), 0, 0.03 * sin(a));
+        kinFeet(p, (l) => {
+          let ph = t - l.phase;
+          ph -= Math.floor(ph);
+          // A foot on the ground goes back at the speed of the ground (`TROT.step / TROT.duty` a pass).
+          if (ph < TROT.duty) return [l.x, 0, l.at.z + TROT.step * (0.5 - ph / TROT.duty)];
+          const k = (ph - TROT.duty) / (1 - TROT.duty);
+          return [l.x, TROT.lift * sin(k * PI), l.at.z + TROT.step * (ease(0, 1, k) - 0.5)];
+        });
+        p.turn('khead', 0.06 + 0.05 * cos(2 * a - 0.6), 0, -0.03 * sin(a));
+        p.turn('tail', 0.5 + 0.12 * sin(2 * a), 0, 0.12 * sin(a));
+      },
+    },
+    // It draws back and drops its head, lunges with a step of the fore feet and butts, tossing its horns up.
+    attack: {
+      secs: 1.0,
+      loop: false,
+      strike: 0.45,
+      pose: (t, p) => {
+        const gather = ease(0.04, 0.34, t) * (1 - ease(0.36, 0.45, t));
+        const lunge = ease(0.34, 0.45, t) * (1 - ease(0.6, 0.95, t));
+        const toss = ease(0.43, 0.52, t) * (1 - ease(0.62, 0.88, t));
+        p.shift('body', 0, -K_SQUAT - 0.04 * gather - 0.03 * lunge, -0.07 * gather + 0.13 * lunge);
+        p.turn('body', 0.12 * gather + 0.06 * lunge - 0.08 * toss);
+        const step = ease(0.33, 0.46, t) * (1 - ease(0.65, 0.95, t));
+        const lift = 0.06 * (sin(PI * ease(0.33, 0.46, t)) + sin(PI * ease(0.65, 0.95, t)));
+        kinFeet(p, (l) => (l.front ? [l.x, lift, l.at.z + 0.11 * step] : [l.x, 0, l.at.z]));
+        p.turn('khead', 0.45 * gather + 0.3 * lunge - 0.6 * toss);
+        p.turn('tail', 0.3 * gather + 0.7 * lunge, 0, 0.2 * sin(t * TAU * 3) * lunge);
+      },
+    },
+    // It staggers, its legs give way and it rolls onto its side, the legs drawn up, the head last.
+    die: {
+      secs: 1.3,
+      loop: false,
+      pose: (t, p) => {
+        const stagger = ease(0, 0.18, t) * (1 - ease(0.26, 0.45, t));
+        const fall = ease(0.2, 0.62, t);
+        const settle = sin(PI * ease(0.62, 0.82, t));
+        const head = ease(0.5, 0.85, t);
+        p.shift('body', 0.07 * fall, -K_SQUAT - 0.13 * fall + 0.02 * settle, 0);
+        p.turn('body', 0.08 * stagger, 0.12 * fall, 0.1 * stagger * sin(t * TAU * 3) - 1.45 * fall);
+        kinFeet(p, (l) => mix3([l.x, 0, l.at.z], placeOf(p, 'body', [l.x, 0.1, l.at.z + (l.front ? 0.12 : -0.1)]), fall));
+        p.turn('khead', -0.35 * stagger + 0.15 * head, 0.2 * head, -0.2 * head);
+        p.turn('tail', 0.4 * stagger + 0.2 * fall, 0, 0.3 * stagger * sin(t * TAU * 4));
+      },
+    },
+  };
+  return { ...m.done(), rig, baked: bake(rig, clips), two: false, flat: true, height: 0.78, kind: 'rider', stride: TROT.step / TROT.duty, carry: null, tools: {} };
+}
+
 /** Every unit's figure, by its key in UNITS. */
 export function makeFigures(): Record<string, Figure> {
   return {
@@ -1510,5 +1659,6 @@ export function makeFigures(): Record<string, Figure> {
     ram: ram(),
     catapult: catapult(),
     cairnback: cairnback(),
+    cairnling: cairnling(),
   };
 }

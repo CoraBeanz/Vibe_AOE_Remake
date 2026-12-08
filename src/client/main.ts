@@ -14,6 +14,7 @@
 //     concord=N limit=N Concord countdown and time limit in minutes (both off unless given)
 //     mode=keepfall     the game mode (a key of MODES; standard unless given)
 //     wilds=0           no great beast (a standard match has one unless told otherwise)
+//     camps=0           no guarded camps (a standard match has them unless told otherwise)
 //   ?room=CODE          open the multiplayer lobby for that room
 //   ?lab=figures        the figure lab: every unit's figure and clips, without a match (parameters: lab.ts)
 
@@ -149,6 +150,7 @@ function boot(): void {
     const mode = q.get('mode');
     setup.mode = mode && MODES[mode] ? mode : 'standard';
     setup.wilds = q.get('wilds') !== '0';
+    setup.camps = q.get('camps') !== '0';
     const speed = Math.max(0.25, Math.min(16, Number(q.get('speed')) || 1));
     startSkirmish(setup, spectate, level, speed);
     return;
