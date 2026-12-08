@@ -3,11 +3,12 @@
 // and of the camp, the hunt and the waystones, until it is back.
 //
 // A hero that falls is gone for minutes, and whoever felled it learns from it. Led as one more soldier, a
-// bot's hero fell three times in a match, and nearly always in the same way: it walks faster than the
-// soldiers it marches with, so it came to the fight before them, met an army with a few friends beside it
-// or none, and lost three quarters of its health in its last ten seconds (docs/BALANCE.md, "Bots that look
-// after their hero"). So most of this file is about where the hero stands when a fight begins, and the
-// rest about getting it out in time:
+// bot's hero fell three times in a match, and nearly always in the same way: it stood against more than it
+// could, most often in the enemy's town with few of its own side near, where it had come before its
+// soldiers (an Oathblade or a Farshot is quicker than anyone on foot) or stayed after them, and it lost
+// three quarters of its health in its last ten seconds (docs/BALANCE.md, "Bots that look after their
+// hero"). So most of this file is about where the hero stands when a fight begins, and the rest about
+// getting it out in time:
 //
 //   - CARE_WAIT, on the march. A hero that marches with an attack wave and has got LEAD tiles nearer the
 //     goal than the middle of the wave stops, and goes on with the wave once that has come up.

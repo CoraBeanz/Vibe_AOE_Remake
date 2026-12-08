@@ -629,6 +629,8 @@ What they say:
 
 ## Heroes
 
+*This is the first pass, kept as it was written. Its controlled fights still hold. Bots look after their hero now, so what it says of how often a hero falls in their hands, and several points of the list at its end, are answered in [the next section](#bots-that-look-after-their-hero).*
+
 **Method.** Controlled fights first. `scripts/arena.ts duel <class> <unit> level=N` sets one hero against a number of soldiers, `duel <unit> <unit> heroA=<class> levelA=N` puts a hero behind one side of an ordinary fight by the rules of a match with heroes, and `arena.ts camp` and `arena.ts beast` take a hero as one of the army (`oathblade:1 level=4`). Then matches between bots, which lead a hero as one more soldier: `scripts/bench.ts ... heroes=1` lists every level and every fall, and `scripts/ladder.ts heroes=1` plays many and says where the heroes got to. Nobody has led a hero by hand in a match between people. The numbers are the four classes in `UNITS`, `HEROES`, `HERO_XP` and the growth of a level in `src/sim/defs.ts`, and the `HERO_*` constants in `src/sim/heroes.ts`.
 
 **What the numbers were set for.** A hero should be worth having and worth looking after, and it should not be what wins a match: by its own blows about a handful of soldiers of its age, at its first level against the first soldiers and at its last against the last, with the rest of its worth in what it does for the soldiers round it. A camp should be where it earns its first level, with help. And a fall should cost minutes: three at the first level and five and a third at the last.
@@ -757,3 +759,114 @@ What they say:
 - **What a lead in levels is worth.** The way to measure it is a ladder in which one side's heroes learn and the other's do not; `heroxp=0` switches both off.
 - **Whether heroes make a 4v4 harder to finish**, the 13 of 24 above: the next round, with more games.
 - **The factions in the 2v2 with heroes** came out further from one half than they do without: 19 of 31, 17 of 30, 13 of 30 and 11 of 29 against 16, 17, 15 and 16 of 32, and nearly the same with heroes that learn nothing. Thirty games a faction cannot tell that from chance, and both sides led the same classes; it is noted here so that the next round looks.
+
+## Bots that look after their hero
+
+**Why.** In the first round a bot led its hero as one more soldier, and a hero fell 4.4 times in a 4v4 and 3.5 times in a 2v2: a toll that everybody paid, in matches that could say nothing of what a hero that lives is worth. From Medium up a bot looks after its hero now (`src/sim/ai_heroes.ts`). What it does is under [Bots](GAME_DESIGN.md#bots) in the design document and how it does it under [Bots](ARCHITECTURE.md#bots) in the architecture; this section is what it was built on and what it changed.
+
+**Method.** Twelve 2v2 matches of forty minutes first, on the open map and the forest map: four between Hard bots, three between Brutal, three between Medium and two mixed, the same twelve before any change and after every one. A throwaway script played them, which is not in the repository, and wrote down where each hero fell and what its health had been in the half minute before. Twelve matches tell a rule that halves the falls from one that does not, and no more than that. What stays is in `scripts/ladder.ts`: the summary of a ladder with heroes says how often each side's heroes fell, and `herocare=A` lets only the bots of side A look after theirs, so that two sides that are the same in everything else can be set against each other. Then one round on GitHub, 176 games with no error in any.
+
+**How bots lost their heroes.** 146 falls in the twelve matches, three for every hero: 81 in the enemy's town, 46 in the hero's own and 19 in the field between. A hero that fell had 92% of its health half a minute before, 88% twenty seconds before, 74% ten seconds before and 53% five seconds before. It did not wear down in a long fight. It was brought down in ten seconds by more than it could stand against, most often with few of its own side near. The Oathblade (3.5 falls) and the Wayseer (3.4) fell most, the Farshot (2.7) and the Bulwark (2.6) least, and the three levels of bot were alike: 3.4, 2.8 and 3.1 for Medium, Hard and Brutal. (In these twelve matches one team leads the two heroes with a blade and the other the two that shoot, so they compare a rule with itself better than one class with another.)
+
+Two things follow. A rule that sends a hero home at a third of its health is too late against an army: it has to leave when what it has left is what it loses in a few seconds (`CarePlay.secs`). And most of the work is not getting out but not being there: not ahead of its wave, not in front of its soldiers, not where the enemy has the numbers.
+
+**What each rule was worth**, in the same twelve matches with their 48 heroes:
+
+| The bots' care | Falls | A hero |
+|---|---|---|
+| None: the hero is one more soldier | 146 | 3.0 |
+| It leaves when it is hurt or outmatched, and nothing else | 79 | 1.6 |
+| It also waits for its wave and keeps behind its soldiers | 36 | 0.75 |
+| The same without the wait | 40 | 0.8 |
+| The same with a blade hero that goes in at once | 40 | 0.8 |
+| As it is now | 34 | 0.7 |
+
+The two ways out take the falls from 146 to 79. The wait, the place behind the soldiers and the numbers that were settled on the way take them on to 36. Of the single rules that hold a hero back, the wait and the blade hero's place are each worth four falls here, which twelve matches cannot tell from nothing; both are kept for what they do in the scenes of `tests/hero_bots.test.ts`, where a hero without them is the first at the enemy. Two things were tried and taken out again. A blade hero that stays in for the rest of a fight once its soldiers have met the enemy: 47 falls, and the blade heroes' own went up. And Hard and Brutal turning round only from one and a half times their side's worth where they turn from one and a quarter: 36, no different, so the more careful number stayed. One fault the matches had hidden and a test found: a hero that shoots was placed so far behind its soldiers that the enemy was out of its reach, and it hardly shot. Its place is measured from its range now (`REAR_REACH`).
+
+As it is now, 24 of the 34 falls are at home, 5 in the field and 5 in the enemy's town, where there had been 81. The Bulwark falls 0.3 times, the Oathblade 0.75, the Wayseer 0.8 and the Farshot 0.9; a Medium bot's hero 1.1 times, a Hard one's 0.7 and a Brutal one's 0.3. A hero is held back for about a quarter of the time it is alive: behind its soldiers in a fight for 12.6% of it, standing off from an enemy that outweighs its side for 5.7%, waiting for its wave for 5.5% and hurt for 2.3%. Nine of the twelve matches were decided in their forty minutes where six had been, and a hero ended at level 6.1 where it had ended at 5.8.
+
+**The round on GitHub.** Six ladders with the great beast and the camps, the three maps in turn. The first two are the first round's ladders with heroes played again, Hard against Hard with the same seeds, factions and classes, now that both sides look after their heroes; the column "One more soldier" is that round's.
+
+| 4v4, 24 games a column (`seed=2100`) | One more soldier (the first round) | Looked after |
+|---|---|---|
+| Decided within the hour | 13 | 15 |
+| Mean length of a decided game | 49.4 min | 49.8 min |
+| Banner Age reached | 6.8 | 6.8 |
+| Crown Age reached, the two sides | 19.3 / 19.3 | 19.1 / 19.3 |
+| First fall of the great beast | 19.9 | 19.3 |
+| Camps cleared a game | 29.0 | 28.4 |
+| A side's first clearing | minute 8.0 (7.3 to 9.0) | 8.0 (7.3 to 9.0) |
+| Soldiers a clearing cost | 0.6 (8 at most; none in 488 of 697) | 0.6 (4 at most; none in 478 of 682) |
+| A hero's level at minute 15 | 2.0 | 1.8 |
+| A hero's level at the end | 7.3 (the winners' 7.5, the losers' 6.6) | 7.3 (7.5 and 6.7) |
+| The first hero at the last level | minute 30.2 (24.5 at the earliest), in every game | 31.6 (24.9), in 23 of 24 games |
+| Falls of heroes in a game | 35.0, which is 4.4 a hero (the winners' 12.6, the losers' 17.3) | 10.5, which is 1.3 a hero (2.9 and 6.1) |
+| The first fall of a hero | minute 12.6 | 17.8 |
+| Level at the end: Oathblade, Bulwark, Farshot, Wayseer | 7.0, 7.4, 7.6, 7.3 | 7.5, 7.3, 7.4, 7.0 |
+| The side ahead in levels at minute 15 won | 6 of 11 | 5 of 12 |
+| The side that felled a hero first won | 5 of 13 | 11 of 15 |
+| The side that slew the beast first won | 8 of 13 | 9 of 15 |
+
+| 2v2, 32 games a column (`seed=2200`) | One more soldier (the first round) | Looked after |
+|---|---|---|
+| Decided within the hour | 30 | 31 |
+| Mean length of a decided game | 44.4 min | 43.0 min |
+| Banner Age reached | 6.9 | 6.9 |
+| Crown Age reached, the two sides | 20.1 / 19.8 | 19.9 / 19.7 |
+| First fall of the great beast | 18.6 | 17.9 |
+| Camps cleared a game | 13.3 | 12.4 |
+| A side's first clearing | minute 9.9 (7.3 to 16.2) | 9.9 (7.3 to 14.1) |
+| Soldiers a clearing cost | 0.6 (6 at most; none in 298 of 427) | 0.7 (6 at most; none in 278 of 397) |
+| A hero's level at minute 15 | 2.2 | 2.0 |
+| A hero's level at the end | 6.8 (the winners' 7.3, the losers' 6.2) | 6.9 (7.3 and 6.5) |
+| The first hero at the last level | minute 32.8 (26.8 at the earliest), in 29 of 32 games | 31.8 (25.0), in 27 of 32 games |
+| Falls of heroes in a game | 13.9, which is 3.5 a hero (the winners' 5.5, the losers' 7.9) | 4.2, which is 1.0 a hero (1.3 and 2.8) |
+| The first fall of a hero | minute 14.1 | 22.1 |
+| Level at the end: Oathblade, Bulwark, Farshot, Wayseer | 6.6, 6.8, 7.3, 6.4 | 6.8, 7.3, 6.9, 6.7 |
+| The side ahead in levels at minute 15 won | 11 of 15 | 7 of 12 |
+| The side that felled a hero first won | 15 of 30 | 16 of 31 |
+| The side that slew the beast first won | 22 of 30 | 23 of 31 |
+
+In the next two only the bots of side A look after their heroes (`herocare=A`). Both sides are Hard and have the same factions and the same classes at the same seats, so the care is all that sets them apart. A round is one map played twice with the seats swapped.
+
+| Only side A looks after its heroes | 4v4, 24 games (`seed=2400`) | 2v2, 48 games (`seed=2300`) |
+|---|---|---|
+| Side A won | 7 of 17 decided games | 21 of 40 |
+| Rounds in which side A did better, worse, the same | 1, 3, 8 | 4, 3, 17 |
+| Falls of side A's heroes in a game | 5.5, which is 1.4 a hero | 2.7, which is 1.4 a hero |
+| Falls of side B's heroes in a game | 17.0, which is 4.3 a hero | 7.3, which is 3.7 a hero |
+| Level at the end, side A and side B | 7.3 and 6.8 | 7.1 and 6.6 |
+| Mean length of a decided game | 48.3 min | 42.8 min |
+
+The last two are the other levels, with both sides looking after their heroes; the Hard column is the 2v2 above.
+
+| 2v2, both sides the same level | Medium, 24 games (`seed=2500`) | Hard, 32 games (`seed=2200`) | Brutal, 24 games (`seed=2600`) |
+|---|---|---|---|
+| Decided within the hour | 24 | 31 | 20 |
+| Mean length of a decided game | 39.1 min | 43.0 min | 47.0 min |
+| Falls of heroes in a game | 5.7, which is 1.4 a hero (the winners' 1.8, the losers' 3.9) | 4.2, which is 1.0 a hero (1.3 and 2.8) | 3.3, which is 0.8 a hero (0.8 and 2.0) |
+| The first fall of a hero | minute 15.7 | 22.1 | 26.3 |
+| A hero's level at the end | 6.2 (the winners' 6.6, the losers' 5.7) | 6.9 (7.3 and 6.5) | 7.3 (7.6 and 6.8) |
+| The first hero at the last level | minute 31.7, in 12 of 24 games | 31.8, in 27 of 32 games | 32.4, in 23 of 24 games |
+| Level at the end: Oathblade, Bulwark, Farshot, Wayseer | 5.9, 6.3, 6.0, 6.5 | 6.8, 7.3, 6.9, 6.7 | 7.3, 7.5, 7.3, 7.3 |
+
+What they say:
+
+- **A hero falls about once in a match where it fell four times.** 1.3 times a hero in a 4v4 for 4.4, and 1.0 in a 2v2 for 3.5, with the first fall five and eight minutes later than it was (minute 17.8 for 12.6, and 22.1 for 14.1). The better the bot, the fewer: 1.4 for Medium, 1.0 for Hard, 0.8 for Brutal. And the fall has become what it was meant to be, something that happens to the side that is losing the fight: a winner's hero falls 0.7 times in a match and a loser's 1.5 in a 4v4, 0.65 and 1.4 in a 2v2.
+- **Looking after a hero does not win a bot a match.** With the care on one side only, that side won 7 of 17 and 21 of 40, and of the 36 rounds it did better in 5 and worse in 6. Its heroes fell a third as often, 1.4 times against 4.3 and 3.7, and ended half a level higher. So among bots a hero that lives is not worth more than a hero that fights every fight to the end and is back three to five minutes later. Two things are in that, and these games do not part them. A hero is a small part of the armies of a long match: four to six soldiers' worth beside twenty by the controlled fights, where a side fields sixty to over a hundred. And the care is paid for: a hero that is looked after is held back for a quarter of its time, while the hero that is not takes the blows a soldier would have taken, to the last. What a fall costs a person, who gets more from a hero than a bot does, these games cannot say.
+- **The shape of a match has not moved.** The ages, the great beast and the camps come at the minutes they came at, a decided game is as long, and as many games are decided: 15 of 24 for 13 in the 4v4 and 31 of 32 for 30 in the 2v2.
+- **Every hero still gets near the last level**, as before: 7.3 at the end of a 4v4 and 6.9 at the end of a 2v2 between Hard bots, 7.3 between Brutal ones, and 6.2 between Medium ones, whose matches are shorter. Where a hero reaches level 8, the first does at minute 31 or 32 at every level of bot. A hero that waits for its wave and stands off from a bigger army earns a little less at the start (level 1.8 at minute 15 for 2.0, and 2.0 for 2.2) and nothing less in the end. How fast the last levels come is as open as it was.
+- **The classes end close together, as before.** Half a level between the highest and the lowest in a 4v4, where it was six tenths, and six tenths in a 2v2, where it was nine. The Farshot, which used to end highest by standing behind, has lost that now that every hero is kept out of the worst. In the 2v2s the Bulwark ends highest or next to it at every level of bot, and between Hard bots the Wayseer ends lowest.
+- **A hero felled first may say a little more than it did.** The side that felled a hero first won 55 of the 90 decided games of the four ladders in which both sides look after theirs, where it won 20 of 43 in the first round. That is what one would expect when a hero no longer falls by accident, and it is not enough games to count on.
+
+**Without heroes nothing has moved.** `heroDuty()` returns at once in a match without heroes and makes no memory there (`tests/hero_bots.test.ts` holds that). Four reference games without heroes, the 2v2 on the open map with the beast and the camps, with the beast alone and with neither, and the 4v4 on the forest map, end on the hashes they ended on before. With heroes a bot game is another game than it was, as it has to be, and the same one every time it is played.
+
+**Still open.**
+
+- **Nobody has led a hero by hand in a match.** That has not changed, and the ladders with the care on one side make the question sharper: is the wait at the Great Hall the punishment it was meant to be, when a side that pays it three times as often wins as many matches? Among bots it is not, or looking after a hero costs them as much as it saves. Only matches between people say what it is for a player.
+- **A hero at home with the enemy in the town.** 24 of the 34 falls that are left in the trial matches are there. The hero goes to the far side of its Great Hall and has nowhere further to go. It may be right that a hero falls with its town; a bot could also take it out of the town altogether.
+- **What bots still do not do with a hero.** They do not go after an enemy's hero. They do not send a hero alone to a camp that it could clear by itself. They do not place it for its aura: it stands where it is safe, not where it covers most. And a hero waits for its wave, but a wave does not wait for its hero: riders are at the enemy long before a hero on foot.
+- **In the ladders with the factions in rotation, side A won 56 of the 90 decided games** (12 of 15, 17 of 31, 14 of 24 and 13 of 20), and of the 52 rounds it did better in 21 and worse in 6. The seats are swapped within a round, so it is not the ground, and the same arrangement gave 64 against 73 over the six ladders of the first round. In such a ladder the sides differ in one thing. Both lead the same classes at the same seats, but side A's factions go round with the classes, so that on side A the Thornwood Clans always lead the Bulwark, Valemark the Oathblade, the Solari League the Farshot and the Stormriders the Wayseer, while on side B another faction leads each class, a different one every four rounds. In the 2v2s side A won 28 of the 38 decided games of the rounds in which it had the Thornwood Clans with the Bulwark, and 16 of 37 in the others. One reading is that a hero matters more now that it lives, and that a Bulwark in front of the faction with the best archers is a strong pair. It is a reading of 90 games and not a finding. `ladder.ts` gives both sides the same classes; a list for each side is what would show it.
+- **With heroes the Thornwood Clans win more 2v2s and the Stormriders fewer.** 47 of 76 for the first and 28 of 74 for the second in this round's three 2v2 ladders with the factions in rotation, after 17 and 13 of 30 in the first round, and against 17 and 15 of 32 without heroes. The Solari League and Valemark, which stood furthest from a half in the first round, are at 39 of 77 and 36 of 73. It may be the pairs of the point above. It may also be that a hero helps an army of archers most and an army of riders least, since the riders leave it behind.
+- **Whether heroes make a 4v4 harder to finish.** 15 of 24 this time and 17 of 24 with the care on one side, against 17 of 24 without heroes and 13 in the first round. Nothing in it so far.
+- **How fast the last levels come, the Bulwark against arrows, the classes against each other and what a lead in levels is worth** stand as they are listed at the end of [Heroes](#heroes).
