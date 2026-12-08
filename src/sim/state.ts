@@ -137,7 +137,8 @@ export interface HeroState {
 }
 
 export type Order =
-  | { t: 'move'; x: number; y: number; am?: boolean }
+  /** `pace`: tiles a second that the unit does not walk faster than under this order (a group sent to keep together). */
+  | { t: 'move'; x: number; y: number; am?: boolean; pace?: number }
   | { t: 'attack'; id: number; auto?: boolean }
   | { t: 'gather'; tile: number; res: number }
   | { t: 'farm'; id: number }

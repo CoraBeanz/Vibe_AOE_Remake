@@ -11,6 +11,7 @@
 // Nothing here is part of the game, and src/sim never reads it. When a trial has been decided, its change
 // goes into src/sim, with what the matches said in docs/BALANCE.md, or it is dropped; either way its entry
 // here is taken out. So this list is what is being asked now, and BALANCE.md is the record.
+import { TECHS } from '../src/sim';
 import { ANSWERS, COMPOSITION, TRY } from '../src/sim/ai';
 
 export interface Trial {
@@ -18,6 +19,9 @@ export interface Trial {
   what: string;
   apply: () => void;
 }
+
+/** One more effect of an upgrade on the sword line (the militia and what its drills make of it). */
+const sword = (tech: string, stat: 'hp' | 'atk' | 'armorM' | 'armorP', add: number) => { TECHS[tech].effects.push({ unit: ['militia'], stat, add }); };
 
 const RIDERS = 1;
 const INFANTRY = 2;
@@ -40,6 +44,10 @@ export const TRIALS: Record<string, Trial> = {
     what: 'bots: a bot whose army is infantry builds stables from the Citadel Age (its army asks for lancers, and it never had a stable to train them in)',
     apply: () => { TRY.stable = true; },
   },
+  pace: {
+    what: 'bots: an attack wave keeps together on the way, at the pace of its slowest soldier or engine',
+    apply: () => { TRY.pace = true; },
+  },
   pikes: {
     what: 'bots: the infantry army has a spear line from the Citadel Age (a fifth of it), for the lancers it meets',
     apply: () => {
@@ -53,6 +61,18 @@ export const TRIALS: Record<string, Trial> = {
       COMPOSITION[INFANTRY][CITADEL] = { militia: 3, spearman: 2, skirmisher: 1, archer: 1, catapult: 1 };
       COMPOSITION[INFANTRY][CROWN] = { militia: 4, spearman: 2.5, skirmisher: 1, archer: 1.5, catapult: 1.4 };
     },
+  },
+  swordhp: {
+    what: 'the sword line: Longsword Drill gives 20 health (15 now) and Champion Drill 15 (10 now)',
+    apply: () => { sword('longsword', 'hp', 5); sword('champion', 'hp', 5); },
+  },
+  swordhp2: {
+    what: 'the sword line: Longsword Drill gives 25 health (15 now) and Champion Drill 20 (10 now)',
+    apply: () => { sword('longsword', 'hp', 10); sword('champion', 'hp', 10); },
+  },
+  swordam: {
+    what: 'the sword line: Longsword Drill gives 2 armour against blades and lances (1 now)',
+    apply: () => { sword('longsword', 'armorM', 1); },
   },
   lances: {
     what: 'bots: the riders\' army has swords from the Citadel Age (a fifth of it), for the spearmen it meets',

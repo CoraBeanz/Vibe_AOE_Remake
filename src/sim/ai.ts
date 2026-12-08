@@ -224,12 +224,24 @@ export const ANSWERS: { cls: 'cavalry' | 'archer' | 'infantry'; over: number; fu
   { cls: 'infantry', over: 0.5, unit: 'archer', add: 2 },
 ];
 
+/**
+ * What a thrifty bot adds to its shares while it has gold that its food cannot keep up with, by style: the
+ * soldiers that cost little or no food. (Lancers from the Citadel Age: UNITS says when a kind can be trained.)
+ */
+export const GOLD_RICH: Record<string, number>[] = [
+  { archer: 3, knight: 1 },
+  { archer: 3, knight: 1 },
+  { archer: 3, knight: 1 },
+];
+
 /** Switches for what is being tried and not yet decided (scripts/trials.ts sets them). All off: the game as it is. */
 export const TRY = {
   /** The enemy's army is counted by what it cost, not by heads, and its skirmishers are not counted as archers. */
   value: false,
   /** A bot whose army is infantry builds stables from the Citadel Age, for the lancers its army asks for. */
   stable: false,
+  /** A bot's wave keeps together on the way: nobody walks faster than its slowest (the `pace` of a move command). */
+  pace: false,
 };
 
 const ECO_TECHS = ['axes1', 'homespun', 'plows1', 'picks1', 'handcarts', 'axes2', 'plows2', 'picks2', 'chisels1', 'wagons', 'axes3', 'plows3', 'chisels2'];
@@ -894,8 +906,8 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
     }
     // Gold that food cannot keep up with goes into the soldiers that cost little or no food.
     if (thrift && p.age >= 1 && p.res[GOLD] - hold[GOLD] > 300) {
-      comp.archer = (comp.archer ?? 0) + 3;
-      if (p.age >= 2) comp.knight = (comp.knight ?? 0) + 1;
+      const rich = GOLD_RICH[style];
+      for (const u in rich) if (UNITS[u].age <= p.age) comp[u] = (comp[u] ?? 0) + rich[u];
     } else if (thrift && p.age >= 1 && p.res[GOLD] - hold[GOLD] < 60 && p.res[FOOD] - hold[FOOD] > 200 && p.res[WOOD] - hold[WOOD] > 200) {
       // And the other way round: food and wood to spare but no gold buys the soldiers that need none.
       comp.spearman = (comp.spearman ?? 0) + 2;
@@ -1133,7 +1145,7 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
     ai.atkTick = state.tick;
     ai.waveSize = army.length;
     ai.waveIds = ids(army);
-    cmd({ t: 'move', ids: ai.waveIds, x: target.x, y: target.y, am: true });
+    cmd({ t: 'move', ids: ai.waveIds, x: target.x, y: target.y, am: true, pace: TRY.pace });
   };
   const standDown = () => {
     ai.attacking = false;
@@ -1184,13 +1196,13 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
         if (help.length > 0) cmd({ t: 'move', ids: help, x: allyThreat.x, y: allyThreat.y, am: true });
       } else if (reserve.length >= Math.max(4, Math.ceil(ai.waveSize * 0.25))) {
         for (const u of reserve) ai.waveIds.push(u.id);
-        cmd({ t: 'move', ids: ids(reserve), x: nearestEnemyB.x, y: nearestEnemyB.y, am: true });
+        cmd({ t: 'move', ids: ids(reserve), x: nearestEnemyB.x, y: nearestEnemyB.y, am: true, pace: TRY.pace });
       } else {
         gather(reserve);
       }
       const on: number[] = [];
       for (const u of wave) if (idle(u)) on.push(u.id);
-      if (on.length > 0) cmd({ t: 'move', ids: on, x: nearestEnemyB.x, y: nearestEnemyB.y, am: true });
+      if (on.length > 0) cmd({ t: 'move', ids: on, x: nearestEnemyB.x, y: nearestEnemyB.y, am: true, pace: TRY.pace });
     }
   } else if (onBeat && (army.length >= launchSize() || full) && state.tick >= lv.firstAttack * 20 && nearestEnemyB && strong(nearestEnemyB)
     && !(lv.team && allyThreat && allyFoe >= RAID_WORTH) && onHunt.length === 0) {

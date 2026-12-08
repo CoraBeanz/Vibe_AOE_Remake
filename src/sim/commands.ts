@@ -17,7 +17,8 @@ import { findResourceNear, isMilitary, isWalkBack, setOrder } from './units';
 
 export type Command =
   /** Move (am = attack-move). q = append to the unit's order queue (shift-click). */
-  | { t: 'move'; ids: number[]; x: number; y: number; am?: boolean; q?: boolean }
+  /** `pace`: the units keep together on the way: none walks faster than the slowest of them. */
+  | { t: 'move'; ids: number[]; x: number; y: number; am?: boolean; q?: boolean; pace?: boolean }
   | { t: 'attack'; ids: number[]; id: number; q?: boolean }
   | { t: 'gather'; ids: number[]; tile: number; q?: boolean }
   | { t: 'farm'; ids: number[]; id: number; q?: boolean }
@@ -174,10 +175,10 @@ const SPARE_RINGS = 8;
  * its slot instead of just going there.
  */
 function formationMove(
-  state: GameState, units: Entity[], x: number, y: number, am: boolean, queue: boolean | undefined, patrol = false,
+  state: GameState, units: Entity[], x: number, y: number, am: boolean, queue: boolean | undefined, patrol = false, pace = 0,
 ): void {
   const order = (ux: number, uy: number): Order =>
-    patrol ? { t: 'patrol', x: ux, y: uy, bx: -1, by: -1 } : { t: 'move', x: ux, y: uy, am };
+    patrol ? { t: 'patrol', x: ux, y: uy, bx: -1, by: -1 } : pace > 0 ? { t: 'move', x: ux, y: uy, am, pace } : { t: 'move', x: ux, y: uy, am };
   const rt = state.rt;
   const { w, h } = state.map;
   const n = units.length;
@@ -351,7 +352,15 @@ export function applyCommand(state: GameState, pid: number, c: Command): void {
       const x = Math.min(w - 0.3, Math.max(0.3, c.x));
       const y = Math.min(h - 0.3, Math.max(0.3, c.y));
       if (n === 1) give(state, units[0], { t: 'move', x, y, am: !!c.am }, c.q);
-      else formationMove(state, units, x, y, !!c.am, c.q);
+      else {
+        // A group told to keep together walks at the pace of its slowest.
+        let pace = 0;
+        if (c.pace === true) {
+          pace = 1e9;
+          for (const u of units) pace = Math.min(pace, rt.stats[u.owner].types[u.type].speed);
+        }
+        formationMove(state, units, x, y, !!c.am, c.q, false, pace);
+      }
       return;
     }
     case 'attack': {

@@ -4,25 +4,27 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# The armies, first trials (roadmap item 13; scripts/trials.ts).
+# The armies, second round of trials (roadmap item 13; scripts/trials.ts).
 #
-# Between Hard bots in a 2v2, with every bot of a side given its army, infantry won 26 of 361 games against
-# archers and 18 of 364 against riders, and archers won 260 of 365 against riders (seed=18000, 192 maps from
-# both seats). These lines play the first 64 of those maps again with trial changes, so each can be set
-# against the games without it, map by map:
-#   stable   a bot whose army is infantry builds stables (its army asks for lancers; it never had a stable)
-#   pikes    the infantry army has a spear line from the Citadel Age
-#   value    a bot's answer to the enemy's army counts what the enemy spent, not heads
-#   lances   the riders' army has swords, for the spearmen it meets
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=stable
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=stable
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=stable,pikes
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=stable,pikes
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=stable,value
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=stable,value
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=archers sb=riders try=value
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=archers sb=riders try=lances
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=archers sb=riders try=lances,value
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=stable,pikes,value
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=stable,pikes,value
-teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=stable,pikes,value,lances
+# Without any of this, between Hard bots in a 2v2 with every bot of a side given its army, infantry won 12
+# of 121 games against archers and 3 of 122 against riders on these 64 maps, and archers 87 of 121 against
+# riders. The first round said: a stable for the infantry bots (their army asks for lancers and they never
+# built one) brings infantry to 24 and 18 in a hundred; answers that count what the enemy spent bring archers
+# against riders to 59; a spear line adds little; swords in the riders' army make it lose more. What is left
+# is the sword line itself, the weak part of any army from the Citadel Age. This round tries it stronger:
+#   swordhp    Longsword Drill gives 20 health (15 now), Champion Drill 15 (10 now)
+#   swordhp2   Longsword Drill gives 25 health, Champion Drill 20
+#   swordam    Longsword Drill gives 2 armour against blades and lances (1 now)
+#   pace       an attack wave keeps together on the way, at the pace of its slowest
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=stable,value,swordhp
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=stable,value,swordhp
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=stable,value,swordhp2
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=stable,value,swordhp2
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=stable,value,swordam
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=stable,value,swordam
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=stable,value,swordhp,swordam
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=stable,value,swordhp,swordam
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=value,swordhp2
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=value,swordhp2
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=archers sb=riders try=value,swordhp2
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=stable,value,pace

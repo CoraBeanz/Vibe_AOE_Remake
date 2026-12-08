@@ -264,6 +264,7 @@ export function validateCommand(v: unknown): Command | null {
       const c: Command = { t: 'move', ids, x: v.x, y: v.y };
       if (v.am === true) c.am = true;
       if (v.q === true) c.q = true;
+      if (v.pace === true) c.pace = true;
       return c;
     }
     case 'attack':
