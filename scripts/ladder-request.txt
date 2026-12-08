@@ -4,15 +4,16 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# Heroes, the balance pass, fifth round (docs/BALANCE.md). The fourth round's two ladders with the factions
-# in rotation showed a spread between pairs of factions, with heroes and without. Reading them by map showed
-# a flaw in the ladder itself: with fa=cycle fb=cycle a pairing of factions met on one map for ever, and a
-# pair that was side B's knew one map only (the Stormriders and Valemark the forest map of Marchwood). The
-# maps now move on by one each time the pairings have come round, so 72 games play every pairing on every
-# map from both sides. These are three such ladders with heroes and the same three without.
-teams=2v2 a=3 b=3 games=72 seed=5200 fa=cycle fb=cycle heroes=1
-teams=2v2 a=3 b=3 games=72 seed=5300 fa=cycle fb=cycle heroes=1
-teams=2v2 a=3 b=3 games=72 seed=5400 fa=cycle fb=cycle heroes=1
-teams=2v2 a=3 b=3 games=72 seed=5200 fa=cycle fb=cycle
-teams=2v2 a=3 b=3 games=72 seed=5300 fa=cycle fb=cycle
-teams=2v2 a=3 b=3 games=72 seed=5400 fa=cycle fb=cycle
+# Bots that go for an enemy's hero, and a hero's refuge, first round (docs/BALANCE.md). Two things are new
+# in what bots do with heroes: their soldiers turn on an enemy's hero that they can bring down (ai_fell.ts),
+# and a hero whose town the enemy holds goes to another Great Hall of its team (ai_heroes.ts). Each line gives
+# one of the two to side A alone, the sides being the same in all else, so the summary says what it is worth
+# to a side, how often it happens and what it does to the falls: between Hard bots in a 2v2 and in a 4v4,
+# and the hunt also between Brutal bots (whose archers step away between shots) and between Medium ones
+# (which only finish a hero that is nearly down).
+teams=2v2 a=3 b=3 games=144 seed=7200 heroes=1 herohunt=A
+teams=2v2 a=3 b=3 games=144 seed=7400 heroes=1 herorefuge=A
+teams=4v4 a=3 b=3 games=48 seed=7600 heroes=1 herohunt=A
+teams=4v4 a=3 b=3 games=48 seed=7700 heroes=1 herorefuge=A
+teams=2v2 a=4 b=4 games=72 seed=7800 heroes=1 herohunt=A
+teams=2v2 a=2 b=2 games=72 seed=7900 heroes=1 herohunt=A

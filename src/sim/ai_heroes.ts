@@ -33,8 +33,16 @@
 //     ring is enough at a camp or at the lair. Mended to CarePlay.back it is a soldier again.
 //
 // While it is out the hero stands its ground (stance: defensive): it strikes back at what comes at it and
-// goes after nothing. Back in the army it has the stance it had before. And at home there is nowhere
-// further to go: with the enemy in the town it goes to the far side of the Great Hall from them.
+// goes after nothing. Back in the army it has the stance it had before.
+//
+// Home is where a hero that walks off is going, and where one that has fallen comes back. So the last rule
+// is about a home that is no longer one: a town that the enemy holds (held(): their soldiers there are
+// worth more than everything its own team has there, soldiers and the buildings that shoot). A hero that
+// would go home to such a town goes to a refuge instead: the nearest Great Hall of its team whose town the
+// enemy does not hold, an ally's or a second one of its own. It stays there, out of the army, until its
+// town is free, because a soldier would be walked straight back to the rally point; and it takes another
+// if the enemy comes for that one too. With no such hall there is nowhere further to go: at home it goes
+// to the far side of its own Great Hall from the enemy.
 //
 // The rule of the house holds here too: a bot acts only through the commands a player has, and decides from
 // what every player can see. It needs no random numbers.
@@ -77,10 +85,21 @@ export interface HeroCare {
   /** The stance the hero had when it was taken out: it has it again when it is back. */
   stance: number;
   /**
+   * Its refuge: the Great Hall of its team that the hero has gone to because the enemy holds its own town
+   * (the hall's entity; 0: it has none). While it has one it is out of the army.
+   */
+  ref: number;
+  /**
    * A switch for experiments that the game never sets: this bot leads its hero as one more soldier, as
    * every bot did before there was this file (scripts/ladder.ts, herocare=).
    */
   off?: boolean;
+  /**
+   * A second switch for experiments that the game never sets: this bot's hero knows no refuge. With the
+   * enemy in its town it goes to the far side of its own Great Hall, whoever holds the town, as every
+   * bot's did before there was the rule (scripts/ladder.ts, herorefuge=).
+   */
+  stay?: boolean;
 }
 
 export const CARE_NONE = 0;
@@ -148,6 +167,12 @@ const AT_HOME = 26;
 const BEHIND = 12;
 /** A hero that is back goes straight to its bot's attack wave if that is within this many tiles. */
 const JOIN = 40;
+/** What stands within this many tiles of a Great Hall is in its town ... */
+const TOWN = 20;
+/** ... and the enemy holds a town only with soldiers worth this much at the least: a scout and a straggler hold nothing (RAID_WORTH in ai.ts). */
+const RAID = 350;
+/** At its refuge the hero stands this many tiles from the middle of the hall, on the side it came from. */
+const BESIDE = 5;
 
 /** On the march with a wave the hero waits once it is this many tiles nearer the goal than the middle of the wave ... */
 const LEAD = 4;
@@ -208,9 +233,78 @@ function onWildGround(state: GameState, x: number, y: number): boolean {
   return false;
 }
 
+/**
+ * Does the enemy hold the town round (x, y), as player `pid` sees it? It does when its soldiers within TOWN
+ * tiles of that point are worth RAID at the least, and more than `odds` times what `pid`'s team has there:
+ * its soldiers, and FORT for every building of its that shoots. `skip` (the hero that asks) is not counted.
+ */
+function held(state: GameState, pid: number, x: number, y: number, odds: number, skip: Entity): boolean {
+  const rt = state.rt;
+  const team = rt.teams[pid];
+  let foe = 0;
+  let own = 0;
+  const cx0 = Math.max(0, Math.floor((x - TOWN) / CELL));
+  const cy0 = Math.max(0, Math.floor((y - TOWN) / CELL));
+  const cx1 = Math.min(rt.cw - 1, Math.floor((x + TOWN) / CELL));
+  const cy1 = Math.min(rt.ch - 1, Math.floor((y + TOWN) / CELL));
+  for (let cy = cy0; cy <= cy1; cy++) {
+    for (let cx = cx0; cx <= cx1; cx++) {
+      const cell = rt.cells[cy * rt.cw + cx];
+      for (let i = 0; i < cell.length; i++) {
+        const u = cell[i];
+        if (u.dead || u.owner < 0 || u === skip) continue;
+        const ours = rt.teams[u.owner] === team;
+        if (!ours && !areEnemies(state, pid, u.owner)) continue;
+        const dx = u.x - x;
+        const dy = u.y - y;
+        if (dx * dx + dy * dy > TOWN * TOWN) continue;
+        if (u.k === K_UNIT) {
+          const def = UNITS[u.type];
+          if (def.canGather || def.atk <= 0 || def.onlyBuildings) continue;
+          if (ours) own += worthOf(state, u);
+          else foe += worthOf(state, u);
+        } else if (ours && u.k === K_BUILDING && u.built && (BUILDINGS[u.type].atk ?? 0) > 0) {
+          own += FORT;
+        }
+      }
+    }
+  }
+  return foe >= RAID && foe > odds * own;
+}
+
+/**
+ * A refuge for the hero `e` of player `pid`, whose own town, round (homeX, homeY), the enemy holds: the
+ * finished Great Hall of its team that is nearest to it and whose town the enemy does not hold. It keeps
+ * the one it has (`ref`) while that is so. Undefined: there is none.
+ */
+function refuge(state: GameState, pid: number, e: Entity, homeX: number, homeY: number, odds: number, ref: number): Entity | undefined {
+  const rt = state.rt;
+  const team = rt.teams[pid];
+  const ok = (b: Entity | undefined): b is Entity => !!b && !b.dead && b.k === K_BUILDING && b.type === 'hall' && b.built && b.owner >= 0
+    && rt.teams[b.owner] === team && dist(b.x, b.y, homeX, homeY) >= TOWN && !held(state, pid, b.x, b.y, odds, e);
+  const has = ref !== 0 ? rt.byId.get(ref) : undefined;
+  if (ok(has)) return has;
+  let best: Entity | undefined;
+  let bestD = 1e18;
+  for (const b of state.ents) {
+    // (The nearest first: the towns of the ones further off are not looked at.)
+    if (b.k !== K_BUILDING || b.type !== 'hall' || b.dead) continue;
+    const d = dist(b.x, b.y, e.x, e.y);
+    if (d >= bestD || !ok(b)) continue;
+    best = b;
+    bestD = d;
+  }
+  return best;
+}
+
 /** A memory with the experiments' switch thrown: the bot that has it leads its hero as one more soldier (HeroCare.off). */
 export function noCare(): HeroCare {
-  return { out: CARE_NONE, hp: 0, t: 0, rate: 0, hit: 0, tx: 0, ty: 0, since: 0, stance: STANCE_AGGRESSIVE, off: true };
+  return { out: CARE_NONE, hp: 0, t: 0, rate: 0, hit: 0, tx: 0, ty: 0, since: 0, stance: STANCE_AGGRESSIVE, ref: 0, off: true };
+}
+
+/** A memory with the second switch thrown: the bot that has it looks after its hero, but its hero knows no refuge (HeroCare.stay). */
+export function noRefuge(): HeroCare {
+  return { out: CARE_NONE, hp: 0, t: 0, rate: 0, hit: 0, tx: 0, ty: 0, since: 0, stance: STANCE_AGGRESSIVE, ref: 0, stay: true };
 }
 
 /** The id of the hero that player `p`'s bot has taken out of its army, or 0. */
@@ -254,10 +348,11 @@ export function heroDuty(
       mem.out = CARE_NONE;
       mem.t = 0;
       mem.rate = 0;
+      mem.ref = 0;
     }
     return 0;
   }
-  if (!mem) mem = ai.care = { out: CARE_NONE, hp: e.hp, t: 0, rate: 0, hit: 0, tx: 0, ty: 0, since: 0, stance: STANCE_AGGRESSIVE };
+  if (!mem) mem = ai.care = { out: CARE_NONE, hp: e.hp, t: 0, rate: 0, hit: 0, tx: 0, ty: 0, since: 0, stance: STANCE_AGGRESSIVE, ref: 0 };
   const was = mem.out;
   const tick = state.tick;
   const id = e.id;
@@ -377,6 +472,16 @@ export function heroDuty(
     }
   }
 
+  // ---- Its town: does the enemy hold it? (Asked only where it matters: by a hero that would go home, and
+  // by one that is at a refuge. A hero that has a refuge leaves it for a town a little freer than the one
+  // that sent it there, or it would be on the road between the two all day.)
+  let town = -1;
+  const lost = (c: HeroCare): boolean => {
+    if (town < 0) town = !c.stay && held(state, pid, homeX, homeY, play.odds * (c.ref !== 0 ? EASE : 1), e) ? 1 : 0;
+    return town === 1;
+  };
+  if (mem.ref !== 0 && !lost(mem)) mem.ref = 0;
+
   // ---- In or out?
   const o = e.order;
   const ranged = UNITS[e.type].range > 0;
@@ -388,6 +493,8 @@ export function heroDuty(
   if (out !== CARE_HURT) {
     if (share <= play.leave || e.hp <= mem.rate * play.secs) out = CARE_HURT;
     else if (foe > play.odds * (out === CARE_AWAY ? EASE : 1) * friends) out = CARE_AWAY;
+    // (At its refuge, or on the way there: it is away from its town for as long as the enemy holds that.)
+    else if (mem.ref !== 0) out = CARE_AWAY;
     else if (fight && bn >= REAR_MIN && (ranged || striking < Math.min(blades, Math.max(2, blades * MET)))) {
       // A fight is on, and it has soldiers to stand behind: the first blows are theirs. A hero that shoots
       // stays behind them for all of it. One with a blade is in the fight while their blades are at the
@@ -422,7 +529,8 @@ export function heroDuty(
     return 0;
   }
   if (was === CARE_NONE) {
-    // It leaves whatever it was part of: the wave, the party at the camp, the hunt, the waystone.
+    // It leaves whatever it was part of: the wave, the party at the camp, the hunt, the waystone, the
+    // soldiers that are after an enemy's hero.
     const drop = (list: number[] | undefined): void => {
       const i = list ? list.indexOf(id) : -1;
       if (i >= 0) list!.splice(i, 1);
@@ -432,6 +540,7 @@ export function heroDuty(
     drop(ai.cc ? ai.cc.ids : undefined);
     drop(ai.camp ? ai.camp.ids : undefined);
     drop(ai.hunt ? ai.hunt.ids : undefined);
+    drop(ai.fell ? ai.fell.ids : undefined);
     mem.stance = e.stance;
   }
   // While it is out it stands its ground: it fights what comes at it and goes after nothing. Behind its
@@ -448,7 +557,7 @@ export function heroDuty(
   let px = 0; // where it is sent, if that is a place of its own and not the rally point
   let py = 0;
   if (out === CARE_AWAY) {
-    if (near2 <= LOOK * LOOK || fort) to = GO_HOME;
+    if (near2 <= LOOK * LOOK || fort || mem.ref !== 0) to = GO_HOME;
   } else if (out === CARE_HURT) {
     if (onWildGround(state, e.x, e.y)) to = GO_HOME;
     else if ((near2 <= SAFE * SAFE || fort) && foe > FIGHT * mine * share) {
@@ -488,10 +597,13 @@ export function heroDuty(
   }
   if (to !== 0) {
     const { w, h } = state.map;
-    // Home is the rally point; with the hero at home already and the enemy in the town, the far side of the hall.
+    // Home is the rally point; with the hero at home already and the enemy in the town, the far side of the
+    // hall. And a town that the enemy holds is no home: then it is the refuge, if there is one.
     let sx = ai.rallyX;
     let sy = ai.rallyY;
     let place = true;
+    const hall = to === GO_HOME && lost(mem) ? refuge(state, pid, e, homeX, homeY, play.odds, mem.ref) : undefined;
+    if (to === GO_HOME) mem.ref = hall ? hall.id : 0;
     if (to === GO_BEHIND) {
       let ax = gx / gn - fx / fn;
       let ay = gy / gn - fy / fn;
@@ -502,6 +614,13 @@ export function heroDuty(
       const d = Math.sqrt(ax * ax + ay * ay) || 1;
       px = gx / gn + (ax / d) * BACK;
       py = gy / gn + (ay / d) * BACK;
+    } else if (hall) {
+      // (Beside the hall, on the side the hero comes from: it stands where it arrives.)
+      const ax = e.x - hall.x;
+      const ay = e.y - hall.y;
+      const d = Math.sqrt(ax * ax + ay * ay) || 1;
+      px = hall.x + (ax / d) * BESIDE;
+      py = hall.y + (ay / d) * BESIDE;
     } else if (to === GO_HOME) {
       if (fn > 0 && dist(e.x, e.y, homeX, homeY) <= AT_HOME) {
         const ax = homeX - fx / fn;
@@ -509,6 +628,13 @@ export function heroDuty(
         const d = Math.sqrt(ax * ax + ay * ay) || 1;
         px = homeX + (ax / d) * BEHIND;
         py = homeY + (ay / d) * BEHIND;
+      } else if (fn > 0 && lost(mem)) {
+        // (No home to go to and no refuge: away from the enemy near it, a stretch at a time.)
+        const ax = e.x - fx / fn;
+        const ay = e.y - fy / fn;
+        const d = Math.sqrt(ax * ax + ay * ay) || 1;
+        px = e.x + (ax / d) * BEHIND;
+        py = e.y + (ay / d) * BEHIND;
       } else place = false;
     }
     if (place) {

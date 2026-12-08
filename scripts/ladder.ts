@@ -64,6 +64,16 @@
 //                      (ai_heroes.ts), and the bots of side B lead theirs as one more soldier, which stays to
 //                      the end of every fight. herocare=B is the other way round, and herocare=0 switches it
 //                      off for both. This says what the care is worth: the two sides are the same in all else
+//   herohunt=A         an experiment, in a match with heroes: only the bots of side A send their soldiers at an
+//                      enemy's hero that they can bring down (ai_fell.ts), and the soldiers of side B strike at
+//                      whatever stands nearest, as every bot's did before. herohunt=B is the other way round, and
+//                      herohunt=0 switches it off for both. With heroes every summary says how often each side
+//                      went for a hero, and how often it brought one down that way
+//   herorefuge=A       an experiment, in a match with heroes: only the heroes of side A's bots have a refuge
+//                      (ai_heroes.ts: a hero whose town the enemy holds goes to another Great Hall of its team).
+//                      The heroes of side B go home whoever holds the town, as every bot's did before.
+//                      herorefuge=B is the other way round, and herorefuge=0 switches it off for both. With
+//                      heroes every summary says how often each side's heroes went to a refuge
 //   quiet=1            print only the summary
 //
 // Example: is Hard clearly better than Medium?
@@ -72,7 +82,8 @@
 //   npx tsx scripts/ladder.ts teams=4v4 mode=keepfall games=4 shard=0/2
 import { appendFileSync, readFileSync } from 'node:fs';
 import type { AIState } from '../src/sim/ai';
-import { noCare } from '../src/sim/ai_heroes';
+import { noFell } from '../src/sim/ai_fell';
+import { noCare, noRefuge } from '../src/sim/ai_heroes';
 import {
   AGE_NAMES, AI_NAMES, beastBounty, CAMP_PRIZE, CAMP_R, createGame, defaultConfig, FACTION_KEYS, FOOD, GOLD, hashState, HERO_KEYS, HERO_MAX_LEVEL, heroOf,
   HEROES, K_UNIT, MAP_TYPES, maxHpOf, refreshStats, step, teamScores, UNITS, WILD, WON_BY_CONCORD, WON_BY_TIME,
@@ -131,6 +142,12 @@ if (heroFor !== '' && !heroesOn) throw new Error('herofor= needs heroes=1');
 /** herocare=A, B or 0: only that side's bots look after their heroes, or none do (an experiment: what is the care worth?). */
 const heroCare = opt.herocare ?? '1';
 if (!['0', '1', 'A', 'B'].includes(heroCare)) throw new Error('herocare= is A, B or 0');
+/** herohunt=A, B or 0: only that side's bots send their soldiers at an enemy's hero, or none do (an experiment: what is going for the hero worth?). */
+const heroHunt = opt.herohunt ?? '1';
+if (!['0', '1', 'A', 'B'].includes(heroHunt)) throw new Error('herohunt= is A, B or 0');
+/** herorefuge=A, B or 0: only that side's heroes go to a refuge when the enemy holds their town, or none do (an experiment: what is the refuge worth?). */
+const heroRefuge = opt.herorefuge ?? '1';
+if (!['0', '1', 'A', 'B'].includes(heroRefuge)) throw new Error('herorefuge= is A, B or 0');
 
 interface SideStats {
   ages: (number | null)[]; // minutes at which the side's first player reached age 1, 2, 3
@@ -198,6 +215,11 @@ interface HeroRecord {
   top: number | null;
   /** Every level a hero gained and kept: its class, the level and the minute. */
   ups: { cls: string; level: number; at: number }[];
+  /** How often the bots of each side sent their soldiers at an enemy's hero, and how many of those hunts ended with the hero down. */
+  hunts: Record<string, number>;
+  felled: Record<string, number>;
+  /** How often a hero of each side went to a refuge because the enemy held its town. */
+  refuges: Record<string, number>;
 }
 interface GameResult {
   g: number;
@@ -342,7 +364,10 @@ function play(g: number): GameResult {
     return -1;
   };
   // The heroes: who fell first, when the first had the last level, and how the sides stood at minute 15.
-  const heroes: HeroRecord = { classes: { A: [], B: [] }, levels: { A: [], B: [] }, falls: { A: 0, B: 0 }, at15: null, firstFall: null, top: null, ups: [] };
+  const heroes: HeroRecord = { classes: { A: [], B: [] }, levels: { A: [], B: [] }, falls: { A: 0, B: 0 }, at15: null, firstFall: null, top: null, ups: [], hunts: { A: 0, B: 0 }, felled: { A: 0, B: 0 }, refuges: { A: 0, B: 0 } };
+  /** The hero that each bot's soldiers are after (its entity; 0: none), and the refuge its own hero has (0: none), as of the last tick. */
+  const prey: number[] = s.players.map(() => 0);
+  const refuge: number[] = s.players.map(() => 0);
   const levelsNow = (): Record<string, number> => {
     const out: Record<string, number> = { A: 0, B: 0 };
     for (const p of s.players) if (p.hero) out[sideOf[p.id]] += p.hero.level;
@@ -351,11 +376,44 @@ function play(g: number): GameResult {
   const maxTicks = minutes * 1200;
   while (s.tick < maxTicks && s.winner === -1) {
     step(s, []);
-    if (heroesOn && heroCare !== '1' && s.tick === 1) {
+    if (heroesOn && heroRefuge !== '1' && s.tick === 1) {
       // The bots have their memory since this first tick, and decide nothing before the twentieth.
       for (const p of s.players) {
         const ai = p.aiState as AIState | null;
+        if (ai && sideOf[p.id] !== heroRefuge) ai.care = noRefuge();
+      }
+    }
+    if (heroesOn && heroCare !== '1' && s.tick === 1) {
+      for (const p of s.players) {
+        const ai = p.aiState as AIState | null;
         if (ai && sideOf[p.id] !== heroCare) ai.care = noCare();
+      }
+    }
+    if (heroesOn && heroHunt !== '1' && s.tick === 1) {
+      for (const p of s.players) {
+        const ai = p.aiState as AIState | null;
+        if (ai && sideOf[p.id] !== heroHunt) ai.fell = noFell();
+      }
+    }
+    if (heroesOn) {
+      // The hunts of an enemy's hero: one begins when a bot's memory names a hero, and ends when it names none (or another).
+      for (const p of s.players) {
+        const f = (p.aiState as AIState | null)?.fell;
+        const now = f && !f.off ? f.id : 0;
+        const was = prey[p.id];
+        if (now === was) continue;
+        if (was !== 0) {
+          const h = s.rt.byId.get(was);
+          if (!h || h.dead) heroes.felled[sideOf[p.id]]++;
+        }
+        if (now !== 0) heroes.hunts[sideOf[p.id]]++;
+        prey[p.id] = now;
+      }
+      // The refuges: a hero has one from the decision that sends it there until its town is free, or it has fallen.
+      for (const p of s.players) {
+        const now = (p.aiState as AIState | null)?.care?.ref ?? 0;
+        if (now !== 0 && refuge[p.id] === 0) heroes.refuges[sideOf[p.id]]++;
+        refuge[p.id] = now;
       }
     }
     if (heroesOn && heroFor !== '' && s.tick === 1) {
@@ -735,6 +793,17 @@ if (withHeroes.length) {
   const sideLine = (k: string) => `${mean(hs.map((h) => h.falls[k])).toFixed(1)} times a game and ended at level ${mean(hs.flatMap((h) => h.levels[k])).toFixed(1)}`;
   if (heroFor !== '') console.log(`   side ${heroFor}'s heroes fell ${sideLine(heroFor)}`);
   else console.log(`   side A's heroes fell ${sideLine('A')}, side B's ${sideLine('B')}`);
+  {
+    // Going for the enemy's hero: how often a side's bots sent their soldiers at one, and how often it fell to that.
+    const hunts = (k: string) => hs.reduce((n, h) => n + (h.hunts ? h.hunts[k] : 0), 0);
+    const felled = (k: string) => hs.reduce((n, h) => n + (h.felled ? h.felled[k] : 0), 0);
+    const line = (k: string) => `${(hunts(k) / hs.length).toFixed(1)} times a game and brought it down ${felled(k)} times in ${hunts(k)}`;
+    if (hunts('A') + hunts('B') > 0) console.log(`   going for a hero: side A's bots sent their soldiers at an enemy's hero ${line('A')}, side B's ${line('B')}`);
+    const refuges = (k: string) => hs.reduce((n, h) => n + (h.refuges ? h.refuges[k] : 0), 0);
+    if (refuges('A') + refuges('B') > 0) console.log(`   refuges: a hero of side A went to another Great Hall of its team, because the enemy held its town, ${refuges('A')} times (${(refuges('A') / hs.length).toFixed(1)} a game), one of side B ${refuges('B')} times (${(refuges('B') / hs.length).toFixed(1)} a game)`);
+    if (heroRefuge !== '1') console.log(`   herorefuge=${heroRefuge}: in these games ${heroRefuge === '0' ? 'no hero had a refuge' : `only the heroes of side ${heroRefuge} had a refuge`}: the ${heroRefuge === '0' ? 'heroes' : 'others'} went home whoever held the town`);
+    if (heroHunt !== '1') console.log(`   herohunt=${heroHunt}: in these games ${heroHunt === '0' ? 'no bot sent its soldiers at a hero' : `only the bots of side ${heroHunt} sent their soldiers at an enemy's hero`}: the ${heroHunt === '0' ? 'soldiers' : "others' soldiers"} struck at whatever stood nearest`);
+  }
   if (heroCare !== '1') console.log(`   herocare=${heroCare}: in these games ${heroCare === '0' ? 'no bot looked after its hero' : `only the bots of side ${heroCare} looked after their heroes`}: the ${heroCare === '0' ? 'bots' : 'others'} led theirs as one more soldier`);
   if (told.length) {
     const ahead = told.filter((r) => r.heroes!.at15 && r.heroes!.at15.A !== r.heroes!.at15.B);

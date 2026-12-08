@@ -3,12 +3,14 @@
 // for it even so, and only steps behind its own soldiers where they hold the enemy; a hero does not stay
 // where the enemy has the numbers, and does not walk back into them; on the march it waits for the wave it
 // has got ahead of; in a fight it lets its soldiers strike the first blows, and one that shoots keeps
-// behind them; an Easy bot does none of it; and a match without heroes is left exactly as it was. The
-// rules of the heroes themselves are tested in heroes.test.ts.
+// behind them; a hero whose town the enemy holds goes to another Great Hall of its team and stays there
+// until its town is free; an Easy bot does none of it; and a match without heroes is left exactly as it
+// was. The rules of the heroes themselves are tested in heroes.test.ts, and what a bot does about an
+// enemy's hero in fell_bots.test.ts.
 
 import { describe, expect, it } from 'vitest';
 import type { AIState } from '../src/sim/ai';
-import { CARE_AWAY, CARE_HURT, CARE_NONE, CARE_REAR, CARE_WAIT, caresForHero, noCare } from '../src/sim/ai_heroes';
+import { CARE_AWAY, CARE_HURT, CARE_NONE, CARE_REAR, CARE_WAIT, caresForHero, noCare, noRefuge } from '../src/sim/ai_heroes';
 import { killEntity } from '../src/sim/combat';
 import {
   applyCommand, blockedAt, campGuards, createGame, defaultConfig, deserializeState, Entity, GameState, hashState, HERO_XP, heroOf,
@@ -25,17 +27,18 @@ const OPEN = 4;
 /**
  * A match on the steppe with heroes and without the beast: `levels[i]` is the bot level of seat i (0 = a
  * person, who does nothing unless the test does) and `heroes[i]` the class of its hero. Two seats, one a
- * side. Nobody has a faction's bonuses, the scouts are taken off the map, and the way between the two
- * towns is open ground: no trees, no ore, no water (the buildings stay where they are).
+ * side, unless `teams` says otherwise (the team of every seat: then seat 1 may be an ally of seat 0).
+ * Nobody has a faction's bonuses, the scouts are taken off the map, and the way between the towns of seat 0
+ * and seat 1 is open ground: no trees, no ore, no water (the buildings stay where they are).
  */
-function game(levels: number[], heroes: string[] | null, camps = false): GameState {
+function game(levels: number[], heroes: string[] | null, camps = false, teams: number[] = [0, 1]): GameState {
   const cfg = defaultConfig();
   cfg.seed = 77;
   cfg.mapType = 'steppe';
   cfg.wilds = false;
   cfg.camps = camps;
   cfg.heroes = !!heroes;
-  cfg.players = [0, 1].map((team, i) => ({ name: `P${i + 1}`, team, color: i, faction: 'valemark', ai: levels[i], ...(heroes ? { hero: heroes[i] } : {}) }));
+  cfg.players = teams.map((team, i) => ({ name: `P${i + 1}`, team, color: i, faction: 'valemark', ai: levels[i], ...(heroes ? { hero: heroes[i] } : {}) }));
   const s = createGame(cfg);
   for (const e of s.ents) if (e.k === K_UNIT && e.type === 'scout') killEntity(s, e, -1);
   for (const p of s.players) {
@@ -158,6 +161,19 @@ function onAttack(s: GameState, wave: Entity[], hero: Entity): AIState {
   mem.waveSize = wave.length + 1;
   mem.atkTick = s.tick;
   return mem;
+}
+
+/**
+ * A match of two a side for the refuge: seat 0 is a bot of `level`, seat 1 its ally, seats 2 and 3 the
+ * enemy, and all but seat 0 are people. The open way leads from the bot's hall to the ally's.
+ */
+function refugeGame(level: number): GameState {
+  return game([level, 0, 0, 0], ['oathblade', 'oathblade', 'oathblade', 'oathblade'], false, [0, 0, 1, 1]);
+}
+
+/** Seat `pid`'s Great Hall. */
+function hallOf(s: GameState, pid: number): Entity {
+  return s.ents.find((e) => e.k === K_BUILDING && e.type === 'hall' && e.owner === pid && !e.dead)!;
 }
 
 describe('bots and their heroes', () => {
@@ -331,6 +347,108 @@ describe('bots and their heroes', () => {
     expect((hero.x - home.x) * ux + (hero.y - home.y) * uy).toBeLessThan(-2);
     expect(nearestFoe(hero, foes)).toBeGreaterThan(14.5);
     expect(hero.dead).toBe(false);
+    expect(s.rt.errors).toBe(0);
+  });
+
+  it('a hero whose town the enemy holds goes to an ally\'s Great Hall, stays there, and comes home when the town is free', () => {
+    // Two a side: seat 1 is the bot's ally, and the open way leads from the bot's hall to the ally's.
+    const s = refugeGame(3);
+    const hero = heroOf(s, 0)!;
+    const home = s.map.starts[0];
+    const ally = hallOf(s, 1);
+    put(hero, ...spot(s, 5, 3));
+    // Twelve militia of the enemy stand in the bot's town, and nothing of the bot's but its hall.
+    const foes = band(s, 2, 'militia', 12, ...spot(s, 6, -6));
+    still(s, 2, foes);
+    expect(run(s, 4 * SECOND, () => state(s) === CARE_AWAY && care(s)!.ref === ally.id)).toBe(true);
+    expect(walksOff(hero)).toBe(true);
+    expect(gap(hero.order as { x: number; y: number }, ally)).toBeLessThan(8);
+    // It walks all the way, and stands beside the ally's hall.
+    expect(run(s, 90 * SECOND, () => !hero.order && gap(hero, ally) < 8)).toBe(true);
+    expect(gap(hero, home)).toBeGreaterThan(40);
+    const stood = { x: hero.x, y: hero.y };
+    // There it stays, out of the army, for as long as the enemy holds its town: nobody walks it back.
+    run(s, 30 * SECOND, () => false, () => {
+      expect(state(s)).toBe(CARE_AWAY);
+      expect(care(s)!.ref).toBe(ally.id);
+      expect(gap(hero, stood)).toBeLessThan(0.5);
+    });
+    expect(hero.stance).toBe(STANCE_DEFENSIVE);
+    expect(hero.hp).toBe(maxHpOf(s, hero));
+    // The enemy leaves the town, and the hero is a soldier again: think() walks it home with the idle.
+    applyCommand(s, 2, { t: 'move', ids: foes.map((u) => u.id), x: s.map.starts[2].x, y: s.map.starts[2].y + 10 });
+    expect(run(s, 60 * SECOND, () => state(s) === CARE_NONE)).toBe(true);
+    expect(care(s)!.ref).toBe(0);
+    expect(hero.stance).toBe(STANCE_AGGRESSIVE);
+    expect(run(s, 90 * SECOND, () => gap(hero, home) < 14)).toBe(true);
+    expect(hero.dead).toBe(false);
+    expect(s.rt.errors).toBe(0);
+  });
+
+  it('a hero that comes back from its fall into a town the enemy holds leaves it for the refuge', () => {
+    const s = refugeGame(3);
+    const ally = hallOf(s, 1);
+    const foes = band(s, 2, 'militia', 12, ...spot(s, 6, -6));
+    still(s, 2, foes);
+    killEntity(s, heroOf(s, 0)!, -1);
+    s.players[0].hero!.due = s.tick + 1;
+    expect(run(s, 2 * SECOND, () => !!heroOf(s, 0))).toBe(true);
+    const hero = heroOf(s, 0)!;
+    expect(gap(hero, s.map.starts[0])).toBeLessThan(6);
+    expect(run(s, 4 * SECOND, () => state(s) === CARE_AWAY && care(s)!.ref === ally.id)).toBe(true);
+    expect(run(s, 90 * SECOND, () => !hero.order && gap(hero, ally) < 8)).toBe(true);
+    expect(hero.dead).toBe(false);
+    expect(s.rt.errors).toBe(0);
+  });
+
+  it('a Great Hall whose own town the enemy holds is no refuge, and a town that is only raided is not left', () => {
+    // The enemy stands in the ally's town as well: there is nowhere to go, and the hero does what it did
+    // before there was the rule. It goes to the far side of its own hall.
+    {
+      const s = refugeGame(3);
+      const hero = heroOf(s, 0)!;
+      const home = s.map.starts[0];
+      const ally = hallOf(s, 1);
+      put(hero, ...spot(s, 5, 3));
+      still(s, 2, band(s, 2, 'militia', 12, ...spot(s, 6, -6)));
+      still(s, 3, band(s, 3, 'militia', 12, ally.x - 9, ally.y - 3));
+      expect(run(s, 4 * SECOND, () => state(s) === CARE_AWAY)).toBe(true);
+      expect(run(s, 30 * SECOND, () => !hero.order && state(s) === CARE_AWAY)).toBe(true);
+      expect(care(s)!.ref).toBe(0);
+      expect(gap(hero, home)).toBeLessThan(16);
+      expect(s.rt.errors).toBe(0);
+    }
+    // Four scouts in the town hold nothing: a hurt hero that they come at stays in its town.
+    {
+      const s = refugeGame(3);
+      const hero = heroOf(s, 0)!;
+      const home = s.map.starts[0];
+      put(hero, ...spot(s, 5, 3));
+      hero.hp = Math.round(maxHpOf(s, hero) * 0.3);
+      const raid = band(s, 2, 'scout', 4, ...spot(s, 6, -3));
+      still(s, 2, raid);
+      expect(run(s, 4 * SECOND, () => state(s) === CARE_HURT)).toBe(true);
+      run(s, 20 * SECOND, () => false, () => {
+        expect(care(s)!.ref).toBe(0);
+        expect(gap(hero, home)).toBeLessThan(20);
+      });
+      expect(s.rt.errors).toBe(0);
+    }
+  });
+
+  it('a bot with the second switch of the experiments thrown knows no refuge', () => {
+    const s = refugeGame(3);
+    const hero = heroOf(s, 0)!;
+    const home = s.map.starts[0];
+    step(s, []);
+    ai(s).care = noRefuge();
+    put(hero, ...spot(s, 5, 3));
+    still(s, 2, band(s, 2, 'militia', 12, ...spot(s, 6, -6)));
+    expect(run(s, 4 * SECOND, () => state(s) === CARE_AWAY)).toBe(true);
+    expect(run(s, 30 * SECOND, () => !hero.order && state(s) === CARE_AWAY)).toBe(true);
+    expect(care(s)!.ref).toBe(0);
+    expect(care(s)!.stay).toBe(true);
+    expect(gap(hero, home)).toBeLessThan(16);
     expect(s.rt.errors).toBe(0);
   });
 
