@@ -19,6 +19,7 @@
 //                    and keeps lost, razed and raised are listed as they happen
 //   concord=10 limit=90  a Concord countdown and a time limit, in minutes (both off unless given)
 //   wilds=0          no great beast (a standard match has one unless told otherwise, as in the menus)
+//   camps=0          no guarded camps (the same: a standard match has them unless told otherwise)
 //   every=2          minutes between progress lines (0 = none)
 //   quiet=1          only print the final summary
 //
@@ -60,6 +61,7 @@ if (opts.mode) cfg.mode = opts.mode;
 if (opts.concord) cfg.concord = Number(opts.concord);
 if (opts.limit) cfg.timeLimit = Number(opts.limit);
 cfg.wilds = opts.wilds !== '0';
+cfg.camps = opts.camps !== '0';
 const keepfall = opts.mode === 'keepfall';
 cfg.players = [];
 const teamOf: number[] = [];
@@ -95,6 +97,8 @@ for (let i = 0; i < ticks && state.winner === -1; i++) {
       if (ev.t === 'age') console.log(`  ${min(state.tick)}m P${ev.owner} reached ${AGE_NAMES[ev.age]}`);
       else if (ev.t === 'defeat') console.log(`  ${min(state.tick)}m P${ev.player} defeated`);
       else if (ev.t === 'spoils') console.log(`  ${min(state.tick)}m P${ev.player} razed a keep`);
+      else if (ev.t === 'beast' && ev.what === 'slain') console.log(`  ${min(state.tick)}m team ${ev.team} slew the great beast`);
+      else if (ev.t === 'camp' && ev.what === 'cleared') console.log(`  ${min(state.tick)}m ${ev.player >= 0 ? `P${ev.player}` : 'nobody'} has the hoard of the camp beside P${state.camps[ev.camp].home}`);
       else if (keepfall && ev.t === 'built' && ev.type === 'keep') console.log(`  ${min(state.tick)}m P${ev.owner} finished raising a keep`);
       else if (keepfall && ev.t === 'death' && ev.type === 'keep') console.log(`  ${min(state.tick)}m P${ev.owner} lost a keep`);
     }

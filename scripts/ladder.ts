@@ -32,6 +32,11 @@
 //                      go for it as before. Against the same line without it, this says what the reward does to
 //                      a match: the two play the same game up to the first fall. beastpay=boon pays the boon
 //                      alone and beastpay=res the food and gold alone, to tell the two halves of the reward apart
+//   camps=0            no guarded camps (the default is a match with them, as the menus have it). With camps every
+//                      game also reports how many each side cleared, when it cleared its first, what the guards
+//                      killed and how many were cleared by somebody other than the player they lie beside
+//   camppay=0          an experiment, like beastpay=0: a cleared camp pays nothing (the hoard is taken back in
+//                      the tick it is paid), while the bots go for their camps as before
 //   quiet=1            print only the summary
 //
 // Example: is Hard clearly better than Medium?
@@ -40,8 +45,8 @@
 //   npx tsx scripts/ladder.ts teams=4v4 mode=keepfall games=4 shard=0/2
 import { appendFileSync, readFileSync } from 'node:fs';
 import {
-  AGE_NAMES, AI_NAMES, beastBounty, createGame, defaultConfig, FACTION_KEYS, FOOD, GOLD, hashState, K_UNIT, MAP_TYPES, step, teamScores, WILD, WON_BY_CONCORD,
-  WON_BY_TIME,
+  AGE_NAMES, AI_NAMES, beastBounty, CAMP_PRIZE, CAMP_R, createGame, defaultConfig, FACTION_KEYS, FOOD, GOLD, hashState, K_UNIT, MAP_TYPES, step, teamScores,
+  WILD, WON_BY_CONCORD, WON_BY_TIME,
 } from '../src/sim';
 
 const opt: Record<string, string> = {};
@@ -69,6 +74,8 @@ const beastPay = opt.beastpay ?? '1';
 if (!['0', '1', 'boon', 'res'].includes(beastPay)) throw new Error('beastpay= is 0, boon or res');
 const payRes = beastPay === '1' || beastPay === 'res';
 const payBoon = beastPay === '1' || beastPay === 'boon';
+/** camppay=0: a cleared camp pays nothing (an experiment: what does the hoard do to a match?). */
+const campPay = (opt.camppay ?? '1') !== '0';
 
 interface SideStats {
   ages: (number | null)[]; // minutes at which the side's first player reached age 1, 2, 3
@@ -109,6 +116,18 @@ interface BeastFight {
   army: Record<string, number>;
   killed: Record<string, number>;
 }
+/** One clearing of a guarded camp. */
+interface CampClear {
+  /** Minute its last guard fell. */
+  at: number;
+  /** The side that had its hoard ('-': nobody), and the side of the player beside whose base it lies. */
+  side: string;
+  home: string;
+  /** It went to the very player it was laid out for. */
+  own: boolean;
+  /** Units of each side that the camp's guards killed since it was last full. */
+  killed: Record<string, number>;
+}
 interface GameResult {
   g: number;
   map: string;
@@ -134,6 +153,8 @@ interface GameResult {
   kf?: { firstRazed: number | null; firstOut: number | null; razed: Record<string, number>; raised: Record<string, number>; peakSoldiers: Record<string, number> };
   /** In a match with the great beast: its fights, in order. */
   beast?: BeastFight[];
+  /** In a match with guarded camps: every clearing, in order. */
+  camps?: CampClear[];
 }
 
 function play(g: number): GameResult {
@@ -158,6 +179,7 @@ function play(g: number): GameResult {
   if (opt.limit) cfg.timeLimit = Number(opt.limit);
   if (opt.mode) cfg.mode = opt.mode;
   cfg.wilds = opt.wilds !== '0';
+  cfg.camps = opt.camps !== '0';
   cfg.players = [];
   const sideOf: string[] = [];
   const first = swapped ? 'B' : 'A';
@@ -217,6 +239,18 @@ function play(g: number): GameResult {
   // The great beast: a fight runs from its first wound to its fall, or until it has been let go and is whole again.
   const fights: BeastFight[] = [];
   let fight: BeastFight | null = null;
+  // The guarded camps: every clearing, and what the guards of each camp have killed since it was last full.
+  const clears: CampClear[] = [];
+  const campKills = s.camps.map(() => ({ A: 0, B: 0 } as Record<string, number>));
+  /** The camp on whose ground the point lies (a little beyond the ring: a soldier struck at its edge), or -1. */
+  const campAt = (x: number, y: number): number => {
+    for (let c = 0; c < s.camps.length; c++) {
+      const dx = x - s.camps[c].x;
+      const dy = y - s.camps[c].y;
+      if (dx * dx + dy * dy <= (CAMP_R + 2) * (CAMP_R + 2)) return c;
+    }
+    return -1;
+  };
   const maxTicks = minutes * 1200;
   while (s.tick < maxTicks && s.winner === -1) {
     step(s, []);
@@ -246,7 +280,27 @@ function play(g: number): GameResult {
           }
           if (!payBoon) s.beast.boon = -1;
         }
-      } else if (fight && ev.t === 'death' && ev.k === K_UNIT && ev.by === WILD && ev.owner >= 0) fight.killed[sideOf[ev.owner]]++;
+      } else if (ev.t === 'death' && ev.k === K_UNIT && ev.by === WILD && ev.owner >= 0) {
+        // A unit that the wilds killed: one of a camp's guards did it, if it fell on a camp's ground; else the beast.
+        const c = campAt(ev.x, ev.y);
+        if (c >= 0) campKills[c][sideOf[ev.owner]]++;
+        else if (fight) fight.killed[sideOf[ev.owner]]++;
+      } else if (ev.t === 'camp' && ev.what === 'cleared') {
+        const camp = s.camps[ev.camp];
+        clears.push({
+          at: s.tick / 1200, side: ev.player >= 0 ? sideOf[ev.player] : '-', home: sideOf[camp.home], own: ev.player === camp.home,
+          killed: campKills[ev.camp],
+        });
+        campKills[ev.camp] = { A: 0, B: 0 };
+        if (!campPay && ev.player >= 0) {
+          // The hoard was paid in this tick, after the bots had their turn: take it back before anyone spends it.
+          const p = s.players[ev.player];
+          p.res[FOOD] = Math.max(0, p.res[FOOD] - CAMP_PRIZE);
+          p.res[GOLD] = Math.max(0, p.res[GOLD] - CAMP_PRIZE);
+          p.score.gathered[FOOD] -= CAMP_PRIZE;
+          p.score.gathered[GOLD] -= CAMP_PRIZE;
+        }
+      }
       if (ev.t === 'waystone' && ev.owner < 0) loss = { tick: s.tick, id: ev.id, prev: ev.prev };
       else if (ev.t === 'concord' && ev.what === 'reset' && run) {
         run.ran = s.tick / 1200 - run.start;
@@ -310,6 +364,7 @@ function play(g: number): GameResult {
     wonBy: s.wonBy, runs, score: { [order[0]]: ts[0], [order[1]]: ts[1] }, armyEnd: end.army, hash: hashState(s),
     ...(keepfall ? { kf } : {}),
     ...(s.beast.on ? { beast: fights } : {}),
+    ...(s.camps.length > 0 ? { camps: clears } : {}),
   };
 }
 
@@ -320,6 +375,14 @@ const fmtRuns = (rs: ConcordRun[]) => (rs.length ? rs.map((c) => `${c.side}@${c.
 const other = (w: string) => (w === 'A' ? 'B' : 'A');
 const fmtFights = (fs: BeastFight[]) => (fs.length
   ? fs.map((f) => `${f.by ?? f.side}@${f.start.toFixed(1)}m ${f.end}${f.end === 'slain' && f.by !== undefined && f.by !== f.side ? ` (${f.side} was paid)` : ''} in ${f.secs.toFixed(0)}s, soldiers ${f.army.A}/${f.army.B}, killed ${f.killed.A}/${f.killed.B}`).join('; ')
+  : 'left alone');
+const firstClear = (cs: CampClear[], side: string): number | null => {
+  const c = cs.find((x) => x.side === side);
+  return c ? c.at : null;
+};
+const fmtCamps = (cs: CampClear[]) => (cs.length
+  ? `cleared ${cs.filter((c) => c.side === 'A').length}/${cs.filter((c) => c.side === 'B').length}, first ${fmtMin(firstClear(cs, 'A'))}/${fmtMin(firstClear(cs, 'B'))}, guards killed ${cs.reduce((a, c) => a + c.killed.A, 0)}/${cs.reduce((a, c) => a + c.killed.B, 0)}`
+    + `${cs.some((c) => !c.own) ? `, not by their own player ${cs.filter((c) => !c.own).length}` : ''}`
   : 'left alone');
 const WON_BY = ['conquest', 'Concord', 'the time limit'];
 const results: GameResult[] = [];
@@ -334,6 +397,7 @@ const line = (r: GameResult): string =>
   + (opt.concord ? ` | countdowns: ${fmtRuns(r.runs)}` : '')
   + (r.kf ? ` | first keep fell ${fmtMin(r.kf.firstRazed)}, first out ${fmtMin(r.kf.firstOut)} | keeps razed ${r.kf.razed.A}/${r.kf.razed.B} raised ${r.kf.raised.A}/${r.kf.raised.B} | peak soldiers ${r.kf.peakSoldiers.A}/${r.kf.peakSoldiers.B}` : '')
   + (r.beast ? ` | beast: ${fmtFights(r.beast)}` : '')
+  + (r.camps ? ` | camps: ${fmtCamps(r.camps)}` : '')
   + ` | hash ${r.hash}`;
 if (opt.in) {
   // Games played elsewhere (the shards of one ladder, each with its own out= file): gather them, in game order.
@@ -441,6 +505,31 @@ if (withBeast.length) {
     };
     if (beastPay !== '1') console.log(`   beastpay=${beastPay}: in these games a kill paid ${payBoon ? 'the boon and no food or gold' : payRes ? 'food and gold and no boon' : 'nothing'}, and the bots went for it as if it paid in full`);
     console.log(`   of the ${told.length} decided games in which it fell, the side that slew it first won ${told.filter((r) => firstTo(r) === r.winner).length}, and the side that slew it more often won ${told.filter((r) => more(r) === r.winner).length} of ${told.filter((r) => more(r) !== '').length}`);
+  }
+}
+const withCamps = results.filter((r) => r.camps);
+if (withCamps.length) {
+  // The guarded camps: how many are cleared and when, what the guards kill, who clears whose, and whether
+  // the side that clears more goes on to win.
+  const all = withCamps.flatMap((r) => r.camps!);
+  const paid = all.filter((c) => c.side === 'A' || c.side === 'B');
+  const firsts = withCamps.flatMap((r) => [firstClear(r.camps!, 'A'), firstClear(r.camps!, 'B')]).filter((x): x is number => x !== null);
+  console.log(`   guarded camps: ${(all.length / withCamps.length).toFixed(1)} cleared a game (A ${paid.filter((c) => c.side === 'A').length}, B ${paid.filter((c) => c.side === 'B').length} in all)${firsts.length ? `; a side's first at minute ${mean(firsts).toFixed(1)} on average (earliest ${Math.min(...firsts).toFixed(1)}, latest ${Math.max(...firsts).toFixed(1)})` : ''}; a side cleared none in ${withCamps.reduce((a, r) => a + (firstClear(r.camps!, 'A') === null ? 1 : 0) + (firstClear(r.camps!, 'B') === null ? 1 : 0), 0)} of ${2 * withCamps.length}`);
+  if (paid.length) {
+    const cost = paid.map((c) => c.killed[c.side]);
+    console.log(`   a clearing cost the side that was paid ${mean(cost).toFixed(1)} soldiers on average (${Math.min(...cost)} to ${Math.max(...cost)}; none in ${cost.filter((x) => x === 0).length} of ${cost.length}); ${all.filter((c) => !c.own).length} of ${all.length} hoards went to somebody other than the player the camp lies beside, ${paid.filter((c) => c.side !== c.home).length} of them to the other side`);
+    if (!campPay) console.log('   camppay=0: in these games a cleared camp paid nothing, and the bots went for their camps as if it paid');
+    const told = withCamps.filter((r) => r.winner === 'A' || r.winner === 'B');
+    const more = (r: GameResult) => {
+      const a = r.camps!.filter((c) => c.side === 'A').length;
+      const b = r.camps!.filter((c) => c.side === 'B').length;
+      return a === b ? '' : a > b ? 'A' : 'B';
+    };
+    const firstTo = (r: GameResult) => {
+      const c = r.camps!.find((x) => x.side === 'A' || x.side === 'B');
+      return c ? c.side : '';
+    };
+    console.log(`   of the ${told.length} decided games, the side that cleared a camp first won ${told.filter((r) => firstTo(r) === r.winner).length} of ${told.filter((r) => firstTo(r) !== '').length}, and the side that cleared more camps won ${told.filter((r) => more(r) === r.winner).length} of ${told.filter((r) => more(r) !== '').length}`);
   }
 }
 const errs = results.filter((r) => r.errors > 0).length;
