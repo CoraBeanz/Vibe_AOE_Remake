@@ -89,6 +89,9 @@
 //                      match between bots throws dice for. Give one side or both. With the factions mirrored,
 //                      the armies are then all that sets the sides apart: an army against an army. With both
 //                      sides given the same one, a ladder that compares factions compares the factions alone
+//   try=foot,value     an experiment: play with trial changes to the game's data (scripts/trials.ts lists them:
+//                      other numbers for a unit, other shares for a bot's army). They hold for both sides of
+//                      every game; against the same line without them, this says what a change would do
 //   quiet=1            print only the summary
 //
 // Example: is Hard clearly better than Medium?
@@ -96,6 +99,7 @@
 // Keepfall between Hard bots, 4v4, two shards side by side:
 //   npx tsx scripts/ladder.ts teams=4v4 mode=keepfall games=4 shard=0/2
 import { appendFileSync, readFileSync } from 'node:fs';
+import { applyTrials, TRIALS } from './trials';
 import type { AIState } from '../src/sim/ai';
 import { noFell } from '../src/sim/ai_fell';
 import { noCare } from '../src/sim/ai_heroes';
@@ -110,6 +114,8 @@ for (const a of process.argv.slice(2)) {
   if (eq > 0) opt[a.slice(0, eq)] = a.slice(eq + 1);
 }
 const num = (k: string, d: number) => (opt[k] !== undefined ? Number(opt[k]) : d);
+/** try=: trial changes to the game's data, made before any game is set up. */
+const trials = applyTrials(opt.try);
 const levelA = num('a', 3);
 const levelB = num('b', 3);
 const fa = opt.fa ?? 'cycle';
@@ -726,6 +732,7 @@ if (swap && decided.length) console.log(`   first seats won ${decided.filter((r)
   if (placed.length) console.log(`   by side of the map: the side to the east won ${east} of ${ew.length} decided games, the side to the south ${south} of ${ns.length}`);
 }
 if (styleFor.A >= 0 || styleFor.B >= 0) console.log(`   armies: ${(['A', 'B'] as const).map((k) => `every bot of side ${k} ${styleFor[k] >= 0 ? `favoured ${STYLES[styleFor[k]]}` : 'favoured the army it drew'}`).join(', ')}`);
+if (trials.length > 0) for (const t of trials) console.log(`   trial ${t}: ${TRIALS[t].what}`);
 if (decideFirst !== 'seat') console.log(`   order=${decideFirst}: in these games ${decideFirst === 'same' ? 'every bot decided in the same tick' : `the bots of side ${decideFirst} decided before those of side ${decideFirst === 'A' ? 'B' : 'A'}, whichever seats they sat in`}`);
 if (opt.concord || opt.limit) {
   console.log(`   won by: ${WON_BY.map((w, i) => `${w} ${decided.filter((r) => r.wonBy === i).length}`).join(', ')}${wins('draw') ? `, drawn at the time limit ${results.filter((r) => r.winner === 'draw' && r.wonBy === WON_BY_TIME).length}` : ''}`);

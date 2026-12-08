@@ -21,7 +21,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from
 const PROCS = 4;
 /** Jobs one ladder is spread over at most (so at most PROCS * MAX_JOBS games run at once). */
 const MAX_JOBS = 5;
-const MAX_LADDERS = 6;
+const MAX_LADDERS = 12;
 const MAX_GAMES = 400;
 const REQUEST = 'scripts/ladder-request.txt';
 const OUT = 'ladder-out';

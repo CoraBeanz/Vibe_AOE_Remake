@@ -203,8 +203,8 @@ const CONCEDE_TICKS = 9600;
 /** An enemy force near an ally's hall worth this much (about six soldiers) is a real attack, not a scout passing. */
 const RAID_WORTH = 350;
 
-/** Composition weights by style and age: unit -> weight. */
-const COMPOSITION: Record<string, number>[][] = [
+/** Composition weights by style (0 archers, 1 cavalry, 2 infantry) and age: unit -> weight, a share of the soldiers by count. */
+export const COMPOSITION: Record<string, number>[][] = [
   // archers
   [{ militia: 1 }, { archer: 3, spearman: 1, skirmisher: 1 }, { archer: 4, knight: 1.5, spearman: 1, catapult: 0.6 }, { archer: 4, knight: 2, spearman: 1, catapult: 0.8 }],
   // cavalry
@@ -212,6 +212,25 @@ const COMPOSITION: Record<string, number>[][] = [
   // infantry
   [{ militia: 1 }, { militia: 2.5, spearman: 1, skirmisher: 1.5 }, { militia: 4, archer: 1.5, knight: 1, catapult: 0.6 }, { militia: 5, archer: 2, knight: 1, catapult: 0.8 }],
 ];
+
+/**
+ * What a bot that answers the enemy's army (Level.counters) adds to its shares: more of `unit` once the
+ * soldiers of the class `cls` are more than `over` of all the enemy's soldiers, by count. With `full`, the
+ * answer grows with the share: nothing at `over`, all of `add` from `full` on.
+ */
+export const ANSWERS: { cls: 'cavalry' | 'archer' | 'infantry'; over: number; full?: number; unit: string; add: number }[] = [
+  { cls: 'cavalry', over: 0.35, unit: 'spearman', add: 3 },
+  { cls: 'archer', over: 0.35, unit: 'skirmisher', add: 3 },
+  { cls: 'infantry', over: 0.5, unit: 'archer', add: 2 },
+];
+
+/** Switches for what is being tried and not yet decided (scripts/trials.ts sets them). All off: the game as it is. */
+export const TRY = {
+  /** The enemy's army is counted by what it cost, not by heads, and its skirmishers are not counted as archers. */
+  value: false,
+  /** A bot whose army is infantry builds stables from the Citadel Age, for the lancers its army asks for. */
+  stable: false,
+};
 
 const ECO_TECHS = ['axes1', 'homespun', 'plows1', 'picks1', 'handcarts', 'axes2', 'plows2', 'picks2', 'chisels1', 'wagons', 'axes3', 'plows3', 'chisels2'];
 const MIL_TECHS = ['fletching', 'forging', 'scalemail', 'barding', 'paddedarmor', 'bodkin', 'ironcasting', 'chainmail', 'platebarding', 'leadingshots', 'blastfurnace'];
@@ -342,6 +361,7 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
   let builders = 0;
   const myCount: Record<string, number> = {};
   const enemyCls = { cavalry: 0, archer: 0, infantry: 0, total: 0 };
+  let enemyN = 0; // enemy soldiers, by heads
   let scout: Entity | null = null;
   const stones: Entity[] = []; // the waystones of the match, whoever holds them
   const myTeam = rt.teams[pid];
@@ -379,10 +399,13 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
       const cls = UNITS[e.type].classes;
       if (cls.indexOf('villager') >= 0) continue;
       if (e.owner >= 0) foeWorth += worthOf(e);
-      enemyCls.total++;
-      if (cls.indexOf('cavalry') >= 0) enemyCls.cavalry++;
-      else if (cls.indexOf('archer') >= 0) enemyCls.archer++;
-      else if (cls.indexOf('infantry') >= 0) enemyCls.infantry++;
+      enemyN++;
+      const wgt = TRY.value ? (e.owner >= 0 ? worthOf(e) : 0) : 1;
+      enemyCls.total += wgt;
+      if (cls.indexOf('cavalry') >= 0) enemyCls.cavalry += wgt;
+      else if (TRY.value && cls.indexOf('skirmisher') >= 0) { /* nobody's answer is more skirmishers */ }
+      else if (cls.indexOf('archer') >= 0) enemyCls.archer += wgt;
+      else if (cls.indexOf('infantry') >= 0) enemyCls.infantry += wgt;
     }
   }
   // ---- A lost game: give up (see Level.concede).
@@ -572,6 +595,8 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
   const style = ai.style;
   const first = style === 1 ? 'stable' : style === 0 ? 'range' : 'barracks';
   const second = style === 1 ? 'range' : style === 0 ? 'stable' : 'range';
+  /** The third kind of building its soldiers come from: the barracks every bot starts with, unless that is its first. */
+  const third = style === 2 && TRY.stable ? 'stable' : 'barracks';
   /** A thrifty level in the Banner Age puts up the building its army comes from before it lays more farms. */
   const firstDue = thrift && p.age >= 1 && has('barracks') > 0 && has(first) === 0;
   if (thrift) {
@@ -768,11 +793,12 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
         else if (has('hall') < lv.halls[Math.min(3, p.age)] && vils.length >= 22) next = 'hall';
         else if (lv.upgrades && has('forge') === 0 && army.length >= 4) next = 'forge';
         else if (has(second) === 0 && (army.length >= 6 || p.res[GOLD] - hold[GOLD] > 300)) next = second;
+        else if (p.age >= 2 && has(third) === 0 && army.length >= 8) next = third;
         else if (p.age >= 2 && has('siegeyard') === 0 && army.length >= 8) next = 'siegeyard';
         else if (more(first)) next = first;
         else if (has('tower') < p.age * lv.towers && p.res[STONE] >= 150) next = 'tower';
         else if (more(second)) next = second;
-        else if (more('barracks')) next = 'barracks';
+        else if (more(third)) next = third;
       }
       if (next) {
         if (!spare(costOf(next))) { if (!pressed || next === first || next === 'barracks') claim(costOf(next)); }
@@ -786,6 +812,7 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
       else if (has('hall') < lv.halls[Math.min(3, p.age)] && vils.length >= 22 && spare(costOf('hall'))) tryBuild('hall', homeX, homeY, 9, 28, 1);
       else if (lv.upgrades && has('forge') === 0 && spare(costOf('forge')) && army.length >= 4) ring('forge');
       else if (has(second) === 0 && spare(costOf(second)) && army.length >= 6) ring(second);
+      else if (p.age >= 2 && has(third) === 0 && spare(costOf(third)) && army.length >= 8) ring(third);
       else if (p.age >= 2 && has('siegeyard') === 0 && spare(costOf('siegeyard')) && army.length >= 8) ring('siegeyard');
       else if (has(first) < lv.prod && p.res[WOOD] > 450 && spare(costOf(first)) && has(first) < 1 + Math.floor(vils.length / 18)) ring(first);
       else if (has('tower') < p.age * lv.towers && p.res[STONE] >= 150 && spare(costOf('tower'))) tryBuild('tower', homeX, homeY, 5, 12, 1);
@@ -847,10 +874,13 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
   const armyCap = thrift && p.age >= 1 ? lv.armyMax : planned;
   if (army.length < armyCap && p.pop < cap) {
     const comp = { ...COMPOSITION[style][Math.min(3, p.age)] };
-    if (lv.counters && enemyCls.total >= 6) {
-      if (enemyCls.cavalry / enemyCls.total > 0.35) comp.spearman = (comp.spearman ?? 0) + 3;
-      if (enemyCls.archer / enemyCls.total > 0.35) comp.skirmisher = (comp.skirmisher ?? 0) + 3;
-      if (enemyCls.infantry / enemyCls.total > 0.5) comp.archer = (comp.archer ?? 0) + 2;
+    if (lv.counters && enemyN >= 6 && enemyCls.total > 0) {
+      for (const a of ANSWERS) {
+        const share = enemyCls[a.cls] / enemyCls.total;
+        if (share <= a.over) continue;
+        const k = a.full !== undefined && a.full > a.over ? Math.min(1, (share - a.over) / (a.full - a.over)) : 1;
+        comp[a.unit] = (comp[a.unit] ?? 0) + a.add * k;
+      }
     }
     // Rams bring buildings down. A thrifty level whose waves keep coming back
     // builds more of them and buys them first, or a won war drags on for want

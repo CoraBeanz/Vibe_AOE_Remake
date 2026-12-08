@@ -4,24 +4,25 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# A hero's place, and the armies (docs/BALANCE.md, "A hero's place"; roadmap items 14 and 13).
+# The armies, first trials (roadmap item 13; scripts/trials.ts).
 #
-# The first three lines are for the hero's place. A hero used to start at the west end of the row below its
-# hall and come back below its hall, for everybody; now it does both at one place behind the hall, away from
-# the middle of the map, which is the same place for every player seen from the middle. In the two ladders
-# with heroes of the outriders' rounds the side to the south won 288 of 522 decided games, where it won 269
-# of 522 on the same maps without heroes. Lines one and two play those maps again with the new place, so
-# they can be set against the games before it map by map; line three is 400 maps that nothing has been
-# played on. Every bot match with heroes is another match now, so these also say that matches are what they
-# were in length, in levels and in falls.
-#
-# The last three are the first measurement for the factions in team games. Between bots, the side with more
-# bots that favour infantry won 81 of 356 games in a 2v2, and the army a bot favours is drawn in its first
-# tick, three times in four by its faction. sa= and sb= give every bot of a side its army: an army against
-# an army, each pair on the same 192 maps from both sides, with the factions mirrored.
-teams=2v2 a=3 b=3 games=400 seed=12000 swap=0 heroes=1
-teams=2v2 a=3 b=3 games=200 seed=9100 swap=0 heroes=1
-teams=2v2 a=3 b=3 games=400 seed=17000 swap=0 heroes=1
-teams=2v2 a=3 b=3 games=384 seed=18000 sa=infantry sb=archers
-teams=2v2 a=3 b=3 games=384 seed=18000 sa=infantry sb=riders
-teams=2v2 a=3 b=3 games=384 seed=18000 sa=archers sb=riders
+# Between Hard bots in a 2v2, with every bot of a side given its army, infantry won 26 of 361 games against
+# archers and 18 of 364 against riders, and archers won 260 of 365 against riders (seed=18000, 192 maps from
+# both seats). These lines play the first 64 of those maps again with trial changes, so each can be set
+# against the games without it, map by map:
+#   stable   a bot whose army is infantry builds stables (its army asks for lancers; it never had a stable)
+#   pikes    the infantry army has a spear line from the Citadel Age
+#   value    a bot's answer to the enemy's army counts what the enemy spent, not heads
+#   lances   the riders' army has swords, for the spearmen it meets
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=stable
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=stable
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=stable,pikes
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=stable,pikes
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=stable,value
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=stable,value
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=archers sb=riders try=value
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=archers sb=riders try=lances
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=archers sb=riders try=lances,value
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=archers try=stable,pikes,value
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=stable,pikes,value
+teams=2v2 a=3 b=3 games=128 seed=18000 sa=infantry sb=riders try=stable,pikes,value,lances
