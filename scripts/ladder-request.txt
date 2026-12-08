@@ -4,16 +4,18 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# Bots that go for an enemy's hero, second round (docs/BALANCE.md). The first round gave the hunt to one side:
-# the other side's heroes fell four times for every three, and neither side won more. It also tried a refuge
-# for a hero whose town the enemy holds, which saved no hero and is out again. This round plays the same
-# matches with the hunt and without it, in a 2v2 and in a 4v4, to see what it does to a match as a whole. It
-# gives the hunt to one side again between Brutal bots, where the first round had 24 games to 32, and in a
-# 4v4, where it had 17 to 19. And every summary now counts the heroes that fall again within a quarter of a
-# minute of coming back, which is what was left of the question about a town that the enemy holds.
-teams=2v2 a=3 b=3 games=96 seed=8200 heroes=1
-teams=2v2 a=3 b=3 games=96 seed=8200 heroes=1 herohunt=0
-teams=4v4 a=3 b=3 games=48 seed=8300 heroes=1
-teams=4v4 a=3 b=3 games=48 seed=8300 heroes=1 herohunt=0
-teams=2v2 a=4 b=4 games=144 seed=8400 heroes=1 herohunt=A
-teams=4v4 a=3 b=3 games=48 seed=8600 heroes=1 herohunt=A
+# Bots that go for an enemy's hero, third round (docs/BALANCE.md): do the seats decide anything? In the first
+# two rounds the side in the first seats won 416 of 727 decided games (a match that a ladder played twice,
+# because its sides were the same in everything, counted once), where it won 650 of 1,329 in the five rounds
+# of the balance pass before them. A ladder swaps the seats within a round, so this does not touch what those
+# rounds say about the hunt. But a seat that is worth something would be a fault of the game, and it is cheap
+# to find out. Every line here has swap=0 and two sides that are the same in everything: every game is a
+# match of its own on a map of its own, side A always sits in the first seats, and its share of the decided
+# games is what the seats are worth. The same 200 maps of a 2v2 with heroes and the hunt, with heroes and no
+# hunt, and without heroes; the default 4v4 without heroes and with them; and 400 duels.
+teams=2v2 a=3 b=3 games=200 seed=9100 swap=0 heroes=1
+teams=2v2 a=3 b=3 games=200 seed=9100 swap=0 heroes=1 herohunt=0
+teams=2v2 a=3 b=3 games=200 seed=9100 swap=0
+teams=4v4 a=3 b=3 games=72 seed=9400 swap=0
+teams=4v4 a=3 b=3 games=72 seed=9400 swap=0 heroes=1
+teams=1v1 a=3 b=3 games=400 seed=9700 swap=0
