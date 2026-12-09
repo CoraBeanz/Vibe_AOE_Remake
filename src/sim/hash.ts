@@ -102,7 +102,16 @@ export function hashState(state: GameState): number {
       case 'gather': mix(o.tile); mix(o.res); break;
       case 'farm': mix(o.id); break;
       case 'build': mix(o.id); break;
-      case 'patrol': mixF(o.x); mixF(o.y); mixF(o.bx); mixF(o.by); break;
+      case 'patrol':
+        mixF(o.x); mixF(o.y); mixF(o.bx); mixF(o.by);
+        // The route, where there is one: its points, the unit's place in it and its way through it.
+        if (o.pts) {
+          mix(o.pts.length + 1);
+          for (let k = 0; k < o.pts.length; k++) mixF(o.pts[k]);
+          mix((o.i ?? 0) + 1);
+          mix((o.d ?? 1) + 2);
+        }
+        break;
     }
   };
 
@@ -238,6 +247,9 @@ export function hashState(state: GameState): number {
       mix(e.rTile);
       mix(e.rId);
       mix(e.stall ? 1 : 0);
+      // The stance a building holds for the soldiers it trains. Mixed only where one is set, so that a match
+      // in which nobody sets one hashes as it always did.
+      if (e.stance !== 0) { mix(0x57a9ce); mix(e.stance); }
       mix(e.q.length);
       for (let i = 0; i < e.q.length; i++) {
         const it = e.q[i];

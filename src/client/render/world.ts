@@ -69,6 +69,17 @@ const DETAIL_FAR = 58;
 /** A ground corner lies in open water when the depths of the four tiles around it add up to this much. */
 const OPEN_WATER = 11;
 
+/** The most selected units whose patrol route or guard post is drawn on the ground. */
+const ROUTE_UNITS = 32;
+/** Width of a line on the ground, in tiles, and the sizes of the mark on a point of a route and on its first. */
+const ROUTE_WIDTH = 0.085;
+const ROUTE_DOT = 0.24;
+const ROUTE_HEAD = 0.4;
+/** A defensive unit this near its post has not left it: no mark. */
+const POST_NEAR = 0.7;
+/** A patrol route is the blue of the mark a patrol order leaves; a guard post the green of the unit's own ring. */
+const ROUTE_TINT = new THREE.Color(0x6fb7ff);
+const POST_TINT = new THREE.Color(0x7dff8a);
 const WHITE = new THREE.Color(0xffffff);
 const ASH = new THREE.Color(0x5a564f);
 const PACKED_EARTH = new THREE.Color(0x8b7450);
@@ -269,6 +280,19 @@ export class WorldRenderer implements WorldView {
   /** Thinner ring for buildings (a scaled-up unit ring would be a fat band). */
   private bRingPool: Pool;
   private markerPool: Pool;
+  /**
+   * Lines on the ground for the selected units of the local player: the route of a patrol and the way back to a
+   * guard post (drawRoutes()). One flat quad that every line stretches along itself; empty, and not drawn,
+   * while nothing selected has either.
+   */
+  private routePool: Pool;
+  private routeMat: THREE.MeshBasicMaterial;
+  /** The route being drawn: its first point, the last one so far, and how many there are. */
+  private r0x = 0;
+  private r0z = 0;
+  private rx = 0;
+  private rz = 0;
+  private rn = 0;
   /** The mark every hero stands on (empty, and not drawn, in a match without heroes). */
   private heroPool: Pool;
   /** Particles: lit and solid (rubble), lit and translucent (smoke, dust), unlit (fire, sparks). */
@@ -453,6 +477,15 @@ export class WorldRenderer implements WorldView {
     this.bRingPool.mesh.renderOrder = 5;
     this.markerPool = new Pool(this.scene, markerGeometry(), ringMat, 16, true, false);
     this.markerPool.mesh.renderOrder = 6;
+    // Lines on the ground lie as the rings do, and let more of the ground through.
+    const lineGeo = new THREE.PlaneGeometry(1, 1);
+    lineGeo.rotateX(-Math.PI / 2);
+    this.routeMat = new THREE.MeshBasicMaterial({
+      transparent: true, opacity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      side: THREE.DoubleSide, forceSinglePass: true,
+    });
+    this.routePool = new Pool(this.scene, lineGeo, this.routeMat, 64, true, false);
+    this.routePool.mesh.renderOrder = 5;
     this.heroPool = new Pool(this.scene, heroMarkGeometry(), ringMat, 8, true, false);
     this.heroPool.mesh.renderOrder = 5;
     const partGeo = new THREE.BoxGeometry(1, 1, 1);
@@ -1275,6 +1308,7 @@ export class WorldRenderer implements WorldView {
     this.ringPool.begin();
     this.bRingPool.begin();
     this.markerPool.begin();
+    this.routePool.begin();
     this.heroPool.begin();
     this.particlePool.begin();
     this.smokePool.begin();
@@ -1381,6 +1415,7 @@ export class WorldRenderer implements WorldView {
     this.drawProjectiles(state, alpha, vision, newTick);
     this.drawParticles(dt);
     this.drawMarkers(dt);
+    this.drawRoutes(f);
     if (f.mark) {
       this.m1.makeScale(0.62, 1, 0.62);
       this.m1.setPosition(f.mark.x, 0.05, f.mark.z);
@@ -1418,6 +1453,7 @@ export class WorldRenderer implements WorldView {
     this.ringPool.end();
     this.bRingPool.end();
     this.markerPool.end();
+    this.routePool.end();
     this.heroPool.end();
     this.particlePool.end();
     this.smokePool.end();
@@ -1830,6 +1866,81 @@ export class WorldRenderer implements WorldView {
     this.markers.length = keep;
   }
 
+  /**
+   * What the selected units of the local player are set to do, on the ground: the route of a patrol, point by
+   * point, with a larger mark where it began (a Shift+click there makes a round of it, and a round is drawn
+   * closed); and for a defensive unit that has left its post, the post and the way back to it. For the first
+   * ROUTE_UNITS units that have either, wherever on the map they are.
+   */
+  private drawRoutes(f: FrameInput): void {
+    const state = f.state;
+    let left = ROUTE_UNITS;
+    for (const id of f.selection) {
+      if (left <= 0) break;
+      const e = state.rt.byId.get(id);
+      if (!e || e.dead || e.k !== K_UNIT || e.owner !== f.localPlayer) continue;
+      const x = e.px + (e.x - e.px) * f.alpha;
+      const z = e.py + (e.y - e.py) * f.alpha;
+      let drawn = false;
+      // The post of a defensive unit that is away from it (gx is set while it guards one: see Entity.gx).
+      if (e.gx >= 0 && (e.gx - x) * (e.gx - x) + (e.gy - z) * (e.gy - z) > POST_NEAR * POST_NEAR) {
+        this.groundLine(x, z, e.gx, e.gy, POST_TINT);
+        this.ring(e.gx, e.gy, 0.36, 0x7dff8a);
+        drawn = true;
+      }
+      // Its patrol: the order it is at, or the one that waits while it fights or walks to where the route begins.
+      let o = e.order;
+      let at = -1;
+      if (!o || o.t !== 'patrol') {
+        o = null;
+        for (let i = 0; i < e.queue.length; i++) {
+          if (e.queue[i].t === 'patrol') { o = e.queue[i]; at = i; break; }
+        }
+      }
+      if (o && o.t === 'patrol') {
+        this.rn = 0;
+        const pts = o.pts;
+        if (o.bx >= 0) {
+          // Begun: `pts` is all of the route.
+          if (pts) for (let k = 0; k + 1 < pts.length; k += 2) this.routeTo(pts[k], pts[k + 1]);
+          else { this.routeTo(o.bx, o.by); this.routeTo(o.x, o.y); }
+        } else {
+          // Still to begin: from where the unit stands, or from the end of the move it waits behind, if that is
+          // what it waits behind; then the first point, then the points after it.
+          const before = at > 0 ? e.queue[at - 1] : at === 0 ? e.order : null;
+          if (at < 0) this.routeTo(x, z);
+          else if (before && before.t === 'move') this.routeTo(before.x, before.y);
+          this.routeTo(o.x, o.y);
+          if (pts) for (let k = 0; k + 1 < pts.length; k += 2) this.routeTo(pts[k], pts[k + 1]);
+        }
+        if (o.d === 0 && this.rn > 2) this.groundLine(this.rx, this.rz, this.r0x, this.r0z, ROUTE_TINT);
+        drawn = true;
+      }
+      if (drawn) left--;
+    }
+  }
+
+  /** The next point of the route being drawn: a mark on it (a larger one on the first) and the line to it from the one before. */
+  private routeTo(x: number, z: number): void {
+    if (this.rn > 0) this.groundLine(this.rx, this.rz, x, z, ROUTE_TINT);
+    else { this.r0x = x; this.r0z = z; }
+    // A diamond: the quad turned by an eighth of a circle.
+    const size = this.rn === 0 ? ROUTE_HEAD : ROUTE_DOT;
+    this.routePool.addYS(x, 0.062, z, size, 1, size, Math.SQRT1_2, Math.SQRT1_2, ROUTE_TINT.r, ROUTE_TINT.g, ROUTE_TINT.b);
+    this.rx = x;
+    this.rz = z;
+    this.rn++;
+  }
+
+  /** A thin line on the ground from one point to another. */
+  private groundLine(x0: number, z0: number, x1: number, z1: number, tint: THREE.Color): void {
+    const dx = x1 - x0;
+    const dz = z1 - z0;
+    const len = Math.sqrt(dx * dx + dz * dz);
+    if (len < 0.05) return;
+    this.routePool.addYS((x0 + x1) / 2, 0.06, (z0 + z1) / 2, len, 1, ROUTE_WIDTH, dx / len, -dz / len, tint.r, tint.g, tint.b);
+  }
+
   private drawOverlay(): void {
     const ctx = this.octx;
     ctx.clearRect(0, 0, this.width, this.height);
@@ -2006,6 +2117,7 @@ export class WorldRenderer implements WorldView {
     this.ringPool.mesh.geometry.dispose();
     this.bRingPool.mesh.geometry.dispose();
     this.markerPool.mesh.geometry.dispose();
+    this.routePool.mesh.geometry.dispose();
     this.heroPool.mesh.geometry.dispose();
     this.particlePool.mesh.geometry.dispose();
     this.smokePool.mesh.geometry.dispose();
@@ -2014,6 +2126,7 @@ export class WorldRenderer implements WorldView {
     this.ringPool.dispose();
     this.bRingPool.dispose();
     this.markerPool.dispose();
+    this.routePool.dispose();
     this.heroPool.dispose();
     this.particlePool.dispose();
     this.smokePool.dispose();
@@ -2037,7 +2150,7 @@ export class WorldRenderer implements WorldView {
     }
     for (const m of [
       this.mat, this.groundMat, this.detailMat, this.partMat, this.smokeMat, this.glowMat, this.trailMat,
-      this.ringMat, this.blobMat, this.blobSqMat, this.ghostMat, this.wallGhostMat,
+      this.ringMat, this.routeMat, this.blobMat, this.blobSqMat, this.ghostMat, this.wallGhostMat,
     ]) m.dispose();
     this.fow.dispose();
     this.scene.clear();

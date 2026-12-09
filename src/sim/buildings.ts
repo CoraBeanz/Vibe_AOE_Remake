@@ -5,8 +5,8 @@ import { findTarget, fireProjectile, targetDist } from './combat';
 import { BUILDINGS, TechDef, TECHS, techTime, UNITS } from './defs';
 import { dist } from './dmath';
 import { isKeepfall, musterPace, musterTime } from './keepfall';
-import { CELL, Entity, GameState, maxHpOf, Player, refreshStats, spawnUnit, statsOf, teamOf } from './state';
-import { setOrder } from './units';
+import { CELL, Entity, GameState, maxHpOf, Player, refreshStats, spawnUnit, STANCE_AGGRESSIVE, statsOf, teamOf } from './state';
+import { isMilitary, setOrder } from './units';
 
 export function updateBuilding(state: GameState, b: Entity): void {
   b.nbp = b.nb;
@@ -79,6 +79,8 @@ export function spawnAtBuilding(state: GameState, b: Entity, type: string, rally
   const sy = best >= 0 ? Math.floor(best / w) + 0.5 : b.y + b.size / 2 + 0.5;
   const u = spawnUnit(state, type, b.owner, sx, sy);
   const def = UNITS[type];
+  // A soldier steps out with the stance its building holds for it (the `stance` command on the building).
+  if (b.stance !== STANCE_AGGRESSIVE && isMilitary(def)) u.stance = b.stance;
   if (hasRally) {
     if (def.canGather && b.rTile >= 0 && state.map.resT[b.rTile] !== RT_NONE) {
       setOrder(state, u, { t: 'gather', tile: b.rTile, res: RT_TO_RES[state.map.resT[b.rTile]] });
