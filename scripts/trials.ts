@@ -44,6 +44,7 @@
 // asked this way ("Keepfall's factions and armies"): Valemark's health at five values, every faction with no
 // bonus at all, and the bots' three armies there with outriders and lancers written into KF_MIX.
 import { TRY } from '../src/sim/ai';
+import { FACTIONS } from '../src/sim/defs';
 
 export interface Trial {
   /** One line: what is changed. */
@@ -52,8 +53,24 @@ export interface Trial {
   apply?: () => void;
 }
 
-/** What is being asked now. Nothing, at present. */
-export const TRIALS: Record<string, Trial> = {};
+/**
+ * What is being asked now: what each of Thornwood's three bonuses is worth (docs/ROADMAP.md, item 13, the two
+ * ends of the field). Each takes one bonus out, for `fa=thornwood fb=cycle` beside the same line without it.
+ */
+export const TRIALS: Record<string, Trial> = {
+  nowood: {
+    what: "Thornwood: wood is gathered at everybody's pace",
+    apply: () => { FACTIONS.thornwood.effects = FACTIONS.thornwood.effects.filter((e) => e.p !== 'gather1'); },
+  },
+  notrain: {
+    what: "Thornwood: archers and skirmishers train at everybody's pace",
+    apply: () => { FACTIONS.thornwood.effects = FACTIONS.thornwood.effects.filter((e) => e.stat !== 'time'); },
+  },
+  norange: {
+    what: "Thornwood: archers have everybody's range in every age",
+    apply: () => { FACTIONS.thornwood.effects = FACTIONS.thornwood.effects.filter((e) => e.stat !== 'range'); },
+  },
+};
 
 /** The switches named with a side ("save.A"): which side of a ladder each holds for. */
 const sided: Record<string, string> = {};
