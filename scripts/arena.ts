@@ -32,8 +32,10 @@
 //       of a style fields at that age for a sum: `infantry@4000` (archers, riders or infantry, by the
 //       shares of COMPOSITION in src/sim/ai.ts; rams are left out). `counters=1` lets each of two such
 //       armies answer the other as a Hard bot does (more spearmen against riders, more skirmishers
-//       against archers, more archers against infantry). The fight is played both ways round and the
-//       mean is given, since the side put down first acts first.
+//       against archers, more archers against infantry). `microA=bot` lets every shooter of a side
+//       step back from a blade between two shots, however many it has: what the hit and run is worth
+//       (in a match a Brutal bot does it only with a handful, Level.handful in src/sim/ai.ts). The
+//       fight is played both ways round and the mean is given, since the side put down first acts first.
 //
 // Every mode takes try=name,name: trial changes to the game's data (scripts/trials.ts), to see what a
 // change would do to a fight before it is made.

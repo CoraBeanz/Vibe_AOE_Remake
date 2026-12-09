@@ -19,7 +19,7 @@ All tools are deterministic: the same command line gives the same result.
 | Tool | What it answers | Example |
 |---|---|---|
 | `scripts/arena.ts matrix` | Every unit against every other at equal resource value, for an age and upgrade level | `npx tsx scripts/arena.ts matrix age=3 techs=all` |
-| `scripts/arena.ts duel` | One match-up in detail, with per-side age, upgrades, faction, rank and simple micro (`kite`, `focus`) | `npx tsx scripts/arena.ts duel archer militia microA=kite` |
+| `scripts/arena.ts duel` | One match-up in detail, with per-side age, upgrades, faction, rank and simple micro (`kite`, `focus`, and `bot`: the hit and run of a Brutal bot, by every shooter of the side) | `npx tsx scripts/arena.ts duel archer militia microA=kite` |
 | `scripts/arena.ts siege` | Units against a building, including its defensive fire | `npx tsx scripts/arena.ts siege ram tower count=4` |
 | `scripts/arena.ts beast` | An army sent at the great beast from outside its ring: does the beast fall, how long does it take, what does it cost; the beast of a smaller match (`size=1` to `4`, the largest team) or one that has fallen before (`falls=`); and the two tricks the ring is there to stop (`micro=edge`, `micro=bait`) | `npx tsx scripts/arena.ts beast militia:20,archer:20 age=1 size=2` |
 | `scripts/arena.ts camp` | An army sent at a guarded camp from outside its ring: is the camp cleared, how long does it take, what does it cost; the two tricks (`micro=edge`, `micro=bait`); and guards with other numbers, to try a change before making it (`hp=`, `atk=`, `speed=` and so on) | `npx tsx scripts/arena.ts camp militia:8` |
@@ -1429,7 +1429,7 @@ An army is still not its plan to the soldier. When every building that trains th
 
 - **Hard is level:** 45, 50 and 55 games in a hundred, and the new maps say what the old ones say. The archers' army is a little ahead of both others. That is inside what was aimed for (40 to 60) and was left: a finer tuning than this would be a tuning of bots.
 - **Medium is level:** 43, 52 and 46.
-- **Brutal is not.** Infantry wins 26 games in a hundred against archers and 33 against riders there, and archers win 65 against riders: the armies come in the order of the archers they have. A Brutal bot's shooters step back from a blade between two shots (`kiteRanged()`), which a sword line has no answer to. At Brutal the infantry side loses 40 in a hundred of its dead soldiers' worth to archers, where it is 31 at Hard. Whether Brutal was better or worse before is not known: it was never measured. It is on the roadmap's list for item 13.
+- **Brutal is not.** Infantry wins 26 games in a hundred against archers and 33 against riders there, and archers win 65 against riders: the armies come in the order of the archers they have. A Brutal bot's shooters step back from a blade between two shots (`kiteRanged()`), which a sword line has no answer to. At Brutal the infantry side loses 40 in a hundred of its dead soldiers' worth to archers, where it is 31 at Hard. Whether Brutal was better or worse before is not known: it was never measured. It is on the roadmap's list for item 13. (Since pull request 25 a Brutal bot steps back only with a handful of shooters, and two of the three pairings are where Hard bots have them: [The armies between Brutal bots](#the-armies-between-brutal-bots).)
 
 **What stayed.** A match between Hard bots has the shape it had, on the 192 maps played before and after:
 
@@ -1472,7 +1472,7 @@ One thing was looked at on the way and is worth knowing. `scripts/arena.ts armie
 
 **Left open.**
 
-- **Brutal** (above): the armies are not level at the level whose shooters hit and run.
+- **Brutal** (above): the armies are not level at the level whose shooters hit and run. Taken up in [The armies between Brutal bots](#the-armies-between-brutal-bots).
 - **The first seats** (above, and the end of the next section).
 - **Nobody has played against these armies.** A bot of the infantry army now comes with lancers and rams, and one of the archers' army behind a line of spearmen, where every bot used to come with archers and little else. What that is like to play against, and whether Hard is still the level it was for a person, has to be seen.
 - **The plans are three, and fixed.** A bot does not change its plan for the map, for its faction's bonuses beyond the army it draws, or for what its allies field: two allies with the infantry army field the same army twice.
@@ -1726,6 +1726,101 @@ The trials are out of `scripts/trials.ts` again, and the switch out of `think()`
 - *People.* All of this is bots against bots. Speed, the cheap outrider and villagers that get away from a raid on foot are worth more to a person than to a bot, which is why the Stormriders were left a little under level; whether that is the right amount, only matches between people can say.
 - *Where the old count cost the Stormriders.* Their outrider, their party at the lair or the riders at an enemy's camp: the three were not told apart (round five).
 - *A set of maps has a lean of its own, in the 4v4 too.* As they were, four Stormriders won 22 games of 87 on the 48 maps from seed 26000 and 9 of 87 on the 48 from 26100 (with the old count), and with their bonuses they win 29 of 83 on the one and 36 of 80 on the other.
-- *Brutal bots,* whose armies are not level yet ([The armies](#the-armies)), were not asked.
+- *Brutal bots,* whose armies were not level then ([The armies between Brutal bots](#the-armies-between-brutal-bots) is what came of that), were not asked.
 
 **Seeds used here:** 24000 and 25000 (180 maps each, duels), 24500 and 25500 (180 maps each, 2v2), 26000 and 26100 (48 maps each, 4v4), 26500 (180 maps, Keepfall duels), 27000 (180 maps, Medium duels), and again 23500, 22000 and 22200. Rounds four and five played no new maps.
+
+## The armies between Brutal bots
+
+9 December 2026, pull request 25: the second thing [The armies](#the-armies) left open. Between Brutal bots the three armies were in an order: with every bot of a side given its army, infantry won 29 of 113 2v2s against archers and 36 of 115 against riders, and archers won 69 of 101 against riders. Between Hard bots and between Medium ones the same three are level. What was wrong was one habit of that level: every shooter a Brutal bot had stepped back from a blade between two shots, however many it had. A Brutal bot now does that only while it has a handful of shooters, and with that the three stand between Brutal bots nearly as they stand between Hard ones. Over 192 maps infantry wins 44 2v2s in a hundred against archers, where it was 26, and archers win 56 against riders, where it was 65; in 4v4s all three pairings are where Hard bots have them. One pairing is still short: in 2v2s infantry wins 40 in a hundred against riders, where it was 31 and where Hard bots have 50, and that is not this habit's doing. No plan, no unit and no faction was changed.
+
+**What a shooter that steps back is worth.** An archer or a skirmisher stands still to shoot, and then it has nearly two seconds before its next shot is due. A Brutal bot's shooter spends them walking away from the nearest blade and turns back in time to shoot again (`kiteRanged()` in `src/sim/ai.ts`). It loses no shot by it. A shooter walks as fast as a spearman and faster than a sword, so the blade behind it gains only the half second the shooter stands, and is shot at all the way. `scripts/arena.ts duel archer militia age=2 techs=all` sets one kind against another at equal cost, and `microA=bot` gives the first side that habit. What was left of the winner, of what it had cost:
+
+| At equal cost, Citadel Age, every upgrade | Shooters that stand | Shooters that step back |
+|---|---|---|
+| 17 archers against 17 swords | archers, 35 in a hundred | archers, 100: not one was touched |
+| 17 archers against 22 spearmen | archers, 59 | archers, 97 |
+| 20 skirmishers against 17 swords | swords, 74 | skirmishers, 58 |
+| 20 skirmishers against 22 spearmen | spearmen, 36 | skirmishers, 70 |
+| 17 archers against 9 lancers | lancers, 80 | lancers, 65 |
+| 20 skirmishers against 9 lancers | lancers, 93 | lancers, 91 |
+
+So a soldier on foot never catches a shooter that steps back, and two fights that the swords and spears win are turned round: skirmishers, the cheap answer to archers that every blade is meant to beat, beat them both. Riders catch a shooter all the same. That is hit and run, and it is meant to be in the game: it is the archer's craft in this genre, and a player who leads a group of archers that way has earned what it brings ([DESIGN_RESEARCH.md](DESIGN_RESEARCH.md)). But a player leads a group that way. A Brutal bot did it with every shooter it had, forty of them by the thirtieth minute in the archers' army, each in the tick it was due.
+
+**The rounds.** Three rounds of trials on GitHub, 4,552 games and no error inside the simulation: thirty-five ladders of 128 2v2s between Brutal bots, on the first 64 maps of `seed=18000` from both seats (the maps the earlier Brutal ladders were played on) with every bot of a side given its army, and one ladder of 72 against Hard bots. Each trial was a switch in the bots' code or a number in a table (`scripts/trials.ts`). Won by the army named first, of the games decided within the hour:
+
+| Trial | What a Brutal bot's shooters do | Infantry against archers | Infantry against riders | Archers against riders |
+|---|---|---|---|---|
+| | As it was: every one of them steps back | 29 of 113 | 36 of 115 | 69 of 101 |
+| `nokite` | They stand and shoot, as a Hard bot's do | 56 of 110 | 51 of 116 | 60 of 114 |
+| `near` | They step back only from a blade within a tile and a half | 36 of 117 | 44 of 119 | 71 of 118 |
+| `dive` | As it was, and the bot's riders go for the enemy's shooters and engines within six tiles | 38 of 111 | 54 of 111 | 64 of 99 |
+| `hands4` | At most four of a bot's shooters are stepping back at one time, those a blade is nearest to | 38 of 114 | 51 of 121 | 66 of 112 |
+| `hands8` | At most eight | 38 of 116 | 36 of 117 | 64 of 110 |
+| `hands12` | At most twelve | 38 of 118 | 37 of 119 | 57 of 105 |
+| `few6` | They step back only while the bot has no more than six shooters | 57 of 115 | 57 of 122 | 67 of 117 |
+| `few12` | No more than twelve | 56 of 116 | 54 of 119 | 62 of 110 |
+| `few20` | No more than twenty | 56 of 113 | 54 of 116 | 61 of 106 |
+| `few30` | No more than thirty | 55 of 115 | 48 of 117 | 63 of 107 |
+
+- **It was nearly all of it.** With shooters that stand, the three armies are between Brutal bots about where they are between Hard ones: 51, 44 and 53 games in a hundred on these maps, where it was 26, 31 and 68 and where Hard bots have 45, 50 and 55. What is left is infantry against riders, which the confirmation below puts at 40 over three times as many maps.
+- **It is the blow that is never taken, not the volleys on the way.** A shooter that steps back only once a blade is nearly upon it (`near`) keeps most of what the habit was worth: 31, 37 and 60. With every shooter stepping back, the archers' side lost 77,100 resources' worth of soldiers a game against the infantry, and with none 88,600, while the infantry side lost 93,100 either way. The habit did not kill more. It kept the bot's own shooters alive.
+- **A few at a time is the same thing.** A player's hands are not on forty archers at once, so the first way to give a bot a player's hands was to let only so many shooters be on a step at one time, those a blade was nearest to (`hands4`, `hands8`, `hands12`). Infantry against archers did not move: 38 games of 114, of 116 and of 118. The shooters a blade gets to are few at any moment, and they were the ones that stepped back. A rule that leaves the bot the steps that count leaves it everything.
+- **Riders that go for shooters make a bot no better.** With `dive` a Brutal bot's lancers and outriders turned from whatever they had come upon to the nearest enemy shooter or engine, which is what a player does with riders. It brought the infantry up against the riders' army (54 of 111) because that army's riders rode into the infantry's spears on their way to its skirmishers. With both sides the riders' army and only side A diving, side A won 42 games of 111; with both the infantry army, 63 of 116. It was dropped.
+- **A handful.** The other way to give a bot a player's hands is to let it do with a group what a player does with a group, and no more: while a bot has only a few shooters it steps back with all of them, and a longer line stands and shoots (`few6` to `few30`). That gives the same at six, at twelve and at twenty (50, 47 and 57; 48, 45 and 56; 50, 47 and 58), which is what shooters that never step back give, and at thirty the infantry begins to slip against the riders (41). The armies that decide a match between Brutal bots are far past any of these numbers, which is why the number hardly matters: in six 2v2s on new maps, a bot of the archers' army first had more than twelve shooters at minute 20.4 on average and one of the infantry army at minute 22.7, and at minute 25 they had 38 and 24.
+
+**What was changed.** `Level.handful` in `src/sim/ai.ts`, twelve for Brutal: a bot steps back with its shooters only while it has no more archers and skirmishers than that (`shooters()`: engines and heroes are not counted). `kiteRanged()` takes the number. No archer or skirmisher sets out on a new step while the bot has more, and one that is on a step is still turned back when its shot is due, so none is left walking off. A hero that shoots, the Farshot, is not one of the line: it steps back from a blade however many shooters its bot has, as it always did, because a hero is one unit for a player's hand. Twelve is a group that a player leads by hand, and the middle of the three numbers that gave the same. The code as built plays the games of its trial: the 128 games of infantry against archers with `try=few12` ended on the same 128 hashes without it (the first line of the confirmation), and four games with every shooter stepping back again (`try=allstep`, a number in the table of levels) ended on the hashes they had on `main`. The hero's exemption was written after that round. A match without heroes cannot tell, because the function returns before it looks for a hero: the reference game below ends on the same hash with it and without, and the last request (`scripts/ladder-request.txt`) played 200 games of the confirmation again on the code as it is, the 128 of infantry against archers on the first 64 new maps and the 72 of Brutal against Hard: every one ended on the hash it had ended on.
+
+So a Brutal bot still hits and runs where a player would: with the handful of archers it has in the first twenty minutes, which is when it meets a rush of swords, and again with what is left of a line that has been worn down. `tests/micro_bots.test.ts` is new and holds both halves: a handful steps back and is not caught (eight archers beat eight swords with eight left, ten skirmishers beat the twelve spearmen they lose to standing, four lancers catch eight archers all the same), a line of eighteen stands and the blades get their blows in, a line worn down to a handful steps back with what is left, a shooter on its step when reinforcements arrive is still turned back, a Farshot behind a line that stands still steps back, and a Hard bot never steps back at all. `scripts/arena.ts` and the balance tests ask what the habit itself is worth, so there `microA=bot` has no limit.
+
+**The confirmation.** One more round with the rule built in, 1,640 games and no error inside the simulation: the three pairings on 128 maps that nothing had been played on (`seed=28000`, from both seats), the same as it was on the first 64 of them (`try=allstep`), the three in 4v4s on the 36 maps the Hard bots' 4v4s were played on (`seed=23000`), and Brutal against Hard. Won by the army named first, of the games decided within the hour:
+
+| 2v2s between Brutal bots | Infantry against archers | Infantry against riders | Archers against riders |
+|---|---|---|---|
+| The old maps (64), as it was | 29 of 113 | 36 of 115 | 69 of 101 |
+| The old maps, now | 56 of 116 | 54 of 119 | 62 of 110 |
+| The new maps, the first 64, as it was | 29 of 113 | 38 of 120 | 67 of 107 |
+| The new maps, the first 64, now | 42 of 114 | 45 of 116 | 61 of 111 |
+| The new maps, the other 64, now | 57 of 119 | 42 of 118 | 57 of 103 |
+| **As it was, 128 maps** | **58 of 226 (26%)** | **74 of 235 (31%)** | **136 of 208 (65%)** |
+| **Now, 192 maps** | **155 of 349 (44%)** | **141 of 353 (40%)** | **180 of 324 (56%)** |
+| Between Hard bots ([The armies](#the-armies)) | 273 of 611 (45%) | 309 of 616 (50%) | 335 of 609 (55%) |
+
+| 4v4s between Brutal bots, 36 maps | Infantry against archers | Infantry against riders | Archers against riders |
+|---|---|---|---|
+| As it was | 11 of 54 (20%) | | |
+| Now | 25 of 47 (53%) | 32 of 54 (59%) | 34 of 55 (62%) |
+| Between Hard bots, the same maps | 28 of 60 (47%) | 36 of 65 (55%) | 34 of 60 (57%) |
+
+- **Two pairings are where Hard bots have them.** Infantry against archers, 44 in a hundred where Hard bots have 45, and archers against riders, 56 where they have 55. On the 64 new maps that were played both ways, 21 games went from the archers' army to the infantry and 11 the other way; of archers against riders, 19 went to the riders and 11 to the archers.
+- **In 4v4s, the default size, all three are.** Infantry against archers went from 20 in a hundred to 53 (14 games changed hands for the infantry and 2 against), and the other two are at 59 and 62 where Hard bots have 55 and 57. Thirty-six maps are good to ten in a hundred either way, so that is the same.
+- **Infantry against riders in 2v2s is not level: 40 in a hundred.** It is the pairing the habit had least to do with, since a rider catches a shooter that steps back: on the 64 maps played both ways 16 games went to the infantry and 9 to the riders. And it is not the handful that is left of the habit: on the old maps the infantry won 51 games of 116 against the riders with no shooter of either side stepping back at all (`nokite`), and 54 of 119 with the handful. So between Brutal bots something else holds the infantry down against riders in a 2v2 that does not between Hard bots, where it is 50, nor in a 4v4. It is the first thing under "Left open".
+- **Sixty-four maps were too few to call it level.** On the old maps the rule gave 48, 45 and 56, which reads as level. The infantry's share against archers on the three sets of 64 maps was 48, 37 and 48. All 192 say 44, 40 and 56.
+- **The killing.** On the new maps the archers' side now loses 84,400 resources' worth of soldiers a game to the infantry where it lost 76,400, and the infantry's side 88,600 where it lost 92,000. The archers that the blades now reach are the difference.
+- **Brutal is still well above Hard:** 60 games of 69, where it was 66 of 71 with every shooter stepping back and 59 of 71 with none.
+- **Length.** Matches are as long as they were: 46 minutes on average for infantry against archers in a 2v2, either way, and of the 2v2s on the new maps 87 of 768 were undecided at the hour, where it was 44 of 384. In 4v4s between Brutal bots a quarter to a third are (25, 18 and 17 of 72; 18 as it was).
+- **Seats.** In the three trial ladders on the old maps the first seats had won 191 games of 345. On the new maps they won 330 of 681, and by map there is no lean (z of 0.3, -1.4 and -0.3 for the three ladders): it was the 64 maps'.
+
+**What stayed.** Only Brutal bots hit and run, so a match without one is bit for bit the match it was: the eight reference games of [The Stormriders](#the-stormriders), which are played by Hard and Medium bots, end on the hashes in that table, each played twice again here with no error inside the simulation. A match with a Brutal bot is another match from the minute one of them has more than twelve shooters, in Keepfall too, where the same habit runs. Two reference games for that level, without heroes and with them, each played twice on each version with no error inside the simulation:
+
+| Game | Ended on, as it was | Ends on now |
+|---|---|---|
+| `npx tsx scripts/bench.ts 4 30 steppe 7 4,4,4,4 teams=2v2` | 1378238129 | 769760677 |
+| The same with `heroes=1` (a Farshot is one of the four) | 1196848383 | 808362890 |
+
+**For the next ladder.**
+
+- *Sixty-four maps from both seats are not enough to say that two armies are level.* The three sets of 64 here gave 48, 37 and 48 for one pairing, and the first set alone read as level for all three. They were enough to find the cause, which moved a pairing by 25 in a hundred. For "level", play 128 maps or more, and new ones.
+- *A controlled fight could not have said this either way.* Twelve archers that step back beat twelve swords without a loss, so in the arena the handful looks like most of the habit. In a match it is nearly none of it, because by the time armies decide a match no bot has a handful. And the arena's fight of two planned armies (`arena.ts armies infantry@4800 archers@4800 age=2 techs=all counters=1`, then with `microB=bot`) said that stepping back made the archers' army worse: it kept 42 in a hundred of what it had cost standing and 10 stepping back, and lost one of the two fights, where in matches the habit was worth 25 games in a hundred. Half the killing in that fight is the catapults', which is not how a match goes.
+- *Ask what a change is worth to the side that makes it.* Riders that went for shooters looked like the missing answer, and one ladder said so: it brought the infantry level with the riders. The ladder with the change on one side of a mirror said that it makes a bot of the riders' army worse, which is why the first ladder had moved.
+- *A rule that spares a few can be the whole of a lean.* At most four shooters stepping back at a time, of forty, kept everything, because the four were the ones under a blade. Which soldiers a rule touches matters more than how many.
+
+**Left open.**
+
+- **Infantry against riders between Brutal bots in 2v2s:** 141 games of 353, 40 in a hundred, where Hard bots have 50 and Brutal bots in 4v4s 59. Stepping back is not it (above). What else sets Brutal apart from Hard is in its row of `LEVELS`: a larger economy (90 villagers for 68, and more halls), a larger army that sets out sooner and more buildings to train it from, an army that sets out only when it is worth a quarter more than the enemy's (`judge`), and one that is called home when the enemy at its base is worth half as much again as the defenders there (`recall`), a walk that riders make in two thirds of the time swords need. Each is a number, so each can be a trial (`apply: () => { LEVELS[4].recall = 0; }`), played on the 128 maps of `seed=28000` beside the 87 games of 234 that the game has there.
+- **Keepfall's Brutal bots** were never measured, before or after. A keep musters soldiers free, so a bot there has more than a handful of shooters within minutes, and its shooters now stand for most of a match.
+- **What a person meets.** A Brutal bot's line of archers can now be caught by swords and spears, where it never could. That makes Brutal a little easier to play against with an army on foot, and whether it is still the level it should be for a person has to be seen.
+- **A group, not a count.** A player would hit and run with a dozen archers on one flank whatever stood elsewhere. The bot counts every shooter it has, wherever they are.
+- **The archers' army is a little ahead** of the riders' between Brutal bots as between Hard ones, 56 games in a hundred and 55.
+
+**Seeds used here:** 18000 again (the first 64 maps, 2v2), 28000 (128 maps, 2v2), 23000 again (36 maps, 4v4), 22500 again (Brutal against Hard), and 28200 to 28205 for the six games played on one machine.

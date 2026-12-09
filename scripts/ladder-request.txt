@@ -4,16 +4,18 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# The Stormriders as they are now (roadmap item 13; docs/BALANCE.md, "The Stormriders").
+# The armies between Brutal bots as they are now (roadmap item 13; docs/BALANCE.md, "The armies between
+# Brutal bots").
 #
-# Five rounds (17,688 games) asked what would bring the Stormriders level with the other three factions, and
-# the answer is in the game: their villagers walk a tenth faster and their lancers cost a tenth less. On the
-# way the bots were mended: a soldier counts for the price of its kind, where a bot used to count what its
-# owner had paid and so took the Stormriders' cheaper riders for weaker ones (src/sim/ai_worth.ts).
+# Every shooter of a Brutal bot used to step back from a blade between two shots, however many the bot had,
+# and a shooter that does so is never caught by a soldier on foot: between Brutal bots the infantry army won
+# 26 2v2s in a hundred against the archers' army. Four rounds (6,192 games) found that and what mends it: a
+# bot steps back with its shooters only while it has a handful of them (Level.handful: twelve), as a player
+# does with a group of archers, and a longer line stands and shoots.
 #
-# These two lines are two ladders of the last round again, with the last trial taken out of the tree: the
-# Stormriders against each of the others in duels, and Keepfall duels with all four. Every game has to end
-# on the hash it ended on there (151 duels of 360 for the Stormriders in the first; Valemark 117 of 180,
-# the Stormriders 90, the Solari League 81 and Thornwood 72 in the second).
-teams=1v1 a=3 b=3 games=360 seed=25000 fa=stormriders fb=cycle
-mode=keepfall teams=1v1 a=3 b=3 games=360 seed=26500 fa=cycle fb=cycle
+# These two lines are two ladders of the last round again, with the last trial taken out of the tree:
+# infantry against archers on the first 64 of the new maps, and Brutal against Hard. Every game has to end
+# on the hash it ended on there (42 games of 114 for the infantry in the first, 60 of 69 for Brutal in the
+# second).
+teams=2v2 a=4 b=4 games=128 seed=28000 sa=infantry sb=archers
+teams=2v2 a=4 b=3 games=72 seed=22500

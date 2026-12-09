@@ -4,8 +4,8 @@
 // matches both ways. A trial is a named change of one of two kinds:
 //
 // - A change to the tables the game is played from (UNITS, TECHS and FACTIONS in src/sim/defs.ts; the bots'
-//   COMPOSITION, PRODUCTION, ANSWERS and GOLD_RICH in src/sim/ai.ts), made by its `apply` in this process
-//   before any game starts. It holds for both sides of every game: the tables are the game's.
+//   COMPOSITION, PRODUCTION, ANSWERS, GOLD_RICH and LEVELS in src/sim/ai.ts), made by its `apply` in this
+//   process before any game starts. It holds for both sides of every game: the tables are the game's.
 //
 //     lancers: {
 //       what: 'bots: the infantry army is a quarter lancers from the Citadel Age',
@@ -33,8 +33,10 @@
 // change goes into src/sim (and a switch is taken out of the code), with what the matches said in
 // docs/BALANCE.md, or it is dropped; either way its entry here is taken out. So this list is what is being
 // asked now, and BALANCE.md is the record. The armies of the bots were levelled this way ("The armies"), the
-// Stormriders were given the two bonuses that brought them into the field ("The Stormriders"), and a switch
-// of this kind found that bots took a soldier for what its owner had paid (the same section).
+// Stormriders were given the two bonuses that brought them into the field ("The Stormriders"), a switch of
+// this kind found that bots took a soldier for what its owner had paid (the same section), and a number in
+// the table of levels, tried at four values, is how a Brutal bot came to hit and run with a handful of its
+// shooters and no more ("The armies between Brutal bots").
 import { TRY } from '../src/sim/ai';
 
 export interface Trial {
