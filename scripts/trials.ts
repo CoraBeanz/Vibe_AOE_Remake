@@ -37,7 +37,8 @@
 // this kind found that bots took a soldier for what its owner had paid (the same section), and a number in
 // the table of levels, tried at four values, is how a Brutal bot came to hit and run with a handful of its
 // shooters and no more ("The armies between Brutal bots").
-import { TRY } from '../src/sim/ai';
+import { LEVELS, TRY } from '../src/sim/ai';
+import { FACTIONS } from '../src/sim/defs';
 
 export interface Trial {
   /** One line: what is changed. */
@@ -46,8 +47,42 @@ export interface Trial {
   apply?: () => void;
 }
 
-/** What is being asked now. Nothing, at present. */
-export const TRIALS: Record<string, Trial> = {};
+/** One of the Solari League's three bonuses taken out: the player-level modifier of that name. */
+const solariWithout = (p: string) => (): void => {
+  FACTIONS.solari.effects = FACTIONS.solari.effects.filter((e) => e.p !== p);
+};
+/** Brutal's row of the levels, with some of its numbers set to what Hard has. */
+const brutal = (as: Partial<NonNullable<(typeof LEVELS)[number]>>) => (): void => { Object.assign(LEVELS[4]!, as); };
+
+/**
+ * What is being asked now (roadmap item 13; docs/BALANCE.md, "The Stormriders" and "The armies between Brutal
+ * bots", both under "Left open").
+ *
+ * The Solari League wins 60 duels in a hundred between Hard bots and 54 2v2s. Which of its three bonuses
+ * carries that? Each is taken out in turn and played beside the game as it is, the League against each of
+ * the other three:
+ *   npx tsx scripts/ladder.ts teams=1v1 a=3 b=3 games=360 seed=29000 fa=solari fb=cycle try=nogold
+ *
+ * Between Brutal bots the infantry army wins 40 2v2s in a hundred against the riders' army, where Hard bots
+ * have 50, and it is not the shooters' hit and run. What else sets Brutal apart from Hard is numbers in its
+ * row of LEVELS; each group of them is set to Hard's in turn:
+ *   npx tsx scripts/ladder.ts teams=2v2 a=4 b=4 games=256 seed=28000 sa=infantry sb=riders try=recall0
+ */
+export const TRIALS: Record<string, Trial> = {
+  nogold: { what: 'Solari League: no bonus to gold mining (it is +15%)', apply: solariWithout('gather2') },
+  notech: { what: 'Solari League: technologies at their full price (they cost 15% less)', apply: solariWithout('techCost') },
+  noage: { what: 'Solari League: an age takes as long as anybody\'s (it is 15% faster)', apply: solariWithout('ageTime') },
+  recall0: { what: 'bots: a Brutal bot does not call its army home to defend (as Hard)', apply: brutal({ recall: 0 }) },
+  judge1: { what: 'bots: a Brutal bot sets out with an army worth the enemy\'s (it wants a quarter more; as Hard)', apply: brutal({ judge: 1 }) },
+  hardeco: {
+    what: 'bots: a Brutal bot has the economy of a Hard one (68 villagers, its ages at Hard\'s counts, Hard\'s halls)',
+    apply: brutal({ vils: 68, ageVils: [16, 27, 42], halls: [1, 1, 2, 2] }),
+  },
+  hardarmy: {
+    what: 'bots: a Brutal bot has the army of a Hard one (first attack, growth, size and buildings to train from)',
+    apply: brutal({ armyFirst: 12, armyGrow: 8, armyMax: 90, firstAttack: 360, prod: 4 }),
+  },
+};
 
 /** The switches named with a side ("save.A"): which side of a ladder each holds for. */
 const sided: Record<string, string> = {};

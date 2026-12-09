@@ -4,18 +4,30 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# The armies between Brutal bots as they are now (roadmap item 13; docs/BALANCE.md, "The armies between
-# Brutal bots").
+# Two questions that roadmap item 13 left (docs/BALANCE.md, "The Stormriders" and "The armies between Brutal
+# bots", both under "Left open"). Round one of each.
 #
-# Every shooter of a Brutal bot used to step back from a blade between two shots, however many the bot had,
-# and a shooter that does so is never caught by a soldier on foot: between Brutal bots the infantry army won
-# 26 2v2s in a hundred against the archers' army. Four rounds (6,192 games) found that and what mends it: a
-# bot steps back with its shooters only while it has a handful of them (Level.handful: twelve), as a player
-# does with a group of archers, and a longer line stands and shoots.
+# The Solari League wins 60 duels in a hundred between Hard bots and 54 2v2s, with the other three at 44 to
+# 52. Which of its three bonuses carries it?
+#   lines 1-4    the League against each of the other three in duels, on 180 maps nothing has been played on:
+#                as it is, then without its gold bonus, without its cheaper technologies, without its faster ages
+#   lines 5-8    the same in 2v2s, two of the League against two of another faction, on 180 other maps
 #
-# These two lines are two ladders of the last round again, with the last trial taken out of the tree:
-# infantry against archers on the first 64 of the new maps, and Brutal against Hard. Every game has to end
-# on the hash it ended on there (42 games of 114 for the infantry in the first, 60 of 69 for Brutal in the
-# second).
-teams=2v2 a=4 b=4 games=128 seed=28000 sa=infantry sb=archers
-teams=2v2 a=4 b=3 games=72 seed=22500
+# Between Brutal bots the infantry army wins 40 2v2s in a hundred against the riders' army (87 of 234 on these
+# 128 maps), where Hard bots have 50, and the shooters' hit and run is not the cause. What else sets Brutal
+# apart from Hard is numbers in its row of LEVELS.
+#   lines 9-12   infantry against riders between Brutal bots on those maps, with one group of Brutal's numbers
+#                set to Hard's in each: the army called home to defend, the margin it wants before it sets out,
+#                the economy, the size and pace of the army
+teams=1v1 a=3 b=3 games=360 seed=29000 fa=solari fb=cycle
+teams=1v1 a=3 b=3 games=360 seed=29000 fa=solari fb=cycle try=nogold
+teams=1v1 a=3 b=3 games=360 seed=29000 fa=solari fb=cycle try=notech
+teams=1v1 a=3 b=3 games=360 seed=29000 fa=solari fb=cycle try=noage
+teams=2v2 a=3 b=3 games=360 seed=29500 fa=solari fb=cycle
+teams=2v2 a=3 b=3 games=360 seed=29500 fa=solari fb=cycle try=nogold
+teams=2v2 a=3 b=3 games=360 seed=29500 fa=solari fb=cycle try=notech
+teams=2v2 a=3 b=3 games=360 seed=29500 fa=solari fb=cycle try=noage
+teams=2v2 a=4 b=4 games=256 seed=28000 sa=infantry sb=riders try=recall0
+teams=2v2 a=4 b=4 games=256 seed=28000 sa=infantry sb=riders try=judge1
+teams=2v2 a=4 b=4 games=256 seed=28000 sa=infantry sb=riders try=hardeco
+teams=2v2 a=4 b=4 games=256 seed=28000 sa=infantry sb=riders try=hardarmy
