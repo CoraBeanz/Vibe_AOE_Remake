@@ -57,6 +57,9 @@ export interface Trial {
  * What is being asked now: the two ends of the field in the default match (docs/ROADMAP.md, item 13). What each
  * of Thornwood's three bonuses is worth (one taken out), a part off each of them, and candidates for the
  * Stormriders; for `fa=thornwood fb=cycle` and `fa=stormriders fb=cycle` beside the same line without the trial.
+ * The four `same` trials play an end as it is once more: a hair's change to one bonus changes no strength and
+ * every game, so the ladder is a second draw of the same question on the same maps, and says how much of a
+ * figure is the luck of its set.
  */
 export const TRIALS: Record<string, Trial> = {
   nowood: {
@@ -79,6 +82,30 @@ export const TRIALS: Record<string, Trial> = {
     what: 'Thornwood: wood gathering +13%, where it is +15%',
     apply: () => { for (const e of FACTIONS.thornwood.effects) if (e.p === 'gather1') e.mul = 1.13; },
   },
+  wood14: {
+    what: 'Thornwood: wood gathering +14%, where it is +15%',
+    apply: () => { for (const e of FACTIONS.thornwood.effects) if (e.p === 'gather1') e.mul = 1.14; },
+  },
+  wood12: {
+    what: 'Thornwood: wood gathering +12%, where it is +15%',
+    apply: () => { for (const e of FACTIONS.thornwood.effects) if (e.p === 'gather1') e.mul = 1.12; },
+  },
+  tsame: {
+    what: 'Thornwood as it is, played again: wood gathering +15.01%, which changes no strength and every game',
+    apply: () => { for (const e of FACTIONS.thornwood.effects) if (e.p === 'gather1') e.mul = 1.1501; },
+  },
+  tsame2: {
+    what: 'Thornwood as it is, played a third time: wood gathering +14.99%',
+    apply: () => { for (const e of FACTIONS.thornwood.effects) if (e.p === 'gather1') e.mul = 1.1499; },
+  },
+  ssame: {
+    what: 'The Stormriders as they are, played again: villagers walk 10.01% faster, which changes no strength and every game',
+    apply: () => { for (const e of FACTIONS.stormriders.effects) if (e.stat === 'speed' && e.unit?.[0] === 'villager') e.mul = 1.1001; },
+  },
+  ssame2: {
+    what: 'The Stormriders as they are, played a third time: villagers walk 9.99% faster',
+    apply: () => { for (const e of FACTIONS.stormriders.effects) if (e.stat === 'speed' && e.unit?.[0] === 'villager') e.mul = 1.0999; },
+  },
   train10: {
     what: 'Thornwood: archers and skirmishers train 10% faster, where it is 20%',
     apply: () => { for (const e of FACTIONS.thornwood.effects) if (e.stat === 'time') e.mul = 0.9; },
@@ -90,6 +117,10 @@ export const TRIALS: Record<string, Trial> = {
   lancer15: {
     what: 'Stormriders: lancers cost 15% less, where it is 10%',
     apply: () => { for (const e of FACTIONS.stormriders.effects) if (e.stat === 'cost' && e.unit?.[0] === 'knight') e.mul = 0.85; },
+  },
+  lancer20: {
+    what: 'Stormriders: lancers cost 20% less, where it is 10%',
+    apply: () => { for (const e of FACTIONS.stormriders.effects) if (e.stat === 'cost' && e.unit?.[0] === 'knight') e.mul = 0.8; },
   },
   cavhp5: {
     what: 'Stormriders: cavalry has 5% more health',

@@ -4,29 +4,27 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# The two ends of the field in the default match (roadmap item 13, "Left" 3), round three.
+# The two ends of the field in the default match (roadmap item 13, "Left" 3), round four.
 #
-# Round two said: the three armies stand in a 4v4 as they do in a 2v2 (infantry against archers 77 of 155,
-# infantry against riders 82 of 177, archers against riders 93 of 165 on two new sets of maps), so the
-# Stormriders' 38 in a hundred is not their bots' army; in duels they win 40 to 43 in a hundred whatever army
-# every bot fields. And a third off Thornwood's wood is too much (172 duels of 360 where it wins 218), half
-# off its faster training too little (207), and its tile of range is worth as much from the Crown Age as not
-# at all (195). So this round tries a small part off the wood, and two candidates for the Stormriders.
+# Round three said: for the Stormriders, cavalry with 5% more health and lancers at 15% less (they are at 10%)
+# do about the same. Four of them won 78 of 159 4v4s with the first and 77 of 161 with the second, where they
+# win 59 of 154; in 2v2s 184 of 345 and 186 of 346, where they win 168 of 344; in duels 154 of 360 and 162 of
+# 356, where they win 138 of 358. One of the two is enough. For Thornwood, wood at +13% (it is +15%) cost more
+# than a seventh of the bonus should: 121 of 245 4v4s where it wins 140 of 243, 168 of 346 2v2s where it wins
+# 188 of 344, and 174 duels of 360 where it wins 218.
 #
-# Four Stormriders against four of each other faction with a candidate, on two sets of 48 maps where the game
-# as it is won 30 of 78 (seed 33200) and 29 of 76 (seed 36800).
-teams=4v4 a=3 b=3 games=96 seed=33200 fa=stormriders fb=cycle try=cavhp5
-teams=4v4 a=3 b=3 games=96 seed=33200 fa=stormriders fb=cycle try=lancer15
-teams=4v4 a=3 b=3 games=96 seed=36800 fa=stormriders fb=cycle try=cavhp5
-teams=4v4 a=3 b=3 games=96 seed=36800 fa=stormriders fb=cycle try=lancer15
-# Four of Thornwood with wood +13%, on three sets where the game as it is won 51 of 80, 42 of 82 and 47 of 81.
-teams=4v4 a=3 b=3 games=96 seed=33200 fa=thornwood fb=cycle try=wood13
-teams=4v4 a=3 b=3 games=96 seed=33300 fa=thornwood fb=cycle try=wood13
-teams=4v4 a=3 b=3 games=96 seed=36800 fa=thornwood fb=cycle try=wood13
-# The Stormriders in 2v2s on the maps of round two's Thornwood ladders: as they are, and with each candidate.
-teams=2v2 a=3 b=3 games=360 seed=36400 fa=stormriders fb=cycle
-teams=2v2 a=3 b=3 games=360 seed=36400 fa=stormriders fb=cycle try=cavhp5
-teams=2v2 a=3 b=3 games=360 seed=36400 fa=stormriders fb=cycle try=lancer15
-# Thornwood with wood +13% in 2v2s and in duels, on the maps where it was played as it is.
-teams=2v2 a=3 b=3 games=360 seed=36400 fa=thornwood fb=cycle try=wood13
-teams=1v1 a=3 b=3 games=360 seed=36000 fa=thornwood fb=cycle try=wood13
+# So this round plays both ends on maps that no ladder has been played on, as they are and with each
+# candidate, in 2v2s and in duels: the candidates were picked on the old maps, which flatter them. Thornwood
+# gets a smaller step beside the one that was too large. The 4v4s follow in the next round.
+teams=2v2 a=3 b=3 games=360 seed=37500 fa=stormriders fb=cycle
+teams=2v2 a=3 b=3 games=360 seed=37500 fa=stormriders fb=cycle try=lancer15
+teams=2v2 a=3 b=3 games=360 seed=37500 fa=stormriders fb=cycle try=cavhp5
+teams=2v2 a=3 b=3 games=360 seed=37500 fa=thornwood fb=cycle
+teams=2v2 a=3 b=3 games=360 seed=37500 fa=thornwood fb=cycle try=wood14
+teams=2v2 a=3 b=3 games=360 seed=37500 fa=thornwood fb=cycle try=wood13
+teams=1v1 a=3 b=3 games=360 seed=37100 fa=stormriders fb=cycle
+teams=1v1 a=3 b=3 games=360 seed=37100 fa=stormriders fb=cycle try=lancer15
+teams=1v1 a=3 b=3 games=360 seed=37100 fa=stormriders fb=cycle try=cavhp5
+teams=1v1 a=3 b=3 games=360 seed=37100 fa=thornwood fb=cycle
+teams=1v1 a=3 b=3 games=360 seed=37100 fa=thornwood fb=cycle try=wood14
+teams=1v1 a=3 b=3 games=360 seed=37100 fa=thornwood fb=cycle try=wood13
