@@ -407,7 +407,6 @@ export function updateAI(state: GameState): void {
         // (A hero that its bot has taken out of a fight is not turned round to shoot: ai_heroes.ts. And an
         // archer that is after an enemy's hero turns back on that: ai_fell.ts.)
         ai.kite = kiteRanged(state, p.id, ai.kite, heroOut(p, ai), ai.fell);
-        if (tryOn('dive', p.id)) chargeShooters(state, p.id, ai);
       } catch (err) {
         state.rt.errors++;
         state.rt.lastError = `bot ${p.id} micro: ${String(err)}`;
@@ -429,33 +428,6 @@ export function updateAI(state: GameState): void {
   }
 }
 
-/** TRIAL `dive`: a rider goes for a shooter within this many tiles of it. */
-export const KITE = { dive: 6 };
-
-/**
- * TRIAL `dive`: a bot's riders go for the enemy's shooters. A rider that has turned on something by itself,
- * and it is no shooter, is sent at the nearest enemy archer, skirmisher or engine within KITE.dive tiles of
- * it, and goes on with its march after that.
- */
-function chargeShooters(state: GameState, pid: number, ai: AIState): void {
-  const after = ai.fell ? ai.fell.ids : [];
-  const shooter = (t: Entity): boolean => t.k === K_UNIT && t.owner >= 0 && UNITS[t.type].range > 0 && !UNITS[t.type].hero && !UNITS[t.type].canGather;
-  for (const u of state.ents) {
-    if (u.owner !== pid || u.k !== K_UNIT || u.dead || u.id === ai.scoutId) continue;
-    const def = UNITS[u.type];
-    if (def.range > 0 || def.hero || def.classes.indexOf('cavalry') < 0) continue;
-    const o = u.order;
-    if (!o || o.t !== 'attack' || !o.auto || after.indexOf(u.id) >= 0) continue;
-    const cur = state.rt.byId.get(o.id);
-    if (cur && (cur.owner < 0 || shooter(cur))) continue;
-    const t = findTarget(state, u, KITE.dive, true, 0, shooter);
-    if (!t) continue;
-    const next = u.queue.length > 0 ? u.queue[0] : null;
-    applyCommand(state, pid, { t: 'attack', ids: [u.id], id: t.id });
-    if (next && next.t === 'move' && next.am) applyCommand(state, pid, { t: 'move', ids: [u.id], x: next.x, y: next.y, am: true, q: true });
-  }
-}
-
 /**
  * Hit-and-run for a player's archers and skirmishers, done with ordinary
  * commands: one that has just shot and has a melee unit closing in steps
@@ -471,8 +443,8 @@ export function kiteRanged(state: GameState, pid: number, kite: number[], skip =
   const { w, h } = state.map;
   const types = rt.stats[pid].types;
   const out: number[] = [];
-  const hands = tryOn('hands4', pid) ? 4 : tryOn('hands8', pid) ? 8 : tryOn('hands12', pid) ? 12 : 0;
-  const cand: { id: number; d: number; x: number; y: number }[] = [];
+  // TRIAL `few6`, `few12`, `few20`, `few30`: a bot steps back with its shooters only while it has no more of them than that.
+  const few = tryOn('few6', pid) ? 6 : tryOn('few12', pid) ? 12 : tryOn('few20', pid) ? 20 : tryOn('few30', pid) ? 30 : 0;
   // Units that were stepping away: back into the fight once the shot is ready.
   for (const id of kite) {
     const u = rt.byId.get(id);
@@ -488,6 +460,15 @@ export function kiteRanged(state: GameState, pid: number, kite: number[], skip =
     const t = findTarget(state, u, types[u.type].los + 2, true);
     if (t) applyCommand(state, pid, { t: 'move', ids: [id], x: t.x, y: t.y, am: true });
     else applyCommand(state, pid, { t: 'stop', ids: [id] });
+  }
+  if (few > 0) {
+    let n = 0;
+    for (const u of state.ents) {
+      if (u.owner !== pid || u.k !== K_UNIT || u.dead) continue;
+      const def = UNITS[u.type];
+      if (def.range > 0 && def.splash <= 0 && !def.canGather && !def.hero) n++;
+    }
+    if (n > few) return out;
   }
   for (const u of state.ents) {
     if (u.owner !== pid || u.k !== K_UNIT || u.dead || u.wind > 0 || u.cd <= 5 || u.id === skip) continue;
@@ -505,18 +486,8 @@ export function kiteRanged(state: GameState, pid: number, kite: number[], skip =
     const x = Math.max(1.5, Math.min(w - 1.5, u.x + (dx / d) * 2.6));
     const y = Math.max(1.5, Math.min(h - 1.5, u.y + (dy / d) * 2.6));
     if (blockedAt(state, x, y)) continue; // nowhere to go that way: stand and fight
-    // TRIAL `hands4`, `hands8`, `hands12`: only so many shooters are stepping away at one time, those a blade is nearest to.
-    if (hands > 0) { cand.push({ id: u.id, d, x, y }); continue; }
     applyCommand(state, pid, { t: 'move', ids: [u.id], x, y });
     out.push(u.id);
-  }
-  if (hands > 0) {
-    cand.sort((a, b) => a.d - b.d || a.id - b.id);
-    for (const c of cand) {
-      if (out.length >= hands) break;
-      applyCommand(state, pid, { t: 'move', ids: [c.id], x: c.x, y: c.y });
-      out.push(c.id);
-    }
   }
   return out;
 }

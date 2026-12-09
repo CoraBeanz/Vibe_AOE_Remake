@@ -18,22 +18,27 @@
 # that counts, not the volleys on the way. Riders that go for shooters (dive) helped the infantry against
 # riders (54 of 111) and little else.
 #
-# Round two: a Brutal bot with a player's hands. Its whole line stepped back at once, every shooter in the
-# tick it was due, which no player does with sixty archers. Here at most so many of its shooters are stepping
-# back at one time, those a blade is nearest to, and the rest stand and shoot. The first 64 maps of seed
-# 18000 from both seats, as round one.
-#   hands4, hands8, hands12   at most four, eight or twelve of a bot's shooters stepping back at a time
-#   dive.A     riders that go for shooters, for side A alone, both sides the same army: does it make a bot better?
-#   nokite     Brutal against Hard with shooters that stand: is the level still what it was? (66 of 71 on these maps)
-teams=2v2 a=4 b=4 games=128 seed=18000 sa=infantry sb=archers try=hands4
-teams=2v2 a=4 b=4 games=128 seed=18000 sa=infantry sb=riders try=hands4
-teams=2v2 a=4 b=4 games=128 seed=18000 sa=archers sb=riders try=hands4
-teams=2v2 a=4 b=4 games=128 seed=18000 sa=infantry sb=archers try=hands8
-teams=2v2 a=4 b=4 games=128 seed=18000 sa=infantry sb=riders try=hands8
-teams=2v2 a=4 b=4 games=128 seed=18000 sa=archers sb=riders try=hands8
-teams=2v2 a=4 b=4 games=128 seed=18000 sa=infantry sb=archers try=hands12
-teams=2v2 a=4 b=4 games=128 seed=18000 sa=infantry sb=riders try=hands12
-teams=2v2 a=4 b=4 games=128 seed=18000 sa=archers sb=riders try=hands12
-teams=2v2 a=4 b=4 games=128 seed=18000 sa=riders sb=riders try=dive.A
-teams=2v2 a=4 b=4 games=128 seed=18000 sa=infantry sb=infantry try=dive.A
-teams=2v2 a=4 b=3 games=72 seed=22500 try=nokite
+# Round two: a Brutal bot with a player's hands, tried one way. Its whole line stepped back at once, every
+# shooter in the tick it was due, which no player does with sixty archers. With at most four, eight or
+# twelve of its shooters stepping back at one time, those a blade was nearest to, nothing moved (infantry
+# against archers 38 of 114, 38 of 116, 38 of 118): the few shooters that a blade gets to are the ones that
+# count, and they were the ones that stepped back. Riders that go for shooters make a bot of the riders' army
+# worse (42 of 111 against the same army without it) and are dropped. And a Brutal bot whose shooters stand
+# still beats Hard in 59 games of 71 (it was 66 of 71).
+#
+# Round three: the other way to give it a player's hands. A bot steps back with its shooters while it has a
+# handful of them, as a player does with a few archers early in a match, and lets a line that is longer than
+# that stand and shoot. The first 64 maps of seed 18000 from both seats, as rounds one and two.
+#   few6, few12, few20, few30   a bot's shooters step back only while it has no more than so many of them
+teams=2v2 a=4 b=4 games=128 seed=18000 sa=infantry sb=archers try=few6
+teams=2v2 a=4 b=4 games=128 seed=18000 sa=infantry sb=riders try=few6
+teams=2v2 a=4 b=4 games=128 seed=18000 sa=archers sb=riders try=few6
+teams=2v2 a=4 b=4 games=128 seed=18000 sa=infantry sb=archers try=few12
+teams=2v2 a=4 b=4 games=128 seed=18000 sa=infantry sb=riders try=few12
+teams=2v2 a=4 b=4 games=128 seed=18000 sa=archers sb=riders try=few12
+teams=2v2 a=4 b=4 games=128 seed=18000 sa=infantry sb=archers try=few20
+teams=2v2 a=4 b=4 games=128 seed=18000 sa=infantry sb=riders try=few20
+teams=2v2 a=4 b=4 games=128 seed=18000 sa=archers sb=riders try=few20
+teams=2v2 a=4 b=4 games=128 seed=18000 sa=infantry sb=archers try=few30
+teams=2v2 a=4 b=4 games=128 seed=18000 sa=infantry sb=riders try=few30
+teams=2v2 a=4 b=4 games=128 seed=18000 sa=archers sb=riders try=few30

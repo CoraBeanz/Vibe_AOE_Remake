@@ -47,10 +47,10 @@ export interface Trial {
 /** What is being asked now: the armies between Brutal bots, whose shooters step back from a blade between two shots. */
 export const TRIALS: Record<string, Trial> = {
   nokite: { what: 'bots: a Brutal bot\'s shooters stand and shoot, as a Hard bot\'s do' },
-  dive: { what: 'bots: a Brutal bot\'s riders go for the enemy\'s shooters within six tiles of them' },
-  hands4: { what: 'bots: at most four of a Brutal bot\'s shooters are stepping back at one time, those a blade is nearest to' },
-  hands8: { what: 'bots: at most eight of a Brutal bot\'s shooters are stepping back at one time, those a blade is nearest to' },
-  hands12: { what: 'bots: at most twelve of a Brutal bot\'s shooters are stepping back at one time, those a blade is nearest to' },
+  few6: { what: 'bots: a Brutal bot\'s shooters step back only while it has no more than six of them' },
+  few12: { what: 'bots: a Brutal bot\'s shooters step back only while it has no more than twelve of them' },
+  few20: { what: 'bots: a Brutal bot\'s shooters step back only while it has no more than twenty of them' },
+  few30: { what: 'bots: a Brutal bot\'s shooters step back only while it has no more than thirty of them' },
 };
 
 /** The switches named with a side ("save.A"): which side of a ladder each holds for. */
