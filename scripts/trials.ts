@@ -104,6 +104,22 @@ export const TRIALS: Record<string, Trial> = {
     what: 'Valemark: infantry costs 10% less',
     apply: () => { FACTIONS.valemark.effects.push({ cls: ['infantry'], stat: 'cost', mul: 0.9 }); },
   },
+  hp18: {
+    what: 'Valemark: infantry has 18% more health, where it is 15%',
+    apply: () => { for (const e of FACTIONS.valemark.effects) if (e.stat === 'hp') e.mul = 1.18; },
+  },
+  farm35: {
+    what: 'Valemark: farms cost 35% less, where it is 30% (39 wood, where it is 42)',
+    apply: () => { for (const e of FACTIONS.valemark.effects) if (e.stat === 'cost') e.mul = 0.65; },
+  },
+  farm40: {
+    what: 'Valemark: farms cost 40% less, where it is 30% (36 wood, where it is 42)',
+    apply: () => { for (const e of FACTIONS.valemark.effects) if (e.stat === 'cost') e.mul = 0.6; },
+  },
+  farms2: {
+    what: 'Valemark: farms yield 2% faster',
+    apply: () => { FACTIONS.valemark.effects.push({ p: 'farm', mul: 1.02 }); },
+  },
 };
 
 /** The switches named with a side ("save.A"): which side of a ladder each holds for. */
