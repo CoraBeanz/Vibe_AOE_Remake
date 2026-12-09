@@ -4,29 +4,28 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# The two ends of the field in the default match (roadmap item 13, "Left" 3).
+# The two ends of the field in the default match (roadmap item 13, "Left" 3), round two.
 #
-# Between Hard bots four of Thornwood win 57 4v4s in a hundred against four of another faction and four
-# Stormriders 40, and Thornwood beats the Stormriders in 69 of a hundred (docs/BALANCE.md, "The Solari
-# League", the default match for every faction: seeds 33200 and 33300). Before a number is changed, this
-# round asks whether that is the factions or the armies their bots favour: a Thornwood bot fields the
-# archers' army five times in six and a Stormriders bot the riders', and in a 4v4 the armies were measured
-# on 72 games a pairing only.
+# Round one said: Thornwood is ahead whatever army the bots field (4v4s with every bot on one army: 133 of
+# 242, where it won 51 of 80 on those maps with the armies as drawn), and in duels its wood is worth 31
+# games in a hundred, its faster training 10 and its tile of range 6. Four Stormriders are level when every
+# bot fields the riders' army (38 of 73) and far behind when every bot fields another (31 of 82, 35 of 87),
+# and as drawn, their riders against the others' own armies, they win 38 in a hundred. So the next question
+# is the armies themselves at the default size, which 72 games a pairing had said were level.
 #
-# Four of a faction against four of each other, every bot of both sides with the same army, on the 48 maps
-# of seed 33200, where the same ladders were played with the armies as the bots draw them.
-teams=4v4 a=3 b=3 games=96 seed=33200 fa=thornwood fb=cycle sa=archers sb=archers
-teams=4v4 a=3 b=3 games=96 seed=33200 fa=thornwood fb=cycle sa=riders sb=riders
-teams=4v4 a=3 b=3 games=96 seed=33200 fa=thornwood fb=cycle sa=infantry sb=infantry
-teams=4v4 a=3 b=3 games=96 seed=33200 fa=stormriders fb=cycle sa=archers sb=archers
-teams=4v4 a=3 b=3 games=96 seed=33200 fa=stormriders fb=cycle sa=riders sb=riders
-teams=4v4 a=3 b=3 games=96 seed=33200 fa=stormriders fb=cycle sa=infantry sb=infantry
-# The two as they are on a third set of 48 maps: a set has a lean of its own.
-teams=4v4 a=3 b=3 games=96 seed=36800 fa=thornwood fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=36800 fa=stormriders fb=cycle
-# What each of Thornwood's three bonuses is worth, in duels on 180 new maps: as the game is, and with one
-# bonus taken out by a trial (scripts/trials.ts).
-teams=1v1 a=3 b=3 games=360 seed=36000 fa=thornwood fb=cycle
-teams=1v1 a=3 b=3 games=360 seed=36000 fa=thornwood fb=cycle try=nowood
-teams=1v1 a=3 b=3 games=360 seed=36000 fa=thornwood fb=cycle try=notrain
-teams=1v1 a=3 b=3 games=360 seed=36000 fa=thornwood fb=cycle try=norange
+# The three armies against each other in 4v4s, both sides leading all four factions, on two new sets of 48 maps.
+teams=4v4 a=3 b=3 games=96 seed=36900 sa=infantry sb=archers
+teams=4v4 a=3 b=3 games=96 seed=36900 sa=infantry sb=riders
+teams=4v4 a=3 b=3 games=96 seed=36900 sa=archers sb=riders
+teams=4v4 a=3 b=3 games=96 seed=37000 sa=infantry sb=archers
+teams=4v4 a=3 b=3 games=96 seed=37000 sa=infantry sb=riders
+teams=4v4 a=3 b=3 games=96 seed=37000 sa=archers sb=riders
+# A part off each of Thornwood's bonuses, in duels on the maps of round one (seed 36000, where the game as
+# it is won 218 of 360).
+teams=1v1 a=3 b=3 games=360 seed=36000 fa=thornwood fb=cycle try=wood10
+teams=1v1 a=3 b=3 games=360 seed=36000 fa=thornwood fb=cycle try=train10
+teams=1v1 a=3 b=3 games=360 seed=36000 fa=thornwood fb=cycle try=range3
+# Thornwood in 2v2s on 180 new maps: as it is, and without each of the two bonuses for its archers.
+teams=2v2 a=3 b=3 games=360 seed=36400 fa=thornwood fb=cycle
+teams=2v2 a=3 b=3 games=360 seed=36400 fa=thornwood fb=cycle try=notrain
+teams=2v2 a=3 b=3 games=360 seed=36400 fa=thornwood fb=cycle try=norange

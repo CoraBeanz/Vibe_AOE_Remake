@@ -54,8 +54,9 @@ export interface Trial {
 }
 
 /**
- * What is being asked now: what each of Thornwood's three bonuses is worth (docs/ROADMAP.md, item 13, the two
- * ends of the field). Each takes one bonus out, for `fa=thornwood fb=cycle` beside the same line without it.
+ * What is being asked now: the two ends of the field in the default match (docs/ROADMAP.md, item 13). What each
+ * of Thornwood's three bonuses is worth (one taken out), a part off each of them, and candidates for the
+ * Stormriders; for `fa=thornwood fb=cycle` and `fa=stormriders fb=cycle` beside the same line without the trial.
  */
 export const TRIALS: Record<string, Trial> = {
   nowood: {
@@ -69,6 +70,30 @@ export const TRIALS: Record<string, Trial> = {
   norange: {
     what: "Thornwood: archers have everybody's range in every age",
     apply: () => { FACTIONS.thornwood.effects = FACTIONS.thornwood.effects.filter((e) => e.stat !== 'range'); },
+  },
+  wood10: {
+    what: 'Thornwood: wood gathering +10%, where it is +15%',
+    apply: () => { for (const e of FACTIONS.thornwood.effects) if (e.p === 'gather1') e.mul = 1.1; },
+  },
+  train10: {
+    what: 'Thornwood: archers and skirmishers train 10% faster, where it is 20%',
+    apply: () => { for (const e of FACTIONS.thornwood.effects) if (e.stat === 'time') e.mul = 0.9; },
+  },
+  range3: {
+    what: 'Thornwood: the tile of range from the Crown Age, where it is the Citadel Age',
+    apply: () => { for (const e of FACTIONS.thornwood.effects) if (e.stat === 'range') e.minAge = 3; },
+  },
+  lancer15: {
+    what: 'Stormriders: lancers cost 15% less, where it is 10%',
+    apply: () => { for (const e of FACTIONS.stormriders.effects) if (e.stat === 'cost' && e.unit?.[0] === 'knight') e.mul = 0.85; },
+  },
+  cavhp5: {
+    what: 'Stormriders: cavalry has 5% more health',
+    apply: () => { FACTIONS.stormriders.effects.push({ cls: ['cavalry'], stat: 'hp', mul: 1.05 }); },
+  },
+  vil15: {
+    what: 'Stormriders: villagers walk 15% faster, where it is 10%',
+    apply: () => { for (const e of FACTIONS.stormriders.effects) if (e.stat === 'speed' && e.unit?.[0] === 'villager') e.mul = 1.15; },
   },
 };
 
