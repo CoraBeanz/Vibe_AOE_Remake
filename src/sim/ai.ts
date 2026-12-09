@@ -429,8 +429,8 @@ export function updateAI(state: GameState): void {
   }
 }
 
-/** TRIAL `near`: a shooter steps away only from a blade within this many tiles of it. */
-export const KITE = { near: 1.5, dive: 6 };
+/** TRIAL `dive`: a rider goes for a shooter within this many tiles of it. */
+export const KITE = { dive: 6 };
 
 /**
  * TRIAL `dive`: a bot's riders go for the enemy's shooters. A rider that has turned on something by itself,
@@ -471,6 +471,8 @@ export function kiteRanged(state: GameState, pid: number, kite: number[], skip =
   const { w, h } = state.map;
   const types = rt.stats[pid].types;
   const out: number[] = [];
+  const hands = tryOn('hands4', pid) ? 4 : tryOn('hands8', pid) ? 8 : tryOn('hands12', pid) ? 12 : 0;
+  const cand: { id: number; d: number; x: number; y: number }[] = [];
   // Units that were stepping away: back into the fight once the shot is ready.
   for (const id of kite) {
     const u = rt.byId.get(id);
@@ -493,7 +495,7 @@ export function kiteRanged(state: GameState, pid: number, kite: number[], skip =
     if (def.range <= 0 || def.splash > 0 || def.canGather) continue;
     const o = u.order;
     if (o && o.t !== 'attack') continue; // marching, or already stepping away
-    const t = findTarget(state, u, tryOn('near', pid) ? Math.min(KITE.near, types[u.type].range - 0.4) : types[u.type].range - 0.4, true);
+    const t = findTarget(state, u, types[u.type].range - 0.4, true);
     if (!t) continue;
     const td = UNITS[t.type];
     if (td.range > 0 || td.onlyBuildings) continue; // only melee units are worth running from
@@ -503,8 +505,18 @@ export function kiteRanged(state: GameState, pid: number, kite: number[], skip =
     const x = Math.max(1.5, Math.min(w - 1.5, u.x + (dx / d) * 2.6));
     const y = Math.max(1.5, Math.min(h - 1.5, u.y + (dy / d) * 2.6));
     if (blockedAt(state, x, y)) continue; // nowhere to go that way: stand and fight
+    // TRIAL `hands4`, `hands8`, `hands12`: only so many shooters are stepping away at one time, those a blade is nearest to.
+    if (hands > 0) { cand.push({ id: u.id, d, x, y }); continue; }
     applyCommand(state, pid, { t: 'move', ids: [u.id], x, y });
     out.push(u.id);
+  }
+  if (hands > 0) {
+    cand.sort((a, b) => a.d - b.d || a.id - b.id);
+    for (const c of cand) {
+      if (out.length >= hands) break;
+      applyCommand(state, pid, { t: 'move', ids: [c.id], x: c.x, y: c.y });
+      out.push(c.id);
+    }
   }
   return out;
 }
