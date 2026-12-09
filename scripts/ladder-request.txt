@@ -4,28 +4,28 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# The two ends of the field in the default match (roadmap item 13, "Left" 3), round five.
+# The two ends of the field in the default match (roadmap item 13, "Left" 3), round six: the game as built.
 #
-# Round four (4,320 games on maps that nothing had been played on) said: the Stormriders win 159 duels of 360
-# as they are, 172 of 359 with lancers at 15% less and 163 of 360 with 5% more health for their cavalry; and
-# 163 2v2s of 352, 173 of 344 and 179 of 341. So both candidates hold on new maps, by less than on the maps
-# they were picked on, and the cheaper lancer is the one that also helps in duels, where the Stormriders are
-# furthest behind. Thornwood wins 198 duels of 359 and 191 2v2s of 346 there as it is; one point off its wood
-# costs it 15 duels and 18 2v2s, and two points 11 and 25. It loses to the League as often as it wins, and
-# what it is ahead by is what it wins against the Stormriders and Valemark. So its bonuses stay as they are.
+# Round five (1,152 4v4s on three sets of maps that nothing had been played on) said: four Stormriders win
+# 107 games of 243 there as they are and 135 of 246 with lancers at 15% less; with the two older sets it is
+# 166 of 397 and 212 of 407. And on new maps the other three are level with each other in the default match
+# as the game is (the League 165 of 318, Valemark 176 of 336, Thornwood 166 of 325, the Stormriders 141 of
+# 317), so Thornwood's 57 in a hundred was partly the lean of the two sets it was first asked on.
 #
-# This round is the default match on new maps: four Stormriders against four of each other faction on three
-# sets of 48 maps, as they are and with the cheaper lancer, and four of each other faction against four of
-# each of the rest as the game is, on two of those sets, for where all four stand before and after.
-teams=4v4 a=3 b=3 games=96 seed=37900 fa=stormriders fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=37900 fa=stormriders fb=cycle try=lancer15
-teams=4v4 a=3 b=3 games=96 seed=38000 fa=stormriders fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=38000 fa=stormriders fb=cycle try=lancer15
-teams=4v4 a=3 b=3 games=96 seed=38100 fa=stormriders fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=38100 fa=stormriders fb=cycle try=lancer15
+# The lancer's price is in FACTIONS now and the trials are out of the tree. This round is played by the game
+# as built: the other three factions' default match on the two new sets, where every game without the
+# Stormriders has to end on the hash it ended on in round five and the rest say where all four stand now;
+# the beginnings of three of the trial's ladders, which have to end on the trial's hashes; and all four
+# factions in duels and 2v2s on the maps they were last set against each other on.
 teams=4v4 a=3 b=3 games=96 seed=37900 fa=thornwood fb=cycle
 teams=4v4 a=3 b=3 games=96 seed=38000 fa=thornwood fb=cycle
 teams=4v4 a=3 b=3 games=96 seed=37900 fa=solari fb=cycle
 teams=4v4 a=3 b=3 games=96 seed=38000 fa=solari fb=cycle
 teams=4v4 a=3 b=3 games=96 seed=37900 fa=valemark fb=cycle
 teams=4v4 a=3 b=3 games=96 seed=38000 fa=valemark fb=cycle
+teams=4v4 a=3 b=3 games=12 seed=37900 fa=stormriders fb=cycle
+teams=2v2 a=3 b=3 games=36 seed=37500 fa=stormriders fb=cycle
+teams=1v1 a=3 b=3 games=36 seed=37100 fa=stormriders fb=cycle
+teams=1v1 a=3 b=3 games=360 seed=23500 fa=cycle fb=cycle
+teams=2v2 a=3 b=3 games=360 seed=22000 fa=cycle fb=cycle
+teams=2v2 a=3 b=3 games=360 seed=22200 fa=cycle fb=cycle

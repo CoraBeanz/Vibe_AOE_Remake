@@ -42,9 +42,19 @@
 // worth ("The Solari League"). A trial can also put back what was changed: `oldgold`, the League's gold
 // bonus as it was, played the old game on the maps of the new one. And Keepfall's factions and armies were
 // asked this way ("Keepfall's factions and armies"): Valemark's health at five values, every faction with no
-// bonus at all, and the bots' three armies there with outriders and lancers written into KF_MIX.
+// bonus at all, and the bots' three armies there with outriders and lancers written into KF_MIX. So were the
+// two ends of the default match ("The two ends: Thornwood and the Stormriders"): each of Thornwood's bonuses
+// out and a part off, and two candidates for the Stormriders, of which the cheaper lancer went in.
+//
+// A trial can also change nothing that matters. One that moves a bonus by a hair leaves a faction as strong
+// as it was and makes every match another match, so the same ladder with it is a second draw of the same
+// question on the same maps, and says how much of a figure is the luck of its set (the same section):
+//
+//     again: {
+//       what: 'Thornwood as it is, played again: wood gathering +15.01%',
+//       apply: () => { for (const e of FACTIONS.thornwood.effects) if (e.p === 'gather1') e.mul = 1.1501; },
+//     },
 import { TRY } from '../src/sim/ai';
-import { FACTIONS } from '../src/sim/defs';
 
 export interface Trial {
   /** One line: what is changed. */
@@ -53,88 +63,8 @@ export interface Trial {
   apply?: () => void;
 }
 
-/**
- * What is being asked now: the two ends of the field in the default match (docs/ROADMAP.md, item 13). What each
- * of Thornwood's three bonuses is worth (one taken out), a part off each of them, and candidates for the
- * Stormriders; for `fa=thornwood fb=cycle` and `fa=stormriders fb=cycle` beside the same line without the trial.
- * The four `same` trials play an end as it is once more: a hair's change to one bonus changes no strength and
- * every game, so the ladder is a second draw of the same question on the same maps, and says how much of a
- * figure is the luck of its set.
- */
-export const TRIALS: Record<string, Trial> = {
-  nowood: {
-    what: "Thornwood: wood is gathered at everybody's pace",
-    apply: () => { FACTIONS.thornwood.effects = FACTIONS.thornwood.effects.filter((e) => e.p !== 'gather1'); },
-  },
-  notrain: {
-    what: "Thornwood: archers and skirmishers train at everybody's pace",
-    apply: () => { FACTIONS.thornwood.effects = FACTIONS.thornwood.effects.filter((e) => e.stat !== 'time'); },
-  },
-  norange: {
-    what: "Thornwood: archers have everybody's range in every age",
-    apply: () => { FACTIONS.thornwood.effects = FACTIONS.thornwood.effects.filter((e) => e.stat !== 'range'); },
-  },
-  wood10: {
-    what: 'Thornwood: wood gathering +10%, where it is +15%',
-    apply: () => { for (const e of FACTIONS.thornwood.effects) if (e.p === 'gather1') e.mul = 1.1; },
-  },
-  wood13: {
-    what: 'Thornwood: wood gathering +13%, where it is +15%',
-    apply: () => { for (const e of FACTIONS.thornwood.effects) if (e.p === 'gather1') e.mul = 1.13; },
-  },
-  wood14: {
-    what: 'Thornwood: wood gathering +14%, where it is +15%',
-    apply: () => { for (const e of FACTIONS.thornwood.effects) if (e.p === 'gather1') e.mul = 1.14; },
-  },
-  wood12: {
-    what: 'Thornwood: wood gathering +12%, where it is +15%',
-    apply: () => { for (const e of FACTIONS.thornwood.effects) if (e.p === 'gather1') e.mul = 1.12; },
-  },
-  tsame: {
-    what: 'Thornwood as it is, played again: wood gathering +15.01%, which changes no strength and every game',
-    apply: () => { for (const e of FACTIONS.thornwood.effects) if (e.p === 'gather1') e.mul = 1.1501; },
-  },
-  tsame2: {
-    what: 'Thornwood as it is, played a third time: wood gathering +14.99%',
-    apply: () => { for (const e of FACTIONS.thornwood.effects) if (e.p === 'gather1') e.mul = 1.1499; },
-  },
-  ssame: {
-    what: 'The Stormriders as they are, played again: villagers walk 10.01% faster, which changes no strength and every game',
-    apply: () => { for (const e of FACTIONS.stormriders.effects) if (e.stat === 'speed' && e.unit?.[0] === 'villager') e.mul = 1.1001; },
-  },
-  ssame2: {
-    what: 'The Stormriders as they are, played a third time: villagers walk 9.99% faster',
-    apply: () => { for (const e of FACTIONS.stormriders.effects) if (e.stat === 'speed' && e.unit?.[0] === 'villager') e.mul = 1.0999; },
-  },
-  train10: {
-    what: 'Thornwood: archers and skirmishers train 10% faster, where it is 20%',
-    apply: () => { for (const e of FACTIONS.thornwood.effects) if (e.stat === 'time') e.mul = 0.9; },
-  },
-  range3: {
-    what: 'Thornwood: the tile of range from the Crown Age, where it is the Citadel Age',
-    apply: () => { for (const e of FACTIONS.thornwood.effects) if (e.stat === 'range') e.minAge = 3; },
-  },
-  lancer15: {
-    what: 'Stormriders: lancers cost 15% less, where it is 10%',
-    apply: () => { for (const e of FACTIONS.stormriders.effects) if (e.stat === 'cost' && e.unit?.[0] === 'knight') e.mul = 0.85; },
-  },
-  lancer20: {
-    what: 'Stormriders: lancers cost 20% less, where it is 10%',
-    apply: () => { for (const e of FACTIONS.stormriders.effects) if (e.stat === 'cost' && e.unit?.[0] === 'knight') e.mul = 0.8; },
-  },
-  cavhp5: {
-    what: 'Stormriders: cavalry has 5% more health',
-    apply: () => { FACTIONS.stormriders.effects.push({ cls: ['cavalry'], stat: 'hp', mul: 1.05 }); },
-  },
-  cavhp10: {
-    what: 'Stormriders: cavalry has 10% more health',
-    apply: () => { FACTIONS.stormriders.effects.push({ cls: ['cavalry'], stat: 'hp', mul: 1.1 }); },
-  },
-  vil15: {
-    what: 'Stormriders: villagers walk 15% faster, where it is 10%',
-    apply: () => { for (const e of FACTIONS.stormriders.effects) if (e.stat === 'speed' && e.unit?.[0] === 'villager') e.mul = 1.15; },
-  },
-};
+/** What is being asked now. Nothing, at present. */
+export const TRIALS: Record<string, Trial> = {};
 
 /** The switches named with a side ("save.A"): which side of a ladder each holds for. */
 const sided: Record<string, string> = {};

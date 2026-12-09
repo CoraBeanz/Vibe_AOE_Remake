@@ -10,8 +10,9 @@
 // The Stormriders' second and third line are what bot matches asked for: with faster cavalry, a cheaper
 // outrider and stables that go up sooner, and nothing else, they won 24 duels in a hundred against the other
 // three factions, since none of that helps an economy as a whole or makes an army cheaper or better in a
-// fight (docs/BALANCE.md, "The Stormriders"). The last group holds that their cheaper lancers leave the
-// counters where they are.
+// fight (docs/BALANCE.md, "The Stormriders"). Their lancers came to cost a tenth less then, and 15% less when
+// four of them still won 38 of the default match in a hundred ("The two ends: Thornwood and the
+// Stormriders"). The last group holds that their cheaper lancers leave the counters where they are.
 
 import { describe, expect, it } from 'vitest';
 import {
@@ -91,7 +92,7 @@ const LINES: Record<string, { line: string; does: (age: number) => Numbers }[]> 
       line: 'Cavalry +5% speed, Stables build 40% faster',
       does: (age) => ({ ...each(ofClass('cavalry'), 'speed', age, (v) => v * 1.05), ...each(['stable'], 'time', age, (v) => v * 0.6) }),
     },
-    { line: 'Outriders cost 25% less, Lancers 10% less', does: (age) => ({ ...price('scout', age, 0.75), ...price('knight', age, 0.9) }) },
+    { line: 'Outriders cost 25% less, Lancers 15% less', does: (age) => ({ ...price('scout', age, 0.75), ...price('knight', age, 0.85) }) },
     { line: 'Villagers walk 10% faster', does: (age) => each(['villager'], 'speed', age, (v) => v * 1.1) },
   ],
 };
@@ -138,7 +139,7 @@ describe('the factions: the lines a player reads and the numbers the game plays 
     const own = computePlayerStats('stormriders', 3, all).types;
     expect(base.villager.speed).toBeGreaterThan(plain(3).types.villager.speed * 1.2);
     expect(own.villager.speed).toBeCloseTo(base.villager.speed * 1.1, 9);
-    expect(own.knight.cost).toEqual(base.knight.cost.map((c) => Math.round(c * 0.9)));
+    expect(own.knight.cost).toEqual(base.knight.cost.map((c) => Math.round(c * 0.85)));
     expect(own.scout.cost).toEqual(base.scout.cost.map((c) => Math.round(c * 0.75)));
     expect(own.knight.hp).toBe(base.knight.hp);
     expect(own.knight.atk).toBe(base.knight.atk);
@@ -161,6 +162,13 @@ describe('the Stormriders\' riders', () => {
   it('still fall to spears at equal cost, in the Banner Age and in the Citadel Age with every upgrade', () => {
     expect(duel({ unit: 'spearman', age: 1, techs: 'none' }, riders('scout', 1, 'none'))).toBeGreaterThan(40);
     expect(duel({ unit: 'spearman', age: CITADEL, techs: 'all' }, riders('knight', CITADEL, 'all'))).toBeGreaterThan(40);
+    // The same with a purse large enough for the price to show in the count: 21 lancers where anybody has 18.
+    const purse = { budget: 2400 };
+    const spears: Side = { unit: 'spearman', age: CITADEL, techs: 'all' };
+    const theirs = riders('knight', CITADEL, 'all');
+    expect(fight(theirs, spears, purse).count[0]).toBe(21);
+    expect(fight({ unit: 'knight', age: CITADEL, techs: 'all' }, spears, purse).count[0]).toBe(18);
+    expect(Math.round(((score(fight(spears, theirs, purse)) - score(fight(theirs, spears, purse))) / 2) * 100)).toBeGreaterThan(40);
   });
 
   it('still ride down archers and swords, by a little more than anybody\'s lancers for the same money', () => {
@@ -170,7 +178,8 @@ describe('the Stormriders\' riders', () => {
       const anybodys = duel(plainLancers, { unit: foe, age: CITADEL, techs: 'all' });
       expect(theirs, foe).toBeGreaterThan(10);
       expect(theirs, foe).toBeGreaterThanOrEqual(anybodys);
-      // A tenth off the price is a tenth more lancers, not another kind of fight.
+      // A lower price is more lancers for the same money (ten here, where anybody has nine), not another kind
+      // of fight.
       expect(theirs - anybodys, foe).toBeLessThan(25);
     }
   });
@@ -193,7 +202,7 @@ describe('the Stormriders\' riders', () => {
     expect(musterTime(state, 0, 'knight')).toBeCloseTo(135 / 14, 9);
     const standard = duel('standard');
     const cost = (pid: number, u: string) => standard.rt.stats[pid].types[u].cost.reduce((a, b) => a + b, 0);
-    expect(cost(0, 'knight') / cost(1, 'knight')).toBeCloseTo(122 / 135, 9);
+    expect(cost(0, 'knight') / cost(1, 'knight')).toBeCloseTo(115 / 135, 9);
     expect(cost(0, 'scout') / cost(1, 'scout')).toBeCloseTo(0.75, 9);
   });
 });
