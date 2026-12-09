@@ -49,7 +49,11 @@
 // once and the Stormriders had come out first. So play a candidate against all four before it is built in.
 // Valemark, the last of the four by a little, was asked the same way ("Valemark"): each of its bonuses out,
 // more health for its infantry, farms that yield faster, and its farm at four prices, of which a third less
-// went in once 35% less had put it first of the four in the default match.
+// went in once 35% less had put it first of the four in the default match. And a trial can say no. A switch
+// that let a bot weigh the map when it picks its army, with a table of what each kind of map is worth to
+// each of the three armies written by two more entries at two strengths, was played for one side alone and
+// for every bot: the side that weighed the map won no more, more forest games had no winner within the hour,
+// and the switch and its table were taken out again ("The map and the army a bot picks").
 //
 // A trial can also change nothing that matters. One that moves a bonus by a hair leaves a faction as strong
 // as it was and makes every match another match, so the same ladder with it is a second draw of the same

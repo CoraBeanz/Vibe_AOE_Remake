@@ -192,6 +192,12 @@ const ESCALATE_TICKS = 2400;
  * without a military bonus, pick at random. So does every bot in a mode where
  * the bonuses do not count (factionCounts(): Keepfall), which is asked with
  * no faction: a bonus that is not there is no reason for a taste.
+ *
+ * The map has no say, and that was asked. Between Hard bots a whole side of
+ * archers holds the forest map and loses the open one, yet a side whose bots
+ * weighed the map when they picked won no more games than one whose bots did
+ * not, and with every bot weighing it more forest games had no winner within
+ * the hour (docs/BALANCE.md, "The map and the army a bot picks").
  */
 function pickStyle(state: GameState, faction: string): number {
   const fav = faction === 'thornwood' ? 0 : faction === 'stormriders' ? 1 : faction === 'valemark' ? 2 : -1;

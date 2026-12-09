@@ -4,29 +4,40 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# Valemark, the last of the four factions by a little (roadmap item 13, "Left" 3), round six: the game as
-# built.
+# The map and the army a bot picks (roadmap item 13, "Left" 3 and 6), round two: the game as it is.
 #
-# Round five (2,208 games) took the candidate, Valemark's farms at a third less (40 wood, where it was 42),
-# to four sets of the default match that nothing had been played on, beside the game as it was. Four of
-# Valemark won 134 games of 317 there as it was and 179 of 336 with it (42 and 53 in a hundred; 72 games
-# went their way and 39 the other way). In 2v2s with every faction against every other a side with Valemark
-# won 219 of 461, where it had won 211 of 460, and between Medium bots Valemark won 186 duels of 358, where
-# 174 of 359. So a third less is built in: FACTIONS.valemark in src/sim/defs.ts, and no trial is left.
+# The seven sets of the default match that every faction has played on, read by map: four of Thornwood win
+# 66 games in a hundred on the forest map (gloamwood), 57 on marchwood and 41 on the open one (steppe), and
+# four Stormriders 43, 50 and 57. With the same army on both sides Thornwood stands the same on every map,
+# so it is the army: between Hard bots with the armies named, the archers' army won 74 games of a 4v4 in a
+# hundred against the riders' on the forest map and 37 on the open one, and 67 and 35 against the infantry
+# army. A faction's bots field the faction's army five times in six wherever they are.
 #
-# This round is the game as built, and it asks where the four stand now on those four new sets: the default
-# match of the other three factions there, a third of whose games are against Valemark. With Valemark's own
-# ladders of round five, which were played with the trial that is the built game now, that is every faction
-# against every other on 192 maps that no number was picked on.
-teams=4v4 a=3 b=3 games=96 seed=39300 fa=solari fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=39400 fa=solari fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=39500 fa=solari fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=39600 fa=solari fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=39300 fa=thornwood fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=39400 fa=thornwood fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=39500 fa=thornwood fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=39600 fa=thornwood fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=39300 fa=stormriders fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=39400 fa=stormriders fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=39500 fa=stormriders fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=39600 fa=stormriders fb=cycle
+# Round one (1,152 games of the default match, and 1,440 duels on a developer's machine) asked whether a
+# bot should weigh the map when it picks its army, with a switch for one side's bots and a table at two
+# strengths. It should not. With both sides leading all four factions, the side whose bots weighed the map
+# won 161 games of 325 (75 of 145 on the forest map, 86 of 180 on the open one), and 751 duels of 1,440.
+# With every bot weighing it the four factions came closer on the forest map, and 40 of its 128 games had
+# no winner within the hour, where 14 had. Where the map and the faction pull apart the map's army is the
+# better one in the forest (four Stormriders with archers won 51 of 81 against four with riders, four of
+# Valemark with archers 40 of 70 against four with infantry) and no better in the open (four of Thornwood
+# with riders won 36 of 76 against four with archers, with infantry 46 of 87). So the switch and its table
+# are taken out again, and a bot picks its army as it did.
+#
+# This round plays nothing that is being tried. It asks the finding itself again, on maps that nothing has
+# been played on: the three armies against each other in the default match, by map. The figures above stand
+# on some 55 games a cell.
+teams=4v4 a=3 b=3 games=96 seed=40400 sa=archers sb=riders
+teams=4v4 a=3 b=3 games=96 seed=40400 sa=infantry sb=archers
+teams=4v4 a=3 b=3 games=96 seed=40400 sa=infantry sb=riders
+teams=4v4 a=3 b=3 games=96 seed=40500 sa=archers sb=riders
+teams=4v4 a=3 b=3 games=96 seed=40500 sa=infantry sb=archers
+teams=4v4 a=3 b=3 games=96 seed=40500 sa=infantry sb=riders
+# And the two levels beside Hard, of which only 2v2s have been played with the armies named: between
+# Medium bots, which a new skirmish has, and between Brutal ones.
+teams=4v4 a=2 b=2 games=96 seed=40600 sa=archers sb=riders
+teams=4v4 a=2 b=2 games=96 seed=40700 sa=archers sb=riders
+teams=4v4 a=2 b=2 games=96 seed=40600 sa=infantry sb=archers
+teams=4v4 a=4 b=4 games=96 seed=40800 sa=archers sb=riders
+teams=4v4 a=4 b=4 games=96 seed=40900 sa=archers sb=riders
+teams=4v4 a=4 b=4 games=96 seed=40800 sa=infantry sb=archers
