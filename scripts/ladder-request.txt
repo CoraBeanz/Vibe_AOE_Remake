@@ -4,27 +4,28 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# The two ends of the field in the default match (roadmap item 13, "Left" 3), round four.
+# The two ends of the field in the default match (roadmap item 13, "Left" 3), round five.
 #
-# Round three said: for the Stormriders, cavalry with 5% more health and lancers at 15% less (they are at 10%)
-# do about the same. Four of them won 78 of 159 4v4s with the first and 77 of 161 with the second, where they
-# win 59 of 154; in 2v2s 184 of 345 and 186 of 346, where they win 168 of 344; in duels 154 of 360 and 162 of
-# 356, where they win 138 of 358. One of the two is enough. For Thornwood, wood at +13% (it is +15%) cost more
-# than a seventh of the bonus should: 121 of 245 4v4s where it wins 140 of 243, 168 of 346 2v2s where it wins
-# 188 of 344, and 174 duels of 360 where it wins 218.
+# Round four (4,320 games on maps that nothing had been played on) said: the Stormriders win 159 duels of 360
+# as they are, 172 of 359 with lancers at 15% less and 163 of 360 with 5% more health for their cavalry; and
+# 163 2v2s of 352, 173 of 344 and 179 of 341. So both candidates hold on new maps, by less than on the maps
+# they were picked on, and the cheaper lancer is the one that also helps in duels, where the Stormriders are
+# furthest behind. Thornwood wins 198 duels of 359 and 191 2v2s of 346 there as it is; one point off its wood
+# costs it 15 duels and 18 2v2s, and two points 11 and 25. It loses to the League as often as it wins, and
+# what it is ahead by is what it wins against the Stormriders and Valemark. So its bonuses stay as they are.
 #
-# So this round plays both ends on maps that no ladder has been played on, as they are and with each
-# candidate, in 2v2s and in duels: the candidates were picked on the old maps, which flatter them. Thornwood
-# gets a smaller step beside the one that was too large. The 4v4s follow in the next round.
-teams=2v2 a=3 b=3 games=360 seed=37500 fa=stormriders fb=cycle
-teams=2v2 a=3 b=3 games=360 seed=37500 fa=stormriders fb=cycle try=lancer15
-teams=2v2 a=3 b=3 games=360 seed=37500 fa=stormriders fb=cycle try=cavhp5
-teams=2v2 a=3 b=3 games=360 seed=37500 fa=thornwood fb=cycle
-teams=2v2 a=3 b=3 games=360 seed=37500 fa=thornwood fb=cycle try=wood14
-teams=2v2 a=3 b=3 games=360 seed=37500 fa=thornwood fb=cycle try=wood13
-teams=1v1 a=3 b=3 games=360 seed=37100 fa=stormriders fb=cycle
-teams=1v1 a=3 b=3 games=360 seed=37100 fa=stormriders fb=cycle try=lancer15
-teams=1v1 a=3 b=3 games=360 seed=37100 fa=stormriders fb=cycle try=cavhp5
-teams=1v1 a=3 b=3 games=360 seed=37100 fa=thornwood fb=cycle
-teams=1v1 a=3 b=3 games=360 seed=37100 fa=thornwood fb=cycle try=wood14
-teams=1v1 a=3 b=3 games=360 seed=37100 fa=thornwood fb=cycle try=wood13
+# This round is the default match on new maps: four Stormriders against four of each other faction on three
+# sets of 48 maps, as they are and with the cheaper lancer, and four of each other faction against four of
+# each of the rest as the game is, on two of those sets, for where all four stand before and after.
+teams=4v4 a=3 b=3 games=96 seed=37900 fa=stormriders fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=37900 fa=stormriders fb=cycle try=lancer15
+teams=4v4 a=3 b=3 games=96 seed=38000 fa=stormriders fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=38000 fa=stormriders fb=cycle try=lancer15
+teams=4v4 a=3 b=3 games=96 seed=38100 fa=stormriders fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=38100 fa=stormriders fb=cycle try=lancer15
+teams=4v4 a=3 b=3 games=96 seed=37900 fa=thornwood fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=38000 fa=thornwood fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=37900 fa=solari fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=38000 fa=solari fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=37900 fa=valemark fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=38000 fa=valemark fb=cycle
