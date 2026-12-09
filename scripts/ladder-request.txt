@@ -5,25 +5,19 @@
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
 # The Solari League with its gold bonus at +10%, where it was +15% (roadmap item 13; docs/BALANCE.md, "The
-# Stormriders", "Left open"). As a trial it won 51 duels in a hundred against the other three between Hard
-# bots, 48 2v2s and 51 4v4s, where the League as it was won 55, 54 and 54. The bonus is in the game now, and
-# this round is the confirmation. `try=oldgold` is the League as it was.
-#   line 1       the trial's duels again, with the game as built: every game has to end on the trial's hash
-#   lines 2-4    all four factions on the maps they were last set against each other on: duels, and 2v2s on
-#                two sets of maps. A game without the League has to be the game it was
-#   lines 5-6    the League against each of the other three on new maps: duels, 2v2s
-#   lines 7-10   four of the League against four of another faction, the default size, on two new sets of 48
-#                maps, beside the League as it was
-#   lines 11-12  Medium bots in duels on new maps, beside the League as it was
-teams=1v1 a=3 b=3 games=360 seed=29000 fa=solari fb=cycle
-teams=1v1 a=3 b=3 games=360 seed=23500 fa=cycle fb=cycle
-teams=2v2 a=3 b=3 games=360 seed=22000 fa=cycle fb=cycle
-teams=2v2 a=3 b=3 games=360 seed=22200 fa=cycle fb=cycle
-teams=1v1 a=3 b=3 games=360 seed=32000 fa=solari fb=cycle
-teams=2v2 a=3 b=3 games=360 seed=32500 fa=solari fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=33000 fa=solari fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=33000 fa=solari fb=cycle try=oldgold
-teams=4v4 a=3 b=3 games=96 seed=33100 fa=solari fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=33100 fa=solari fb=cycle try=oldgold
-teams=1v1 a=2 b=2 games=360 seed=32200 fa=solari fb=cycle
-teams=1v1 a=2 b=2 games=360 seed=32200 fa=solari fb=cycle try=oldgold
+# Stormriders", "Left open"). The confirmation has been played: with the bonus as built the League wins 51
+# games in a hundred against the other three in duels, 2v2s and 4v4s between Hard bots and in duels between
+# Medium ones. Two things are still wanted for the record. `try=oldgold` is the League as it was.
+#   lines 1-2    the League as it was on the confirmation's new maps, in duels and in 2v2s
+#   lines 3-10   the default match, for every faction: four of it against four of each other faction in turn,
+#                on two sets of 48 maps that nothing has been played on
+teams=1v1 a=3 b=3 games=360 seed=32000 fa=solari fb=cycle try=oldgold
+teams=2v2 a=3 b=3 games=360 seed=32500 fa=solari fb=cycle try=oldgold
+teams=4v4 a=3 b=3 games=96 seed=33200 fa=solari fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=33200 fa=thornwood fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=33200 fa=valemark fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=33200 fa=stormriders fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=33300 fa=solari fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=33300 fa=thornwood fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=33300 fa=valemark fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=33300 fa=stormriders fb=cycle
