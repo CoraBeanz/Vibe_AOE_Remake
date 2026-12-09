@@ -4,28 +4,26 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# Bots that guard their town (roadmap "Next" item 1, what is left of it): round two.
+# Nothing is asked at present.
 #
-# The trial `guard` (a switch in think(), src/sim/ai.ts): the soldiers a bot has at home stand on the
-# defensive stance; a threat near home that is worth less than a real attack (RAID_WORTH within 30 tiles of a
-# hall) is met by a picket worth twice what has come, three soldiers at the least, on the aggressive stance
-# and called back from further than 22 tiles from every hall; the rest of the army waits where it was and
-# sets out when its time comes; and a real attack is met by everybody, aggressive, as it always was.
+# The last request was round two of the guard of a bot's town (roadmap item 1, the bots; docs/BALANCE.md,
+# "The guard of a bot's town"). Its lines stand below, commented out, because the switch they name is gone:
+# the guard went into the game for every bot from Medium up (Level.guard in src/sim/ai.ts), scripts/trials.ts
+# is empty again, and a line with try=guard.A would not start.
 #
-# Round one gave the switch to the bots of side A alone, the two sides the same in all else, in 2,160 games
-# on seeds 41100 to 43547, with no error in any. Side A won 529 duels of 955 (55 in a hundred: 53 between
-# Medium bots, 56 between Hard, 57 between Brutal), 289 2v2s of 598 (48: 51, 46 and 47) and 258 4v4s of 504
-# (51: 51, 53 and 45). So the guard wins duels, and in team games it is level as far as one round can say.
-# Three cells lean the other way, none of them by more than the luck of a ladder: the 2v2s between Hard
-# bots (105 of 226) and between Brutal ones (62 of 133), and the 4v4 between Brutal bots (28 of 62, with 34
-# games of 96 that had no winner in the hour).
+# What the two rounds said. The switch was given to the bots of side A alone, the two sides the same in all
+# else, in 3,360 games on seeds 41100 to 43547 and 43600 to 44919, with no error in any. The side that
+# guards won 529 duels of 955 (55 in a hundred: 53 between Medium bots, 56 between Hard, 57 between Brutal),
+# 774 2v2s of 1,555 (50: 52, 48 and 50) and 320 4v4s of 640 (50: 51, 53 and 45). Round one's three cells
+# under a half were played again on new maps. The 2v2s between Brutal bots came back level (62 of 133, then
+# 69 of 125 and 66 of 133), the 2v2s between Hard bots half way (105 of 226, then 110 of 231 and 114 of
+# 230), and the 4v4s between Brutal bots stayed under it (28 of 62, then 34 of 69 and 28 of 67), which is
+# not told from a half and is written down as open. Seeds are free from 45000.
 #
-# A figure that looks like a loss is played again before it is believed. So: those three cells twice more
-# each, and the 2v2 between Medium bots once more, on maps that nothing has been played on.
-teams=2v2 a=3 b=3 games=240 seed=43600 fa=cycle fb=mirror try=guard.A
-teams=2v2 a=3 b=3 games=240 seed=43900 fa=cycle fb=mirror try=guard.A
-teams=2v2 a=4 b=4 games=144 seed=44200 fa=cycle fb=mirror try=guard.A
-teams=2v2 a=4 b=4 games=144 seed=44400 fa=cycle fb=mirror try=guard.A
-teams=4v4 a=4 b=4 games=96 seed=44600 fa=cycle fb=mirror try=guard.A
-teams=4v4 a=4 b=4 games=96 seed=44700 fa=cycle fb=mirror try=guard.A
-teams=2v2 a=2 b=2 games=240 seed=44800 fa=cycle fb=mirror try=guard.A
+# teams=2v2 a=3 b=3 games=240 seed=43600 fa=cycle fb=mirror try=guard.A
+# teams=2v2 a=3 b=3 games=240 seed=43900 fa=cycle fb=mirror try=guard.A
+# teams=2v2 a=4 b=4 games=144 seed=44200 fa=cycle fb=mirror try=guard.A
+# teams=2v2 a=4 b=4 games=144 seed=44400 fa=cycle fb=mirror try=guard.A
+# teams=4v4 a=4 b=4 games=96 seed=44600 fa=cycle fb=mirror try=guard.A
+# teams=4v4 a=4 b=4 games=96 seed=44700 fa=cycle fb=mirror try=guard.A
+# teams=2v2 a=2 b=2 games=240 seed=44800 fa=cycle fb=mirror try=guard.A

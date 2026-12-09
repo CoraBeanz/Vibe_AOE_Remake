@@ -53,7 +53,13 @@
 // that let a bot weigh the map when it picks its army, with a table of what each kind of map is worth to
 // each of the three armies written by two more entries at two strengths, was played for one side alone and
 // for every bot: the side that weighed the map won no more, more forest games had no winner within the hour,
-// and the switch and its table were taken out again ("The map and the army a bot picks").
+// and the switch and its table were taken out again ("The map and the army a bot picks"). And a switch can
+// ask what a habit costs between bots when what it is for lies elsewhere. A bot that guards its town
+// (soldiers at home on the defensive stance, a picket for what is no real attack) cannot have its army led
+// about by a player's rider, and bots do not lead each other about; so the switch was given to one side of
+// every match to see that the habit loses a bot nothing. In 3,360 matches the side that had it won 55 duels
+// in a hundred and half of the team games, and it went in for every bot from Medium up ("The guard of a
+// bot's town").
 //
 // A trial can also change nothing that matters. One that moves a bonus by a hair leaves a faction as strong
 // as it was and makes every match another match, so the same ladder with it is a second draw of the same
@@ -72,12 +78,8 @@ export interface Trial {
   apply?: () => void;
 }
 
-/** What is being asked now. */
-export const TRIALS: Record<string, Trial> = {
-  guard: {
-    what: 'bots: the soldiers at home stand on the defensive stance, and a threat that is no real attack is met by a picket while the army waits',
-  },
-};
+/** What is being asked now. Nothing, at present. */
+export const TRIALS: Record<string, Trial> = {};
 
 /** The switches named with a side ("save.A"): which side of a ladder each holds for. */
 const sided: Record<string, string> = {};

@@ -26,6 +26,7 @@ All tools are deterministic: the same command line gives the same result.
 | `scripts/arena.ts armies` | Two armies of several kinds at equal cost, each drawn up as an army walks: who wins, what is left, and which kind did the killing, by what the dead cost. An army is a list (`militia:12,archer:8`) or one of the bots' three plans at a price (`infantry@4800`), and `counters=1` lets each plan answer the other as a Hard bot does. A quick look at a plan, and a brittle guide: see [The armies](#the-armies) | `npx tsx scripts/arena.ts armies infantry@4800 archers@4800 age=2 techs=all counters=1` |
 | `scripts/ladder.ts` | Many bot games, summarised: win rates by level, faction and map, game length, age-up times, villager counts, army mix; and every fight at the great beast's lair, with a summary for the first fall, the second and so on (`beastpay=0`, `boon` or `res` plays the same games with a kill that pays nothing or half, to measure what the reward does); and every clearing of a guarded camp: when, by whom, at what price (`camppay=0` plays the same games with camps that pay nothing, `camps=0` without camps); and with `heroes=1` the heroes: the levels they ended at, how often they fell, when the levels came, with a class list for each side (`ha=`, `hb=`) and five experiments that change one thing for one side only (`herocare=A`, `herohunt=A`, `heroxp=A`, `herofor=A`, `wb=2`); `swap=0` leaves side A in the first seats in every game, which is how to ask what a seat is worth, and every summary says how often the side to the east of the other won and the side to the south; `order=B` lets side B's bots decide before side A's, which says what the order of deciding is worth; `sa=infantry sb=archers` gives every bot of a side the army it favours (`archers`, `riders`, `infantry`), which is otherwise the one thing a bot match throws dice for; every game lists what each side trained, what its living soldiers cost per player at minutes 12, 16, 20 and 24 and the minute it lost its first player, and the summary says what each side's dead soldiers cost and which kinds killed them; `try=name,name` plays the ladder with trial changes from `scripts/trials.ts` switched on, and `try=name.A` gives a trial in the bots' code to side A alone (the arena takes `try=` too) | `npx tsx scripts/ladder.ts a=3 b=2 games=60` |
 | `scripts/trials.ts` | Not a tool to run: the list of changes that are being tried, by name. A change to the game's tables (`UNITS`, `TECHS`, `FACTIONS`, the bots' army tables) or a switch in the bots' code, measured with `try=` before it goes into the game or is dropped. Empty when nothing is being asked | `npx tsx scripts/ladder.ts teams=2v2 sa=infantry sb=archers try=<name>` |
+| `scripts/town.ts` | A bot's town and what comes to it, without a match: a rider that rides round the town (how far the bot's soldiers went after it, how many of them at once, whether the bot still set out on its attack) and raiders that walk in (how long they lasted, what the bot lost). `guard=0` plays either against the bot that does not guard its town ([The guard of a bot's town](#the-guard-of-a-bots-town)) | `npx tsx scripts/town.ts rider level=2,3,4 seed=11,23,31 radius=10,14` |
 | `scripts/bench.ts` | One bot game with a timeline, for looking closely | `npx tsx scripts/bench.ts 8 60 marchwood 11 3,3,3,3,3,3,3,3 teams=4v4` |
 
 Arguments are documented at the top of each file. Reading a matrix cell: `+62` means the row unit won with 62 percent of its value alive; `-45` means it lost and the column unit kept 45 percent.
@@ -2779,3 +2780,146 @@ With the armies level, Thornwood stands the same on every map: 53, 54 and 54 due
 - *People.* All of this is bots against bots. Whether a person holds a trail with archers as a bot does, and whether a person on the steppe rides them down, is in none of these figures.
 
 **Seeds used here:** 39900 and 40000 (48 maps each, 4v4, the forest and the steppe only), 40100 (48 maps, 4v4, one kind of map a ladder), 40200 (180 maps, duels, one kind of map a ladder), 40400, 40500, 40600, 40700, 40800 and 40900 (48 maps each, 4v4), and again 39300.
+
+## The guard of a bot's town
+
+The first of the roadmap's next things had two halves. The tools for people came with pull request 31: patrol routes, rounds, and a stance for the soldiers a building makes. This section is the other half (pull request 32): bots that use a stance at home. The roadmap asked for it because "the defenders they leave at home can be baited". Looking at how they were baited found something larger than the stance, and the mend is in what a bot does about a threat as much as in how its soldiers stand. It was measured in two ways: in a town with a rider riding round it and with raiders walking in, 70 runs, and in 3,360 matches in which the bots of one side guard their town and the bots of the other do not. No run and no match had an error inside the simulation.
+
+**In short.** A bot from Medium up guards its town now. The soldiers it has at home stand on the defensive stance, so a rider that shows itself draws nobody off. What comes near a hall and is no real attack is met by a picket, a few soldiers worth twice what has come, while the army waits where it was and sets out when its time comes. A real attack is everybody's, as it was. As the game was, anything at all within sight of a hall, one outrider, took every soldier the bot had at home, again at every decision, and for as long as it was there the bot neither set out nor led its wave on: a player with one rider could hold a Hard bot's whole army in its town. The stance alone, which is what the roadmap named, mends a tenth of that. Between bots, who do not bait each other, the guard costs nothing that these matches can see and wins duels: with one side guarding and the other not, the side that guards won 529 duels of 955 (55 in a hundred, and more than half at each of the three levels) and 1,094 team games of 2,195 (50 in a hundred). Two cells of the nine lean under a half and neither is told from it: Hard 2v2s at 48 in a hundred and Brutal 4v4s at 45, each over three sets of maps. An Easy bot does none of it and can still be led about. Bots still do not patrol, and that is a choice: a bot sees the whole map, so a patrol would tell it nothing, and it would put soldiers away from the army that has to be together before it sets out.
+
+**What a bot did about anything near its town.** In the army control of `think()` a bot looks for the nearest enemy unit that is not a villager within 18 tiles of one of its halls (`threat`; the number has a name now, `THREAT_NEAR`). While there was one, the first branch of the control was taken, whatever the unit was and however many stood behind it:
+
+- every soldier within 50 tiles of home that was free was sent at it by attack-move, again at every decision, which is twice a second for a Hard bot;
+- the bot did not set out on an attack whose time had come, since that is a later branch;
+- a bot whose wave was out did not lead it on, and its reserve at home did not follow;
+- and nobody was called back to the rally point.
+
+On top of that every soldier was on the aggressive stance, so between two decisions each went after what it saw by itself, as far as six tiles beyond its sight from where it began. The roadmap's limitation said that the defenders could be baited because they were aggressive. The stance was the smaller half: with every soldier on the defensive stance and nothing else changed, the bot's own order still sent the whole army after one rider (the middle column of the table below).
+
+**The guard.** Three things, from Medium up (`Level.guard`, and the constants `GUARD_*` beside `RAID_WORTH` in `src/sim/ai.ts`):
+
+- *At home, the defensive stance.* A soldier within `GUARD_HOME` tiles of its bot's first hall that is not in the wave, not in the picket and not on a job (a Concord errand, the camp, the beast) stands on the defensive stance. Everybody else is aggressive, as a bot's soldiers always were. The bot sets a stance only where it differs, at the end of the army control, so a wave that has just set out is aggressive from its first step and a soldier that comes home is defensive again.
+- *An alarm.* The bot adds up what the enemy's soldiers within `GUARD_HOME` of any of its halls are worth. From `RAID_WORTH`, which is five swords, it is a real attack: every soldier is aggressive and everybody goes, by the branch that was there. A Brutal bot's call for its army to come home is an alarm too.
+- *A picket.* Less than that is met by a picket: soldiers worth `GUARD_RATIO` times what has come and never fewer than `GUARD_LEAST`, the nearest to the threat first. They are the same soldiers while the threat lasts, they are aggressive, and they are sent at it by attack-move as everybody used to be. A soldier of the picket that has got further than `GUARD_REACH` from every hall is called back with a plain move, so a picket cannot be led away either. The picket is taken out of the army for that decision, and the rest of the control goes on as if nothing were there: the army gathers, sets out when its time has come, and a wave that is out is led on.
+
+So one outrider draws three soldiers, three swords six, four swords eight, and five swords everybody. `GUARD_REACH` is more than `THREAT_NEAR`, or a picket would be called back from what it was sent at, and it is less than `GUARD_HOME` by what the farthest-sighted unit sees, so whatever a picket can see from where it may go has been counted for the alarm.
+
+A regent, the bot that holds a dropped player's seat, meets a threat with a picket too, and leaves every stance as its player set it.
+
+**A rider round the town.** A bot plays alone against a seat that does nothing, on the steppe, for twelve minutes. Then an outrider of that seat rides a circle round the bot's Great Hall for a minute and a half, 10 or 14 tiles out, given a new point of the circle twice a second. Medium, Hard and Brutal, three seeds and both circles, which is eighteen runs, played three ways. Two of the eighteen are left out, in which the bot's army was already on its way to the enemy when the rider came. The rally point of a bot is eight tiles from its hall, toward the middle of the map. In the middle column the bot is the bot it was and every soldier of it is held on the defensive stance, which is the stance and nothing else.
+
+| A rider circling the town for 90 seconds, 16 runs | As the game was | With the defensive stance alone | With the guard |
+|---|---|---|---|
+| How far the soldiers were from their rally point, on average | 9.9 tiles (8.7 to 11.5 by the run) | 8.9 tiles (7.5 to 11.9) | 4.4 tiles (3.5 to 6.4) |
+| Share of the time a soldier spent more than ten tiles from it | 53% (40 to 77) | 47% (34 to 69) | 17% (0 to 31) |
+| Most soldiers more than ten tiles from it at one moment | every soldier, in every run | every soldier, in every run | one to four; thirteen in one run, when the attack set out |
+| Tiles the soldiers walked, all together | 790 (300 to 1,219) | 700 (348 to 1,225) | 337 (167 to 815) |
+| The rider was brought down | in 8 runs | in 12 runs | in 13 runs |
+| The bot set out on its attack while the rider was there | never | never | twice |
+
+- **As the game was, the whole army followed the rider.** In every run every soldier was more than ten tiles from the rally point at some moment, and on average the army was as far from it as the rider's circle. The soldiers walked more than twice as far as with the guard, in a string behind the rider, which is how a player's archers would want to find them.
+- **The stance alone is a tenth of the mend.** With every soldier defensive and the bot as it was, the army was 8.9 tiles from its rally point where it had been 9.9, every soldier was still far out at some moment of every run, and the bot still never set out. A stance governs what a soldier does by itself, and it was the bot's order that sent them.
+- **With the guard three or four soldiers go and the rest stand.** The rider passes within a few tiles of the rally point on its circle, and the soldiers there strike at it as it passes and do not follow. It comes down more often, not less.
+- **And the bot's attack is its own again.** In two runs the bot's time to attack came while the rider was about, and it set out, with the picket still after the rider. In the same two runs as the game was, the bot had the soldiers and stayed. In one of them, a Hard bot with sixteen soldiers, that was for the whole minute and a half.
+
+**Raiders in the town.** The same town of a Hard bot, twelve minutes in, with seven or eight soldiers at home. Raiders appear 16 tiles from the hall, on open ground, and attack-move at it. Seconds until the last of them was down:
+
+| Raiders, on two seeds | As the game was | With the guard |
+|---|---|---|
+| Three swords | 29 and 21 | 29 and 21 |
+| Four archers | 26 and 24 | 26 and 24 |
+| Two lancers, from the side | 52 and 58 | 53 and 58 |
+| Eight swords, which is a real attack | 35 and 38 | 43 and 38 |
+
+- **A raid is cleared as fast as it was.** With seven or eight soldiers at home a picket worth twice three swords or twice two lancers is most of them, and it meets the raid as the army used to.
+- **A real attack is met by everybody, as it was.** In one of the two runs the last raider took eight seconds longer: when the attack is down to four swords it is no alarm any more, the picket goes on with it, and the others turn back to their posts.
+
+**A picket on the defensive stance was tried first, and it went.** The first form put the picket on the defensive stance as well, with the post at the threat. It cleared small raids a third slower (37 seconds where it took 26, 37 for 29, 34 for 24), and after a real attack the last raider lived 99 seconds where it had lived 35. A trace of that run showed why. A defensive soldier takes a target that is within its leash by the straight line. When the way to it is a detour longer than the leash, round a building or a stand of trees, the soldier sets out, is called back by the leash half way, walks back, and takes the same target again. Two soldiers did that for a minute. So the picket is aggressive and is bounded by `GUARD_REACH` and a call back, which is a rule about where it is and not about how far it has walked. With that the raids are cleared in the seconds above. The stance itself still has that habit, for a player's defensive soldiers too, and it is on the roadmap (item 1, "Left, and smaller").
+
+**The matches.** Bots do not bait each other: a bot's outrider claims waystones and walks off from soldiers, and its army comes as a wave. So no ladder can say what the guard is for. A ladder can say what the guard costs between bots, and that was asked the way a change to a bot is asked ([The armies](#the-armies)): the bots of side A guard and the bots of side B do not (`try=guard.A`), the two sides lead the same factions (`fa=cycle fb=mirror`), every bot draws its army as ever, and every map is played from both seats. Round one was twelve ladders, 2,160 games: the three levels that guard, each in duels, 2v2s and 4v4s. Three of its nine cells read under a half, the Hard 2v2s and the Brutal 2v2s and 4v4s, and a lean on one set of maps is not a finding, so round two played those three again on two new sets each, and the Medium 2v2s on one: seven ladders, 1,200 games. z is by map: for every map, the games the guarding side won less the games the other won, the sum of that over the root of the sum of its squares.
+
+| Won by the side that guards | Round one | Round two, on new maps | Both, with z by map |
+|---|---|---|---|
+| Medium: duels | 192 of 360 (53%) | | 192 of 360 (53%), +1.5 |
+| Medium: 2v2s | 122 of 239 (51%) | 126 of 238 (53%) | 248 of 477 (52%), +1.0 |
+| Medium: 4v4s, two sets | 47 of 96 and 51 of 96 | | 98 of 192 (51%), +0.4 |
+| Hard: duels | 202 of 358 (56%) | | 202 of 358 (56%), +2.9 |
+| Hard: 2v2s | 105 of 226 (46%) | 110 of 231 (48%) and 114 of 230 (50%) | 329 of 687 (48%), -1.3 |
+| Hard: 4v4s, three sets | 40 of 82, 52 of 88 and 40 of 80 | | 132 of 250 (53%), +1.0 |
+| Brutal: duels | 135 of 237 (57%) | | 135 of 237 (57%), +2.4 |
+| Brutal: 2v2s | 62 of 133 (47%) | 69 of 125 (55%) and 66 of 133 (50%) | 197 of 391 (50%), +0.2 |
+| Brutal: 4v4s | 28 of 62 (45%) | 34 of 69 (49%) and 28 of 67 (42%) | 90 of 198 (45%), -1.5 |
+| All duels | 529 of 955 (55%) | | 529 of 955 (55%), +3.9 |
+| All 2v2s | 289 of 598 (48%) | 485 of 957 (51%) | 774 of 1,555 (50%), -0.2 |
+| All 4v4s | 258 of 504 (51%) | 62 of 136 (46%) | 320 of 640 (50%), 0.0 |
+| All team games | 547 of 1,102 (50%) | 547 of 1,093 (50%) | 1,094 of 2,195 (50%), -0.2 |
+| Everything | 1,076 of 2,057 (52%) | 547 of 1,093 (50%) | 1,623 of 3,150 (52%), +2.0 |
+
+| Won by the side that guards, both rounds | Gloamwood | Marchwood | Steppe |
+|---|---|---|---|
+| Duels | 174 of 319 (55%) | 186 of 316 (59%) | 169 of 320 (53%) |
+| 2v2s | 259 of 516 (50%) | 256 of 511 (50%) | 259 of 528 (49%) |
+| 4v4s | 104 of 200 (52%) | 110 of 217 (51%) | 106 of 223 (48%) |
+
+- **In duels the side that guards wins 55 in a hundred,** at every level (53, 56 and 57) and on every kind of map (55, 59 and 53), and by map that is well beyond chance (z +3.9). Nothing else in these matches is.
+- **In team games the two sides are level:** 774 2v2s of 1,555 and 320 4v4s of 640. By level it is 346 of 669 for Medium, 461 of 937 for Hard and 287 of 589 for Brutal.
+- **Two cells lean under a half, and neither is told from it.** Hard 2v2s read 46, 48 and 50 on their three sets, 329 of 687 in all. Brutal 4v4s read 45, 49 and 42 on theirs, 90 of 198. Six cells of team games that were all truly level would show one as low as the lower of these one time in three, and the six z of the team games (+1.0, +0.4, -1.3, +1.0, +0.2, -1.5) are what six draws of nothing look like. But these games cannot say that nothing is there either: 198 decided games put a cell within seven in a hundred, and the Brutal 4v4s were under a half on all three sets. It is written down as open, below.
+- **Nothing else sets the two sides apart.** In every one of the nineteen ladders the two sides had the same soldiers, in what they cost, at minutes 12, 16, 20 and 24, to within five in a hundred and now one ahead, now the other. Over all of them the side that guards slew the great beast 2,736 times of 5,408 and cleared 20,908 camps of 41,912.
+- **How often a match ends is as it was.** No winner within the hour: 5 duels of 960, 77 2v2s of 1,632 and 128 4v4s of 768. By level it is 3 games of 1,032 between Medium bots, 73 of 1,368 between Hard ones and 134 of 960 between Brutal ones, of whose 4v4s 90 of 288 had none, which is the third on record for that level ([The map and the army a bot picks](#the-map-and-the-army-a-bot-picks)).
+
+**What a picket meets between bots.** Six duels and six 2v2s between Hard bots that all guard, with every bot looked at twice a second (a scratch script, not in the repository):
+
+| Six matches between Hard bots that guard, to minute 45 | Duels (the first maps of seed 41100) | 2v2s (the first maps of seed 41500) |
+|---|---|---|
+| Share of the time a bot had a picket out | 1.5% | 1.0% |
+| Pickets | 15 | 54 |
+| How long one was out, on average and at the longest | 23 seconds and 169 | 11 seconds and 49 |
+| What it met, by the time | one outrider 78% | one spearman 23%, two spearmen 14%, one lancer 8%, one sword 7%, one outrider 3% |
+| Share of the time a real attack was near, which is an alarm | 17% | 17% |
+
+- **In a duel a picket is for the other bot's outrider.** A bot had one out for three seconds in two hundred, fifteen times in the six duels, and nearly four fifths of that time what it met was one outrider. As the game was, each of those visits took every soldier the bot had at home and stopped whatever the bot was about.
+- **In a 2v2 it is for a soldier or two of an army.** A bot had a picket out for one second in a hundred, 54 times in the six games and for eleven seconds at a time, and what it met was one or two spearmen, a lancer or a sword. A lone outrider was three in a hundred of it.
+- **Why the duels gain and the team games do not was not asked.** The plain reading is that in a duel a bot's attack is all there is, and a bot that an outrider does not hold up has its army together and sets out on time, while in a team game the attack is the team's and no one bot's delay decides it. Nothing here measured that.
+
+**What was changed.** `Level.guard` in `LEVELS` (`src/sim/ai.ts`), which Medium, Hard and Brutal have and Easy has not, and in the army control of `think()` the three things above: the alarm (`alarm`, with `foeNigh` added up beside what was already counted), the picket (`AIState.picket`, plain data, so it comes through a snapshot) and the stances, set in one place at the end of the control. The numbers are `THREAT_NEAR` (18, the number that was there), `RAID_WORTH` (350, the worth a bot already took for a real attack on a hall), `GUARD_HOME` (30), `GUARD_RATIO` (2), `GUARD_LEAST` (3) and `GUARD_REACH` (22). `guard: false` in a line of `LEVELS` gives the bot of before. No command was added and nothing in the rules changed: the stance of a bot's soldier is set with the `stance` command a player has.
+
+The game as built plays the trial again. With the switch given to every bot (`try=guard` on the commit of the trial) and with the game as built, 12 duels between Hard bots, four 2v2s between Brutal bots, four between Medium ones and two 4v4s between Hard ones ended on the same 22 hashes. The scenarios came out as they had with the switch, to the figure. And the reference games, each played twice with the same hash and no error inside the simulation, say what is another match now and what is not:
+
+| Game | Ended on, before | Ends on now |
+|---|---|---|
+| `npx tsx scripts/bench.ts 4 30 steppe 7 3,3,2,2 teams=2v2` | 3049877002 | 396515855 |
+| The same with `camps=0` | 4053931972 | 1393863685 |
+| The same with `wilds=0 camps=0` | 2651195033 | 553879794 |
+| `npx tsx scripts/bench.ts 8 30 gloamwood 11 3,3,3,3,2,2,2,2 teams=4v4` | 2868183828 | 2383290134 |
+| The 2v2 with `heroes=1` | 597574947 | 3503750236 |
+| The 4v4 with `heroes=1` | 2738572915 | 851923226 |
+| `npx tsx scripts/bench.ts 4 30 steppe 7 4,4,4,4 teams=2v2` | 679057650 | 1987505450 |
+| `npx tsx scripts/bench.ts 4 25 steppe 7 1,1,1,1 teams=2v2`, which is Easy bots | 854259094 | 854259094 |
+| `npx tsx scripts/bench.ts 2 30 steppe 7 3,3 teams=1v1 mode=keepfall` | 359545620 | 359545620 |
+| `npx tsx scripts/bench.ts 4 12 gloamwood 5 3,3,3,3 teams=2v2 mode=keepfall` | 695161558 | 695161558 |
+| `npx tsx scripts/bench.ts 8 30 marchwood 11 3,3,3,3,3,3,3,3 teams=4v4 mode=keepfall` | 2903198753 | 2903198753 |
+| The first game with `guard: false` in every line of `LEVELS` | 3049877002 | 3049877002 |
+
+Every match of the standard game with a bot from Medium up in it is another match. A match of Easy bots, every Keepfall match, and the game with the guard switched off are bit for bit what they were.
+
+- *Tests.* `tests/guard_bots.test.ts`, twelve cases: which levels guard; who is defensive and who is not (at home, in the wave, away); a rider draws a picket and not the army; a picket is worth twice what has come; a real attack is everybody's; a picket is called back from beyond its reach; a scout near the town does not keep the army at home; the picket comes out of the reserve while a wave is out; a regent pickets and sets no stance; the picket comes through a snapshot; the same from the other side of the map; and the reach of a picket against `THREAT_NEAR`, `GUARD_HOME` and what every unit sees. Each rule was checked by breaking it once. Two older tests were brought along: a bot's hero that comes back at its hall is on the defensive stance there, as the soldiers are (`tests/hero_bots.test.ts`), and a count that was the course of one game, two stables by the end of one duel, asks for one or more (`tests/army_bots.test.ts`; that game is another game now, and the same duel has one, two, three, two and one over five seeds).
+- *The tool.* `scripts/town.ts` plays the rider and the raids from the repository, so the two tables above can be made again by whoever changes the guard: `npx tsx scripts/town.ts rider level=2,3,4 seed=11,23,31 radius=10,14`, the same with `guard=0`, and with `guard=0 stance=1`; and `npx tsx scripts/town.ts raid seed=7,23 n=3 type=militia` and its three fellows in the header of the file.
+- *The trial.* `scripts/trials.ts` is empty again and its header says what this trial was. `tryOn()` stays in `ai.ts` for the next one.
+
+**For the next change to what a bot does at home.**
+
+- *A scenario before a ladder.* Bots do not bait each other, so no ladder could have found this fault, and no ladder can show the mend. One town with one rider showed both in a minute and a half a run. What a ladder is for, with a habit of this kind, is its price between bots: one side alone, all three sizes, every level it touches.
+- *Measure the cause that was named, by itself.* The roadmap named the stance. Held on the defensive stance and with nothing else changed, the army was led about nine tenths as far. The cause was an order, and it was found by reading what the bot did in the tick the rider came into sight.
+- *A lean in one cell is played again before it is believed, and it may stay a question.* Three cells of nine were under a half in round one. On new maps one came back level (Brutal 2v2s, 47 and then 55 and 50), one came half way (Hard 2v2s, 46 and then 48 and 50), and one stayed (Brutal 4v4s, 45 and then 49 and 42).
+- *A leash is asked of the straight line.* The defensive picket failed on that and not on its numbers, and the trace of two soldiers found it where the seconds alone would have said "slower".
+
+**Left open.**
+
+- *Brutal bots in the default match.* With one side guarding, that side won 90 games of 198 between Brutal bots in 4v4s, on three sets of maps and under a half on each (z by map -1.5), with a third of those games undecided at the hour. It is not told from a half and it is not shown to be one. The guard was kept for Brutal all the same: what it mends is a Brutal bot whose whole army one rider holds at home, the same bots win 57 duels in a hundred with it and are level in 2v2s, and nothing in the summaries sets the two sides apart. To ask again, give the guard back its switch for one side (`tryOn()`), play `scripts/ladder.ts teams=4v4 a=4 b=4 games=96 fa=cycle fb=mirror` on four new sets or more, and look first at what a picket meets in a Brutal 4v4.
+- *Hard bots in 2v2s,* 329 games of 687 for the side that guards over three sets (z by map -1.3): two in a hundred under a half if it is anything.
+- *A picket that suits what has come.* The picket is the nearest soldiers, whatever they are: three swords walk after a rider they cannot catch, and one rider still keeps three of a bot's soldiers busy for as long as it lives, which was the whole minute and a half in three runs of sixteen. Riders or archers first for something fast is a sort in the picket's choice.
+- *The defensive stance that gives up and takes again,* for a player's soldiers as for a bot's (roadmap item 1, "Left, and smaller").
+- *An Easy bot* can be led about and held at home with one rider, as every bot could. That is left for a new player to find, and one word in `LEVELS` changes it.
+- *People.* What baited the bots here is a script: one rider on a circle, and raiders that walk in. Nobody has tried to get round the guard on purpose. Four swords at a time, which is under the alarm and draws eight soldiers, is the first thing to try.
+
+**Seeds used here:** round one 41100 and 42100 (180 maps each, duels), 43000 (120 maps, duels), 41500 and 42500 (120 maps each, 2v2s), 43300 (72 maps, 2v2s), 41800, 41900, 42000, 42800, 42900 and 43500 (48 maps each, 4v4s); round two 43600, 43900 and 44800 (120 maps each, 2v2s), 44200 and 44400 (72 maps each, 2v2s), 44600 and 44700 (48 maps each, 4v4s). Free from 45000.
