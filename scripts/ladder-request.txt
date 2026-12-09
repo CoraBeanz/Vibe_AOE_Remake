@@ -4,34 +4,18 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# The armies between Brutal bots (roadmap item 13; docs/BALANCE.md, "The armies between Brutal bots").
+# The armies between Brutal bots as they are now (roadmap item 13; docs/BALANCE.md, "The armies between
+# Brutal bots").
 #
-# Between Hard bots and between Medium ones the three armies are level. Between Brutal bots they were not:
-# infantry won 29 of 113 2v2s against archers and 36 of 115 against riders, and archers 69 of 101 against
-# riders. A Brutal bot's shooters stepped back from a blade between two shots, every one of them however many
-# it had, and a shooter that does so is never caught by a soldier on foot. Three rounds of trials (4,552
-# games) said that this was all of it, and what mends it: a bot steps back with its shooters only while it
-# has a handful of them (Level.handful: twelve), as a player does with a group of archers, and a longer line
-# stands and shoots. With that the three were 56 of 116, 54 of 119 and 62 of 110.
+# Every shooter of a Brutal bot used to step back from a blade between two shots, however many the bot had,
+# and a shooter that does so is never caught by a soldier on foot: between Brutal bots the infantry army won
+# 26 2v2s in a hundred against the archers' army. Four rounds (6,192 games) found that and what mends it: a
+# bot steps back with its shooters only while it has a handful of them (Level.handful: twelve), as a player
+# does with a group of archers, and a longer line stands and shoots.
 #
-# This is the confirmation: the game as it is now, with that rule built in.
-#   line 1       a ladder of round three again, where the rule was a trial: every game has to end on the hash
-#                it ended on there
-#   lines 2-4    the three armies on 128 maps nothing has been played on, from both seats
-#   lines 5-7    the same on the first 64 of them as it was (allstep: every shooter steps back)
-#   lines 8-10   the three armies in 4v4s, the default size, on the maps the Hard bots' 4v4s were played on
-#   line 11      infantry against archers in 4v4s as it was
-#   line 12      Brutal against Hard, on the maps where it was 66 of 71 with every shooter stepping back and
-#                59 of 71 with none
-teams=2v2 a=4 b=4 games=128 seed=18000 sa=infantry sb=archers
-teams=2v2 a=4 b=4 games=256 seed=28000 sa=infantry sb=archers
-teams=2v2 a=4 b=4 games=256 seed=28000 sa=infantry sb=riders
-teams=2v2 a=4 b=4 games=256 seed=28000 sa=archers sb=riders
-teams=2v2 a=4 b=4 games=128 seed=28000 sa=infantry sb=archers try=allstep
-teams=2v2 a=4 b=4 games=128 seed=28000 sa=infantry sb=riders try=allstep
-teams=2v2 a=4 b=4 games=128 seed=28000 sa=archers sb=riders try=allstep
-teams=4v4 a=4 b=4 games=72 seed=23000 sa=infantry sb=archers
-teams=4v4 a=4 b=4 games=72 seed=23000 sa=infantry sb=riders
-teams=4v4 a=4 b=4 games=72 seed=23000 sa=archers sb=riders
-teams=4v4 a=4 b=4 games=72 seed=23000 sa=infantry sb=archers try=allstep
+# These two lines are two ladders of the last round again, with the last trial taken out of the tree:
+# infantry against archers on the first 64 of the new maps, and Brutal against Hard. Every game has to end
+# on the hash it ended on there (42 games of 114 for the infantry in the first, 60 of 69 for Brutal in the
+# second).
+teams=2v2 a=4 b=4 games=128 seed=28000 sa=infantry sb=archers
 teams=2v2 a=4 b=3 games=72 seed=22500

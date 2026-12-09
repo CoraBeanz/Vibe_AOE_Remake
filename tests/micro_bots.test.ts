@@ -2,7 +2,7 @@
 // a skirmisher that has just shot steps away from a blade that is closing in and turns back when its next
 // shot is due. A shooter is as fast as a soldier on foot, so one that does this is never caught: archers
 // beat swords of the same cost with every archer left, and skirmishers beat the swords and spears they
-// otherwise lose to. A Brutal bot did it with every shooter it had, a hundred at a time, and between such
+// otherwise lose to. A Brutal bot did it with every shooter it had, forty at a time, and between such
 // bots an army was worth the shooters in it: the infantry army won one game in four against the archers'
 // (docs/BALANCE.md, "The armies between Brutal bots"). Now a bot steps back only while it has a handful
 // of shooters, as a player does with a group of archers, and a longer line stands and shoots.
@@ -211,6 +211,32 @@ describe('hit and run: a line stands and shoots', () => {
     }
     expect(grown).toBeGreaterThan(0);
     expect(s.rt.errors).toBe(0);
+  });
+
+  it('a hero that shoots still steps back behind a line that stands: it is one unit, however long the line', () => {
+    const s = match([0, 0], true);
+    const f = field(s);
+    const n = HANDFUL + 6;
+    const mine = ranks(s, 'archer', 0, n, f.x, f.y);
+    const hero = spawnUnit(s, 'farshot', 0, f.x - 1.5, f.y);
+    const theirs = ranks(s, 'militia', 1, n, f.x + 6, f.y);
+    let kite: number[] = [];
+    let heroSteps = 0;
+    let others = 0;
+    for (let t = 0; t < 60 * SECOND && alive(theirs) > 0 && !hero.dead; t++) {
+      step(s, t === 0 ? [{ p: 1, c: { t: 'move', ids: theirs.map((u) => u.id), x: f.x, y: f.y, am: true } }] : []);
+      if (s.tick % EVERY !== 0) continue;
+      const many = alive(mine) > HANDFUL;
+      kite = kiteRanged(s, 0, kite, HANDFUL);
+      if (!many) break; // worn down to a handful: from here the archers step back too
+      for (const id of kite) {
+        if (id === hero.id) heroSteps++;
+        else others++;
+      }
+    }
+    expect(s.rt.errors).toBe(0);
+    expect(heroSteps).toBeGreaterThan(0);
+    expect(others).toBe(0);
   });
 });
 

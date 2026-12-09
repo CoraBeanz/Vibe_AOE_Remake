@@ -52,8 +52,9 @@ export interface Level {
   micro: number;
   /**
    * Hit and run is for a handful: the bot steps back with its shooters only while it has no more archers and
-   * skirmishers than this, as a player does with a group of archers. A longer line stands and shoots. (With
-   * every shooter of a hundred stepping back in the tick it was due, a soldier on foot never got a blow in,
+   * skirmishers than this, as a player does with a group of archers. A longer line stands and shoots, and
+   * only a hero that shoots still steps back, which is one unit for a player's hand. (With
+   * every shooter of forty stepping back in the tick it was due, a soldier on foot never got a blow in,
    * and between such bots an army was worth the shooters in it: docs/BALANCE.md, "The armies between Brutal
    * bots".)
    */
@@ -441,10 +442,11 @@ export function updateAI(state: GameState): void {
  * commands: one that has just shot and has a melee unit closing in steps
  * away from it while reloading, and turns back to fight when the next shot
  * is nearly ready. `kite` lists the units currently stepping away; the
- * updated list is returned. With a `handful`, nobody sets out on a step
- * while the player has more shooters than that (Level.handful; 0 = however
- * many there are, which is how the balance arena asks what the stepping
- * back is worth); those already on one are turned back all the same. The
+ * updated list is returned. With a `handful`, no archer or skirmisher sets
+ * out on a step while the player has more shooters than that
+ * (Level.handful; 0 = however many there are, which is how the balance
+ * arena asks what the stepping back is worth); those already on one are
+ * turned back all the same, and a hero that shoots steps back as before. The
  * unit `skip` is left alone. A unit that is one of `hunt.ids` turns back on
  * the hero `hunt.id` (the soldiers that the bot has after an enemy's hero:
  * ai_fell.ts), not on what is nearest. Exported for the balance arena
@@ -472,11 +474,14 @@ export function kiteRanged(state: GameState, pid: number, kite: number[], handfu
     else applyCommand(state, pid, { t: 'stop', ids: [id] });
   }
   // Hit and run is for a handful: a player with a longer line of shooters than that lets it stand and shoot.
-  if (handful > 0 && shooters(state, pid) > handful) return out;
+  // A hero that shoots is one unit however long the line is, and still steps back.
+  const line = handful > 0 && shooters(state, pid) > handful;
+  if (line && !rt.heroic) return out;
   for (const u of state.ents) {
     if (u.owner !== pid || u.k !== K_UNIT || u.dead || u.wind > 0 || u.cd <= 5 || u.id === skip) continue;
     const def = UNITS[u.type];
     if (def.range <= 0 || def.splash > 0 || def.canGather) continue;
+    if (line && !def.hero) continue;
     const o = u.order;
     if (o && o.t !== 'attack') continue; // marching, or already stepping away
     const t = findTarget(state, u, types[u.type].range - 0.4, true);
