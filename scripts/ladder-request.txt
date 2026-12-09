@@ -4,32 +4,29 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# Valemark, the last of the four factions by a little (roadmap item 13, "Left" 3), round five.
+# Valemark, the last of the four factions by a little (roadmap item 13, "Left" 3), round six: the game as
+# built.
 #
-# Round four (1,152 games) played the default match with every faction against every other on the three
-# sets of the record, with Valemark's farms at a third less (40 wood, where it is 42). Four of Valemark won
-# 231 games of 489, where they had won 233 of 496 and, with their own ladders played again, 242 of 489;
-# at 35% less (39 wood) it was 272 of 499, and first of the four. In duels a third less gave 174 of 359 on
-# the maps of round one, where the game as it is wins 165; 83 of 180 with all four on the maps of the
-# record, where it had 83 of 180; and 183 of 359 on a second set of new maps, where the game as it is
-# wins 187 of 360. So a third less is over at no size, and by its own ladders it cannot be told from the
-# game as it is; by the whole run of prices (42, 40, 39 and 36 wood: 48, 47, 55 and 57 games of the
-# default match in a hundred, and 46, 48, 51 and 54 duels on the maps of round one) it is worth two or
-# three in a hundred. It is the candidate: a small step toward level, where the step after it is past it.
+# Round five (2,208 games) took the candidate, Valemark's farms at a third less (40 wood, where it was 42),
+# to four sets of the default match that nothing had been played on, beside the game as it was. Four of
+# Valemark won 134 games of 317 there as it was and 179 of 336 with it (42 and 53 in a hundred; 72 games
+# went their way and 39 the other way). In 2v2s with every faction against every other a side with Valemark
+# won 219 of 461, where it had won 211 of 460, and between Medium bots Valemark won 186 duels of 358, where
+# 174 of 359. So a third less is built in: FACTIONS.valemark in src/sim/defs.ts, and no trial is left.
 #
-# This round takes it to maps that nothing has been played on, beside the game as it is: the default
-# match on four new sets of 48 maps.
-teams=4v4 a=3 b=3 games=96 seed=39300 fa=valemark fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=39400 fa=valemark fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=39500 fa=valemark fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=39600 fa=valemark fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=39300 fa=valemark fb=cycle try=farm33
-teams=4v4 a=3 b=3 games=96 seed=39400 fa=valemark fb=cycle try=farm33
-teams=4v4 a=3 b=3 games=96 seed=39500 fa=valemark fb=cycle try=farm33
-teams=4v4 a=3 b=3 games=96 seed=39600 fa=valemark fb=cycle try=farm33
-# Every faction against every other in 2v2s on the maps of the record, which no round has asked of it.
-teams=2v2 a=3 b=3 games=360 seed=22000 fa=cycle fb=cycle try=farm33
-teams=2v2 a=3 b=3 games=360 seed=22200 fa=cycle fb=cycle try=farm33
-# Duels between Medium bots on new maps, as the game is and with it: no round has asked Medium of Valemark.
-teams=1v1 a=2 b=2 games=360 seed=39700 fa=valemark fb=cycle
-teams=1v1 a=2 b=2 games=360 seed=39700 fa=valemark fb=cycle try=farm33
+# This round is the game as built, and it asks where the four stand now on those four new sets: the default
+# match of the other three factions there, a third of whose games are against Valemark. With Valemark's own
+# ladders of round five, which were played with the trial that is the built game now, that is every faction
+# against every other on 192 maps that no number was picked on.
+teams=4v4 a=3 b=3 games=96 seed=39300 fa=solari fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=39400 fa=solari fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=39500 fa=solari fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=39600 fa=solari fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=39300 fa=thornwood fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=39400 fa=thornwood fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=39500 fa=thornwood fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=39600 fa=thornwood fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=39300 fa=stormriders fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=39400 fa=stormriders fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=39500 fa=stormriders fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=39600 fa=stormriders fb=cycle

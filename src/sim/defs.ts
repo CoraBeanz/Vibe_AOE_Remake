@@ -831,10 +831,10 @@ export const FACTIONS: Record<string, FactionDef> = {
     name: 'Valemark',
     motto: 'Hold the line.',
     desc: 'A stubborn heartland kingdom of farmers and footmen.',
-    perks: ['Infantry +15% HP', 'Farms cost 30% less', 'Houses and Watchtowers build 40% faster'],
+    perks: ['Infantry +15% HP', 'Farms cost a third less', 'Houses and Watchtowers build 40% faster'],
     effects: [
       { cls: ['infantry'], stat: 'hp', mul: 1.15 },
-      { unit: ['farm'], stat: 'cost', mul: 0.7 },
+      { unit: ['farm'], stat: 'cost', mul: 2 / 3 },
       { unit: ['house', 'tower'], stat: 'time', mul: 0.6 },
     ],
   },
