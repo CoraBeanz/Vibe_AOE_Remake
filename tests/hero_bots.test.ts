@@ -462,7 +462,10 @@ describe('bots and their heroes', () => {
     expect(run(s, 2 * SECOND, () => !!heroOf(s, 0))).toBe(true);
     run(s, 2 * SECOND);
     expect(state(s)).toBe(CARE_NONE);
-    expect(heroOf(s, 0)!.stance).toBe(STANCE_AGGRESSIVE);
+    // It came back at its Great Hall, where a bot that guards its town has its soldiers on the defensive
+    // stance (tests/guard_bots.test.ts), and the hero is one of them: nobody holds it there.
+    expect(heroOf(s, 0)!.stance).toBe(STANCE_DEFENSIVE);
+    expect(ai(s).care!.out).toBe(CARE_NONE);
     expect(s.rt.errors).toBe(0);
   });
 

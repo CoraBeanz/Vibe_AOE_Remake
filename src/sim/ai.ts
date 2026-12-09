@@ -21,7 +21,7 @@ import { BUILDINGS, factionCounts, techCost, TECHS, UNITS } from './defs';
 import { dist, randInt } from './dmath';
 import { isKeepfall } from './keepfall';
 import {
-  areEnemies, blockedAt, canAfford, canPlace, ensureRegions, Entity, GameState, nearestFreeTile, Player,
+  areEnemies, blockedAt, canAfford, canPlace, ensureRegions, Entity, GameState, nearestFreeTile, Player, STANCE_AGGRESSIVE, STANCE_DEFENSIVE,
 } from './state';
 import { findFreeFarm, findResourceNear } from './units';
 
@@ -113,22 +113,33 @@ export interface Level {
    * when all that train it are busy.
    */
   thrift: boolean;
+  /**
+   * Guards its town. The soldiers it has at home stand on the defensive stance, so that a rider that shows
+   * itself draws nobody off. What comes near a hall and is no real attack (the enemy's soldiers within
+   * GUARD_HOME of its halls are worth less than RAID_WORTH) is met by a picket worth GUARD_RATIO times as
+   * much, while the army waits where it was and sets out when its time comes. A real attack is everybody's.
+   * Without this (Easy), every soldier at home goes for whatever comes within sight of a hall, again at
+   * every decision, and while anything is there the bot neither sets out nor leads its wave: one outrider
+   * riding round its town holds its whole army (docs/BALANCE.md, "The guard of a bot's town").
+   */
+  guard: boolean;
 }
 
 // No level gets free resources or any other rule a player does not have: a
 // higher level decides more often and grows a bigger economy. From Medium up
 // the bots spend what they gather instead of banking it (thrift), play as a
-// team (a common target, help for an ally under attack) and give up a lost
-// game. Hard and Brutal weigh up the enemy army and the towers behind it
+// team (a common target, help for an ally under attack), guard their town
+// (soldiers at home on the defensive stance, a picket for a scout) and give
+// up a lost game. Hard and Brutal weigh up the enemy army and the towers behind it
 // before they attack; Brutal also steps back with a handful of archers between
 // volleys and comes home to defend.
 
 export const LEVELS: (Level | null)[] = [
   null,
-  { think: 40, vils: 20, ageVils: [18, 20, 99], maxAge: 2, barracksAt: 14, armyFirst: 6, armyGrow: 2, armyMax: 22, firstAttack: 600, upgrades: false, prod: 1, counters: false, halls: [1, 1, 1, 1], micro: 0, handful: 0, judge: 0, patience: 12000, recall: 0, fort: 0, team: false, concede: false, sites: 2, batch: 1, towers: 0, thrift: false },
-  { think: 20, vils: 42, ageVils: [17, 28, 40], maxAge: 3, barracksAt: 12, armyFirst: 10, armyGrow: 5, armyMax: 50, firstAttack: 450, upgrades: true, prod: 2, counters: false, halls: [1, 1, 1, 1], micro: 0, handful: 0, judge: 0, patience: 12000, recall: 0, fort: 0, team: true, concede: true, sites: 2, batch: 1, towers: 1, thrift: true },
-  { think: 10, vils: 68, ageVils: [16, 27, 42], maxAge: 3, barracksAt: 10, armyFirst: 12, armyGrow: 8, armyMax: 90, firstAttack: 360, upgrades: true, prod: 4, counters: true, halls: [1, 1, 2, 2], micro: 0, handful: 0, judge: 1, patience: 12000, recall: 0, fort: 250, team: true, concede: true, sites: 3, batch: 2, towers: 1, thrift: true },
-  { think: 10, vils: 90, ageVils: [16, 27, 44], maxAge: 3, barracksAt: 10, armyFirst: 14, armyGrow: 10, armyMax: 120, firstAttack: 300, upgrades: true, prod: 6, counters: true, halls: [1, 2, 3, 3], micro: 4, handful: 12, judge: 1.25, patience: 12000, recall: 1.5, fort: 250, team: true, concede: true, sites: 3, batch: 2, towers: 1, thrift: true },
+  { think: 40, vils: 20, ageVils: [18, 20, 99], maxAge: 2, barracksAt: 14, armyFirst: 6, armyGrow: 2, armyMax: 22, firstAttack: 600, upgrades: false, prod: 1, counters: false, halls: [1, 1, 1, 1], micro: 0, handful: 0, judge: 0, patience: 12000, recall: 0, fort: 0, team: false, concede: false, sites: 2, batch: 1, towers: 0, thrift: false, guard: false },
+  { think: 20, vils: 42, ageVils: [17, 28, 40], maxAge: 3, barracksAt: 12, armyFirst: 10, armyGrow: 5, armyMax: 50, firstAttack: 450, upgrades: true, prod: 2, counters: false, halls: [1, 1, 1, 1], micro: 0, handful: 0, judge: 0, patience: 12000, recall: 0, fort: 0, team: true, concede: true, sites: 2, batch: 1, towers: 1, thrift: true, guard: true },
+  { think: 10, vils: 68, ageVils: [16, 27, 42], maxAge: 3, barracksAt: 10, armyFirst: 12, armyGrow: 8, armyMax: 90, firstAttack: 360, upgrades: true, prod: 4, counters: true, halls: [1, 1, 2, 2], micro: 0, handful: 0, judge: 1, patience: 12000, recall: 0, fort: 250, team: true, concede: true, sites: 3, batch: 2, towers: 1, thrift: true, guard: true },
+  { think: 10, vils: 90, ageVils: [16, 27, 44], maxAge: 3, barracksAt: 10, armyFirst: 14, armyGrow: 10, armyMax: 120, firstAttack: 300, upgrades: true, prod: 6, counters: true, halls: [1, 2, 3, 3], micro: 4, handful: 12, judge: 1.25, patience: 12000, recall: 1.5, fort: 250, team: true, concede: true, sites: 3, batch: 2, towers: 1, thrift: true, guard: true },
 ];
 
 export interface AIState {
@@ -157,6 +168,12 @@ export interface AIState {
   focus: number;
   /** Tick since which the game has looked lost (0 = it does not); see Level.concede. */
   lost: number;
+  /**
+   * A bot that guards its town only (Level.guard): the soldiers that are out to meet a threat near home
+   * that is no real attack (the picket), for as long as that threat is there. Created the first time one
+   * comes, and gone when it has.
+   */
+  picket?: number[];
   /** Concord matches only: the memory of concordDuty() (ai_concord.ts), created there on its first decision. */
   cc?: ConcordMemory;
   /** Matches with the great beast only: the memory of beastDuty() (ai_beast.ts), created there once the beast is awake. */
@@ -220,8 +237,30 @@ export const FOCUS_WINDOW = 200;
 const CONCEDE_AFTER = 30000;
 /** ... and only after the game has looked lost for this long (8 minutes) without a break. */
 const CONCEDE_TICKS = 9600;
-/** An enemy force near an ally's hall worth this much (about six soldiers) is a real attack, not a scout passing. */
-const RAID_WORTH = 350;
+/** An enemy unit that is no villager and stands within this many tiles of one of a bot's halls is a threat to its town. */
+export const THREAT_NEAR = 18;
+/**
+ * An enemy force near a hall, the bot's own or an ally's, worth this much (five swords) is a real attack, not
+ * a scout passing. For a bot that guards its town it is the alarm: less than this is met by a picket.
+ */
+export const RAID_WORTH = 350;
+/**
+ * A bot that guards its town (Level.guard): what counts as at home, in tiles from its first hall. Its
+ * soldiers within that are on the defensive stance while the enemy's soldiers within the same distance of
+ * its halls are worth less than RAID_WORTH, and what has come is met by a picket.
+ */
+export const GUARD_HOME = 30;
+/** The picket that goes to meet a threat that is no real attack is worth this many times what has come ... */
+export const GUARD_RATIO = 2;
+/** ... and is never fewer soldiers than this, while the bot has them at home. */
+export const GUARD_LEAST = 3;
+/**
+ * A soldier of the picket that has got further than this from every hall of its bot is called back. It is
+ * more than THREAT_NEAR, or a picket would be called back from what it was sent at, and less than GUARD_HOME
+ * by what the farthest-sighted unit of a bot sees, so whatever a picket can see from where it may go has
+ * been counted for the alarm: nothing can wait for it out there. (tests/guard_bots.test.ts holds both.)
+ */
+export const GUARD_REACH = 22;
 
 /**
  * Composition weights by style (0 archers, 1 cavalry, 2 infantry) and age: unit -> weight, a share of the
@@ -1113,6 +1152,13 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
     for (const u of army) if (u.id !== away) army[k++] = u;
     army.length = k;
   }
+  // A bot that guards its town (Level.guard) keeps the soldiers it has at home on the defensive stance and
+  // meets a scout or a handful of raiders with a picket, where every soldier used to go for whatever came
+  // near a hall. `led` is everybody it leads, before the jobs below take soldiers out: their stances are
+  // set at the end of this section. A regent sets none: its soldiers have the stances their player gave
+  // them, and keep them.
+  const guards = lv.guard;
+  const led = guards && !p.regent ? army.slice() : null;
   // In a Concord match, soldiers sent to a waystone (ai_concord.ts) are on a job of their own: the rest of
   // this section does not see them until the job is over.
   const onJob = concordDuty(state, p, ai, lv, army, cmd);
@@ -1134,7 +1180,7 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
   }
   // Threats near home, or near an ally's hall?
   let threat: Entity | null = null;
-  let threatD = 18;
+  let threatD = THREAT_NEAR;
   let allyThreat: Entity | null = null;
   let allyThreatD = lv.team ? 110 : 64;
   let allyFoe = 0; // enemy army value around the allies' halls within that reach
@@ -1199,6 +1245,7 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
   let foeNear = 0; // enemy army value around the wave ...
   let friendNear = 0; // ... and the team's own there
   let foeHome = 0; // enemy army value around the base
+  let foeNigh = 0; // ... and within what a bot that guards its town takes for home
   for (const e of state.ents) {
     if (e.dead) continue;
     if (!areEnemies(state, pid, e.owner)) {
@@ -1212,6 +1259,7 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
       if (d < threatD) { threatD = d; threat = e; }
       const v = e.owner >= 0 ? worth(e) : 0;
       if (d < 20) foeHome += v;
+      if (d < GUARD_HOME) foeNigh += v;
       if (weigh && e.owner >= 0) {
         foeBy[e.owner] += v;
         if (dist(e.x, e.y, ax, ay) < 13) foeNear += v;
@@ -1291,6 +1339,61 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
       if (dist(u.x, u.y, homeX, homeY) < 30) homeWorth += v;
     }
   }
+  // What is near home is a real attack (or the bot does not guard its town, and takes whatever comes for
+  // one): every soldier answers it, as below. Brutal's call for its army (Level.recall) rings it too.
+  const alarm = !guards || foeNigh >= RAID_WORTH || (lv.recall > 0 && ai.attacking && foeHome > 300 && foeHome > homeWorth * lv.recall);
+  // A bot that guards its town meets less than that with a picket: soldiers worth GUARD_RATIO times what has
+  // come, the nearest first, who go where the nearest of it is, hunt it as soldiers always did (they are on
+  // the aggressive stance: see the end of this section) and are called back from further than GUARD_REACH,
+  // so that nothing leads them to where an enemy waits that the bot has not counted. They stay the picket
+  // while the threat lasts, and the rest of this section does not see them: the army waits where it was,
+  // and sets out when its time comes. (A defensive picket was tried first. It could not be led anywhere,
+  // and it took a third longer to clear three swords out of a town: docs/BALANCE.md.)
+  if (guards && threat && !alarm) {
+    const pool = ai.attacking ? reserve : army;
+    const was = ai.picket ?? [];
+    const out: Entity[] = [];
+    const rest: Entity[] = [];
+    let have = 0;
+    for (const u of pool) {
+      if (UNITS[u.type].onlyBuildings) continue;
+      if (was.indexOf(u.id) >= 0) { out.push(u); have += worth(u); } else if (free(u) && dist(u.x, u.y, homeX, homeY) < 50) rest.push(u);
+    }
+    const need = foeNigh * GUARD_RATIO;
+    if (have < need || out.length < GUARD_LEAST) {
+      const tx = threat.x;
+      const ty = threat.y;
+      rest.sort((a, b) => dist(a.x, a.y, tx, ty) - dist(b.x, b.y, tx, ty) || a.id - b.id);
+      for (const u of rest) {
+        if (have >= need && out.length >= GUARD_LEAST) break;
+        out.push(u);
+        have += worth(u);
+      }
+    }
+    const go: number[] = [];
+    const back: number[] = [];
+    for (const u of out) {
+      let d = dist(u.x, u.y, homeX, homeY);
+      for (let i = 1; i < halls.length; i++) d = Math.min(d, dist(u.x, u.y, halls[i].x, halls[i].y));
+      if (d > GUARD_REACH) {
+        if (!u.order || u.order.t !== 'move' || u.order.am) back.push(u.id);
+      } else if (free(u)) go.push(u.id);
+    }
+    if (back.length > 0) cmd({ t: 'move', ids: back, x: ai.rallyX, y: ai.rallyY });
+    if (go.length > 0) cmd({ t: 'move', ids: go, x: threat.x, y: threat.y, am: true });
+    ai.picket = ids(out);
+    if (out.length > 0) {
+      let k = 0;
+      for (const u of army) if (out.indexOf(u) < 0) army[k++] = u;
+      army.length = k;
+      k = 0;
+      for (const u of reserve) if (out.indexOf(u) < 0) reserve[k++] = u;
+      reserve.length = k;
+      if (judge) for (const u of out) armyWorth -= worth(u);
+    }
+  } else if (ai.picket) {
+    ai.picket = undefined;
+  }
   /** The army cannot grow any further: go, whatever the enemy has. */
   const full = army.length >= lv.armyMax - 2 || p.pop >= state.config.popCap - 2;
   /** Is the army a match for the one it would meet at `target`, and standing together? */
@@ -1319,7 +1422,7 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
     for (const u of list) if (idle(u) && dist(u.x, u.y, ai.rallyX, ai.rallyY) > 7) back.push(u.id);
     if (back.length > 0) cmd({ t: 'move', ids: back, x: ai.rallyX, y: ai.rallyY, am: true });
   };
-  if (threat) {
+  if (threat && alarm) {
     const def: number[] = [];
     for (const u of army) if (free(u) && dist(u.x, u.y, homeX, homeY) < 50 && !UNITS[u.type].onlyBuildings) def.push(u.id);
     if (def.length > 0) cmd({ t: 'move', ids: def, x: threat.x, y: threat.y, am: true });
@@ -1377,6 +1480,26 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
     if (help.length > 0) cmd({ t: 'move', ids: help, x: allyThreat.x, y: allyThreat.y, am: true });
   } else {
     gather(army);
+  }
+  // The stances of a bot that guards its town. Whoever is at home stands on the defensive stance while
+  // nothing worth an alarm is near: such a soldier fights what comes within DEFENSIVE_LEASH of where it
+  // stands or of the way the bot sends it, and goes back, so a rider that shows itself draws nobody off. The
+  // wave, the picket, the soldiers on a job, everybody away from home and, in an alarm, everybody are
+  // aggressive, as a bot's soldiers always were. (After the orders above, so that a wave that has just set
+  // out is one. A hero that the bot has taken out of the army is not among `led`: ai_heroes.ts holds it by
+  // a stance of its own.)
+  if (led) {
+    const inWave = ai.attacking ? new Set<number>(ai.waveIds) : null;
+    const picket = ai.picket ?? [];
+    const hold: number[] = [];
+    const loose: number[] = [];
+    for (const u of led) {
+      const home = !alarm && !(inWave && inWave.has(u.id)) && picket.indexOf(u.id) < 0 && onJob.indexOf(u.id) < 0 && atCamp.indexOf(u.id) < 0
+        && onHunt.indexOf(u.id) < 0 && dist(u.x, u.y, homeX, homeY) < GUARD_HOME;
+      if (u.stance !== (home ? STANCE_DEFENSIVE : STANCE_AGGRESSIVE)) (home ? hold : loose).push(u.id);
+    }
+    if (hold.length > 0) cmd({ t: 'stance', ids: hold, s: STANCE_DEFENSIVE });
+    if (loose.length > 0) cmd({ t: 'stance', ids: loose, s: STANCE_AGGRESSIVE });
   }
   // In a match with heroes, the soldiers that can bring an enemy's hero down turn on it (ai_fell.ts). It
   // comes last, so that it has the last word: whatever this section has just told those soldiers, they go

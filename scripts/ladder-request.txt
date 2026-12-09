@@ -4,40 +4,26 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# The map and the army a bot picks (roadmap item 13, "Left" 3 and 6), round two: the game as it is.
+# Nothing is asked at present.
 #
-# The seven sets of the default match that every faction has played on, read by map: four of Thornwood win
-# 66 games in a hundred on the forest map (gloamwood), 57 on marchwood and 41 on the open one (steppe), and
-# four Stormriders 43, 50 and 57. With the same army on both sides Thornwood stands the same on every map,
-# so it is the army: between Hard bots with the armies named, the archers' army won 74 games of a 4v4 in a
-# hundred against the riders' on the forest map and 37 on the open one, and 67 and 35 against the infantry
-# army. A faction's bots field the faction's army five times in six wherever they are.
+# The last request was round two of the guard of a bot's town (roadmap item 1, the bots; docs/BALANCE.md,
+# "The guard of a bot's town"). Its lines stand below, commented out, because the switch they name is gone:
+# the guard went into the game for every bot from Medium up (Level.guard in src/sim/ai.ts), scripts/trials.ts
+# is empty again, and a line with try=guard.A would not start.
 #
-# Round one (1,152 games of the default match, and 1,440 duels on a developer's machine) asked whether a
-# bot should weigh the map when it picks its army, with a switch for one side's bots and a table at two
-# strengths. It should not. With both sides leading all four factions, the side whose bots weighed the map
-# won 161 games of 325 (75 of 145 on the forest map, 86 of 180 on the open one), and 751 duels of 1,440.
-# With every bot weighing it the four factions came closer on the forest map, and 40 of its 128 games had
-# no winner within the hour, where 14 had. Where the map and the faction pull apart the map's army is the
-# better one in the forest (four Stormriders with archers won 51 of 81 against four with riders, four of
-# Valemark with archers 40 of 70 against four with infantry) and no better in the open (four of Thornwood
-# with riders won 36 of 76 against four with archers, with infantry 46 of 87). So the switch and its table
-# are taken out again, and a bot picks its army as it did.
+# What the two rounds said. The switch was given to the bots of side A alone, the two sides the same in all
+# else, in 3,360 games on seeds 41100 to 43547 and 43600 to 44919, with no error in any. The side that
+# guards won 529 duels of 955 (55 in a hundred: 53 between Medium bots, 56 between Hard, 57 between Brutal),
+# 774 2v2s of 1,555 (50: 52, 48 and 50) and 320 4v4s of 640 (50: 51, 53 and 45). Round one's three cells
+# under a half were played again on new maps. The 2v2s between Brutal bots came back level (62 of 133, then
+# 69 of 125 and 66 of 133), the 2v2s between Hard bots half way (105 of 226, then 110 of 231 and 114 of
+# 230), and the 4v4s between Brutal bots stayed under it (28 of 62, then 34 of 69 and 28 of 67), which is
+# not told from a half and is written down as open. Seeds are free from 45000.
 #
-# This round plays nothing that is being tried. It asks the finding itself again, on maps that nothing has
-# been played on: the three armies against each other in the default match, by map. The figures above stand
-# on some 55 games a cell.
-teams=4v4 a=3 b=3 games=96 seed=40400 sa=archers sb=riders
-teams=4v4 a=3 b=3 games=96 seed=40400 sa=infantry sb=archers
-teams=4v4 a=3 b=3 games=96 seed=40400 sa=infantry sb=riders
-teams=4v4 a=3 b=3 games=96 seed=40500 sa=archers sb=riders
-teams=4v4 a=3 b=3 games=96 seed=40500 sa=infantry sb=archers
-teams=4v4 a=3 b=3 games=96 seed=40500 sa=infantry sb=riders
-# And the two levels beside Hard, of which only 2v2s have been played with the armies named: between
-# Medium bots, which a new skirmish has, and between Brutal ones.
-teams=4v4 a=2 b=2 games=96 seed=40600 sa=archers sb=riders
-teams=4v4 a=2 b=2 games=96 seed=40700 sa=archers sb=riders
-teams=4v4 a=2 b=2 games=96 seed=40600 sa=infantry sb=archers
-teams=4v4 a=4 b=4 games=96 seed=40800 sa=archers sb=riders
-teams=4v4 a=4 b=4 games=96 seed=40900 sa=archers sb=riders
-teams=4v4 a=4 b=4 games=96 seed=40800 sa=infantry sb=archers
+# teams=2v2 a=3 b=3 games=240 seed=43600 fa=cycle fb=mirror try=guard.A
+# teams=2v2 a=3 b=3 games=240 seed=43900 fa=cycle fb=mirror try=guard.A
+# teams=2v2 a=4 b=4 games=144 seed=44200 fa=cycle fb=mirror try=guard.A
+# teams=2v2 a=4 b=4 games=144 seed=44400 fa=cycle fb=mirror try=guard.A
+# teams=4v4 a=4 b=4 games=96 seed=44600 fa=cycle fb=mirror try=guard.A
+# teams=4v4 a=4 b=4 games=96 seed=44700 fa=cycle fb=mirror try=guard.A
+# teams=2v2 a=2 b=2 games=240 seed=44800 fa=cycle fb=mirror try=guard.A
