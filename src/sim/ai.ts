@@ -193,30 +193,17 @@ const ESCALATE_TICKS = 2400;
  * the bonuses do not count (factionCounts(): Keepfall), which is asked with
  * no faction: a bonus that is not there is no reason for a taste.
  *
- * Being tried (the switch `lean`, scripts/trials.ts): the map has a say as well. On a map with a line in
- * MAP_ARMIES a bot draws its army by weight, the map's weight for each army times FAVOUR for the one its
- * faction is good at; a map with no line there is drawn for as it always was, with the same dice.
+ * The map has no say, and that was asked. Between Hard bots a whole side of
+ * archers holds the forest map and loses the open one, yet a side whose bots
+ * weighed the map when they picked won no more games than one whose bots did
+ * not, and with every bot weighing it more forest games had no winner within
+ * the hour (docs/BALANCE.md, "The map and the army a bot picks").
  */
-function pickStyle(state: GameState, faction: string, pid: number): number {
+function pickStyle(state: GameState, faction: string): number {
   const fav = faction === 'thornwood' ? 0 : faction === 'stormriders' ? 1 : faction === 'valemark' ? 2 : -1;
-  if (faction !== '' && tryOn('lean', pid) && Object.hasOwn(MAP_ARMIES, state.map.type)) {
-    const lean = MAP_ARMIES[state.map.type];
-    const w0 = lean[0] * (fav === 0 ? FAVOUR : 1);
-    const w1 = lean[1] * (fav === 1 ? FAVOUR : 1);
-    const w2 = lean[2] * (fav === 2 ? FAVOUR : 1);
-    const r = randInt(state, w0 + w1 + w2);
-    return r < w0 ? 0 : r < w0 + w1 ? 1 : 2;
-  }
   const any = randInt(state, 3);
   return fav >= 0 && randInt(state, 4) > 0 ? fav : any;
 }
-/**
- * Being tried: what a kind of map is worth to each of the three armies when a bot picks one, as whole
- * weights for archers, riders and infantry (scripts/trials.ts writes the lines). Empty: no map has a say.
- */
-export const MAP_ARMIES: Record<string, number[]> = {};
-/** With the map's weights, the army a bot's faction is good at counts this many times: ten to one and one is the five times in six of a map that has no say. */
-const FAVOUR = 10;
 /** A thrifty bot whose army is worth less than this share of the enemy's buys soldiers before it invests. */
 const PRESSED = 0.7;
 /** A thrifty bot buys the military upgrades of an age once it has this many soldiers per age (8 in the Banner Age, 16 in the Citadel Age ...). */
@@ -422,7 +409,7 @@ export function updateAI(state: GameState): void {
     if (!lv) continue;
     if (!p.aiState) {
       const s: AIState = {
-        next: 20 + p.id * 3, n: 0, style: pickStyle(state, factionCounts(state.config.mode) ? p.faction : '', p.id), wave: 0, waveSize: 0, attacking: false, atkTick: 0,
+        next: 20 + p.id * 3, n: 0, style: pickStyle(state, factionCounts(state.config.mode) ? p.faction : ''), wave: 0, waveSize: 0, attacking: false, atkTick: 0,
         waveIds: [], scoutId: 0, kite: [], rallyX: -1, rallyY: -1, orph: {}, noRes: [0, 0, 0, 0], focus: -1, lost: 0,
       };
       // A regent starts in the middle of a match: its patience with an army

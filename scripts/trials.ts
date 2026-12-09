@@ -49,7 +49,11 @@
 // once and the Stormriders had come out first. So play a candidate against all four before it is built in.
 // Valemark, the last of the four by a little, was asked the same way ("Valemark"): each of its bonuses out,
 // more health for its infantry, farms that yield faster, and its farm at four prices, of which a third less
-// went in once 35% less had put it first of the four in the default match.
+// went in once 35% less had put it first of the four in the default match. And a trial can say no. A switch
+// that let a bot weigh the map when it picks its army, with a table of what each kind of map is worth to
+// each of the three armies written by two more entries at two strengths, was played for one side alone and
+// for every bot: the side that weighed the map won no more, more forest games had no winner within the hour,
+// and the switch and its table were taken out again ("The map and the army a bot picks").
 //
 // A trial can also change nothing that matters. One that moves a bonus by a hair leaves a faction as strong
 // as it was and makes every match another match, so the same ladder with it is a second draw of the same
@@ -59,7 +63,7 @@
 //       what: 'Thornwood as it is, played again: wood gathering +15.01%',
 //       apply: () => { for (const e of FACTIONS.thornwood.effects) if (e.p === 'gather1') e.mul = 1.1501; },
 //     },
-import { MAP_ARMIES, TRY } from '../src/sim/ai';
+import { TRY } from '../src/sim/ai';
 
 export interface Trial {
   /** One line: what is changed. */
@@ -68,24 +72,8 @@ export interface Trial {
   apply?: () => void;
 }
 
-/**
- * What is being asked now: whether a bot should weigh the map when it picks its army. Between Hard bots in a
- * 4v4 the archers' army beats the riders' in three games of four on the forest map and loses five of eight on
- * the open one, and a faction's bots field the faction's army five times in six wherever they are. `lean`
- * is the switch (for one side, lean.A, it says whether a bot that weighs the map is the better bot), and the
- * two tables are two strengths of the map's say: play one of them with it, try=leans,lean.A.
- */
-export const TRIALS: Record<string, Trial> = {
-  lean: { what: 'bots: a bot weighs the map when it picks its army (MAP_ARMIES in src/sim/ai.ts)' },
-  leans: {
-    what: "bots' table of maps, the strong one: the forest is worth 30 to 1 to 1 for archers, the steppe 1 to 30 to 20 for riders and infantry",
-    apply: () => { MAP_ARMIES.gloamwood = [30, 1, 1]; MAP_ARMIES.steppe = [1, 30, 20]; },
-  },
-  leanm: {
-    what: "bots' table of maps, the mild one: the forest is worth 6 to 1 to 1 for archers, the steppe 1 to 6 to 4 for riders and infantry",
-    apply: () => { MAP_ARMIES.gloamwood = [6, 1, 1]; MAP_ARMIES.steppe = [1, 6, 4]; },
-  },
-};
+/** What is being asked now. Nothing, at present. */
+export const TRIALS: Record<string, Trial> = {};
 
 /** The switches named with a side ("save.A"): which side of a ladder each holds for. */
 const sided: Record<string, string> = {};

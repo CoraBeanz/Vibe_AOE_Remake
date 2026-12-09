@@ -4,34 +4,40 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# The map and the army a bot picks (roadmap item 13, "Left" 3 and 6), round one.
+# The map and the army a bot picks (roadmap item 13, "Left" 3 and 6), round two: the game as it is.
 #
 # The seven sets of the default match that every faction has played on, read by map: four of Thornwood win
 # 66 games in a hundred on the forest map (gloamwood), 57 on marchwood and 41 on the open one (steppe), and
 # four Stormriders 43, 50 and 57. With the same army on both sides Thornwood stands the same on every map,
-# so it is the army: between Hard bots with the armies named, the archers' army wins 74 games of a 4v4 in a
+# so it is the army: between Hard bots with the armies named, the archers' army won 74 games of a 4v4 in a
 # hundred against the riders' on the forest map and 37 on the open one, and 67 and 35 against the infantry
 # army. A faction's bots field the faction's army five times in six wherever they are.
 #
-# So the question is whether a bot should weigh the map when it picks its army. `lean` is the switch and
-# `leans` and `leanm` are two strengths of the map's say (scripts/trials.ts).
+# Round one (1,152 games of the default match, and 1,440 duels on a developer's machine) asked whether a
+# bot should weigh the map when it picks its army, with a switch for one side's bots and a table at two
+# strengths. It should not. With both sides leading all four factions, the side whose bots weighed the map
+# won 161 games of 325 (75 of 145 on the forest map, 86 of 180 on the open one), and 751 duels of 1,440.
+# With every bot weighing it the four factions came closer on the forest map, and 40 of its 128 games had
+# no winner within the hour, where 14 had. Where the map and the faction pull apart the map's army is the
+# better one in the forest (four Stormriders with archers won 51 of 81 against four with riders, four of
+# Valemark with archers 40 of 70 against four with infantry) and no better in the open (four of Thornwood
+# with riders won 36 of 76 against four with archers, with infantry 46 of 87). So the switch and its table
+# are taken out again, and a bot picks its army as it did.
 #
-# Is a side whose bots weigh the map the better side? Both sides lead all four factions, and only side A's
-# bots weigh the map: the strong table and the mild one on the same new maps, the forest and the steppe.
-teams=4v4 a=3 b=3 games=96 seed=39900 maps=steppe,gloamwood try=leans,lean.A
-teams=4v4 a=3 b=3 games=96 seed=40000 maps=steppe,gloamwood try=leans,lean.A
-teams=4v4 a=3 b=3 games=96 seed=39900 maps=steppe,gloamwood try=leanm,lean.A
-teams=4v4 a=3 b=3 games=96 seed=40000 maps=steppe,gloamwood try=leanm,lean.A
-# Where the map and the faction pull apart: four of a faction with the army the map suits against four of
-# the same faction with the army its bonuses are for.
-teams=4v4 a=3 b=3 games=96 seed=40100 maps=gloamwood fa=stormriders sa=archers sb=riders
-teams=4v4 a=3 b=3 games=96 seed=40100 maps=gloamwood fa=valemark sa=archers sb=infantry
-teams=4v4 a=3 b=3 games=96 seed=40100 maps=steppe fa=thornwood sa=riders sb=archers
-teams=4v4 a=3 b=3 games=96 seed=40100 maps=steppe fa=thornwood sa=infantry sb=archers
-# And what it does to the four factions: every faction's default match with every bot weighing the map (the
-# strong table), on a set where the game as it is has been played. The marchwood games have no line in the
-# table and must end on the hashes they had.
-teams=4v4 a=3 b=3 games=96 seed=39300 fa=valemark fb=cycle try=leans,lean
-teams=4v4 a=3 b=3 games=96 seed=39300 fa=solari fb=cycle try=leans,lean
-teams=4v4 a=3 b=3 games=96 seed=39300 fa=thornwood fb=cycle try=leans,lean
-teams=4v4 a=3 b=3 games=96 seed=39300 fa=stormriders fb=cycle try=leans,lean
+# This round plays nothing that is being tried. It asks the finding itself again, on maps that nothing has
+# been played on: the three armies against each other in the default match, by map. The figures above stand
+# on some 55 games a cell.
+teams=4v4 a=3 b=3 games=96 seed=40400 sa=archers sb=riders
+teams=4v4 a=3 b=3 games=96 seed=40400 sa=infantry sb=archers
+teams=4v4 a=3 b=3 games=96 seed=40400 sa=infantry sb=riders
+teams=4v4 a=3 b=3 games=96 seed=40500 sa=archers sb=riders
+teams=4v4 a=3 b=3 games=96 seed=40500 sa=infantry sb=archers
+teams=4v4 a=3 b=3 games=96 seed=40500 sa=infantry sb=riders
+# And the two levels beside Hard, of which only 2v2s have been played with the armies named: between
+# Medium bots, which a new skirmish has, and between Brutal ones.
+teams=4v4 a=2 b=2 games=96 seed=40600 sa=archers sb=riders
+teams=4v4 a=2 b=2 games=96 seed=40700 sa=archers sb=riders
+teams=4v4 a=2 b=2 games=96 seed=40600 sa=infantry sb=archers
+teams=4v4 a=4 b=4 games=96 seed=40800 sa=archers sb=riders
+teams=4v4 a=4 b=4 games=96 seed=40900 sa=archers sb=riders
+teams=4v4 a=4 b=4 games=96 seed=40800 sa=infantry sb=archers
