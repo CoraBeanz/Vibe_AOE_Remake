@@ -32,11 +32,10 @@
 // Nothing here is part of the game, and src/sim never reads this file. When a trial has been decided, its
 // change goes into src/sim (and a switch is taken out of the code), with what the matches said in
 // docs/BALANCE.md, or it is dropped; either way its entry here is taken out. So this list is what is being
-// asked now, and BALANCE.md is the record. The armies of the bots were levelled this way ("The armies"), and
-// the Stormriders were given the two bonuses that brought them level with the other factions ("The
-// Stormriders").
+// asked now, and BALANCE.md is the record. The armies of the bots were levelled this way ("The armies"), the
+// Stormriders were given the two bonuses that brought them into the field ("The Stormriders"), and a switch
+// of this kind found that bots took a soldier for what its owner had paid (the same section).
 import { TRY } from '../src/sim/ai';
-import { FACTIONS } from '../src/sim/defs';
 
 export interface Trial {
   /** One line: what is changed. */
@@ -45,21 +44,8 @@ export interface Trial {
   apply?: () => void;
 }
 
-/**
- * What is being asked now. Bots take a soldier for the price of its kind since they stopped taking it for
- * what its owner paid (src/sim/ai_worth.ts), and every earlier figure on the Stormriders was played by bots
- * that took their riders for too little. So the faction is measured again, and beside it the faction as it
- * was before its two new bonuses, to say what the two are worth between bots that judge an army truly.
- */
-export const TRIALS: Record<string, Trial> = {
-  oldriders: {
-    what: 'Stormriders: as they were before their two new bonuses (lancers at the full price, villagers at the common pace)',
-    apply: () => {
-      const f = FACTIONS.stormriders;
-      f.effects = f.effects.filter((e) => !(e.stat === 'cost' && e.unit?.[0] === 'knight') && !(e.stat === 'speed' && e.unit?.[0] === 'villager'));
-    },
-  },
-};
+/** What is being asked now. Nothing, at present. */
+export const TRIALS: Record<string, Trial> = {};
 
 /** The switches named with a side ("save.A"): which side of a ladder each holds for. */
 const sided: Record<string, string> = {};

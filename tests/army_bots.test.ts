@@ -302,8 +302,8 @@ describe('the armies: what a soldier counts for', () => {
     // Ten outriders stand in the idle seat's town and hold their ground. At what the Stormriders pay they
     // come to 600 and at the price of an outrider to 800; the bot has six spearmen and its own outrider, and
     // with its first sword it stands between seven tenths of the one and of the other: pressed for soldiers
-    // or not, by the measure it takes. Counting what the owner paid, it played another game from the third
-    // minute on. Nothing else sets the two games apart: the seat does nothing, and a Stormrider's rider that
+    // or not, by the measure it takes. Counting what the owner paid, it played another game after three
+    // minutes. Nothing else sets the two games apart: the seat does nothing, and a Stormrider's rider that
     // stands still is anybody's rider.
     const games = ['stormriders', 'valemark'].map((faction) => {
       const s = against(faction);
