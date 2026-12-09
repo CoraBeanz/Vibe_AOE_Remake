@@ -4,30 +4,23 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# The two ends of the field in the default match (roadmap item 13, "Left" 3), round seven: lancers at 13% less.
+# The two ends of the field in the default match (roadmap item 13, "Left" 3), round eight: all four, with the
+# Stormriders' lancers at 13% less.
 #
-# Round six (1,740 games by the game with lancers at 15% less built in) said that 15% is a step too far. The
-# 84 games of the trial that were played again ended on the trial's hashes, and the 384 games without
-# Stormriders on the hashes of round five, so the build is the trial and nothing else moved. But with all
-# four factions set against each other the Stormriders came out first: in the default match on the two new
-# sets 180 games of 326 (55%), where they had won 141 of 317; in 2v2s 256 of 457, where they had won 211 of
-# 459; in duels 96 of 180, where they had won 77 of 179. The cheaper lancer is worth about ten games in a
-# hundred at every size, and the Stormriders were four to eight under.
+# Round seven (1,416 games by the game with 13% built in) said: four Stormriders win 200 games of the default
+# match of 391 against four of each other faction on the five sets of maps, where they won 166 of 397 as the
+# game was and 212 of 407 with 15%. With every faction against every other on the two new sets it is the
+# Stormriders 166 of 320, Thornwood 166 of 327, the League 159 of 322 and Valemark 160 of 333: four in a
+# hundred between the first and the last, where it was eight as the game was and eleven with 15%. The 384
+# games without Stormriders ended on the hashes of round five. Their 2v2s on new maps: 179 of 339, where
+# they won 163 of 352.
 #
-# So the price in FACTIONS is 13% less now (52 food and 65 gold; 15% was 51 and 64, 10% was 54 and 68), which
-# is five sevenths of that step. This round is played by the game as built, on the maps of the two games
-# before it: the Stormriders against the other three in the default match on all five sets, the other three
-# on the two new sets (every game without the Stormriders has to end on the hash of rounds five and six, the
-# rest say where all four stand), and the Stormriders' 2v2s on the new 2v2 maps.
-teams=4v4 a=3 b=3 games=96 seed=33200 fa=stormriders fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=36800 fa=stormriders fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=37900 fa=stormriders fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=38000 fa=stormriders fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=38100 fa=stormriders fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=37900 fa=thornwood fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=38000 fa=thornwood fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=37900 fa=solari fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=38000 fa=solari fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=37900 fa=valemark fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=38000 fa=valemark fb=cycle
-teams=2v2 a=3 b=3 games=360 seed=37500 fa=stormriders fb=cycle
+# This round is what is left to say where all four stand now: every faction on both sides in turn in 2v2s
+# and in duels, on the maps where each round of this pass left its last word on the four, and the other
+# three factions' default match on the third new set, which makes 144 maps with every pairing on them.
+teams=2v2 a=3 b=3 games=360 seed=22000 fa=cycle fb=cycle
+teams=2v2 a=3 b=3 games=360 seed=22200 fa=cycle fb=cycle
+teams=1v1 a=3 b=3 games=360 seed=23500 fa=cycle fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=38100 fa=thornwood fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=38100 fa=solari fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=38100 fa=valemark fb=cycle
