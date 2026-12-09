@@ -855,9 +855,9 @@ export const FACTIONS: Record<string, FactionDef> = {
     name: 'Solari League',
     motto: 'Gold opens every gate.',
     desc: 'Rich merchant cities with the best smiths money can buy.',
-    perks: ['Gold mining +15%', 'Technologies cost 15% less', 'Advancing an age is 15% faster'],
+    perks: ['Gold mining +10%', 'Technologies cost 15% less', 'Advancing an age is 15% faster'],
     effects: [
-      { p: 'gather2', mul: 1.15 },
+      { p: 'gather2', mul: 1.1 },
       { p: 'techCost', mul: 0.85 },
       { p: 'ageTime', mul: 0.85 },
     ],

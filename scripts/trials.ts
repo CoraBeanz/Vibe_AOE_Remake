@@ -51,26 +51,35 @@ export interface Trial {
 const solari = (p: string, mul: number) => (): void => {
   for (const e of FACTIONS.solari.effects) if (e.p === p) e.mul = mul;
 };
+/** Valemark's infantry at another health: the bonus that decides Keepfall, where every army begins as swords. */
+const valeHp = (mul: number) => (): void => {
+  for (const e of FACTIONS.valemark.effects) if (e.stat === 'hp') e.mul = mul;
+};
 /** Brutal's row of the levels, with some of its numbers set to what Hard has. */
 const brutal = (as: Partial<NonNullable<(typeof LEVELS)[number]>>) => (): void => { Object.assign(LEVELS[4]!, as); };
 
 /**
  * What is being asked now (roadmap item 13; docs/BALANCE.md, "The Stormriders" and "The armies between Brutal
- * bots", both under "Left open"). Round two of each.
+ * bots", both under "Left open").
  *
- * The Solari League wins 55 duels in a hundred between Hard bots and 54 2v2s. Round one took each of its
- * three bonuses out in turn: the gold and the cheaper technologies are worth about ten duels in a hundred
- * each and more in 2v2s, the faster ages about three. So one of the two is made a third smaller, or both:
- *   npx tsx scripts/ladder.ts teams=1v1 a=3 b=3 games=360 seed=29000 fa=solari fb=cycle try=gold10
+ * The Solari League won 55 duels in a hundred between Hard bots and 54 2v2s. Its gold bonus is +10% now, where
+ * it was +15%; with that it won 51 duels in a hundred, 48 2v2s and 51 4v4s as a trial. `oldgold` is the League
+ * as it was, to play beside the game on new maps:
+ *   npx tsx scripts/ladder.ts teams=4v4 a=3 b=3 games=96 seed=33000 fa=solari fb=cycle try=oldgold
+ *
+ * In Keepfall Valemark wins two duels in three, by its infantry's health alone (every army opens as swords):
+ *   npx tsx scripts/ladder.ts mode=keepfall teams=1v1 a=3 b=3 games=360 seed=31600 fa=valemark fb=cycle try=valehp5
  *
  * Between Brutal bots the infantry army wins 37 2v2s in a hundred against the riders' army on the 128 maps
- * of seed 28000. Round one set one group of Brutal's numbers to Hard's at a time, and none of them is the
- * whole of it (36 to 43 in a hundred). They can be given together:
+ * of seed 28000, where Hard bots' wins 50. Brutal's numbers set to Hard's, one group at a time and together:
  *   npx tsx scripts/ladder.ts teams=2v2 a=4 b=4 games=256 seed=28000 sa=infantry sb=riders try=judge1,hardeco
  */
 export const TRIALS: Record<string, Trial> = {
-  gold10: { what: 'Solari League: gold mining +10% (it is +15%)', apply: solari('gather2', 1.1) },
-  tech10: { what: 'Solari League: technologies cost 10% less (it is 15%)', apply: solari('techCost', 0.9) },
+  oldgold: { what: 'Solari League as it was: gold mining +15% (it is +10%)', apply: solari('gather2', 1.15) },
+  valehp0: { what: 'Valemark: infantry has no more health than anybody\'s (it is +15%)', apply: valeHp(1) },
+  valehp5: { what: 'Valemark: infantry +5% health (it is +15%)', apply: valeHp(1.05) },
+  valehp8: { what: 'Valemark: infantry +8% health (it is +15%)', apply: valeHp(1.08) },
+  valehp10: { what: 'Valemark: infantry +10% health (it is +15%)', apply: valeHp(1.1) },
   recall0: { what: 'bots: a Brutal bot does not call its army home to defend (as Hard)', apply: brutal({ recall: 0 }) },
   judge1: { what: 'bots: a Brutal bot sets out with an army worth the enemy\'s (it wants a quarter more; as Hard)', apply: brutal({ judge: 1 }) },
   hardeco: {

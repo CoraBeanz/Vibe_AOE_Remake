@@ -4,33 +4,26 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# Two questions that roadmap item 13 left (docs/BALANCE.md, "The Stormriders" and "The armies between Brutal
-# bots", both under "Left open"). Round two of each.
-#
-# The Solari League wins 55 duels in a hundred between Hard bots and 54 2v2s (round one, on these maps: 197 of
-# 359 and 188 of 345). Its gold bonus and its cheaper technologies are each worth about ten duels in a hundred
-# and more in 2v2s; its faster ages about three. So: one of the two a third smaller, or both.
-#   lines 1-3    the League against each of the other three in duels on the maps of round one: gold +10%,
-#                technologies 10% cheaper, both
-#   lines 4-6    the same in 2v2s
-#   lines 7-9    four of the League against four of another faction, the default size, on 48 new maps: as it
-#                is, gold +10%, technologies 10% cheaper
-#
-# Between Brutal bots the infantry army wins 37 2v2s in a hundred against the riders' army on these 128 maps
-# (87 of 234). Round one set one group of Brutal's numbers to Hard's at a time: 36 (the army called home), 43
-# (the margin it wants before it sets out), 41 (the economy) and 37 (the army's size and pace).
-#   line 10      Hard bots on the same maps: is it the level, or these maps?
-#   line 11      Brutal with the two that moved it, together
-#   line 12      Brutal with all four: a Hard bot that hits and runs with a handful
-teams=1v1 a=3 b=3 games=360 seed=29000 fa=solari fb=cycle try=gold10
-teams=1v1 a=3 b=3 games=360 seed=29000 fa=solari fb=cycle try=tech10
-teams=1v1 a=3 b=3 games=360 seed=29000 fa=solari fb=cycle try=gold10,tech10
-teams=2v2 a=3 b=3 games=360 seed=29500 fa=solari fb=cycle try=gold10
-teams=2v2 a=3 b=3 games=360 seed=29500 fa=solari fb=cycle try=tech10
-teams=2v2 a=3 b=3 games=360 seed=29500 fa=solari fb=cycle try=gold10,tech10
-teams=4v4 a=3 b=3 games=96 seed=29900 fa=solari fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=29900 fa=solari fb=cycle try=gold10
-teams=4v4 a=3 b=3 games=96 seed=29900 fa=solari fb=cycle try=tech10
-teams=2v2 a=3 b=3 games=256 seed=28000 sa=infantry sb=riders
-teams=2v2 a=4 b=4 games=256 seed=28000 sa=infantry sb=riders try=judge1,hardeco
-teams=2v2 a=4 b=4 games=256 seed=28000 sa=infantry sb=riders try=recall0,judge1,hardeco,hardarmy
+# The Solari League with its gold bonus at +10%, where it was +15% (roadmap item 13; docs/BALANCE.md, "The
+# Stormriders", "Left open"). As a trial it won 51 duels in a hundred against the other three between Hard
+# bots, 48 2v2s and 51 4v4s, where the League as it was won 55, 54 and 54. The bonus is in the game now, and
+# this round is the confirmation. `try=oldgold` is the League as it was.
+#   line 1       the trial's duels again, with the game as built: every game has to end on the trial's hash
+#   lines 2-4    all four factions on the maps they were last set against each other on: duels, and 2v2s on
+#                two sets of maps. A game without the League has to be the game it was
+#   lines 5-6    the League against each of the other three on new maps: duels, 2v2s
+#   lines 7-10   four of the League against four of another faction, the default size, on two new sets of 48
+#                maps, beside the League as it was
+#   lines 11-12  Medium bots in duels on new maps, beside the League as it was
+teams=1v1 a=3 b=3 games=360 seed=29000 fa=solari fb=cycle
+teams=1v1 a=3 b=3 games=360 seed=23500 fa=cycle fb=cycle
+teams=2v2 a=3 b=3 games=360 seed=22000 fa=cycle fb=cycle
+teams=2v2 a=3 b=3 games=360 seed=22200 fa=cycle fb=cycle
+teams=1v1 a=3 b=3 games=360 seed=32000 fa=solari fb=cycle
+teams=2v2 a=3 b=3 games=360 seed=32500 fa=solari fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=33000 fa=solari fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=33000 fa=solari fb=cycle try=oldgold
+teams=4v4 a=3 b=3 games=96 seed=33100 fa=solari fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=33100 fa=solari fb=cycle try=oldgold
+teams=1v1 a=2 b=2 games=360 seed=32200 fa=solari fb=cycle
+teams=1v1 a=2 b=2 games=360 seed=32200 fa=solari fb=cycle try=oldgold
