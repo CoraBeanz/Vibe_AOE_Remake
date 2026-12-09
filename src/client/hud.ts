@@ -9,7 +9,7 @@ import {
 } from '../sim';
 import { buyCost, FOOD, MARKET_LOT, sellGain, STONE, TRIBUTE_FEE_PCT, TRIBUTE_STEP, WOOD } from '../sim';
 import { concordLeft, countHoldings, playerScore, TICK_RATE, timeLeft, WON_BY_CONCORD, WON_BY_TIME } from '../sim';
-import { isKeepfall, KEEPFALL_FOLLOW, KEEPFALL_WAYSTONE_PCT, keepfallProgress, musterOf, musterPace, musterTime } from '../sim';
+import { isKeepfall, KEEPFALL_FOLLOW, KEEPFALL_WAYSTONE_PCT, keepfallProgress, makesSoldiers, musterOf, musterPace, musterTime } from '../sim';
 import { BEAST, BEAST_ASLEEP, BEAST_AWAKE, beastBounty, BEAST_GONE, beastHealth, BEAST_NONE, BEAST_ROUSED, beastLeader, beastOf, beastPhase, BOON_NAME, WILD } from '../sim';
 import { Camp, CAMP_GUARDS, CAMP_PRIZE, CAMP_RETURN, campGuards, campLeader, campOf, GUARD, hasCamps } from '../sim';
 import { hasHeroes, HERO_XP, HERO_XP_GUARD, heroBeastXp, HEROES, heroNext, heroOf } from '../sim';
@@ -840,6 +840,10 @@ export class Hud {
           } else if (e.q.length === 0 && def.trains && e.rx >= 0) {
             body += '<div class="sel-task muted">Rally point set (right-click to move it)</div>';
           }
+        }
+        // The stance its soldiers step out with, when it is not the one soldiers have anyway.
+        if (mine && e.stance !== STANCE_AGGRESSIVE && makesSoldiers(e.type)) {
+          body += `<div class="sel-task">New soldiers: ${STANCE_NAMES[e.stance] ?? ''}</div>`;
         }
       }
     }

@@ -287,21 +287,40 @@ function orderMove(state: GameState, e: Entity, o: Extract<Order, { t: 'move' }>
 }
 
 /**
- * Patrol: attack-move to one end, turn round, attack-move to the other, for
- * as long as the order stands. A patrol that cannot reach an end is over.
+ * Patrol: attack-move along the route to its last point, turn round,
+ * attack-move back to where it began, for as long as the order stands; a
+ * round goes on from the last point to the first instead. A patrol that
+ * cannot reach a point of its route is over.
  */
 function orderPatrol(state: GameState, e: Entity, o: Extract<Order, { t: 'patrol' }>, def: UnitDef, stats: Stats): void {
   if (o.bx < 0) {
-    // The order starts here: this is the end the unit comes back to.
-    if (dist(e.x, e.y, o.x, o.y) < PATROL_MIN) { finishOrder(state, e); return; }
-    o = { t: 'patrol', x: o.x, y: o.y, bx: e.x, by: e.y };
+    // The order starts here: this is the end the unit comes back to, and the first point of its route.
+    const more = o.pts ?? [];
+    if (more.length === 0 && dist(e.x, e.y, o.x, o.y) < PATROL_MIN) { finishOrder(state, e); return; }
+    o = { t: 'patrol', x: o.x, y: o.y, bx: e.x, by: e.y, pts: [e.x, e.y, o.x, o.y, ...more], i: 1, d: o.d === 0 ? 0 : 1 };
     e.order = o;
   }
   if (engageOnTheWay(state, e, o, def, stats)) return;
   const r = travel(state, e, o.x, o.y, stats);
   if (r === TRAVEL_GOING) return;
   if (r === TRAVEL_FAIL || dist(e.x, e.y, o.x, o.y) > PATROL_ARRIVE) { finishOrder(state, e); return; }
-  setOrder(state, e, { t: 'patrol', x: o.bx, y: o.by, bx: o.x, by: o.y });
+  setOrder(state, e, patrolNext(o));
+}
+
+/** The patrol order for the point of the route that comes after the one just reached. */
+function patrolNext(o: Extract<Order, { t: 'patrol' }>): Order {
+  const pts = o.pts ?? [o.bx, o.by, o.x, o.y];
+  const n = pts.length >> 1;
+  const i = o.pts ? o.i ?? 1 : 1;
+  let d = o.d ?? 1;
+  let j: number;
+  if (d === 0) {
+    j = i + 1 >= n ? 0 : i + 1;
+  } else {
+    if (i + d < 0 || i + d >= n) d = -d;
+    j = i + d;
+  }
+  return { t: 'patrol', x: pts[2 * j], y: pts[2 * j + 1], bx: pts[2 * i], by: pts[2 * i + 1], pts, i: j, d };
 }
 
 /** One tick of walking to the point (x,y), for move and patrol orders. Returns a TRAVEL_* code. */

@@ -143,11 +143,16 @@ export type Order =
   | { t: 'farm'; id: number }
   | { t: 'build'; id: number }
   /**
-   * Attack-move to (x,y), then back to (bx,by), and so on until another order
-   * replaces this one. (bx,by) is where the unit stood when the order began;
-   * bx < 0 until then.
+   * Patrol: attack-move along a route and back, until another order replaces
+   * this one. (x,y) is the point the unit is walking to and (bx,by) the one it
+   * came from; bx < 0 until the order has begun. `pts` is the route as x,y
+   * pairs. Once the order has begun it is all of the route, beginning where
+   * the unit stood, with `i` the place of (x,y) in it and `d` the way the unit
+   * goes through it: 1 out, -1 back, 0 round and round (from the last point
+   * on to the first). Before that, `pts` holds only the points after (x,y),
+   * and is not there at all for a patrol to one point.
    */
-  | { t: 'patrol'; x: number; y: number; bx: number; by: number };
+  | { t: 'patrol'; x: number; y: number; bx: number; by: number; pts?: number[]; i?: number; d?: number };
 
 /**
  * Stances: how far a military unit goes after enemies it picks itself (idle,
@@ -235,7 +240,12 @@ export interface Entity {
   /** Where an auto-acquired chase started (leash). */
   ox: number;
   oy: number;
-  /** STANCE_*. Villagers have none (it stays 0 and is never read). */
+  /**
+   * STANCE_*. Villagers have none (it stays 0 and is never read). On a
+   * building that makes soldiers it is the stance they step out with (the
+   * `stance` command on the building, spawnAtBuilding()); on any other
+   * building it stays 0.
+   */
   stance: number;
   /**
    * Defensive stance: the point the unit's leash is measured from and that it

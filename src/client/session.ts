@@ -15,7 +15,7 @@ import { Input } from './input';
 import { Minimap } from './minimap';
 import { buildingVisible, createWorldView, FrameInput, Ghost, PickResult, WallPreview, WorldView } from './render';
 import { WALL_MAX, wallLine } from '../sim';
-import { isKeepfall, keepfallAgeDue, musterChoices, musterOf, musterPace, musterTime } from '../sim';
+import { isKeepfall, keepfallAgeDue, makesSoldiers, musterChoices, musterOf, musterPace, musterTime } from '../sim';
 import { BEAST, BEAST_AWAKE, beastBounty, beastLeader, beastPhase, isAsleep, WILD } from '../sim';
 import { CAMP_PRIZE, CAMP_RETURN, campOf, GUARD, hasCamps } from '../sim';
 import { hasHeroes, heroBeastXp, HEROES, heroOf, heroWait } from '../sim';
@@ -26,8 +26,12 @@ export type { CmdButton, GameResult } from './cmd';
 export { SLOT_KEYS } from './cmd';
 import { SLOT_KEYS } from './cmd';
 
-/** Keepfall: the keep's card slot for Raise a Keep (bottom left, key Z); the soldiers it musters fill the slots before it. */
-const RAISE_SLOT = 10;
+/**
+ * Keepfall: the keep's card slot for Raise a Keep (bottom row, key V). The soldiers a keep musters fill the
+ * first two rows, and the stance of its new soldiers is on Z X C before it, as on every building that makes
+ * soldiers (YARD_STANCES).
+ */
+const RAISE_SLOT = 13;
 /** What the screens call the great beast. */
 const BEAST_NAME = UNITS.cairnback.name;
 /** What the screens call the guards of a camp, one and many. */
@@ -50,6 +54,25 @@ const STANCE_BUTTONS: { s: number; slot: number; icon: string; title: string; de
   {
     s: STANCE_HOLD, slot: 12, icon: 'stanceHold', title: 'Hold position',
     desc: 'The units stay where they stand and hit only what comes within reach or range. Your orders still come first.',
+  },
+];
+
+/**
+ * The same three buttons on a building that makes soldiers (makesSoldiers()): the stance its new soldiers
+ * step out with. Same slots and keys as on the soldiers themselves.
+ */
+const YARD_STANCES: { title: string; desc: string }[] = [
+  {
+    title: 'New soldiers: aggressive',
+    desc: 'Soldiers from here step out ready to go after every enemy they see, as soldiers do unless told otherwise.',
+  },
+  {
+    title: 'New soldiers: defensive',
+    desc: 'Soldiers from here step out on the defensive stance: they fight what comes near, follow it a short way at most, then walk back to their post. Those already out keep the stance they have.',
+  },
+  {
+    title: 'New soldiers: hold position',
+    desc: 'Soldiers from here step out holding position: they stay where they come to stand (at the rally point, if there is one) and hit only what comes within reach or range. Those already out keep the stance they have.',
   },
 ];
 
@@ -1120,8 +1143,8 @@ export class GameSession {
         this.audio.play('order', 0.3);
       }
     }
-    // Shift keeps attack-move armed for the next waypoint; a patrol has no next waypoint.
-    if (!shift || this.targeting === 'patrol') this.targeting = null;
+    // Shift keeps the mode armed for the next waypoint: of an attack-move, or of a patrol route.
+    if (!shift) this.targeting = null;
   }
 
   /**
@@ -1304,7 +1327,9 @@ export class GameSession {
           action: () => { this.targeting = 'attackMove'; this.placing = null; },
         });
         out.push({
-          slot: 7, icon: 'patrol', title: 'Patrol', desc: 'Left-click a spot: the units go to and fro between here and there, fighting what they meet, until you give them another order.', enabled: true,
+          slot: 7, icon: 'patrol', title: 'Patrol',
+          desc: 'Left-click a spot: the units go to and fro between here and there, fighting what they meet, until you give them another order. Hold Shift and click on for a route of more points: they walk it out and back. A Shift+click where the route began makes it a round.',
+          enabled: true,
           active: this.targeting === 'patrol',
           action: () => { this.targeting = 'patrol'; this.placing = null; },
         });
@@ -1327,6 +1352,8 @@ export class GameSession {
       const ids = same.filter((b) => b.built).map((b) => b.id);
       if (type === 'market') return this.marketCard(out, p, ids[0]);
       if (def.muster && this.keepfall) return this.keepCard(out, p, same.filter((b) => b.built));
+      const yard = makesSoldiers(type);
+      if (yard) this.yardStances(out, same);
       let slot = 0;
       for (const u of def.trains ?? []) {
         const ud = UNITS[u];
@@ -1352,6 +1379,8 @@ export class GameSession {
         if (p.techs[key]) continue;
         if (t.toAge !== undefined && key !== nextAge) continue;
         if (t.requires && t.requires.some((r) => !p.techs[r])) continue;
+        // (The stance buttons of a building that makes soldiers keep their slots, whatever it researches.)
+        if (yard && slot === STANCE_BUTTONS[0].slot) slot = STANCE_BUTTONS[STANCE_BUTTONS.length - 1].slot + 1;
         if (slot > 14) break;
         const cost = techCost(t, stats.mods);
         const busy = p.researching[key];
@@ -1371,10 +1400,30 @@ export class GameSession {
   }
 
   /**
+   * The stance buttons of buildings that make soldiers: the stance their new soldiers step out with. The lit
+   * button is the one in force; none is lit when the selected buildings differ.
+   */
+  private yardStances(out: CmdButton[], yards: Entity[]): void {
+    const ids = yards.map((b) => b.id);
+    let stance = yards[0].stance;
+    for (const b of yards) if (b.stance !== stance) stance = -1;
+    for (const b of STANCE_BUTTONS) {
+      out.push({
+        slot: b.slot, icon: b.icon, title: YARD_STANCES[b.s].title, desc: YARD_STANCES[b.s].desc, enabled: true, active: stance === b.s,
+        action: () => {
+          this.send({ t: 'stance', ids, s: b.s });
+          this.audio.play('click', 0.3);
+        },
+      });
+    }
+  }
+
+  /**
    * Keepfall: the card of one or more finished keeps. Every soldier of the
    * roster keeps its own slot, in roster order, so a key always means the same
    * soldier; the ones the age does not allow yet are shown disabled. The kind
-   * the keeps muster is lit. Raise a Keep sits apart on RAISE_SLOT.
+   * the keeps muster is lit. The stance of the soldiers to come is on the
+   * stance buttons, and Raise a Keep sits apart on RAISE_SLOT.
    */
   private keepCard(out: CmdButton[], p: Player, keeps: Entity[]): CmdButton[] {
     const state = this.state;
@@ -1386,7 +1435,7 @@ export class GameSession {
     for (const u in UNITS) {
       const ud = UNITS[u];
       if (ud.canGather || ud.canBuild || ud.wild || ud.hero) continue;
-      if (slot >= RAISE_SLOT) break;
+      if (slot >= STANCE_BUTTONS[0].slot) break;
       const st = stats.types[u];
       const ok = can.indexOf(u) >= 0;
       const why = ok ? undefined : ud.age > p.age ? `Requires the ${AGE_NAMES[ud.age]}` : 'Cannot be mustered';
@@ -1405,6 +1454,7 @@ export class GameSession {
         },
       });
     }
+    this.yardStances(out, keeps);
     const cost = stats.types.keep.cost;
     const short = canAfford(p, cost) ? undefined : 'Not enough stone: raze an enemy keep to earn it';
     out.push({

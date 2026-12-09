@@ -662,7 +662,9 @@ const HOTKEYS: [string, string][] = [
   ['A, then left click', 'Attack-move: fight everything on the way'],
   ['S', 'Stop'],
   ['D, then left click', 'Patrol: to and fro between here and there, fighting what comes near, until the next order'],
+  ['D, then Shift+clicks', 'A patrol route of more points, walked out and back; a Shift+click where the route began makes it a round. The routes of the selected soldiers are drawn on the ground'],
   ['Z / X / C', 'Stance of the selected soldiers: aggressive (chase what they see) / defensive (a short way, then back to their post) / hold position (never leave the spot)'],
+  ['Z / X / C, at a building that makes soldiers', 'The stance its new soldiers step out with (in Keepfall, at a keep)'],
   ['Palisade or Stone Wall chosen, then drag', 'Lay a line of segments from where you press to where you let go; the pointer shows how many and what they cost (Shift keeps the piece in hand, right click cancels)'],
   ['Gate chosen, then click', 'Place a gate in a gap, or on a finished wall segment of yours to replace it'],
   ['Q W E / A S D / Z, at a Market', 'Sell food, wood or stone for gold / buy them with gold (Shift: five lots) / open the tribute panel'],
@@ -742,7 +744,7 @@ export function howToContent(): HTMLElement {
       el('li', null, 'Rams flatten buildings and shrug off arrows. Catapults hit an area: spread out.'),
       el('li', null, 'Units that score kills earn ranks: each rank adds attack and health.'),
     ]),
-    'Soldiers run after every enemy they see, which is how armies get lured under towers. A stance stops that: Defensive lets them follow an enemy a short way and then walk back to their post, Hold position keeps them on the spot, hitting only what comes within reach. Patrol sends them to and fro between two points. An order from you always comes first.',
+    'Soldiers run after every enemy they see, which is how armies get lured under towers. A stance stops that: Defensive lets them follow an enemy a short way and then walk back to their post, Hold position keeps them on the spot, hitting only what comes within reach. Patrol sends them to and fro between two points; hold Shift and click on, and they walk a route of as many as twelve points out and back, or round and round if the last Shift+click is where the route began. The same three stance buttons on a Barracks, an Archery Yard, a Stable or a Siege Yard set the stance its new soldiers step out with, so that reinforcements wait at the rally point instead of running after the first enemy they see. An order from you always comes first.',
   );
   section(
     basics,

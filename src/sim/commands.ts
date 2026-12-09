@@ -7,6 +7,7 @@ import { heroRelease } from './ai_heroes';
 import { K_BUILDING, K_UNIT, MAX_QUEUE, RES_NAMES, RT_NONE, RT_TO_RES } from './constants';
 import { killEntity, checkDefeat, defeatPlayer, canAttack, canWalkTo } from './combat';
 import { BUILDINGS, MARKET_MAX_LOTS, techCost, TECHS, TRIBUTE_MAX, TRIBUTE_STEP, UNITS } from './defs';
+import { dist } from './dmath';
 import { raiseKeep, setMuster } from './keepfall';
 import { builtMarket, isTradable, trade, tribute } from './market';
 import {
@@ -146,8 +147,89 @@ function wallSegmentAt(state: GameState, pid: number, tx: number, ty: number): E
   return def.wall && !def.gate ? e : null;
 }
 
+/**
+ * Whether a building of this type makes soldiers (it trains them, or musters them in Keepfall), and so can
+ * hold the stance they step out with.
+ */
+export function makesSoldiers(type: string): boolean {
+  const def = BUILDINGS[type];
+  if (!def) return false;
+  if (def.muster) return true;
+  for (const u of def.trains ?? []) if (isMilitary(UNITS[u])) return true;
+  return false;
+}
+
+/** The most points a patrol route has, counting the one it begins at. */
+export const PATROL_POINTS = 12;
+/** A queued patrol point this close to where the route of one of the units began ends the route as a round. */
+export const PATROL_ROUND = 3;
+
+type PatrolOrder = Extract<Order, { t: 'patrol' }>;
+
+/** The order that a queued one would come after: the last of the unit's queue, or the one it is at. */
+function lastOrder(e: Entity): Order | null {
+  return e.queue.length > 0 ? e.queue[e.queue.length - 1] : e.order;
+}
+
+/** Put `o` in the place of the unit's last order (see lastOrder()): what the unit is doing this tick goes on as it was. */
+function setLastOrder(e: Entity, o: Order): void {
+  if (e.queue.length > 0) e.queue[e.queue.length - 1] = o;
+  else e.order = o;
+}
+
+/** The points of a patrol route so far, counting where it begins (or will begin). */
+function patrolPoints(o: PatrolOrder): number {
+  const have = o.pts ? o.pts.length >> 1 : 0;
+  return o.bx >= 0 ? Math.max(2, have) : 2 + have;
+}
+
+/**
+ * Where the route of the unit's last order, a patrol, begins or will begin: its first point once it has begun;
+ * before that, where the unit stands if the patrol is what it is about to do, or where the move ends that it
+ * waits behind. Null where that cannot be said yet (it waits behind an order of another kind).
+ */
+function patrolStart(e: Entity, o: PatrolOrder): { x: number; y: number } | null {
+  if (o.bx >= 0) return o.pts ? { x: o.pts[0], y: o.pts[1] } : { x: o.bx, y: o.by };
+  if (e.order === o) return { x: e.x, y: e.y };
+  const before = e.queue.length > 1 ? e.queue[e.queue.length - 2] : e.order;
+  return before && before.t === 'move' ? { x: before.x, y: before.y } : null;
+}
+
+/** One more point at the end of a patrol route. A round that gets one is a route with two ends again. */
+function addPatrolPoint(e: Entity, o: PatrolOrder, x: number, y: number): void {
+  if (patrolPoints(o) >= PATROL_POINTS) return;
+  const began = o.bx >= 0;
+  const pts = o.pts ? o.pts.slice() : began ? [o.bx, o.by, o.x, o.y] : [];
+  pts.push(x, y);
+  if (!began) { setLastOrder(e, { t: 'patrol', x: o.x, y: o.y, bx: -1, by: -1, pts }); return; }
+  // (A unit on a round is on its way to the point after the one it left, which is the way out along the route.)
+  setLastOrder(e, { t: 'patrol', x: o.x, y: o.y, bx: o.bx, by: o.by, pts, i: o.pts ? o.i ?? 1 : 1, d: o.d === 0 ? 1 : o.d ?? 1 });
+}
+
+/**
+ * A queued patrol point where the route began: the units go round and round from here on, each from the last
+ * point of its route on to its own first. Only for a group that is all on patrol along three points or more,
+ * and only if the point is near where one of them began.
+ */
+function closePatrolRound(units: Entity[], x: number, y: number): boolean {
+  let near = false;
+  for (const u of units) {
+    const o = lastOrder(u);
+    if (!o || o.t !== 'patrol' || patrolPoints(o) < 3) return false;
+    const at = patrolStart(u, o);
+    if (!at) return false;
+    if (dist(at.x, at.y, x, y) < PATROL_ROUND) near = true;
+  }
+  if (!near) return false;
+  for (const u of units) setLastOrder(u, { ...(lastOrder(u) as PatrolOrder), d: 0 });
+  return true;
+}
+
 function give(state: GameState, e: Entity, o: Order, queue: boolean | undefined): void {
   if (queue && (e.order || e.queue.length > 0)) {
+    // A patrol never ends, so a point queued behind one would never come: it is one more point of that route.
+    const last = lastOrder(e);
+    if (o.t === 'patrol' && last && last.t === 'patrol') { addPatrolPoint(e, last, o.x, o.y); return; }
     if (e.queue.length < 16) e.queue.push(o);
   } else {
     e.queue.length = 0;
@@ -495,6 +577,8 @@ export function applyCommand(state: GameState, pid: number, c: Command): void {
       if (units.length === 0) return;
       const x = Math.min(w - 0.3, Math.max(0.3, c.x));
       const y = Math.min(h - 0.3, Math.max(0.3, c.y));
+      // A queued point where the route began makes a round of it; anywhere else it is one more point (give()).
+      if (c.q && closePatrolRound(units, x, y)) return;
       // Always through the formation code, also for one unit: it moves a target on blocked ground to somewhere reachable.
       formationMove(state, units, x, y, true, c.q, true);
       return;
@@ -512,6 +596,11 @@ export function applyCommand(state: GameState, pid: number, c: Command): void {
         }
         u.stance = c.s;
         u.gx = -1;
+      }
+      // A building that makes soldiers keeps the stance for them: they step out with it (spawnAtBuilding()).
+      for (const id of cleanIds(c.ids)) {
+        const b = ownBuilding(state, pid, id);
+        if (b && makesSoldiers(b.type)) b.stance = c.s;
       }
       return;
     }

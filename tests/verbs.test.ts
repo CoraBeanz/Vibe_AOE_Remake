@@ -5,8 +5,9 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  applyCommand, Command, createGame, defaultConfig, deserializeState, Entity, GameState, hashState, PlayerCommand,
-  rebuildBlock, serializeState, spawnUnit, STANCE_AGGRESSIVE, STANCE_DEFENSIVE, STANCE_HOLD, statsOf, step, UNITS,
+  applyCommand, Command, createGame, defaultConfig, deserializeState, Entity, GameState, hashState, K_UNIT, makesSoldiers,
+  PATROL_POINTS, PATROL_ROUND, PlayerCommand, rebuildBlock, serializeState, spawnBuilding, spawnUnit, STANCE_AGGRESSIVE,
+  STANCE_DEFENSIVE, STANCE_HOLD, statsOf, step, UNITS,
 } from '../src/sim';
 import { applyDamage } from '../src/sim/combat';
 import { DEFENSIVE_LEASH } from '../src/sim/units';
@@ -85,6 +86,27 @@ function plain(s: GameState): unknown {
     ...rest,
     map: { ...map, terrain: Array.from(map.terrain), resT: Array.from(map.resT), resA: Array.from(map.resA) },
   }));
+}
+
+type PatrolOrder = Extract<NonNullable<Entity['order']>, { t: 'patrol' }>;
+
+/**
+ * Play `ticks` ticks and say which of the points `pts` (x,y pairs) the unit came to, in the order it came to
+ * them. A `twin` is played alongside and has to stay the same game, hash for hash.
+ */
+function walk(s: GameState, e: Entity, pts: number[], ticks: number, twin?: GameState): number[] {
+  const seen: number[] = [];
+  for (let i = 0; i < ticks; i++) {
+    for (let k = 0; k < pts.length; k += 2) {
+      if (d2(e.x, e.y, pts[k], pts[k + 1]) < 0.3 && seen[seen.length - 1] !== k / 2) seen.push(k / 2);
+    }
+    step(s, []);
+    if (twin) {
+      step(twin, []);
+      if (i % 20 === 0) expect(hashState(twin)).toBe(hashState(s));
+    }
+  }
+  return seen;
 }
 
 /**
@@ -340,7 +362,7 @@ describe('stances', () => {
     expect(d2(m.x, m.y, px, py)).toBeGreaterThan(1);
   });
 
-  it('villagers, enemy units and buildings have no stance to set', () => {
+  it('villagers, enemy units and buildings that make no soldiers have no stance to set', () => {
     const { s, ax, ay } = arena();
     const v = put(s, 'villager', 0, ax + 0.5, ay + 0.5);
     const m = put(s, 'militia', 0, ax + 2.5, ay + 0.5);
@@ -364,7 +386,7 @@ describe('patrol', () => {
     const m = put(s, 'militia', 0, x0, y0);
     step(s, [cmd(0, { t: 'patrol', ids: [m.id], x: x1, y: y0 })]);
     step(s, []);
-    expect(m.order).toEqual({ t: 'patrol', x: x1, y: y0, bx: x0, by: y0 });
+    expect(m.order).toEqual({ t: 'patrol', x: x1, y: y0, bx: x0, by: y0, pts: [x0, y0, x1, y0], i: 1, d: 1 });
     // Ends it was at, in order: 0 = where it started, 1 = the target.
     const seen: number[] = [];
     for (let i = 0; i < 900; i++) {
@@ -400,7 +422,7 @@ describe('patrol', () => {
       if (m.order && m.order.t === 'attack') {
         fought = true;
         expect(m.order).toEqual({ t: 'attack', id: v.id, auto: true });
-        expect(m.queue[0]).toEqual({ t: 'patrol', x: x1, y: y0, bx: x0, by: y0 }); // waiting to be picked up again
+        expect(m.queue[0]).toEqual({ t: 'patrol', x: x1, y: y0, bx: x0, by: y0, pts: [x0, y0, x1, y0], i: 1, d: 1 }); // waiting to be picked up again
       } else if (fought && m.order && m.order.t === 'patrol') {
         resumed = true;
       }
@@ -517,6 +539,328 @@ describe('patrol', () => {
 });
 
 // ---------------------------------------------------------------------------
+describe('patrol routes', () => {
+  it('more points, given with shift, make a route: out along it, back along it, and a snapshot carries it', () => {
+    const { s, ax, ay } = arena();
+    const P = [ax - 6 + 0.5, ay - 4 + 0.5, ax + 0.5, ay - 4 + 0.5, ax + 0.5, ay + 4 + 0.5, ax - 6 + 0.5, ay + 4 + 0.5];
+    const k = put(s, 'knight', 0, P[0], P[1]);
+    step(s, [
+      cmd(0, { t: 'patrol', ids: [k.id], x: P[2], y: P[3] }),
+      cmd(0, { t: 'patrol', ids: [k.id], x: P[4], y: P[5], q: true }),
+      cmd(0, { t: 'patrol', ids: [k.id], x: P[6], y: P[7], q: true }),
+    ]);
+    step(s, []);
+    // One order holds the whole route, beginning where the unit stood; nothing waits behind it.
+    expect(k.order).toEqual({ t: 'patrol', x: P[2], y: P[3], bx: P[0], by: P[1], pts: P, i: 1, d: 1 });
+    expect(k.queue).toEqual([]);
+    const seen = walk(s, k, P, 260);
+    // On its way back from the far end: a snapshot taken here goes on as the game does.
+    expect(seen).toEqual([0, 1, 2, 3]);
+    expect((k.order as PatrolOrder).d).toBe(-1);
+    const twin = deserializeState(serializeState(s));
+    expect(plain(twin)).toEqual(plain(s));
+    expect(hashState(twin)).toBe(hashState(s));
+    expect(twin.rt.byId.get(k.id)!.order).toEqual(k.order);
+    for (const at of walk(s, k, P, 420, twin)) if (seen[seen.length - 1] !== at) seen.push(at);
+    expect(seen.slice(0, 8)).toEqual([0, 1, 2, 3, 2, 1, 0, 1]);
+    expect(hashState(twin)).toBe(hashState(s));
+    expect(k.order && k.order.t).toBe('patrol');
+    expect(s.rt.errors).toBe(0);
+    expect(twin.rt.errors).toBe(0);
+  });
+
+  it('a point added while the unit is on its way back still goes to the far end of the route', () => {
+    const { s, ax, ay } = arena();
+    const P = [ax - 5 + 0.5, ay + 0.5, ax + 5 + 0.5, ay + 0.5, ax + 5 + 0.5, ay + 6 + 0.5];
+    const k = put(s, 'knight', 0, P[0], P[1]);
+    step(s, [cmd(0, { t: 'patrol', ids: [k.id], x: P[2], y: P[3] })]);
+    // Out to the far end, and a good part of the way back.
+    for (let i = 0; i < 400 && !((k.order as PatrolOrder).d === -1 && k.x < ax + 2); i++) step(s, []);
+    expect(k.order).toEqual({ t: 'patrol', x: P[0], y: P[1], bx: P[2], by: P[3], pts: P.slice(0, 4), i: 0, d: -1 });
+    applyCommand(s, 0, { t: 'patrol', ids: [k.id], x: P[4], y: P[5], q: true });
+    // It goes on to where it was going, and the route has its new point after the old far end.
+    expect(k.order).toEqual({ t: 'patrol', x: P[0], y: P[1], bx: P[2], by: P[3], pts: P, i: 0, d: -1 });
+    expect(k.queue).toEqual([]);
+    expect(walk(s, k, P, 600).slice(0, 5)).toEqual([0, 1, 2, 1, 0]);
+    expect(s.rt.errors).toBe(0);
+  });
+
+  it('a point given with shift where the route began makes a round of it, and one more point opens it again', () => {
+    const { s, ax, ay } = arena();
+    const P = [ax - 5 + 0.5, ay - 3 + 0.5, ax + 5 + 0.5, ay - 3 + 0.5, ax + 0.5, ay + 5 + 0.5];
+    const k = put(s, 'knight', 0, P[0], P[1]);
+    step(s, [
+      cmd(0, { t: 'patrol', ids: [k.id], x: P[2], y: P[3] }),
+      cmd(0, { t: 'patrol', ids: [k.id], x: P[4], y: P[5], q: true }),
+      cmd(0, { t: 'patrol', ids: [k.id], x: P[0] + PATROL_ROUND - 1, y: P[1] - 0.5, q: true }),
+    ]);
+    step(s, []);
+    // No fourth point: the route is the three, and the unit goes round them.
+    expect(k.order).toEqual({ t: 'patrol', x: P[2], y: P[3], bx: P[0], by: P[1], pts: P, i: 1, d: 0 });
+    expect(walk(s, k, P, 700).slice(0, 7)).toEqual([0, 1, 2, 0, 1, 2, 0]);
+    // One more point, away from the start: the route has two ends again, and the unit walks on as it was.
+    const was = k.order as PatrolOrder;
+    const Q = [...P, ax + 0.5, ay + 11 + 0.5];
+    applyCommand(s, 0, { t: 'patrol', ids: [k.id], x: Q[6], y: Q[7], q: true });
+    expect(k.order).toEqual({ t: 'patrol', x: was.x, y: was.y, bx: was.bx, by: was.by, pts: Q, i: was.i, d: 1 });
+    const seen = walk(s, k, Q, 700);
+    const far = seen.indexOf(3);
+    expect(far).toBeGreaterThan(0);
+    expect(seen.slice(far, far + 4)).toEqual([3, 2, 1, 0]); // back along the route, not round
+    expect(s.rt.errors).toBe(0);
+  });
+
+  it('a point far from where the route began is one more point, and two points make no round', () => {
+    const { s, ax, ay } = arena();
+    const x0 = ax - 5 + 0.5;
+    const y0 = ay + 0.5;
+    const k = put(s, 'knight', 0, x0, y0);
+    // Back at the start after one point only: to and fro is all a route of two points can be.
+    run(s, 2, [
+      cmd(0, { t: 'patrol', ids: [k.id], x: x0 + 8, y: y0 }),
+      cmd(0, { t: 'patrol', ids: [k.id], x: x0, y: y0 + 0.5, q: true }),
+    ]);
+    expect((k.order as PatrolOrder).pts).toEqual([x0, y0, x0 + 8, y0, x0, y0 + 0.5]);
+    expect((k.order as PatrolOrder).d).toBe(1);
+    // Just out of reach of the start: a point like any other.
+    const m = put(s, 'knight', 0, x0, y0 + 8);
+    run(s, 2, [
+      cmd(0, { t: 'patrol', ids: [m.id], x: x0 + 8, y: y0 + 8 }),
+      cmd(0, { t: 'patrol', ids: [m.id], x: x0 + 8, y: y0 + 12, q: true }),
+      cmd(0, { t: 'patrol', ids: [m.id], x: x0 + PATROL_ROUND + 0.5, y: y0 + 8, q: true }),
+    ]);
+    expect((m.order as PatrolOrder).pts!.length).toBe(8);
+    expect((m.order as PatrolOrder).d).toBe(1);
+  });
+
+  it('a route has at most PATROL_POINTS points, and nothing is ever queued behind a patrol', () => {
+    const { s, ax, ay } = arena();
+    const k = put(s, 'knight', 0, ax - 10 + 0.5, ay - 10 + 0.5);
+    // A zigzag that leads away from where the route begins.
+    const at = (i: number): [number, number] => [ax - 6 + i + 0.5, ay + (i % 2 === 0 ? -6 : 6) + 0.5];
+    const cmds: PlayerCommand[] = [];
+    for (let i = 0; i < PATROL_POINTS + 6; i++) cmds.push(cmd(0, { t: 'patrol', ids: [k.id], x: at(i)[0], y: at(i)[1], q: i > 0 }));
+    run(s, 3, cmds);
+    const o = k.order as PatrolOrder;
+    expect(o.t).toBe('patrol');
+    expect(o.pts!.length).toBe(2 * PATROL_POINTS);
+    expect(o.pts!.slice(0, 2)).toEqual([ax - 10 + 0.5, ay - 10 + 0.5]);
+    expect(o.pts!.slice(-2)).toEqual(at(PATROL_POINTS - 2)); // the start and eleven more
+    expect(k.queue).toEqual([]);
+    // The same once the unit is on its way.
+    run(s, 3, [cmd(0, { t: 'patrol', ids: [k.id], x: ax + 12.5, y: ay + 12.5, q: true })]);
+    expect((k.order as PatrolOrder).pts!.length).toBe(2 * PATROL_POINTS);
+    expect(k.queue).toEqual([]);
+    expect(s.rt.errors).toBe(0);
+  });
+
+  it('a route queued behind a move begins where the move ends, and can be closed to a round there', () => {
+    const { s, ax, ay } = arena();
+    const x0 = ax - 8 + 0.5;
+    const y0 = ay + 0.5;
+    const P = [x0 + 4, y0, x0 + 12, y0, x0 + 8, y0 + 7];
+    const k = put(s, 'knight', 0, x0, y0);
+    step(s, [
+      cmd(0, { t: 'move', ids: [k.id], x: P[0], y: P[1] }),
+      cmd(0, { t: 'patrol', ids: [k.id], x: P[2], y: P[3], q: true }),
+      cmd(0, { t: 'patrol', ids: [k.id], x: P[4], y: P[5], q: true }),
+      // Where the unit stands now is not where the route will begin ...
+      cmd(0, { t: 'patrol', ids: [k.id], x: x0, y: y0 + 9, q: true }),
+    ]);
+    expect(k.order).toEqual({ t: 'move', x: P[0], y: P[1], am: false });
+    expect(k.queue).toEqual([{ t: 'patrol', x: P[2], y: P[3], bx: -1, by: -1, pts: [P[4], P[5], x0, y0 + 9] }]);
+    // ... the end of the move is.
+    applyCommand(s, 0, { t: 'patrol', ids: [k.id], x: P[0] + 0.5, y: P[1] + 1, q: true });
+    expect(k.queue).toEqual([{ t: 'patrol', x: P[2], y: P[3], bx: -1, by: -1, pts: [P[4], P[5], x0, y0 + 9], d: 0 }]);
+    const R = [...P, x0, y0 + 9];
+    const seen = walk(s, k, R, 900);
+    expect(seen.slice(0, 9)).toEqual([0, 1, 2, 3, 0, 1, 2, 3, 0]);
+    const o = k.order as PatrolOrder;
+    expect(o.d).toBe(0);
+    expect(o.pts!.length).toBe(8);
+    expect(d2(o.pts![0], o.pts![1], P[0], P[1])).toBeLessThan(0.3);
+    expect(s.rt.errors).toBe(0);
+  });
+
+  it('a group closes a round together, each unit round its own points', () => {
+    const { s, ax, ay } = arena();
+    const ids: number[] = [];
+    for (let i = 0; i < 6; i++) ids.push(put(s, i < 3 ? 'militia' : 'archer', 0, ax - 6 + 0.5 + (i % 3), ay - 4 + 0.5 + Math.floor(i / 3)).id);
+    const start = ids.map((id) => [s.rt.byId.get(id)!.x, s.rt.byId.get(id)!.y]);
+    step(s, [
+      cmd(0, { t: 'patrol', ids, x: ax + 6.5, y: ay - 3.5 }),
+      cmd(0, { t: 'patrol', ids, x: ax + 0.5, y: ay + 6.5, q: true }),
+      // Beside the corner of where the group stood, not at its middle: near one unit's start is near enough.
+      cmd(0, { t: 'patrol', ids, x: ax - 6 + 0.5 - (PATROL_ROUND - 1), y: ay - 4 + 0.5, q: true }),
+    ]);
+    step(s, []);
+    for (let n = 0; n < ids.length; n++) {
+      const o = s.rt.byId.get(ids[n])!.order as PatrolOrder;
+      expect(o.t).toBe('patrol');
+      expect(o.d).toBe(0);
+      expect(o.pts!.length).toBe(6);
+      expect(o.pts!.slice(0, 2)).toEqual(start[n]);
+    }
+    run(s, 1200);
+    for (const id of ids) {
+      const e = s.rt.byId.get(id)!;
+      expect(e.order && e.order.t).toBe('patrol');
+      expect((e.order as PatrolOrder).d).toBe(0);
+    }
+    // With a unit in the group that is on no route, there is no round to close: those on the route get one more
+    // point, and the newcomer a patrol of its own.
+    const late = put(s, 'militia', 0, ax + 10.5, ay + 10.5);
+    run(s, 2, [cmd(0, { t: 'patrol', ids: [...ids, late.id], x: start[0][0], y: start[0][1], q: true })]);
+    for (const id of ids) {
+      const o = s.rt.byId.get(id)!.order as PatrolOrder;
+      expect(o.pts!.length).toBe(8);
+      expect(o.d).toBe(1);
+    }
+    expect((late.order as PatrolOrder).pts!.length).toBe(4);
+    expect(s.rt.errors).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe('the stance a building holds for its soldiers', () => {
+  /** A barracks of player 0 on the cleared ground, and houses, so that there is room for its soldiers. */
+  function yard(): { s: GameState; ax: number; ay: number; b: Entity } {
+    const { s, ax, ay } = arena();
+    const b = spawnBuilding(s, 'barracks', 0, ax - 2, ay - 2, true);
+    spawnBuilding(s, 'house', 0, ax + 8, ay - 8, true);
+    spawnBuilding(s, 'house', 0, ax + 11, ay - 8, true);
+    return { s, ax, ay, b };
+  }
+
+  /** Train one `unit` at `b` and play until it steps out. */
+  function trainOne(s: GameState, b: Entity, unit: string): Entity {
+    const before = new Set(s.ents.map((e) => e.id));
+    step(s, [cmd(b.owner, { t: 'train', ids: [b.id], unit })]);
+    expect(b.q.length).toBe(1);
+    for (let i = 0; i < 1200 && b.q.length > 0; i++) step(s, []);
+    const out = s.ents.filter((e) => !before.has(e.id) && e.owner === b.owner && e.type === unit);
+    expect(out.length).toBe(1);
+    return out[0];
+  }
+
+  it('soldiers step out with the stance their building holds, and those already out keep theirs', () => {
+    const { s, b } = yard();
+    const first = trainOne(s, b, 'militia');
+    expect(first.stance).toBe(STANCE_AGGRESSIVE); // nothing set: as it always was
+    run(s, 2, [cmd(0, { t: 'stance', ids: [b.id], s: STANCE_DEFENSIVE })]);
+    expect(b.stance).toBe(STANCE_DEFENSIVE);
+    expect(first.stance).toBe(STANCE_AGGRESSIVE);
+    const second = trainOne(s, b, 'militia');
+    expect(second.stance).toBe(STANCE_DEFENSIVE);
+    run(s, 5);
+    expect(second.gx).toBeGreaterThan(0); // and it guards the place where it came out, as a defensive unit does
+    run(s, 2, [cmd(0, { t: 'stance', ids: [b.id], s: STANCE_HOLD })]);
+    const third = trainOne(s, b, 'militia');
+    expect(third.stance).toBe(STANCE_HOLD);
+    expect(second.stance).toBe(STANCE_DEFENSIVE);
+    run(s, 2, [cmd(0, { t: 'stance', ids: [b.id], s: STANCE_AGGRESSIVE })]);
+    expect(trainOne(s, b, 'militia').stance).toBe(STANCE_AGGRESSIVE);
+    expect(s.rt.errors).toBe(0);
+  });
+
+  it('a soldier walks to the rally point first and stands by its stance there', () => {
+    for (const stance of [STANCE_HOLD, STANCE_AGGRESSIVE]) {
+      const { s, ax, ay, b } = yard();
+      const rx = ax - 8 + 0.5;
+      const ry = ay + 7 + 0.5;
+      // In plain sight of the rally point and out of reach of a sword that stands there. (A villager does not move.)
+      const foe = put(s, 'villager', 1, rx + 3, ry);
+      run(s, 2, [
+        cmd(0, { t: 'stance', ids: [b.id], s: stance }),
+        cmd(0, { t: 'rally', ids: [b.id], x: rx, y: ry }),
+      ]);
+      const m = trainOne(s, b, 'militia');
+      run(s, 400);
+      expect(m.stance).toBe(stance);
+      if (stance === STANCE_HOLD) {
+        expect(d2(m.x, m.y, rx, ry)).toBeLessThan(0.3);
+        expect(m.order).toBeNull();
+        expect(foe.hp).toBe(maxHp(s, foe));
+      } else {
+        expect(foe.hp).toBeLessThan(maxHp(s, foe)); // the same soldier, left aggressive, goes for it
+      }
+      expect(s.rt.errors).toBe(0);
+    }
+  });
+
+  it('only a building that makes soldiers holds a stance, and only its owner sets it', () => {
+    const { s, ax, ay, b } = yard();
+    for (const type of ['barracks', 'range', 'stable', 'siegeyard', 'keep']) expect(makesSoldiers(type)).toBe(true);
+    for (const type of ['hall', 'house', 'tower', 'farm', 'market', 'palisade', 'no such building']) expect(makesSoldiers(type)).toBe(false);
+    const hall = s.ents.find((e) => e.owner === 0 && e.type === 'hall')!;
+    const house = s.ents.find((e) => e.owner === 0 && e.type === 'house')!;
+    const tower = spawnBuilding(s, 'tower', 0, ax + 8, ay + 6, true);
+    run(s, 2, [
+      cmd(0, { t: 'stance', ids: [hall.id, house.id, tower.id], s: STANCE_HOLD }),
+      cmd(1, { t: 'stance', ids: [b.id], s: STANCE_HOLD }),
+      cmd(0, { t: 'stance', ids: [b.id], s: 3 }),
+      cmd(0, { t: 'stance', ids: [b.id], s: '2' }),
+    ]);
+    expect([hall.stance, house.stance, tower.stance, b.stance]).toEqual([0, 0, 0, 0]);
+    // A foundation takes one too (it is set once, while the soldiers are still to come), and one command
+    // serves soldiers and buildings alike.
+    const range = spawnBuilding(s, 'range', 0, ax - 2, ay + 6, false);
+    const m = put(s, 'militia', 0, ax - 6 + 0.5, ay + 0.5);
+    run(s, 2, [cmd(0, { t: 'stance', ids: [range.id, b.id, m.id], s: STANCE_DEFENSIVE })]);
+    expect([range.stance, b.stance, m.stance]).toEqual([STANCE_DEFENSIVE, STANCE_DEFENSIVE, STANCE_DEFENSIVE]);
+    expect(s.rt.errors).toBe(0);
+  });
+
+  it('a keep holds one for the soldiers it musters (Keepfall)', () => {
+    const cfg = defaultConfig();
+    cfg.mode = 'keepfall';
+    cfg.players = [0, 1].map((i) => ({ name: `P${i}`, team: i, color: i, faction: FAC[i], ai: 0 }));
+    const s = createGame(cfg);
+    const keep = s.ents.find((e) => e.owner === 0 && e.type === 'keep')!;
+    const before = new Set(s.ents.map((e) => e.id));
+    step(s, [cmd(0, { t: 'stance', ids: [keep.id], s: STANCE_HOLD })]);
+    expect(keep.stance).toBe(STANCE_HOLD);
+    const fresh = (pid: number): Entity | undefined => s.ents.find((e) => !before.has(e.id) && e.k === K_UNIT && e.owner === pid);
+    for (let i = 0; i < 3000 && !(fresh(0) && fresh(1)); i++) step(s, []);
+    expect(fresh(0)!.stance).toBe(STANCE_HOLD);
+    expect(fresh(1)!.stance).toBe(STANCE_AGGRESSIVE); // the other player set nothing
+    expect(s.rt.errors).toBe(0);
+  });
+
+  it('a snapshot carries it, the hash sees it, and a building set back to aggressive hashes as one never set', () => {
+    const a = yard();
+    const b = yard();
+    expect(hashState(a.s)).toBe(hashState(b.s));
+    run(a.s, 3, [cmd(0, { t: 'stance', ids: [a.b.id], s: STANCE_HOLD })]);
+    run(b.s, 3);
+    expect(hashState(a.s)).not.toBe(hashState(b.s));
+    const twin = deserializeState(serializeState(a.s));
+    expect(twin.rt.byId.get(a.b.id)!.stance).toBe(STANCE_HOLD);
+    expect(plain(twin)).toEqual(plain(a.s));
+    expect(hashState(twin)).toBe(hashState(a.s));
+    // The restored game goes on as the game does: the soldier trained in each comes out holding its ground.
+    const train = [cmd(0, { t: 'train', ids: [a.b.id], unit: 'militia' })];
+    for (let i = 0; i < 420; i++) {
+      step(a.s, i === 0 ? train : []);
+      step(twin, i === 0 ? train : []);
+      if (i % 20 === 0) expect(hashState(twin)).toBe(hashState(a.s));
+    }
+    const out = twin.ents.filter((e) => e.owner === 0 && e.type === 'militia');
+    expect(out.length).toBe(1);
+    expect(out[0].stance).toBe(STANCE_HOLD);
+    expect(hashState(twin)).toBe(hashState(a.s));
+    // Set back, the building is as one that never held a stance: nothing of it is left in the hash.
+    const c = yard();
+    run(c.s, 3, [
+      cmd(0, { t: 'stance', ids: [c.b.id], s: STANCE_DEFENSIVE }),
+      cmd(0, { t: 'stance', ids: [c.b.id], s: STANCE_AGGRESSIVE }),
+    ]);
+    expect(hashState(c.s)).toBe(hashState(b.s));
+    expect(plain(c.s)).toEqual(plain(b.s));
+  });
+});
+
+// ---------------------------------------------------------------------------
 describe('stances and patrol: snapshots, hash and hostile input', () => {
   /** A scene with every new piece of state in use: stances, a guard point in mid-chase, a patrol in mid-leg. */
   function scene(): { s: GameState; ids: { hold: number; guard: number; patrol: number; foe: number } } {
@@ -572,6 +916,12 @@ describe('stances and patrol: snapshots, hash and hostile input', () => {
     expect(changed((c) => { (c.rt.byId.get(ids.patrol)!.order as { bx: number }).bx += 0.5; })).toBe(true);
     expect(changed((c) => { (c.rt.byId.get(ids.patrol)!.order as { by: number }).by += 0.5; })).toBe(true);
     expect(changed((c) => { (c.rt.byId.get(ids.patrol)!.order as { x: number }).x += 0.5; })).toBe(true);
+    // The route: one of its points, the unit's place in it, the way it goes through it.
+    expect((s.rt.byId.get(ids.patrol)!.order as PatrolOrder).pts!.length).toBe(4);
+    expect(changed((c) => { (c.rt.byId.get(ids.patrol)!.order as PatrolOrder).pts![3] += 0.5; })).toBe(true);
+    expect(changed((c) => { (c.rt.byId.get(ids.patrol)!.order as PatrolOrder).pts!.push(1, 1); })).toBe(true);
+    expect(changed((c) => { (c.rt.byId.get(ids.patrol)!.order as PatrolOrder).i = 0; })).toBe(true);
+    expect(changed((c) => { (c.rt.byId.get(ids.patrol)!.order as PatrolOrder).d = 0; })).toBe(true);
   });
 
   it('bad stance and patrol commands change nothing and never throw', () => {
