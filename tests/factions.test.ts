@@ -1,0 +1,190 @@
+// The factions (FACTIONS in src/sim/defs.ts): what each one's bonuses do to the numbers its player plays
+// with.
+//
+// A faction is three lines that its players read (`perks`) and a list of effects that the game plays by,
+// and nothing in the game ties the one to the other. This file does. Each line stands here beside the
+// numbers it speaks of, and for every faction, at every age, the numbers that differ from those of a player
+// without a faction have to be exactly those, changed to what the line says. So a bonus that is added,
+// taken out or changed without its line fails here, and so does a line without its bonus.
+//
+// The Stormriders' second and third line are what bot matches asked for: with faster cavalry, a cheaper
+// outrider and stables that go up sooner, and nothing else, they won 24 duels in a hundred against the other
+// three factions, since none of that helps an economy as a whole or makes an army cheaper or better in a
+// fight (docs/BALANCE.md, "The Stormriders"). The last group holds that their cheaper lancers leave the
+// counters where they are.
+
+import { describe, expect, it } from 'vitest';
+import {
+  BUILDINGS, computePlayerStats, createGame, defaultConfig, FACTION_KEYS, FACTIONS, musterTime, UNITS,
+} from '../src/sim';
+import { fight, score, Side } from '../scripts/arena-lib';
+
+type Numbers = Record<string, unknown>;
+
+const AGES = [0, 1, 2, 3];
+const CITADEL = 2;
+
+/** To a ten-thousandth: 18 * 0.6 is not quite 10.8 in floating point, and that is not what is asked here. */
+const round = (v: unknown): unknown =>
+  typeof v === 'number' ? Math.round(v * 10000) / 10000 : Array.isArray(v) ? v.map(round) : v;
+
+/** The numbers of a player without a faction, at `age` and with `techs`. */
+const plain = (age: number, techs: Record<string, boolean> = {}) => computePlayerStats('', age, techs);
+
+/**
+ * Every number of a player of faction `f` that is not what a player without a faction has: `unit.stat` for
+ * a unit or a building, `mods.name` for what belongs to the player as a whole, with the faction's value.
+ */
+function changed(f: string, age: number, techs: Record<string, boolean> = {}): Numbers {
+  const base = plain(age, techs);
+  const own = computePlayerStats(f, age, techs);
+  const out: Numbers = {};
+  for (const key in base.types) {
+    const a = base.types[key] as unknown as Numbers;
+    const b = own.types[key] as unknown as Numbers;
+    for (const stat in a) if (JSON.stringify(a[stat]) !== JSON.stringify(b[stat])) out[`${key}.${stat}`] = round(b[stat]);
+  }
+  const am = base.mods as unknown as Numbers;
+  const bm = own.mods as unknown as Numbers;
+  for (const m in am) if (JSON.stringify(am[m]) !== JSON.stringify(bm[m])) out[`mods.${m}`] = round(bm[m]);
+  return out;
+}
+
+/** The units of a class, and the units a building trains. */
+const ofClass = (cls: string): string[] => Object.keys(UNITS).filter((k) => UNITS[k].classes.indexOf(cls) >= 0);
+const trainedAt = (building: string): string[] => BUILDINGS[building].trains ?? [];
+
+/** `stat` of each of `keys`, as a player without a faction has it at `age`, put through `f`. */
+function each(keys: string[], stat: 'hp' | 'speed' | 'time' | 'range', age: number, f: (v: number) => number): Numbers {
+  const base = plain(age).types;
+  const out: Numbers = {};
+  for (const k of keys) out[`${k}.${stat}`] = round(f(base[k][stat]));
+  return out;
+}
+/** The price of `key` at `share` of what it is, every resource rounded, as the game rounds it. */
+const price = (key: string, age: number, share: number): Numbers =>
+  ({ [`${key}.cost`]: plain(age).types[key].cost.map((c) => Math.round(c * share)) });
+
+/**
+ * Every faction's lines, in the order its players read them, each with the numbers it stands for at an age.
+ * "Builds 40% faster" and "trains 20% faster" are the game's way of saying three fifths and four fifths of
+ * the time.
+ */
+const LINES: Record<string, { line: string; does: (age: number) => Numbers }[]> = {
+  valemark: [
+    { line: 'Infantry +15% HP', does: (age) => each(ofClass('infantry'), 'hp', age, (v) => Math.round(v * 1.15)) },
+    { line: 'Farms cost 30% less', does: (age) => price('farm', age, 0.7) },
+    { line: 'Houses and Watchtowers build 40% faster', does: (age) => each(['house', 'tower'], 'time', age, (v) => v * 0.6) },
+  ],
+  thornwood: [
+    { line: 'Wood gathering +15%', does: () => ({ 'mods.gather': [1, 1.15, 1, 1] }) },
+    { line: 'Archery Yard units train 20% faster', does: (age) => each(trainedAt('range'), 'time', age, (v) => v * 0.8) },
+    { line: 'Archers +1 range from the Citadel Age', does: (age) => (age >= CITADEL ? each(ofClass('archer'), 'range', age, (v) => v + 1) : {}) },
+  ],
+  solari: [
+    { line: 'Gold mining +15%', does: () => ({ 'mods.gather': [1, 1, 1.15, 1] }) },
+    { line: 'Technologies cost 15% less', does: () => ({ 'mods.techCost': 0.85 }) },
+    { line: 'Advancing an age is 15% faster', does: () => ({ 'mods.ageTime': 0.85 }) },
+  ],
+  stormriders: [
+    {
+      line: 'Cavalry +5% speed, Stables build 40% faster',
+      does: (age) => ({ ...each(ofClass('cavalry'), 'speed', age, (v) => v * 1.05), ...each(['stable'], 'time', age, (v) => v * 0.6) }),
+    },
+    { line: 'Outriders cost 25% less, Lancers 10% less', does: (age) => ({ ...price('scout', age, 0.75), ...price('knight', age, 0.9) }) },
+    { line: 'Villagers walk 10% faster', does: (age) => each(['villager'], 'speed', age, (v) => v * 1.1) },
+  ],
+};
+
+describe('the factions: the lines a player reads and the numbers the game plays by', () => {
+  it('every faction is held here, with the lines its players read', () => {
+    expect(Object.keys(LINES).sort()).toEqual(FACTION_KEYS.slice().sort());
+    for (const f of FACTION_KEYS) {
+      expect(FACTIONS[f].key).toBe(f);
+      expect(FACTIONS[f].perks).toEqual(LINES[f].map((l) => l.line));
+      expect(FACTIONS[f].perks.length).toBe(3);
+    }
+  });
+
+  it('at every age a faction changes the numbers its lines name, to what they say, and no others', () => {
+    for (const f of FACTION_KEYS) {
+      for (const age of AGES) {
+        const said: Numbers = {};
+        for (const l of LINES[f]) Object.assign(said, l.does(age));
+        expect(changed(f, age), `${f} at age ${age}`).toEqual(said);
+      }
+    }
+  });
+
+  it('every line stands for something at some age, and no two lines of a faction for the same number', () => {
+    for (const f of FACTION_KEYS) {
+      const seen: Record<string, string> = {};
+      for (const l of LINES[f]) {
+        const keys = Object.keys(l.does(3));
+        expect(keys.length, `${f}: "${l.line}"`).toBeGreaterThan(0);
+        for (const k of keys) {
+          expect(seen[k], `${f}: ${k} in "${l.line}" and "${seen[k]}"`).toBeUndefined();
+          seen[k] = l.line;
+        }
+      }
+    }
+  });
+
+  it('a faction\'s bonus stands on top of the technologies, not in place of them', () => {
+    // The Stormriders' villagers are a tenth faster than anybody's before the handcart and after the wagon,
+    // and their cheaper riders stay cheaper when every upgrade is in.
+    const all: Record<string, boolean> = { handcarts: true, wagons: true, lightcav: true, barding: true, platebarding: true };
+    const base = plain(3, all).types;
+    const own = computePlayerStats('stormriders', 3, all).types;
+    expect(base.villager.speed).toBeGreaterThan(plain(3).types.villager.speed * 1.2);
+    expect(own.villager.speed).toBeCloseTo(base.villager.speed * 1.1, 9);
+    expect(own.knight.cost).toEqual(base.knight.cost.map((c) => Math.round(c * 0.9)));
+    expect(own.scout.cost).toEqual(base.scout.cost.map((c) => Math.round(c * 0.75)));
+    expect(own.knight.hp).toBe(base.knight.hp);
+    expect(own.knight.atk).toBe(base.knight.atk);
+  });
+});
+
+describe('the Stormriders\' riders', () => {
+  /** An equal-cost fight from side a's view, in percent of army value left, averaged with its mirror image. */
+  const duel = (a: Side, b: Side): number => Math.round(((score(fight(a, b)) - score(fight(b, a))) / 2) * 100);
+  const riders = (unit: string, age: number, techs: Side['techs']): Side => ({ unit, age, techs, faction: 'stormriders' });
+
+  it('are cheaper, not better: one of theirs is one of anybody\'s in a fight', () => {
+    const base = plain(CITADEL).types;
+    const own = computePlayerStats('stormriders', CITADEL, {}).types;
+    for (const k of ofClass('cavalry')) {
+      for (const stat of ['hp', 'atk', 'armorM', 'armorP', 'range', 'reload'] as const) expect(own[k][stat], `${k}.${stat}`).toBe(base[k][stat]);
+    }
+  });
+
+  it('still fall to spears at equal cost, in the Banner Age and in the Citadel Age with every upgrade', () => {
+    expect(duel({ unit: 'spearman', age: 1, techs: 'none' }, riders('scout', 1, 'none'))).toBeGreaterThan(40);
+    expect(duel({ unit: 'spearman', age: CITADEL, techs: 'all' }, riders('knight', CITADEL, 'all'))).toBeGreaterThan(40);
+  });
+
+  it('still ride down archers and swords, by a little more than anybody\'s lancers for the same money', () => {
+    const plainLancers: Side = { unit: 'knight', age: CITADEL, techs: 'all' };
+    for (const foe of ['archer', 'militia']) {
+      const theirs = duel(riders('knight', CITADEL, 'all'), { unit: foe, age: CITADEL, techs: 'all' });
+      const anybodys = duel(plainLancers, { unit: foe, age: CITADEL, techs: 'all' });
+      expect(theirs, foe).toBeGreaterThan(10);
+      expect(theirs, foe).toBeGreaterThanOrEqual(anybodys);
+      // A tenth off the price is a tenth more lancers, not another kind of fight.
+      expect(theirs - anybodys, foe).toBeLessThan(25);
+    }
+  });
+
+  it('in Keepfall, where a keep musters a soldier in the time its price says, come a little sooner', () => {
+    const cfg = defaultConfig();
+    cfg.mode = 'keepfall';
+    cfg.players = [
+      { name: 'Riders', team: 0, color: 0, faction: 'stormriders', ai: 0 },
+      { name: 'Others', team: 1, color: 1, faction: 'valemark', ai: 0 },
+    ];
+    const state = createGame(cfg);
+    expect(musterTime(state, 0, 'knight') / musterTime(state, 1, 'knight')).toBeCloseTo(122 / 135, 9);
+    expect(musterTime(state, 0, 'scout') / musterTime(state, 1, 'scout')).toBeCloseTo(0.75, 9);
+    expect(musterTime(state, 0, 'spearman')).toBe(musterTime(state, 1, 'spearman'));
+  });
+});

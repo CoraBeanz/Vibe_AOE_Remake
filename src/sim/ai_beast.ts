@@ -37,6 +37,7 @@ import { dist } from './dmath';
 import { blockedAt, Entity, GameState, Player, statsOf } from './state';
 import { beastBounty } from './wilds';
 import type { AIState, Level } from './ai';
+import { worthOf } from './ai_worth';
 
 /** A bot's memory of the hunt: plain data in Player.aiState (hashed, in snapshots), created at its first decision with the beast awake. */
 export interface HuntMemory {
@@ -146,7 +147,11 @@ const FRONT = 30;
 
 const NONE: number[] = [];
 
-const worthOf = (state: GameState, u: Entity): number => {
+/**
+ * What a soldier cost its owner: the price of losing it, which is what the estimate of a fight counts a
+ * party's losses in. (Strength is another matter, and is counted at the price of the kind: worthOf().)
+ */
+const paid = (state: GameState, u: Entity): number => {
   const c = state.rt.stats[u.owner].types[u.type].cost;
   return c[FOOD] + c[WOOD] + c[GOLD];
 };
@@ -198,7 +203,7 @@ export function huntOdds(state: GameState, party: Entity[], beast: Entity): Odds
     dps.push(hit / (st.reload + def.windup));
     const bite = Math.max(1, bs.atk - (bd.atkType === 'melee' ? st.armorM : bd.atkType === 'pierce' ? st.armorP : 0));
     stands.push(Math.ceil(u.hp / bite) * blow);
-    const w = worthOf(state, u);
+    const w = paid(state, u);
     worth.push(w);
     total += w;
     if (def.range <= 0) blades++;
@@ -412,7 +417,12 @@ function leadHunt(state: GameState, p: Player, lv: Level, hunt: HuntMemory, play
   const reward = 2 * beastBounty(b.slain) * seats;
   const fair = (o: Odds, slack: number): boolean => o.falls && o.lost <= play.loss * o.worth * slack && o.lost <= play.pay * reward * slack;
   const rival = foe >= FOE_MIN;
-  /** Could an enemy take the kill away? Not if what is left of the party afterwards is a match for the strongest enemy team. */
+  /**
+   * Could an enemy take the kill away? Not if what is left of the party afterwards is a match for the strongest enemy team.
+   * (The party and the enemy are strengths; what the hunt would lose is in what the soldiers cost their owner, as the
+   * estimate gives it. For a faction that buys soldiers for less that is a little under their weight, so its party is
+   * taken for a touch more than is left of it: by its discount on what it loses, which is the least of what this weighs.)
+   */
   const safe = (o: Odds): boolean => {
     if (!(play.safe > 0)) return true;
     let most = 0;

@@ -4,25 +4,16 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# The factions, with the armies level (roadmap item 13; docs/BALANCE.md, "The armies" and "The factions").
+# The Stormriders as they are now (roadmap item 13; docs/BALANCE.md, "The Stormriders").
 #
-# The round before this one confirmed the armies between Hard bots, each bot of a side given its army: on 640
-# games a pairing, infantry won 273 of 611 against archers and 309 of 616 against riders, and archers 335 of
-# 609 against riders (it was 26 of 361, 18 of 364 and 260 of 365). Medium is level too; Brutal is not yet.
+# Five rounds (17,688 games) asked what would bring the Stormriders level with the other three factions, and
+# the answer is in the game: their villagers walk a tenth faster and their lancers cost a tenth less. On the
+# way the bots were mended: a soldier counts for the price of its kind, where a bot used to count what its
+# owner had paid and so took the Stormriders' cheaper riders for weaker ones (src/sim/ai_worth.ts).
 #
-# So the factions can be asked about. Twice as a player meets them, each bot with the army it draws; three
-# times with every bot of both sides given the same army, which leaves the factions' bonuses as the only
-# difference between the sides; and once in duels. Then the armies in a 4v4, the size of the default match,
-# and the levels against each other, which have to be in order still. All on maps nothing was played on.
-teams=2v2 a=3 b=3 games=360 seed=22000 fa=cycle fb=cycle
-teams=2v2 a=3 b=3 games=360 seed=22200 fa=cycle fb=cycle
-teams=2v2 a=3 b=3 games=360 seed=22000 fa=cycle fb=cycle sa=archers sb=archers
-teams=2v2 a=3 b=3 games=360 seed=22000 fa=cycle fb=cycle sa=riders sb=riders
-teams=2v2 a=3 b=3 games=360 seed=22000 fa=cycle fb=cycle sa=infantry sb=infantry
-teams=1v1 a=3 b=3 games=360 seed=23500 fa=cycle fb=cycle
-teams=4v4 a=3 b=3 games=72 seed=23000 sa=infantry sb=archers
-teams=4v4 a=3 b=3 games=72 seed=23000 sa=infantry sb=riders
-teams=4v4 a=3 b=3 games=72 seed=23000 sa=archers sb=riders
-teams=2v2 a=2 b=1 games=72 seed=22500
-teams=2v2 a=3 b=2 games=72 seed=22500
-teams=2v2 a=4 b=3 games=72 seed=22500
+# These two lines are two ladders of the last round again, with the last trial taken out of the tree: the
+# Stormriders against each of the others in duels, and Keepfall duels with all four. Every game has to end
+# on the hash it ended on there (151 duels of 360 for the Stormriders in the first; Valemark 117 of 180,
+# the Stormriders 90, the Solari League 81 and Thornwood 72 in the second).
+teams=1v1 a=3 b=3 games=360 seed=25000 fa=stormriders fb=cycle
+mode=keepfall teams=1v1 a=3 b=3 games=360 seed=26500 fa=cycle fb=cycle

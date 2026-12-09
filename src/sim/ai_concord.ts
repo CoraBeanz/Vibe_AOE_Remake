@@ -15,7 +15,7 @@
 // called there; should Concord ever be switched on in a Keepfall match, this
 // file does nothing (see concordDuty()).
 
-import { FOOD, GOLD, K_UNIT, TICK_RATE, WOOD } from './constants';
+import { K_UNIT, TICK_RATE } from './constants';
 import type { Command } from './commands';
 import { UNITS } from './defs';
 import { dist } from './dmath';
@@ -23,6 +23,7 @@ import { isKeepfall } from './keepfall';
 import { CELL, Entity, GameState, Player } from './state';
 import { concordLeft } from './victory';
 import type { AIState, Level } from './ai';
+import { worthOf } from './ai_worth';
 
 /** A bot's Concord memory: plain data in Player.aiState (hashed, in snapshots), created on its first decision in a Concord match. */
 export interface ConcordMemory {
@@ -116,11 +117,6 @@ interface Stone {
   /** Enemy units of any kind within GUARD_NEAR. */
   trespass: number;
 }
-
-const worthOf = (state: GameState, u: Entity): number => {
-  const c = state.rt.stats[u.owner].types[u.type].cost;
-  return c[FOOD] + c[WOOD] + c[GOLD];
-};
 
 /**
  * The Concord part of a bot's army control. With Concord off (or in

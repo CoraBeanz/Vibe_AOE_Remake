@@ -11,6 +11,10 @@
 //       what: 'bots: the infantry army is a quarter lancers from the Citadel Age',
 //       apply: () => { COMPOSITION[2][2] = { militia: 3, spearman: 1.5, knight: 2, catapult: 0.6 }; },
 //     },
+//     ridercost: {
+//       what: 'Stormriders: lancers cost a tenth less',
+//       apply: () => { FACTIONS.stormriders.effects.push({ unit: ['knight'], stat: 'cost', mul: 0.9 }); },
+//     },
 //
 // - A switch in the bots' code: an entry with no `apply`, for a change that sits behind
 //   `tryOn('name', p.id)` in src/sim/ai.ts while it is being measured. A switch can be given to one side of
@@ -20,11 +24,17 @@
 //   npx tsx scripts/ladder.ts teams=2v2 sa=infantry sb=archers try=lancers
 //   npx tsx scripts/ladder.ts teams=2v2 sa=archers sb=archers try=save.A
 //   npx tsx scripts/arena.ts armies infantry@4800 archers@4800 age=2 techs=all counters=1 try=lancers
+//   npx tsx scripts/ladder.ts teams=1v1 games=360 fa=stormriders fb=cycle try=ridercost,vilspeed
+//
+// The last line is how a faction is measured: side A leads it in every game and side B each other faction
+// in turn, so no game is played that the trial cannot change, and side A's share is the faction's.
 //
 // Nothing here is part of the game, and src/sim never reads this file. When a trial has been decided, its
 // change goes into src/sim (and a switch is taken out of the code), with what the matches said in
 // docs/BALANCE.md, or it is dropped; either way its entry here is taken out. So this list is what is being
-// asked now, and BALANCE.md is the record. The armies of the bots were levelled this way ("The armies").
+// asked now, and BALANCE.md is the record. The armies of the bots were levelled this way ("The armies"), the
+// Stormriders were given the two bonuses that brought them into the field ("The Stormriders"), and a switch
+// of this kind found that bots took a soldier for what its owner had paid (the same section).
 import { TRY } from '../src/sim/ai';
 
 export interface Trial {

@@ -26,13 +26,14 @@
 // and decides from what every player can see: where the waystones are, who holds them and who stands near
 // them. It needs no random numbers and no memory.
 
-import { FOOD, GOLD, K_BUILDING, K_UNIT, WOOD } from './constants';
+import { K_BUILDING, K_UNIT } from './constants';
 import type { Command } from './commands';
 import { WAYSTONE_RADIUS } from './buildings';
 import { BUILDINGS, UNITS } from './defs';
 import { dist } from './dmath';
 import { blockedAt, CELL, Entity, GameState, nearestFreeTile, Player, viewTeam } from './state';
 import type { AIState } from './ai';
+import { worthOf } from './ai_worth';
 
 /** How each level leads its outrider, by Player.ai (1 Easy .. 4 Brutal). */
 interface ScoutPlay {
@@ -72,11 +73,6 @@ const FORT_REACH = 2;
 const FORT_LOOK = 12;
 /** A waystone is on a team's side when it is this much nearer one of the team's starts than any enemy's. */
 const SIDE = 4;
-
-const worthOf = (state: GameState, u: Entity): number => {
-  const c = state.rt.stats[u.owner].types[u.type].cost;
-  return c[FOOD] + c[WOOD] + c[GOLD];
-};
 
 /**
  * The bearing of (x, y) from the origin as a number from 0 to 4 that rises all the way round, the same way
