@@ -34,11 +34,13 @@
 // docs/BALANCE.md, or it is dropped; either way its entry here is taken out. So this list is what is being
 // asked now, and BALANCE.md is the record. The armies of the bots were levelled this way ("The armies"), the
 // Stormriders were given the two bonuses that brought them into the field ("The Stormriders"), a switch of
-// this kind found that bots took a soldier for what its owner had paid (the same section), and a number in
-// the table of levels, tried at four values, is how a Brutal bot came to hit and run with a handful of its
-// shooters and no more ("The armies between Brutal bots").
-import { LEVELS, TRY } from '../src/sim/ai';
-import { FACTIONS } from '../src/sim/defs';
+// this kind found that bots took a soldier for what its owner had paid (the same section), a number in the
+// table of levels, tried at four values, is how a Brutal bot came to hit and run with a handful of its
+// shooters and no more ("The armies between Brutal bots"), and a faction that was ahead of the others came
+// level by a third off one bonus, after each of its three had been taken out in turn to see what it was
+// worth ("The Solari League"). A trial can also put back what was changed: `oldgold`, the League's gold
+// bonus as it was, played the old game on the maps of the new one.
+import { TRY } from '../src/sim/ai';
 
 export interface Trial {
   /** One line: what is changed. */
@@ -47,50 +49,8 @@ export interface Trial {
   apply?: () => void;
 }
 
-/** One of the Solari League's three bonuses at another strength: the player-level modifier of that name. */
-const solari = (p: string, mul: number) => (): void => {
-  for (const e of FACTIONS.solari.effects) if (e.p === p) e.mul = mul;
-};
-/** Valemark's infantry at another health: the bonus that decides Keepfall, where every army begins as swords. */
-const valeHp = (mul: number) => (): void => {
-  for (const e of FACTIONS.valemark.effects) if (e.stat === 'hp') e.mul = mul;
-};
-/** Brutal's row of the levels, with some of its numbers set to what Hard has. */
-const brutal = (as: Partial<NonNullable<(typeof LEVELS)[number]>>) => (): void => { Object.assign(LEVELS[4]!, as); };
-
-/**
- * What is being asked now (roadmap item 13; docs/BALANCE.md, "The Stormriders" and "The armies between Brutal
- * bots", both under "Left open").
- *
- * The Solari League won 55 duels in a hundred between Hard bots and 54 2v2s. Its gold bonus is +10% now, where
- * it was +15%; with that it won 51 duels in a hundred, 48 2v2s and 51 4v4s as a trial. `oldgold` is the League
- * as it was, to play beside the game on new maps:
- *   npx tsx scripts/ladder.ts teams=4v4 a=3 b=3 games=96 seed=33000 fa=solari fb=cycle try=oldgold
- *
- * In Keepfall Valemark wins two duels in three, by its infantry's health alone (every army opens as swords):
- *   npx tsx scripts/ladder.ts mode=keepfall teams=1v1 a=3 b=3 games=360 seed=31600 fa=valemark fb=cycle try=valehp5
- *
- * Between Brutal bots the infantry army wins 37 2v2s in a hundred against the riders' army on the 128 maps
- * of seed 28000, where Hard bots' wins 50. Brutal's numbers set to Hard's, one group at a time and together:
- *   npx tsx scripts/ladder.ts teams=2v2 a=4 b=4 games=256 seed=28000 sa=infantry sb=riders try=judge1,hardeco
- */
-export const TRIALS: Record<string, Trial> = {
-  oldgold: { what: 'Solari League as it was: gold mining +15% (it is +10%)', apply: solari('gather2', 1.15) },
-  valehp0: { what: 'Valemark: infantry has no more health than anybody\'s (it is +15%)', apply: valeHp(1) },
-  valehp5: { what: 'Valemark: infantry +5% health (it is +15%)', apply: valeHp(1.05) },
-  valehp8: { what: 'Valemark: infantry +8% health (it is +15%)', apply: valeHp(1.08) },
-  valehp10: { what: 'Valemark: infantry +10% health (it is +15%)', apply: valeHp(1.1) },
-  recall0: { what: 'bots: a Brutal bot does not call its army home to defend (as Hard)', apply: brutal({ recall: 0 }) },
-  judge1: { what: 'bots: a Brutal bot sets out with an army worth the enemy\'s (it wants a quarter more; as Hard)', apply: brutal({ judge: 1 }) },
-  hardeco: {
-    what: 'bots: a Brutal bot has the economy of a Hard one (68 villagers, its ages at Hard\'s counts, Hard\'s halls)',
-    apply: brutal({ vils: 68, ageVils: [16, 27, 42], halls: [1, 1, 2, 2] }),
-  },
-  hardarmy: {
-    what: 'bots: a Brutal bot has the army of a Hard one (first attack, growth, size and buildings to train from)',
-    apply: brutal({ armyFirst: 12, armyGrow: 8, armyMax: 90, firstAttack: 360, prod: 4 }),
-  },
-};
+/** What is being asked now. Nothing, at present. */
+export const TRIALS: Record<string, Trial> = {};
 
 /** The switches named with a side ("save.A"): which side of a ladder each holds for. */
 const sided: Record<string, string> = {};
