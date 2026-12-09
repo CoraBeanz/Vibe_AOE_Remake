@@ -4,29 +4,34 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# Valemark, the last of the four factions by a little (roadmap item 13, "Left" 3), round six: the game as
-# built.
+# The map and the army a bot picks (roadmap item 13, "Left" 3 and 6), round one.
 #
-# Round five (2,208 games) took the candidate, Valemark's farms at a third less (40 wood, where it was 42),
-# to four sets of the default match that nothing had been played on, beside the game as it was. Four of
-# Valemark won 134 games of 317 there as it was and 179 of 336 with it (42 and 53 in a hundred; 72 games
-# went their way and 39 the other way). In 2v2s with every faction against every other a side with Valemark
-# won 219 of 461, where it had won 211 of 460, and between Medium bots Valemark won 186 duels of 358, where
-# 174 of 359. So a third less is built in: FACTIONS.valemark in src/sim/defs.ts, and no trial is left.
+# The seven sets of the default match that every faction has played on, read by map: four of Thornwood win
+# 66 games in a hundred on the forest map (gloamwood), 57 on marchwood and 41 on the open one (steppe), and
+# four Stormriders 43, 50 and 57. With the same army on both sides Thornwood stands the same on every map,
+# so it is the army: between Hard bots with the armies named, the archers' army wins 74 games of a 4v4 in a
+# hundred against the riders' on the forest map and 37 on the open one, and 67 and 35 against the infantry
+# army. A faction's bots field the faction's army five times in six wherever they are.
 #
-# This round is the game as built, and it asks where the four stand now on those four new sets: the default
-# match of the other three factions there, a third of whose games are against Valemark. With Valemark's own
-# ladders of round five, which were played with the trial that is the built game now, that is every faction
-# against every other on 192 maps that no number was picked on.
-teams=4v4 a=3 b=3 games=96 seed=39300 fa=solari fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=39400 fa=solari fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=39500 fa=solari fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=39600 fa=solari fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=39300 fa=thornwood fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=39400 fa=thornwood fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=39500 fa=thornwood fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=39600 fa=thornwood fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=39300 fa=stormriders fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=39400 fa=stormriders fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=39500 fa=stormriders fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=39600 fa=stormriders fb=cycle
+# So the question is whether a bot should weigh the map when it picks its army. `lean` is the switch and
+# `leans` and `leanm` are two strengths of the map's say (scripts/trials.ts).
+#
+# Is a side whose bots weigh the map the better side? Both sides lead all four factions, and only side A's
+# bots weigh the map: the strong table and the mild one on the same new maps, the forest and the steppe.
+teams=4v4 a=3 b=3 games=96 seed=39900 maps=steppe,gloamwood try=leans,lean.A
+teams=4v4 a=3 b=3 games=96 seed=40000 maps=steppe,gloamwood try=leans,lean.A
+teams=4v4 a=3 b=3 games=96 seed=39900 maps=steppe,gloamwood try=leanm,lean.A
+teams=4v4 a=3 b=3 games=96 seed=40000 maps=steppe,gloamwood try=leanm,lean.A
+# Where the map and the faction pull apart: four of a faction with the army the map suits against four of
+# the same faction with the army its bonuses are for.
+teams=4v4 a=3 b=3 games=96 seed=40100 maps=gloamwood fa=stormriders sa=archers sb=riders
+teams=4v4 a=3 b=3 games=96 seed=40100 maps=gloamwood fa=valemark sa=archers sb=infantry
+teams=4v4 a=3 b=3 games=96 seed=40100 maps=steppe fa=thornwood sa=riders sb=archers
+teams=4v4 a=3 b=3 games=96 seed=40100 maps=steppe fa=thornwood sa=infantry sb=archers
+# And what it does to the four factions: every faction's default match with every bot weighing the map (the
+# strong table), on a set where the game as it is has been played. The marchwood games have no line in the
+# table and must end on the hashes they had.
+teams=4v4 a=3 b=3 games=96 seed=39300 fa=valemark fb=cycle try=leans,lean
+teams=4v4 a=3 b=3 games=96 seed=39300 fa=solari fb=cycle try=leans,lean
+teams=4v4 a=3 b=3 games=96 seed=39300 fa=thornwood fb=cycle try=leans,lean
+teams=4v4 a=3 b=3 games=96 seed=39300 fa=stormriders fb=cycle try=leans,lean

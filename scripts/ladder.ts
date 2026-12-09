@@ -789,6 +789,12 @@ for (const r of decided) {
 }
 const fk = Object.keys(fw).sort();
 if (fk.length) console.log(`   by faction (wins/games): ${fk.map((f) => `${f} ${fw[f][0]}/${fw[f][1]} (${(100 * fw[f][0] / fw[f][1]).toFixed(0)}%)`).join(', ')}`);
+// By map: side A's share on each kind of map. An army, and a faction whose bots field it, can stand one way in
+// the forest and the other way in the open, and a share over all the maps hides both.
+if (maps.length > 1 && decided.length) {
+  const told = maps.filter((m) => decided.some((r) => r.map === m));
+  console.log(`   by map, side A won: ${told.map((m) => { const d = decided.filter((r) => r.map === m); return `${m} ${d.filter((r) => r.winner === 'A').length} of ${d.length}`; }).join(', ')}`);
+}
 // Seat effect: how often the side in the first seats won.
 if (swap && decided.length) console.log(`   first seats won ${decided.filter((r) => (r.winner === 'A') !== r.swapped).length} of ${decided.length} decided games`);
 // And the sides of the map: how often the side that sat to the east of the other won, and the side to the south.
