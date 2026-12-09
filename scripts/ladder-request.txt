@@ -4,40 +4,34 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# The map and the army a bot picks (roadmap item 13, "Left" 3 and 6), round two: the game as it is.
+# Bots that guard their town (roadmap "Next" item 1, what is left of it): round one.
 #
-# The seven sets of the default match that every faction has played on, read by map: four of Thornwood win
-# 66 games in a hundred on the forest map (gloamwood), 57 on marchwood and 41 on the open one (steppe), and
-# four Stormriders 43, 50 and 57. With the same army on both sides Thornwood stands the same on every map,
-# so it is the army: between Hard bots with the armies named, the archers' army won 74 games of a 4v4 in a
-# hundred against the riders' on the forest map and 37 on the open one, and 67 and 35 against the infantry
-# army. A faction's bots field the faction's army five times in six wherever they are.
+# A bot's soldiers at home were always aggressive, and whatever came within 18 tiles of a hall was answered
+# by every soldier the bot had at home, again at every decision: a single outrider riding round a Hard bot's
+# town kept its army ten tiles from its rally point for as long as it rode, walking a thousand tiles in a
+# minute and a half, and while anything was that near a hall the bot neither set out nor led its wave.
 #
-# Round one (1,152 games of the default match, and 1,440 duels on a developer's machine) asked whether a
-# bot should weigh the map when it picks its army, with a switch for one side's bots and a table at two
-# strengths. It should not. With both sides leading all four factions, the side whose bots weighed the map
-# won 161 games of 325 (75 of 145 on the forest map, 86 of 180 on the open one), and 751 duels of 1,440.
-# With every bot weighing it the four factions came closer on the forest map, and 40 of its 128 games had
-# no winner within the hour, where 14 had. Where the map and the faction pull apart the map's army is the
-# better one in the forest (four Stormriders with archers won 51 of 81 against four with riders, four of
-# Valemark with archers 40 of 70 against four with infantry) and no better in the open (four of Thornwood
-# with riders won 36 of 76 against four with archers, with infantry 46 of 87). So the switch and its table
-# are taken out again, and a bot picks its army as it did.
+# The trial `guard` (a switch in think(), src/sim/ai.ts): the soldiers at home stand on the defensive
+# stance; a threat near home that is worth less than a real attack (RAID_WORTH within 30 tiles of a hall) is
+# met by a picket worth twice what has come, three soldiers at the least, on the aggressive stance and called
+# back from further than 22 tiles from every hall; the rest of the army waits where it was and sets out when
+# its time comes; and a real attack is met by everybody, aggressive, as it always was. With the same rider,
+# the army stays within four tiles of its rally point and three or four soldiers are away at a time, and
+# three swords, two lancers or four archers in the town are cleared in the seconds it took before.
 #
-# This round plays nothing that is being tried. It asks the finding itself again, on maps that nothing has
-# been played on: the three armies against each other in the default match, by map. The figures above stand
-# on some 55 games a cell.
-teams=4v4 a=3 b=3 games=96 seed=40400 sa=archers sb=riders
-teams=4v4 a=3 b=3 games=96 seed=40400 sa=infantry sb=archers
-teams=4v4 a=3 b=3 games=96 seed=40400 sa=infantry sb=riders
-teams=4v4 a=3 b=3 games=96 seed=40500 sa=archers sb=riders
-teams=4v4 a=3 b=3 games=96 seed=40500 sa=infantry sb=archers
-teams=4v4 a=3 b=3 games=96 seed=40500 sa=infantry sb=riders
-# And the two levels beside Hard, of which only 2v2s have been played with the armies named: between
-# Medium bots, which a new skirmish has, and between Brutal ones.
-teams=4v4 a=2 b=2 games=96 seed=40600 sa=archers sb=riders
-teams=4v4 a=2 b=2 games=96 seed=40700 sa=archers sb=riders
-teams=4v4 a=2 b=2 games=96 seed=40600 sa=infantry sb=archers
-teams=4v4 a=4 b=4 games=96 seed=40800 sa=archers sb=riders
-teams=4v4 a=4 b=4 games=96 seed=40900 sa=archers sb=riders
-teams=4v4 a=4 b=4 games=96 seed=40800 sa=infantry sb=archers
+# Bots do not bait each other, so what this round asks is whether the change costs a bot anything in a match
+# between bots: the switch for the bots of side A alone, the two sides the same in all else (the factions
+# in rotation and mirrored, every map from both seats), at the three sizes and the three levels that would
+# get it, on maps that nothing has been played on.
+teams=1v1 a=3 b=3 games=360 seed=41100 fa=cycle fb=mirror try=guard.A
+teams=2v2 a=3 b=3 games=240 seed=41500 fa=cycle fb=mirror try=guard.A
+teams=4v4 a=3 b=3 games=96 seed=41800 fa=cycle fb=mirror try=guard.A
+teams=4v4 a=3 b=3 games=96 seed=41900 fa=cycle fb=mirror try=guard.A
+teams=4v4 a=3 b=3 games=96 seed=42000 fa=cycle fb=mirror try=guard.A
+teams=1v1 a=2 b=2 games=360 seed=42100 fa=cycle fb=mirror try=guard.A
+teams=2v2 a=2 b=2 games=240 seed=42500 fa=cycle fb=mirror try=guard.A
+teams=4v4 a=2 b=2 games=96 seed=42800 fa=cycle fb=mirror try=guard.A
+teams=4v4 a=2 b=2 games=96 seed=42900 fa=cycle fb=mirror try=guard.A
+teams=1v1 a=4 b=4 games=240 seed=43000 fa=cycle fb=mirror try=guard.A
+teams=2v2 a=4 b=4 games=144 seed=43300 fa=cycle fb=mirror try=guard.A
+teams=4v4 a=4 b=4 games=96 seed=43500 fa=cycle fb=mirror try=guard.A

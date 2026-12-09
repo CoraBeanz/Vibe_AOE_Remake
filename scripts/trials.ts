@@ -72,8 +72,12 @@ export interface Trial {
   apply?: () => void;
 }
 
-/** What is being asked now. Nothing, at present. */
-export const TRIALS: Record<string, Trial> = {};
+/** What is being asked now. */
+export const TRIALS: Record<string, Trial> = {
+  guard: {
+    what: 'bots: the soldiers at home stand on the defensive stance, and a threat that is no real attack is met by a picket while the army waits',
+  },
+};
 
 /** The switches named with a side ("save.A"): which side of a ladder each holds for. */
 const sided: Record<string, string> = {};
