@@ -42,6 +42,7 @@ Practical notes:
 - **A ladder with the factions of both sides in rotation plays every pairing on every map, in 72 games.** With `fa=cycle fb=cycle` the pairings of factions come round every twelve rounds, and the maps move on by one after every twelve, so that 36 rounds, which is 72 games, play every pairing on every map from both sides: use a multiple of 72 to compare factions. Until [Heroes: the balance pass](#heroes-the-balance-pass) the maps did not move on, a pairing met on one map for ever, and a faction of side B knew one or two maps only. So the faction figures of the earlier sections were measured on a schedule that was not level, and a line with `fa=cycle fb=cycle` quoted from before that pass replays its games only up to the twenty-fourth (with `heroes=1` not at all). With heroes, the classes of such a ladder stay for four rounds and then move on by one, so that every faction leads each class as often as the others; before that pass they moved with side A's factions.
 - **One faction against the other three: `fa=<key> fb=cycle`.** Side A then leads that faction in every game and side B each of the others in turn, so no game is played that a change to the faction cannot change, and side A's share is the faction's. In a 2v2 or a 4v4 it is a whole side of one faction against a whole side of another, which `fa=cycle` cannot set up. Use 360 games, 120 against each of the three, on GitHub, and beside the shares count the games that changed hands against the same ladder without the change ([The Stormriders](#the-stormriders)).
 - **Play a ladder again to see what its figure owes to luck.** A trial that moves one bonus by a hair (wood gathering at +15.01%, where it is +15%) leaves a faction as strong as it was and makes every game another game, so the same line with that trial is a second draw of the same question on the same maps. Between two such draws four duels in ten change hands, about as many one way as the other. So 360 duels are good to about three in a hundred either way and the 120 against one faction to five or six, and a candidate is picked on a figure that is partly luck: play it again on maps that nothing has been played on, with the game as it is beside it, before it goes in ([The two ends: Thornwood and the Stormriders](#the-two-ends-thornwood-and-the-stormriders)).
+- **Read the pairings, and reckon the fight first.** A faction's total with every faction against every other stands on three pairings, each of some 160 games on three sets of maps of the default match, and the draw of one pairing moves the total by up to four in a hundred: a move in such a table is believed when it comes back on maps that nothing has been played on. What a change gives one faction can come wholly out of one other, which the totals do not say and the pairings do. And before a ladder is spent on a number that counts in a fight, reckon what it changes there: health counts in blows, and a step that adds no blow is no step ([Valemark](#valemark)).
 - **One job of a round can hang on its machine.** If a job is still playing long after its neighbours have finished, play its share on your machine: the same line with `shard=k/20` for the four parts of that job (job j of five plays parts 4j-4 to 4j-1 of twenty) and a shared `out=`. The games it had reported must end on the same hashes. A push of the next request cancels the job, and the report of a cancelled round still lists what arrived.
 
 `tests/balance.test.ts` pins the relations in point 1 and the direction of the bot ladder, so a change that breaks the counter triangle fails CI. It runs in a few seconds because it uses the arena, not full games.
@@ -2426,3 +2427,223 @@ Round eight added the third new set (seed 38100) for the other three factions, s
 - *People.* All of this is bots against bots, as before.
 
 **Seeds used here:** 36000 and 37100 (180 maps each, duels), 36400 and 37500 (180 maps each, 2v2), 36800, 36900, 37000, 37900, 38000 and 38100 (48 maps each, 4v4), 38300 (180 maps, Medium duels), 36200 (180 maps, duels with the armies named), and again 33200, 33300, 23500, 22000 and 22200.
+
+## Valemark
+
+The last section left Valemark the last of the four, by a little: with every faction against every other between Hard bots, four of Valemark won 47 games of the default match in a hundred where the other three won 51 each, a Valemark bot 46 duels in a hundred, and a side with Valemark 46 2v2s against a side with the League ([The two ends](#the-two-ends-thornwood-and-the-stormriders), "Left open"). This section is what was asked about it, what the matches said and what was changed (pull request 29): 10,080 games in six rounds on GitHub and 6,944 more on a developer's machine, none with an error inside the simulation.
+
+**In short.** Valemark was behind by a little at every size of match. Its cheaper farms are most of what it has between bots (fourteen duels in a hundred), the health of its infantry is worth six, and its faster houses and watchtowers nothing that could be seen; and it is ahead where every bot fields infantry and behind where every bot fields archers or riders. More health did nothing, because health counts in blows, and a farm that yields faster was too steep. The price of a farm was the one fine dial: at 35% less (39 wood) Valemark came out first of the four in the default match, and at a third less (40 wood) it is over level at no size. So its farms cost a third less now. On four sets of maps that nothing had been played on, four of Valemark won 42 games of the default match in a hundred against four of another faction without that and 53 with it, and with every faction against every other over seven sets they win half. What the step moved is one pairing: Valemark wins 58 games of the default match in a hundred against the League, where it won 43. The League had been level in the default match by what it won against Valemark, and it is the last of the four there now, with 46 in a hundred, and still the first in duels and 2v2s; Thornwood leads the default match with 54. Those two are the next question. A match without Valemark is bit for bit the match it was.
+
+**How it was measured.** As the two ends were. `scripts/ladder.ts fa=valemark fb=cycle` gives side A Valemark in every game and side B each of the other factions in turn. A bonus taken out, or a candidate, is a trial (`scripts/trials.ts`) played on the maps of the game without it, and "changed hands" are the games Valemark won with the change and lost without it, against those the other way round. A ladder is played again before its figure is trusted: the trial `vsame` let Valemark's houses and watchtowers go up 39.99% faster, where it is 40%, which changes no strength and every game. A candidate goes to maps that nothing has been played on, and it is set against all four factions before it is built in.
+
+**Where it stood.** A side of Valemark against a side of each other faction, by the game as it was:
+
+| Hard against Hard | Valemark won | Against the League | Against Thornwood | Against the Stormriders |
+|---|---|---|---|---|
+| Duels, new maps (seed 38500) | 165 of 359 (46%) | 54 of 120 | 49 of 120 | 62 of 119 |
+| 2v2s, new maps (seed 38700) | 169 of 347 (49%) | 56 of 113 | 55 of 116 | 58 of 118 |
+| The default match, seed 37900 | 37 of 82 (45%) | 14 of 28 | 12 of 29 | 11 of 25 |
+| The same, played again | 46 of 84 (55%) | 14 of 30 | 16 of 27 | 16 of 27 |
+| The default match, seed 38000 | 40 of 84 (48%) | 13 of 28 | 15 of 30 | 12 of 26 |
+| The same, played again | 37 of 79 (47%) | 11 of 26 | 14 of 27 | 12 of 26 |
+| The default match, seed 38100 | 38 of 85 (45%) | 7 of 26 | 17 of 30 | 14 of 29 |
+| The same, played again | 41 of 81 (51%) | 12 of 24 | 12 of 25 | 17 of 32 |
+
+- **Behind by a little at every size.** On maps that nothing had been played on Valemark won 46 duels in a hundred, which is what it won on the maps of the record (83 of 180), and 49 2v2s. In the default match its own ladders gave 46 in a hundred over the three sets by the first draw and 51 by the second.
+- **Two draws of one set differ by as much as Valemark was behind.** The first set gave 37 games of 82 and then 46 of 84: nine games on 48 maps, with nothing changed that has a strength. The duels were steadier, 165 of 359 and 165 of 360, though 62 games went each way between the two draws.
+- **What it lost to was not one faction.** In the default match it was the League (34 games of 82 and again 37 of 80, where it won 44 of 89 and 42 of 79 against Thornwood), as the last section saw. In duels it was Thornwood (49 of 120 and again 48 of 120), and against the League it won 54 of 120 both times.
+
+**What a game line says about it.** Every game line of a ladder holds the minute of each age, the villagers at minutes 10 and 20 and what each side's living soldiers cost at four minutes of the match (the last section added those). Four of Valemark against four of another faction, in the 496 decided games of the default match that the last section played with every faction against every other, per player:
+
+| Four of Valemark against four of | The Citadel Age, minute | Villagers at minute 20 | Soldiers at minute 12, in what they cost | At minute 16 | At minute 20 | At minute 24 |
+|---|---|---|---|---|---|---|
+| The League (Valemark won 68 of 164) | 12.1 against 12.4 | 60 against 58 | 660 against 540 | 1,040 against 1,090 | 2,090 against 2,030 | 4,730 against 4,960 |
+| Thornwood (85 of 169) | 12.1 against 12.6 | 60 against 58 | 670 against 560 | 970 against 1,100 | 2,090 against 2,170 | 4,380 against 4,490 |
+| The Stormriders (80 of 163) | 12.1 against 12.8 | 60 against 57 | 670 against 550 | 970 against 1,100 | 2,090 against 2,070 | 4,620 against 4,320 |
+
+Valemark is not behind in its economy: it has two or three villagers more at minute 20 than anybody and reaches the Citadel Age a third to two thirds of a minute sooner. Its soldiers come early, a fifth more than anybody's at minute 12, because swords come from the first building a bot has and cost little gold; four minutes later it has a tenth fewer than Thornwood or the Stormriders, and from minute 20 it is level. Against the League, the one faction it lost to in the default match as the game was, it had a twentieth fewer at minute 24.
+
+**Round one: the army, and what its bonuses are worth** (1,944 games on GitHub, and 3,240 duels on a developer's machine). A Valemark bot fields the infantry army five times in six (`pickStyle()`), and the health of its infantry is worth most in that army. With `sa=` and `sb=` every bot of both sides fields the same one:
+
+| Hard against Hard, Valemark against the other three | The default match (seed 37900) | Duels (seed 38500) |
+|---|---|---|
+| The armies as the bots draw them | 37 of 82 (45%); played again 46 of 84 (55%) | 165 of 359 (46%) |
+| Every bot the infantry army | 46 of 85 (54%) | 193 of 358 (54%) |
+| Every bot the archers' army | 31 of 78 (40%) | 173 of 358 (48%) |
+| Every bot the riders' army | 31 of 78 (40%) | 168 of 359 (47%) |
+
+- **Valemark is ahead where every bot fields the infantry army, and behind where none does.** With the infantry army on both sides it won 54 games of the default match in a hundred and 54 duels; with the archers' army 40 and 48, and with the riders' 40 and 47. The health of its infantry is a bonus for one army of the three: in that army it is worth what this table says, and in the other two Valemark has its farms and little else.
+- **So a part of where Valemark stands is the army its bots draw**, five times in six the infantry army. As the bots draw their armies it won 46 duels in a hundred, less than with any one army on both sides: its infantry meets the armies the others favour, and between Hard bots with the armies named the infantry army is a little under the archers' in duels (168 of 359) and level with the riders' ([The two ends](#the-two-ends-thornwood-and-the-stormriders), "Left open"). That is the bots' tables and not the faction, and nothing was changed for it here.
+
+Its three bonuses, taken out one at a time, and three candidates:
+
+| Hard against Hard, Valemark against the other three | Duels (seed 38500) | Changed hands | The default match (seed 37900) | Changed hands | 2v2s (seed 38700) | Changed hands |
+|---|---|---|---|---|---|---|
+| Valemark as it was | 165 of 359 (46%) | | 37 of 82 (45%); played again 46 of 84 (55%) | 18 for, 13 against | 169 of 347 (49%) | |
+| Infantry with everybody's health (`nohp`) | 143 of 359 (40%) | 58 for, 80 against | 27 of 80 (34%) | 8 for, 17 against | not played | |
+| Farms at everybody's price (`nofarm`) | 114 of 360 (32%) | 43 for, 94 against | 23 of 81 (28%) | 9 for, 19 against | not played | |
+| Houses and watchtowers at everybody's pace (`nobuild`) | 157 of 360 (44%) | 72 for, 81 against | not played | | not played | |
+| Infantry with 20% more health, where it is 15% (`hp20`) | 164 of 360 (46%) | 53 for, 54 against | 50 of 86 (58%) | 19 for, 9 against | 171 of 342 (50%) | 60 for, 58 against |
+| Farms that yield 5% faster (`farms5`) | 210 of 360 (58%) | 99 for, 55 against | 48 of 73 (66%) | 25 for, 12 against | 196 of 349 (56%) | 86 for, 63 against |
+| Infantry that costs 10% less (`footcost`) | 195 of 358 (54%) | 89 for, 60 against | 53 of 80 (66%) | 22 for, 10 against | not played | |
+
+(In the default match the games that changed hands are counted against the first of the two draws.)
+
+- **The cheaper farms are most of what Valemark has.** Without them it won 32 duels in a hundred where it won 46, and 23 games of 81 in the default match. A bot lays a farm for every villager it sends to food once the food that lies about its hall is eaten, and it lays one only when it can pay for it (`assign()` in `ai.ts`), so a farm at 42 wood where everybody pays 60 comes sooner every time, for the whole match.
+- **The health of its infantry is worth six duels in a hundred**, and more where four armies meet four: without it Valemark won 27 games of 80 in the default match.
+- **The faster houses and watchtowers are worth nothing that 360 duels can see.** Without them Valemark won 157 of 360, and 72 games went its way against 81 the other way, which is what two draws of the same game do.
+- **Farms that yield faster are too steep.** One part in twenty more food from a farm gave Valemark 58 duels in a hundred, 56 2v2s and 48 games of 73 in the default match: twelve duels in a hundred for five points, nearly what its cheaper farms are worth altogether. A bonus of that kind would have to be one or two in a hundred, which is not a line that a player can read or feel.
+- **Infantry that costs a tenth less was too much as well** (195 duels of 358 and 53 games of 80 in the default match), and it would have been a fourth line.
+
+**Round two: smaller steps** (1,680 games on GitHub, and 1,440 duels on a developer's machine). Each is one number in a line Valemark has: the health of its infantry at 20%, and its farms at 35% and at 40% less, which is 39 and 36 wood where it paid 42. The default match was played on the three sets where Valemark's had been played by the game as it was, and that game was played again on each of them, so that every set has two draws to read a step against (the three sets are given in the order of their seeds):
+
+| Hard against Hard, Valemark against the other three | Duels (seed 38500) | Changed hands | The default match (seeds 37900, 38000, 38100) | 2v2s (seed 38700) | Changed hands |
+|---|---|---|---|---|---|
+| Valemark as it was | 165 of 359 (46%) | | 115 of 251 (46%): 37 of 82, 40 of 84, 38 of 85 | 169 of 347 (49%) | |
+| The same, played again | 165 of 360 (46%) | 62 for, 62 against | 124 of 244 (51%): 46 of 84, 37 of 79, 41 of 81 | not played | |
+| Infantry with 20% more health (`hp20`) | 164 of 360 (46%) | 53 for, 54 against | 127 of 247 (51%): 50 of 86, 38 of 80, 39 of 81 | 171 of 342 (50%) | 60 for, 58 against |
+| Farms at 35% less (`farm35`) | 183 of 360 (51%) | 77 for, 59 against | 135 of 249 (54%): 48 of 83, 43 of 85, 44 of 81 | 158 of 344 (46%) | 63 for, 73 against |
+| Farms at 40% less (`farm40`) | 192 of 358 (54%) | 91 for, 64 against | 143 of 251 (57%): 52 of 87, 45 of 88, 46 of 76 | 178 of 351 (51%) | 75 for, 70 against |
+
+- **Five points more health do nothing, because health counts in blows.** A sword of Valemark has 46 health and would have 48: either stands ten blows of a sword (5 a blow), six arrows (9 against infantry) and five blows of a lancer (10). A spear has 48 and would have 50, and the same holds for it. So the duels and the 2v2s did not move, and the 50 of 86 that the first set of the default match gave is what that set had given the game as it was on its second draw (46 of 84): the other two sets gave 38 of 80 and 39 of 81.
+- **The price of a farm answers evenly.** Three wood off a farm, and three more: 46, 51 and 54 duels in a hundred, and 48 (the two draws together), 54 and 57 games of the default match. The 2v2s are the size at which Valemark was behind least, and neither step shows there: 46 and 51 in a hundred where it was 49, which is what two draws of one game differ by.
+- **40% less is too much**: 54 duels in a hundred and 57 games of the default match, for a faction that was behind by four and by two to four.
+- **So the first candidate was 35% less**, a farm for 39 wood.
+
+**Round three: 35% less against all four factions** (1,944 games), on the maps where the last section left its word on the four. The other three factions' default matches on the three sets, in which the games against Valemark are the ones that change, every faction against every other in 2v2s (seeds 22000 and 22200) and in duels (seed 23500). The 876 games of the round that have no Valemark in them ended on the hashes they had.
+
+| Every faction against every other | As the game was | Farms at 35% less |
+|---|---|---|
+| The default match: Valemark | 233 of 496 (47%); with its own ladders played again 242 of 489 (49%) | 272 of 499 (55%) |
+| The default match: Thornwood | 246 of 482 (51%) | 247 of 472 (52%) |
+| The default match: the League | 244 of 474 (51%) | 222 of 476 (47%) |
+| The default match: the Stormriders | 237 of 468 (51%) | 222 of 479 (46%) |
+| 2v2s: a side with Valemark | 211 of 460 (46%) | 220 of 451 (49%) |
+| Duels: Valemark | 83 of 180 (46%) | 86 of 179 (48%) |
+
+- **In the default match 35% is a step too far.** Valemark came out first of the four with 55 games in a hundred, and the League and the Stormriders went to 47 and 46. It is what the Stormriders' lancers did at 15% less in the last section, and it is on the wrong side of level for the same reason: a faction is brought up to the others, not past them.
+- **In 2v2s and in duels the same step only brings it level**: 49 and 48 in a hundred.
+- **So the three sizes do not ask for the same price.** Why is not known. A decided game of the default match lasts 48 minutes in the mean and a duel 35, so a cheaper farm has longer to count in it; but a 2v2 lasts 43, and the 2v2s answered least. The default match is the one the game is made for, so the price is set by it, and the candidate became the step below.
+
+**Round four: a third less against all four factions** (1,152 games on GitHub, and 2,160 duels on a developer's machine). A farm for 40 wood, which is the step between: the default match on the same three sets with every faction against every other, Valemark's own ladders and the other three's; duels with all four on the maps of the record; and duels on a second set of maps that nothing had been played on (seed 38900), beside the game as it was. The 576 games of the round on GitHub that have no Valemark in them ended on the hashes they had, and so did the 180 such duels.
+
+| Every faction against every other | As the game was | Farms at a third less (40 wood) | Farms at 35% less (39 wood) |
+|---|---|---|---|
+| The default match: Valemark | 233 of 496 (47%); played again 242 of 489 (49%) | 231 of 489 (47%) | 272 of 499 (55%) |
+| The default match: Thornwood | 246 of 482 (51%) | 260 of 474 (55%) | 247 of 472 (52%) |
+| The default match: the League | 244 of 474 (51%) | 222 of 470 (47%) | 222 of 476 (47%) |
+| The default match: the Stormriders | 237 of 468 (51%) | 240 of 473 (51%) | 222 of 479 (46%) |
+| Duels: Valemark | 83 of 180 (46%) | 83 of 180 (46%) | 86 of 179 (48%) |
+| 2v2s: a side with Valemark | 211 of 460 (46%) | 219 of 461 (48%), from round five | 220 of 451 (49%) |
+
+| Valemark against the other three, in duels | As the game was | Farms at a third less | Farms at 35% less |
+|---|---|---|---|
+| The maps of round one (seed 38500) | 165 of 359 (46%); played again 165 of 360 | 174 of 359 (48%) | 183 of 360 (51%) |
+| New maps (seed 38900) | 187 of 360 (52%); played again 165 of 360 (46%) | 183 of 359 (51%) | 200 of 358 (56%) |
+
+- **A third less is over at no size.** On these maps, with every faction against every other, four of Valemark won 47 games of the default match in a hundred with it, as they had without, and a Valemark bot 46 duels in a hundred, as it had.
+- **By its own ladders it cannot be told from the game as it was.** Its duels are nine games up on the first set and level on the maps of the record; on the new set they are four under one draw of the game as it was and eighteen over the other. Two wood in 42 is a small step, and these ladders see three games in a hundred at best.
+- **The draw decides more than the step.** On the new duel maps Valemark as it was won 187 duels of 360, where it had won 46 in a hundred on each of the other two sets, and that looked like a set that leans its way. Played again on the same maps it won 165: 59 duels went to it and 81 away, six in a hundred between two draws of one game, for a faction whose distance from level is in question by less than that. (The two draws of the first set had agreed to a game, 165 and 165.) On those maps 35% less took it to 200 of 358.
+- **One pairing's draw moves a faction's total.** No game between two of the other three changed in any of these rounds: they ended on the same hashes. Thornwood still read 51, 50, 55 and 52 games of the default match in a hundred on these three sets, by four plays of its games against Valemark alone (the game as it was twice, and the two prices), of which it won 50, 48, 61 and 53 in a hundred. No price explains that: a cheaper farm does not make Valemark lose to Thornwood, and on the four new sets of round five the same step moved that pairing the other way. A pairing is some 160 games, a third of what a faction plays, and thirteen in a hundred between its plays are four in the faction's total, so four in a hundred is what such a table can be wrong by. The League's figure is another matter. It read 51 by both plays of the game as it was and 47 at both prices, because Valemark won 54 and 55 games in a hundred against it with the cheaper farm where it had won 41 and 44, and round six found the same on new maps: that is the price, not the draw.
+
+**The run of prices.** What no single step shows, the four prices together do. Valemark against the other three, by the price of its farm (60 wood is the farm without its bonus, from round one):
+
+| A farm costs | The default match, every faction against every other (three sets) | The default match, Valemark's own ladders (the same three sets) | Duels (seed 38500) | 2v2s (seed 38700) |
+|---|---|---|---|---|
+| 60 wood, as anybody's | not played | 23 of 81 (28%), one set | 114 of 360 (32%) | not played |
+| 42 wood, as it was | 233 of 496 (47%); played again 242 of 489 (49%) | 115 of 251 (46%); played again 124 of 244 (51%) | 165 of 359 (46%); played again 165 of 360 | 169 of 347 (49%) |
+| 40 wood | 231 of 489 (47%) | 119 of 243 (49%) | 174 of 359 (48%) | not played |
+| 39 wood | 272 of 499 (55%) | 135 of 249 (54%) | 183 of 360 (51%) | 158 of 344 (46%) |
+| 36 wood | not played | 143 of 251 (57%) | 192 of 358 (54%) | 178 of 351 (51%) |
+
+- **The duels climb evenly**, by a game and a third in a hundred for each wood: 46, 48, 51 and 54.
+- **The default match climbs a little faster and, as played, not evenly.** In Valemark's own ladders it is 48 (the two draws together), 49, 54 and 57, and with every faction against every other nothing for the first two wood and seven for the third. No step in the rules is known there, and the ladders do not need one: a straight line through the four figures of Valemark's own ladders, weighted by their games, runs from 48 at 42 wood through 51 at 40 and 53 at 39 to 57 at 36, and none of the four is further from it than two in a hundred, which is less than any of them is good to. By the line a wood is worth a game and a half of the default match in a hundred, and four of Valemark win half their default matches at a price between 41 and 40 wood. In duels, where Valemark starts lower, the same reckoning says 39 or 40.
+
+**Round five: a third less on maps of its own** (2,208 games). Three things that round four had left: four sets of the default match that nothing had been played on (seeds 39300, 39400, 39500 and 39600), Valemark against the other three, as the game was and with farms at a third less; 2v2s with every faction against every other on the maps of the record; and duels between Medium bots on new maps (seed 39700), a level that no round had asked of Valemark.
+
+| Hard against Hard but for the last row | As the game was | Farms at a third less | Changed hands |
+|---|---|---|---|
+| The default match, four new sets: Valemark against the other three | 134 of 317 (42%): 32 of 78, 34 of 78, 33 of 83, 35 of 78 | 179 of 336 (53%): 42 of 87, 45 of 83, 49 of 87, 43 of 79 | 72 for, 39 against |
+| There, against the League | 47 of 104 | 68 of 112 | 29 for, 13 against |
+| Against Thornwood | 36 of 101 | 55 of 112 | 28 for, 11 against |
+| Against the Stormriders | 51 of 112 | 56 of 112 | 15 for, 15 against |
+| 2v2s, every faction against every other: a side with Valemark | 211 of 460 (46%) | 219 of 461 (48%) | |
+| 2v2s: a side with the League | 249 of 460 (54%) | 242 of 461 (52%) | |
+| 2v2s: a side with Thornwood | 243 of 464 (52%) | 238 of 465 (51%) | |
+| 2v2s: a side with the Stormriders | 221 of 464 (48%) | 227 of 465 (49%) | |
+| Duels between Medium bots, new maps: Valemark against the other three | 174 of 359 (48%) | 186 of 358 (52%) | 87 for, 75 against |
+
+- **On the new maps Valemark was further behind than on the old, and a third less brings it level.** As the game was, four of Valemark won 42 games in a hundred against four of another faction there, and no more than 45 on any of the four sets, where the three old sets had given 46 by one draw and 51 by the other. With farms at a third less it won 53. 72 games went its way and 39 the other way, and every set moved the same way (z +2.9 by map over the 192 maps).
+- **So the step that the old maps could not tell from nothing is a real one.** On the three old sets a third less stood at 119 of 243, between the two draws of the game as it was (115 of 251 and 124 of 244). Over all seven sets it is 298 of 579 (51%), where the game as it was won 249 of 568 (44%) by the first draw of the old sets and 258 of 561 (46%) by the second.
+- **On these sets it gains against the League and against Thornwood**: 29 games for and 13 against, and 28 and 11; against the Stormriders 15 went each way. (Against Thornwood the old sets had gone the other way, and round six adds the two up.)
+- **In 2v2s the four are closer with it than without**: 52, 51, 49 and 48 in a hundred, where it was 54, 52, 48 and 46. The 120 games of the two ladders that have no Valemark in them ended on the hashes they had.
+- **Between Medium bots Valemark was hardly behind**, 48 duels in a hundred, and with the step it wins 52: 87 duels went its way and 75 the other, which two draws of one game do as well.
+
+**The choice: a third less.** Valemark's farms cost a third less now, 40 wood. Four things speak for that price. It is over level at no size of match and at neither level that was asked: with every faction against every other four of Valemark win half their games of the default match over seven sets of maps (round six, below), a side with it wins 48 2v2s in a hundred, and a Valemark bot wins 46 to 51 duels in a hundred between Hard bots, by the set of maps, and 52 between Medium ones. It is the price at which the run of prices on the old maps put level in the default match, the match the game is made for, and on maps that no price was picked on it took four of Valemark from 42 games in a hundred to 53. The step after it is known to be too far: 39 wood put Valemark first of the four. And it is a line that a player reads at a glance: "Farms cost a third less". What it is not is a fine measurement. Two wood were worth nothing that could be seen on three sets of maps and eleven games of the default match in a hundred on four others, about six over all seven, and nothing here says more than that. One thing speaks against it, and it came last: what the step gave Valemark in the default match it took from the League (round six, below). The choice is listed for the owner in the roadmap's decisions with that, to change at a word.
+
+**Round six: where the four stand now** (1,152 games, by the game as built). The default match of the other three factions on the four new sets, a third of whose games are against Valemark. With Valemark's own ladders of round five, that is every faction against every other on 192 maps that no price was picked on, and with round four's three old sets on 336:
+
+| The default match now, seven sets of 48 maps, won by four of | Against the League | Against Thornwood | Against Valemark | Against the Stormriders | Against the three |
+|---|---|---|---|---|---|
+| Thornwood | 185 of 373 | | 214 of 379 | 206 of 364 | 605 of 1,116 (54%) |
+| The Stormriders | 211 of 377 | 158 of 364 | 200 of 391 | | 569 of 1,132 (50%) |
+| Valemark | 222 of 384 | 165 of 379 | | 191 of 391 | 578 of 1,154 (50%) |
+| The League | | 188 of 373 | 162 of 384 | 166 of 377 | 516 of 1,134 (46%) |
+
+| Against the three, by the sets | The three old sets, as the game was | The three old sets now | The four new sets now |
+|---|---|---|---|
+| Thornwood | 246 of 482 (51%) | 260 of 474 (55%) | 345 of 642 (54%) |
+| The Stormriders | 237 of 468 (51%) | 240 of 473 (51%) | 329 of 659 (50%) |
+| Valemark | 233 of 496 (47%) | 231 of 489 (47%) | 347 of 665 (52%) |
+| The League | 244 of 474 (51%) | 222 of 470 (47%) | 294 of 664 (44%) |
+
+- **Valemark is level in the default match.** Over the seven sets four of Valemark win 578 games of 1,154 against four of another faction (z by map +0.1): 47 in a hundred on the three old sets, where the step did not show, and 52 on the four new ones. Over everything that was played of the game as it was, the three old sets with every faction against every other and its own ladders on the four new ones, they had won 45 (367 of 813).
+- **Nearly all of what it gained, it took from the League.** As the game was, Valemark won 43 games in a hundred against the League: 68 of 164 on the old sets and 47 of 104 in its own ladders on the new. It wins 58 now, 86 of 160 on the old sets and 136 of 224 on the new. Against the Stormriders it won 48 and wins 49; against Thornwood 45 and 44. Two wood off a farm turned one pairing round and left the other two where they were.
+- **So the League has taken Valemark's place in the default match.** It stood at 51 games in a hundred on the old sets as the game was, with what it won against Valemark. It stands at 47 there now and at 44 on the new sets: 516 of 1,134 over the seven (z by map -2.6). Against Thornwood it wins half, and against the Stormriders 44 in a hundred, as it has since their lancers became cheaper. In duels and in 2v2s it is still the first of the four.
+- **And Thornwood leads the default match**, with 605 games of 1,116 (z by map +2.4): 55 in a hundred on the old sets and 54 on the new. It beats the Stormriders in 57 games of a hundred and Valemark in 56, and wins half against the League.
+- **Over the three sizes the four are closer than they were; in the default match alone they are not.** In a hundred, with every faction against every other between Hard bots:
+
+| | The default match, as the game was (three sets) | Now (seven sets) | 2v2s, as the game was | Now | Duels, as the game was | Now |
+|---|---|---|---|---|---|---|
+| Thornwood | 51 | 54 | 52 | 51 | 51 | 52 |
+| The Stormriders | 51 | 50 | 48 | 49 | 50 | 50 |
+| Valemark | 47 | 50 | 46 | 48 | 46 | 46 |
+| The League | 51 | 46 | 54 | 52 | 52 | 52 |
+
+As the game was, Valemark was the last at every size and the League the first, or level with the first, at every size. Now Valemark is level in the default match and the last in duels and 2v2s, by less in 2v2s; the League is the last in the default match and the first in duels and 2v2s. No faction is last everywhere, and the two ends of the default match are the League and Thornwood, eight or nine games in a hundred apart, where they were Valemark and the three others, four apart on the old sets (on the new ones only Valemark's own ladders were played of the game as it was, and it stood at 42 in them).
+
+**What was changed.** One number and the line that says it. `FACTIONS.valemark` in `src/sim/defs.ts` multiplies the farm's price by two thirds, where it was 0.7: 40 wood, where anybody pays 60 and Valemark paid 42. The second of its three lines for the player reads "Farms cost a third less". `tests/factions.test.ts` holds the line against the number. The trials are out of `scripts/trials.ts` again. And the game as built is the trial: it played 48 duels between Hard bots, twelve between Medium ones, twelve 2v2s and eight games of the default match that the trial had played, and each ended on the trial's hash.
+
+**A check that held by where its looks fell.** One test did not pass with the new price, and the bot was not what was wrong. `tests/balance.test.ts` plays a Hard bot of Valemark for twenty minutes and looks every half minute at what its villagers are on; with 330 stone banked and nothing to spend it on, no more than one of them may still be mining it. With a farm at 40 wood that game is another game, and one look found two. A thrifty bot takes its miners off stone one a decision, and never one with ore in hand, so a pile that passes 330 while the last two carry their load to the camp is a pile the bot has done all it can about: ten to 35 seconds later they are gone. The check had asked at once, and it had held by where its looks fell: by the game as it was, a look falls on such a moment on two seeds in twelve. It gives the pile one look to show now, as the check on gold beside it gives the gold three; it counts that such a look was reached; and a bot that keeps villagers on stone whatever its pile still fails it.
+
+**What stayed.** A match without Valemark is bit for bit the match it was: the 876 games of round three that have none ended on the hashes they had, and so did the 576 of round four, the 180 duels without it on the maps of the record and the 120 such 2v2s of round five, 1,752 games in all and every one of them. No faction's bonuses count in Keepfall, so a Keepfall match is the match it was whoever plays it. The reference games, each played twice with the same hash and no error inside the simulation (the bots of a `bench.ts` game take the four factions in turn beginning with Valemark, so every standard game here that names no factions has a Valemark bot in it and is a new game, as it must be):
+
+| Game | Ended on, before | Ends on now |
+|---|---|---|
+| `npx tsx scripts/bench.ts 4 30 steppe 7 3,3,2,2 teams=2v2` | 3464475749 | 3049877002 |
+| The same with `camps=0` | 3059461555 | 4053931972 |
+| The same with `wilds=0 camps=0` | 3958223075 | 2651195033 |
+| `npx tsx scripts/bench.ts 8 30 gloamwood 11 3,3,3,3,2,2,2,2 teams=4v4` | 425423175 | 2868183828 |
+| The 2v2 with `heroes=1` | 823197330 | 597574947 |
+| The 4v4 with `heroes=1` | 105463353 | 2738572915 |
+| `npx tsx scripts/bench.ts 2 30 steppe 7 3,3 teams=1v1 mode=keepfall` | 359545620 | 359545620 |
+| `npx tsx scripts/bench.ts 8 30 marchwood 11 3,3,3,3,3,3,3,3 teams=4v4 mode=keepfall` | 2903198753 | 2903198753 |
+| `npx tsx scripts/bench.ts 4 30 steppe 7 4,4,4,4 teams=2v2` | 940589419 | 679057650 |
+| The same with `heroes=1` | 2478401225 | 1836785749 |
+| `npx tsx scripts/bench.ts 2 30 steppe 7 3,3 teams=1v1` (Valemark against Thornwood) | 2228741084 | 4167173110 |
+| The duel with `factions=thornwood,solari` | 1761486578 | 1761486578 |
+| The 2v2 with `factions=thornwood,solari,stormriders,thornwood` | 4117782273 | 4117782273 |
+| The 4v4 with `factions=thornwood,solari,stormriders,thornwood,solari,stormriders,thornwood,solari` | 884625079 | 884625079 |
+
+**Left open.**
+
+- *The League in the default match.* The last of the four there now, with 46 games in a hundred over seven sets, and the first in duels and 2v2s still. Its gold bonus was made a third smaller when it led at every size ([The Solari League](#the-solari-league)); since then the Stormriders' cheaper lancers beat it in 56 games of the default match in a hundred and Valemark's cheaper farms in 58. It is the next question, and it is a question about the default match alone: what is given back to it there must not put it further ahead in duels and 2v2s. The farm's price is the other half of the same pairing. At 42 wood the League beat Valemark in 57 games of a hundred and at 40 Valemark beats the League in 58; 41 wood was not played.
+- *Thornwood at the top of the default match.* 54 games in a hundred over seven sets, with 57 against the Stormriders and 56 against Valemark. The last section left it as it is on the strength of two new sets on which it stood level; seven sets say that it leads. The dial named there is its faster training, not its wood.
+- *Valemark in duels and 2v2s.* With every faction against every other a Valemark bot still wins 46 duels in a hundred between Hard bots, and a side with it 48 2v2s. The farm could mend that only at the price of the default match, where 39 wood put it first.
+- *The army.* Valemark is ahead where every bot of both sides fields the infantry army and behind where every bot fields archers or riders. With the infantry army on both sides it won 54 games in a hundred of the default match and of duels; with the archers' army 40 and 48, with the riders' 40 and 47. Its bots field the infantry army five times in six, and the health of its infantry is a bonus for that army alone. So a part of where it stands is where the infantry army stands among the three, which is the bots' tables and not the faction: the archers' army leads the riders' at every size of match with the armies named ([The two ends](#the-two-ends-thornwood-and-the-stormriders), "Left open"), and that is the next thing to be looked at there.
+- *Why two wood count, and why against the League.* A bot lays a farm only when it holds the farm's whole price and what is due before it (`assign()` in `src/sim/ai.ts`), so a price is a threshold as well as a sum, and nothing here measured which of the two it is. Nor is it known why the step shows against the League and against nobody else, or why the 2v2s answered least to every price that was played.
+- *The health of the infantry is a bonus in steps.* Against the plain blow of a sword the next value that is a blow more is 27% (51 health); between it and the 15% it has, nothing changes but what an upgrade to a weapon or to armour happens to make of it.
+- *Medium and Brutal.* Between Medium bots Valemark wins 52 duels in a hundred now, on one set of 180 maps. Its team games between Medium bots, and everything between Brutal ones, were not played.
+- *People.* All of this is bots against bots. A bot lays a farm by a rule, when it sends a villager to food and can pay; a person lays one when they choose, and what two wood are worth to a person is not in any of these numbers.
+
+**Seeds used here:** 38500 and 38900 (180 maps each, duels), 38700 (180 maps, 2v2), 39300, 39400, 39500 and 39600 (48 maps each, 4v4), 39700 (180 maps, Medium duels), and again 37900, 38000, 38100, 23500, 22000 and 22200.
