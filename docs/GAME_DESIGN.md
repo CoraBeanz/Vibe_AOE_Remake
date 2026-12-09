@@ -123,18 +123,18 @@ Bots do not build walls yet. They break through them like anyone else.
 
 ## Factions
 
-Four factions share the roster. Each has three bonuses (`FACTIONS` in `src/sim/defs.ts`; the figures are there):
+Four factions share the roster. Each has three lines of bonuses (`FACTIONS` in `src/sim/defs.ts`; the figures are there, and `tests/factions.test.ts` holds each line against the numbers it speaks of):
 
 | Faction | Motto | Leaning |
 |---|---|---|
 | Valemark | "Hold the line." | Sturdier infantry, cheaper farms, faster houses and watchtowers: a defensive, economic start. |
 | Thornwood Clans | "The forest remembers." | Better wood gathering, faster training at the Archery Yard, longer archer range late: ranged armies. |
 | Solari League | "Gold opens every gate." | Better gold mining, cheaper technologies, faster age-ups: technology and timing. |
-| Stormriders | "Outrun the thunder." | Faster cavalry, cheaper Outriders, faster stables: raiding and mobility. |
+| Stormriders | "Outrun the thunder." | Faster cavalry and faster stables, cheaper Outriders and Lancers, villagers that walk faster: riders in numbers, and a people quick on its feet. |
 
 The bonuses are deliberately small. Faction-unique units and abilities are on the roadmap, not in the game.
 
-Between bots the four are not level yet. The Stormriders win fewest games, in duels and in team games and whatever army their bots field: they are the only faction with no bonus for the economy as a whole and none for a soldier in a fight, and a bot makes little of the speed they have instead. Thornwood is ahead in team games. A change to the Stormriders is the next piece of balance work ([BALANCE.md](BALANCE.md#the-factions-with-the-armies-level), [ROADMAP.md](ROADMAP.md), item 13).
+Between bots the four are close, and not level. The Stormriders used to win one game in four against the other three, in duels and in team games and whatever army their bots fielded: they had a little speed for their cavalry, a cheaper Outrider and stables that go up sooner, and nothing for the economy as a whole or for the price or the worth of an army, which is what a match between equals turns on. More speed did not help a bot at all. So they were given two bonuses more, villagers that walk a tenth faster and Lancers a tenth cheaper, and with those they win 44 to 47 games in a hundred, in duels, 2v2s and 4v4s. The Lancer is cheaper and no better: one of theirs fights as anybody's does, so spears stop them as before. They were left a little under level on purpose, because the speed and the cheap Outrider that they keep are worth more to a person, who raids and rides for the Waystones, than to a bot. The Solari League is still ahead in duels (59 games in a hundred), and it and Thornwood in 2v2s (55 and 54); and in Keepfall, where nothing counts but the fight, Valemark's sturdier infantry wins it two duels in three ([BALANCE.md](BALANCE.md#the-stormriders), [ROADMAP.md](ROADMAP.md), item 13).
 
 ## Waystones
 

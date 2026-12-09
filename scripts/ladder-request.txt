@@ -4,36 +4,24 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# The Stormriders, third round: the choice, with all four factions (roadmap item 13).
+# The Stormriders as they are now (roadmap item 13; docs/BALANCE.md, "The Stormriders").
 #
-# The second round (seeds 25000 and 25500) played the candidates in pairs. As they are the Stormriders won 87
-# duels of 359 and 82 2v2s of 350. With villagers that walk a tenth faster and lancers a tenth cheaper they
-# won 159 of 360 and 159 of 343; with the farms in place of the villagers' pace 201 of 360 and 190 of 346,
-# which is past level; with cavalry health in place of the price 139 of 359 and 148 of 345 (the villagers) and
-# 176 of 359 and 179 of 347 (the farms); with all three of the first kind 185 of 360 and 199 of 341.
+# Three rounds of trials (11,640 games) asked what would bring the Stormriders level with the other three
+# factions, and the answer is in the game's data now: their villagers walk a tenth faster and their lancers
+# cost a tenth less.
 #
-# The choice is the first pair, try=vilspeed,ridercost: it suits horse lords, it leaves them a little under
-# level between bots, and what they keep besides (faster cavalry, the cheap outrider) is worth more to a
-# person than to a bot. This round asks what that does where nothing has been asked yet:
+# The first five lines play the game as it is on maps where that pair was played as a trial
+# (try=vilspeed,ridercost): the four factions against each other on seeds 23500, 22000 and 22200, and the
+# Stormriders against each of the others on 25000 and 25500. Every game has to end on the hash it ended on
+# there: that is what says that what was built is what was measured.
 #
-# - all four factions against each other, on the maps of the round that measured them (BALANCE.md, "The
-#   factions, with the armies level": duels on seed 23500, 2v2s on 22000 and 22200), so that every game
-#   without a Stormrider is the game it was;
-# - the 4v4, which is the match the game is made for: four Stormriders against four of each other faction,
-#   as they are and with the change;
-# - Keepfall, where a keep musters a soldier in the time its price says, so that a cheaper lancer is a
-#   faster one: every pairing of factions, as it is and with the change;
-# - Medium bots; and in the 4v4 the other pair that came out level (the farms and the cavalry's health), to have
-#   something to hold the choice against.
-teams=1v1 a=3 b=3 games=360 seed=23500 fa=cycle fb=cycle try=vilspeed,ridercost
-teams=2v2 a=3 b=3 games=360 seed=22000 fa=cycle fb=cycle try=vilspeed,ridercost
-teams=2v2 a=3 b=3 games=360 seed=22200 fa=cycle fb=cycle try=vilspeed,ridercost
-teams=4v4 a=3 b=3 games=96 seed=26000 fa=stormriders fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=26000 fa=stormriders fb=cycle try=vilspeed,ridercost
-teams=4v4 a=3 b=3 games=96 seed=26100 fa=stormriders fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=26100 fa=stormriders fb=cycle try=vilspeed,ridercost
-mode=keepfall teams=1v1 a=3 b=3 games=360 seed=26500 fa=cycle fb=cycle
-mode=keepfall teams=1v1 a=3 b=3 games=360 seed=26500 fa=cycle fb=cycle try=vilspeed,ridercost
-teams=1v1 a=2 b=2 games=360 seed=27000 fa=stormriders fb=cycle
-teams=1v1 a=2 b=2 games=360 seed=27000 fa=stormriders fb=cycle try=vilspeed,ridercost
-teams=4v4 a=3 b=3 games=96 seed=26000 fa=stormriders fb=cycle try=farm10,cavhp
+# The last two ask one thing more. A bot counts an army by what its soldiers cost their owner, and a
+# Stormrider's lancer is a tenth cheaper than anybody's and fights the same, so every bot takes an army of
+# Stormriders for a little less than it is. With try=baseworth a soldier counts for what it costs anybody.
+teams=1v1 a=3 b=3 games=360 seed=23500 fa=cycle fb=cycle
+teams=2v2 a=3 b=3 games=360 seed=22000 fa=cycle fb=cycle
+teams=2v2 a=3 b=3 games=360 seed=22200 fa=cycle fb=cycle
+teams=1v1 a=3 b=3 games=360 seed=25000 fa=stormriders fb=cycle
+teams=2v2 a=3 b=3 games=360 seed=25500 fa=stormriders fb=cycle
+teams=1v1 a=3 b=3 games=360 seed=25000 fa=stormriders fb=cycle try=baseworth
+teams=2v2 a=3 b=3 games=360 seed=25500 fa=stormriders fb=cycle try=baseworth

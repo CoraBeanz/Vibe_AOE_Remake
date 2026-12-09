@@ -39,6 +39,7 @@ Practical notes:
 - To test a change without touching your working tree, copy the repository to a scratch folder, link `node_modules` into it, change the number there and run the ladder from that folder. For a change that is a number in a table or a switch in the bots, a trial does it without a copy: an entry in `scripts/trials.ts` and `try=<name>` on the ladder's line, which also plays on GitHub.
 - **Older results need `wilds=0`.** `scripts/bench.ts` and `scripts/ladder.ts` play with the great beast unless told otherwise, as the menus do, and a map with its lair is laid out differently in the middle. Every ladder and bench line quoted in this document from before "The great beast: first numbers" replays the games it was measured on only with `wilds=0` added (Keepfall lines excepted: that mode has no beast). `tests/wilds.test.ts` checks that a match without wilds has the map it always had. The guarded camps are the same story: both scripts play with them unless told `camps=0`, and a map with camps is laid out differently beside every base, so a line quoted from before "The guarded camps" needs `camps=0` as well.
 - **A ladder with the factions of both sides in rotation plays every pairing on every map, in 72 games.** With `fa=cycle fb=cycle` the pairings of factions come round every twelve rounds, and the maps move on by one after every twelve, so that 36 rounds, which is 72 games, play every pairing on every map from both sides: use a multiple of 72 to compare factions. Until [Heroes: the balance pass](#heroes-the-balance-pass) the maps did not move on, a pairing met on one map for ever, and a faction of side B knew one or two maps only. So the faction figures of the earlier sections were measured on a schedule that was not level, and a line with `fa=cycle fb=cycle` quoted from before that pass replays its games only up to the twenty-fourth (with `heroes=1` not at all). With heroes, the classes of such a ladder stay for four rounds and then move on by one, so that every faction leads each class as often as the others; before that pass they moved with side A's factions.
+- **One faction against the other three: `fa=<key> fb=cycle`.** Side A then leads that faction in every game and side B each of the others in turn, so no game is played that a change to the faction cannot change, and side A's share is the faction's. In a 2v2 or a 4v4 it is a whole side of one faction against a whole side of another, which `fa=cycle` cannot set up. Use 360 games, 120 against each of the three, on GitHub, and beside the shares count the games that changed hands against the same ladder without the change ([The Stormriders](#the-stormriders)).
 
 `tests/balance.test.ts` pins the relations in point 1 and the direction of the bot ladder, so a change that breaks the counter triangle fails CI. It runs in a few seconds because it uses the arena, not full games.
 
@@ -353,7 +354,7 @@ In the 72 games between Hard bots the first keep fell at minute 14.3 and the mat
 
 - **Losing the first keep is still losing the match.** Both sides razed a keep in 18 percent of the 72 games (12 percent before). A player with one keep is out when it falls and the razer gains a second; half the spoils changed nothing. A second keep for every player at the start is the change left to try, and it changes the opening.
 - **1v1 and 2v2 are short**, 13 to 16 minutes, because the first keep to fall is the last one or nearly so. That may be right for a small match; people will say.
-- **Factions** in Keepfall have not been measured beyond the twelve games of the first pass.
+- **Factions** in Keepfall have not been measured beyond the twelve games of the first pass. *Since measured* ([The Stormriders](#the-stormriders)): in 360 duels between Hard bots, every pairing from both seats, Valemark wins 65 in a hundred, the Stormriders 52, the Solari League 43 and Thornwood 41. Nothing has been changed for it.
 - **People.** All of this is bots against bots. A person can disband soldiers with the Delete key, but nothing tells them that a ram is waiting for room except the keep's own panel.
 
 ## The great beast: first numbers
@@ -1534,10 +1535,124 @@ What a bot fielded can be read off what it trained (a fifth swords or more is th
 - **Why, as a reading that has not been tested.** The Stormriders' three bonuses are cavalry 5 in a hundred faster, outriders a quarter cheaper and stables that go up sooner (`FACTIONS` in `src/sim/defs.ts`). They are the only faction with no bonus for the economy as a whole, where Thornwood has wood, the Solari League gold and cheaper technologies and Valemark cheaper farms: their one saving is on the outrider, a twentieth of the army their bots mostly field. And they have nothing for a soldier in a fight, as Valemark's infantry and Thornwood's archers have. What they have is speed, and a bot makes little of speed: it does not raid, pick its fights or pull riders out of one. The speed was 10 in a hundred and was halved in pass one, because Stormriders bots won 70 duels in a hundred ([Factions](#factions)). Those duels were played while every bot's outrider rode for the same waystone and the first to arrive held them all ([The outriders](#the-outriders)), a race that the faster outrider wins. If that is what the 70 measured, the race is gone and the cut that answered it is still there. No ladder has yet taken one bonus out to say what it is worth.
 - **Thornwood is ahead in team games** (55 to 59 in a hundred), with every army. Its three bonuses all reach a bot's army: wood, which every kind of soldier costs but the sword, the lancer and the outrider, archers and skirmishers that train in four fifths of the time, and a tile of range for archers from the Citadel Age, and every army has archers in it.
 - **Solari and Valemark** are a contrast that turns with the army. Solari is ahead where the bots field archers or riders (60 and 62 in a hundred beside the same partner) and Valemark where they field infantry (59), which is its bonus: 15 in a hundred more health for infantry is worth most in an army of infantry. As drawn, Solari wins 56. In duels Solari wins most of all (63 in a hundred), Thornwood's included.
-- **Nothing was changed.** The Stormriders need a bonus that is worth something, and which one is a question for rounds of its own: what each of their bonuses is worth among bots (a ladder with one taken out), and candidates tried as trials (`FACTIONS` is a table that `scripts/trials.ts` can change), in duels and in team games. A caution for that work: speed is worth more to a person than to a bot, so a faction made level among bots by speed alone would be too strong in a person's hands. It is the roadmap's item 13, next.
+- **Nothing was changed.** The Stormriders need a bonus that is worth something, and which one is a question for rounds of its own: what each of their bonuses is worth among bots (a ladder with one taken out), and candidates tried as trials (`FACTIONS` is a table that `scripts/trials.ts` can change), in duels and in team games. A caution for that work: speed is worth more to a person than to a bot, so a faction made level among bots by speed alone would be too strong in a person's hands. It is the roadmap's item 13, next. *Since done* ([The Stormriders](#the-stormriders)): more speed turned out to be worth nothing to a bot, so the cut of pass one was not what held them back; they have two bonuses more, villagers that walk a tenth faster and lancers a tenth cheaper, and win 44 to 47 games in a hundred with them.
 
 **What this round did not ask.** The armies against each other in duels with the armies pinned (in the duels above the army a bot fielded goes with its faction, so the two cannot be told apart there: bots with the archers' army won 139 of 241 duels, with the infantry army 108 of 224 and with the riders' 113 of 255, of which 68 of 107 without the Stormriders). The factions in a 4v4, where both sides lead all four. And the two pairs that a 2v2 ladder never makes, Valemark beside Solari and Thornwood beside the Stormriders.
 
 **The first seats and the sides, in this round.** The confirmation round had the first seats ahead (the last section). This one, on 360 other maps, does not: between Hard bots in 2v2s the first seats won 875 of 1,728 decided games, 50.6 in a hundred, and more of a map's games than the last seats on 125 maps and fewer on 124. Both rounds together are 1,870 of 3,564, 52.5 in a hundred, which chance gives about once in seventy tries counted by map. So if the first seats of a team game have an edge between Hard bots, it is nearer two games in a hundred than four. The two rounds differ in more than their maps: in the first the two sides had the same factions and different armies, and the first seats were ahead in all six ladders (51 to 56 in a hundred); in this one they had different factions and the same army, or the army as drawn, and the five ladders are 47 to 57. In this round it is the side to the west that won more than its share, 924 of 1,728 (53.5 in a hundred, on both sets of maps; once in sixty tries by map), which the confirmation round did not show (921 of 1,836). The side to the south won 870 of 1,728. In the duels the first seat won 173 of 360, and in the 4v4s the first seats won 88 of 185. Two leans of this size in two rounds, neither of them twice, are more than chance should give and less than a finding: the next round for it replays the confirmation's ladders on maps of its own, and the same ladders with the bots' order of deciding turned round (`order=B`, `order=same`).
 
 **Seeds used here:** 22000 and 22200 (180 maps each, 2v2), 22500 (36 maps, the levels), 23000 (36 maps, 4v4), 23500 (180 maps, duels).
+
+## The Stormriders
+
+With the bots' armies level, one faction lost everywhere and whatever army its bots fielded ([the last section](#the-factions-with-the-armies-level)). This section is what was asked about it, what the matches said and what was changed (pull request 24): 11,640 games in three rounds on GitHub, none with an error inside the simulation.
+
+**In short.** As they were, the Stormriders won 24 duels in a hundred against the other three factions between Hard bots, about as many 2v2s and fewer 4v4s. Their three bonuses gave a bot nothing to win with. They have two more now: their villagers walk a tenth faster and their lancers cost a tenth less. With those they win 44 to 47 duels in a hundred, 46 2v2s and 44 4v4s, which puts them beside Valemark and, in duels, beside Thornwood. The Solari League is still ahead of all three in duels, and it and Thornwood in team games: that is the next question, and it is a smaller one.
+
+**How one faction is measured.** `scripts/ladder.ts fa=stormriders fb=cycle` gives side A the Stormriders in every game and side B each of the other factions in turn, four maps running from both seats. In a duel that is the Stormriders against each of the three, 120 games of 360 each. In a 2v2 it is two Stormriders against two of one other faction, and in a 4v4 four against four, which no ladder with `fa=cycle` can set up. Side A's share is the faction's, and no game is played that a change to the faction cannot change. A candidate is a trial (`scripts/trials.ts`) that changes `FACTIONS.stormriders` before any game starts, played on the same maps as the game without it. The tables below also give the games that changed hands: those the Stormriders won with the change and lost without it, against those the other way round, on the same map from the same seats. That pair says whether a change did anything better than two shares do: seven games in ten on one set of maps end the same way when a change does nothing (the first two candidates of round one), so two shares from the same maps are not two samples.
+
+**Round one: one bonus at a time** (duels on seed 24000 and 2v2s on 24500, 180 maps each; 4,320 games).
+
+| Hard against Hard | Duels won | Changed hands | 2v2s won | Changed hands |
+|---|---|---|---|---|
+| The Stormriders as they were | 87 of 360 (24%) | | 92 of 349 (26%) | |
+| Cavalry 10 in a hundred faster, where it is 5 (`speed10`) | 98 of 360 (27%) | 55 for, 44 against | not played | |
+| Outriders and lancers trained in four fifths of the time (`ridertrain`) | 96 of 360 (27%) | 56 for, 47 against | 103 of 352 (29%) | 68 for, 57 against |
+| Villagers that walk a tenth faster (`vilspeed`) | 119 of 360 (33%) | 80 for, 48 against | 133 of 345 (39%) | 82 for, 43 against |
+| Cavalry with a tenth more health (`cavhp`) | 124 of 359 (35%) | 71 for, 34 against | 132 of 346 (38%) | 84 for, 44 against |
+| Lancers a tenth cheaper (`ridercost`) | 125 of 358 (35%) | 69 for, 31 against | not played | |
+| Farms that yield a tenth faster (`farm10`) | 136 of 360 (38%) | 92 for, 43 against | 159 of 352 (45%) | 98 for, 37 against |
+
+- **A quarter of their games is what a faction wins that has nothing a bot can use.** As they were, the Stormriders lost to each of the three alike: 28, 30 and 29 duels of 120 against the Solari League, Thornwood and Valemark. Their economy ran behind from the start: they reached the Citadel Age at minute 13.5 where the others did at 12.8, and had 55 villagers at minute 20 where the others had 59. Each of the other three has something that every villager or every soldier feels, and that is worth a great deal between bots that are otherwise the same.
+- **More speed is worth nothing to a bot, and neither is a rider that trains sooner.** Twice the cavalry's speed bonus moved 55 duels one way and 44 the other, which chance does. So the suspicion of the last section, that the cut of pass one was what held the Stormriders back, does not hold: with the 10 in a hundred back they are where they were. Faster training did as little (124 games for and 104 against over both kinds of match), which fits what the armies' work found: a bot's soldiers wait for food and gold, not for a building.
+- **Four bonuses each gave 9 to 14 duels in a hundred,** and the three of them that were played in 2v2s gave 12 to 19 there: two for the economy (the villagers' pace, the farms) and two for the riders (their health, the lancer's price). None is enough alone. The strongest is the farms: food is what a bot is short of ([The armies](#the-armies)).
+
+**Round two: two at a time** (duels on seed 25000 and 2v2s on 25500, 180 maps each that nothing had been played on; 4,320 games). One bonus for the economy with one for the riders, and three at once to see where too much begins.
+
+| Hard against Hard | Duels won | Changed hands | 2v2s won | Changed hands |
+|---|---|---|---|---|
+| The Stormriders as they were | 87 of 359 (24%) | | 82 of 350 (23%) | |
+| The villagers' pace and the lancers' price | 159 of 360 (44%) | 108 for, 37 against | 159 of 343 (46%) | 110 for, 36 against |
+| The villagers' pace and the cavalry's health | 139 of 359 (39%) | 92 for, 40 against | 148 of 345 (43%) | 104 for, 36 against |
+| The farms and the lancers' price | 201 of 360 (56%) | 141 for, 27 against | 190 of 346 (55%) | 130 for, 25 against |
+| The farms and the cavalry's health | 176 of 359 (49%) | 118 for, 30 against | 179 of 347 (52%) | 127 for, 32 against |
+| The villagers' pace, the lancers' price and the cavalry's health | 185 of 360 (51%) | 134 for, 36 against | 199 of 341 (58%) | 141 for, 28 against |
+
+With the villagers' pace and the lancers' price the Stormriders won 54, 54 and 51 duels of 120 against the Solari League, Thornwood and Valemark, and 47 of 114, 53 of 112 and 59 of 117 2v2s. They reached the Citadel Age at minute 13.3 and had 57 villagers at minute 20, and the two sides lost the same in soldiers (17,363 and 17,580 a duel in what they cost).
+
+**The choice: the villagers' pace and the lancers' price.**
+
+- *It is their own.* The Stormriders are horse lords of the open steppe who strike before the enemy is ready. A people that is quick on its feet and fields more riders for its money is that. Farms that yield more are Valemark's ground, a kingdom of farmers whose farms are cheaper, and cavalry with more health is Valemark's bonus on a horse (its infantry has 15 in a hundred more). The game already knows the kind: the Handcarts and Wagons technologies each make villagers a tenth faster, and the faction's bonus multiplies with them.
+- *Cheaper, not better.* A lancer of theirs is anybody's lancer in a fight, so the counters stand where they stood. At equal cost in the Citadel Age with every upgrade, spearmen beat the Stormriders' lancers with 78 in a hundred of their value left (82 against anybody's), and their lancers beat archers with 79 left (79) and swords with 41 (29). `tests/factions.test.ts` holds that.
+- *A little under level, on purpose.* The pair leaves the Stormriders at 44 to 46 in a hundred between bots, where the farms with the cavalry's health came out at 49 to 52 in duels and 2v2s. But what the Stormriders keep besides, cavalry that is faster and an outrider that is a quarter cheaper, is worth little to a bot (more speed did nothing in round one) and something to a person, who raids, picks fights and rides for the waystones. A faction made level between bots with those on top would be ahead in a person's hands. And the 4v4s of round three say that the other pair was not level at all where it counts most.
+- *What was dropped.* More speed and faster training, which did nothing. The farms with the lancers' price, which is past level (56 and 55), and all three at once (58 in 2v2s).
+
+**Round three: the choice, with all four factions** (3,000 games). The duels and the 2v2s of the last section were played again on their own maps with the change (seeds 23500, and 22000 and 22200), so that every game without a Stormrider is the game it was. Then what had not been asked: the 4v4, Medium bots and Keepfall.
+
+Duels, armies as drawn, all 360 decided. The row beat the column:
+
+| | Solari | Thornwood | Valemark | Stormriders | All | It was |
+|---|---|---|---|---|---|---|
+| Solari | | 38 of 60 | 34 of 60 | 34 of 60 | 106 of 180 (59%) | 114 (63%) |
+| Thornwood | 22 of 60 | | 36 of 60 | 27 of 60 | 85 of 180 (47%) | 105 (58%) |
+| Valemark | 26 of 60 | 24 of 60 | | 35 of 60 | 85 of 180 (47%) | 88 (49%) |
+| Stormriders | 26 of 60 | 33 of 60 | 25 of 60 | | 84 of 180 (47%) | 53 (29%) |
+
+2v2s, 720 games on 360 maps. A faction's share of the games it was in, and the contrasts that such a ladder gives cleanly:
+
+| 2v2, Hard against Hard | Thornwood | Solari | Valemark | Stormriders |
+|---|---|---|---|---|
+| As it was | 414 of 697 (59%) | 367 of 698 (53%) | 331 of 698 (47%) | 284 of 699 (41%) |
+| With the change | 372 of 692 (54%) | 375 of 683 (55%) | 317 of 701 (45%) | 320 of 692 (46%) |
+
+| Won by the side named first | As it was | With the change |
+|---|---|---|
+| Thornwood against the Stormriders, the same partner beside both | 146 of 232 (63%) | 134 of 229 (59%) |
+| Solari against Valemark, the same partner beside both | 132 of 235 (56%) | 133 of 234 (57%) |
+| Thornwood and Solari against the Stormriders and Valemark | 77 of 115 (67%) | 69 of 114 (61%) |
+| Thornwood and Valemark against Solari and the Stormriders | 74 of 116 (64%) | 52 of 115 (45%) |
+
+The 4v4, four Stormriders against four of one other faction, 96 games on 48 maps for each line; Medium bots in duels (seed 27000, 180 maps); and Keepfall, every pairing in duels (seed 26500), where the figure is the faction's share of its 180 duels:
+
+| | As it was | With the change | Changed hands |
+|---|---|---|---|
+| 4v4, Hard, maps from seed 26000 | 22 of 87 (25%) | 38 of 84 (45%) | 23 for, 8 against |
+| 4v4, Hard, maps from seed 26100 | 9 of 87 (10%) | 33 of 77 (43%) | 28 for, 4 against |
+| The 4v4 on both | 31 of 174 (18%) | 71 of 161 (44%) | 51 for, 12 against |
+| 4v4 from seed 26000 with the farms and the cavalry's health instead | 22 of 87 (25%) | 55 of 89 (62%) | 37 for, 7 against |
+| Duels, Medium against Medium | 97 of 359 (27%) | 160 of 359 (45%) | 103 for, 41 against |
+| Keepfall duels, Hard: Valemark | 119 of 180 (66%) | 117 of 180 (65%) | |
+| Keepfall duels, Hard: the Stormriders | 89 of 180 (49%) | 93 of 180 (52%) | |
+| Keepfall duels, Hard: Solari | 79 of 180 (44%) | 77 of 180 (43%) | |
+| Keepfall duels, Hard: Thornwood | 73 of 180 (41%) | 73 of 180 (41%) | |
+
+- **The Stormriders are in the field now.** In duels three factions are at 47 in a hundred and the Solari League at 59. In 2v2s the four are 45 to 55 where they were 41 to 59, and the pair that lost two games in three, the Stormriders beside Valemark, wins two in five. On maps of their own the Stormriders won 44 duels in a hundred and 46 2v2s (round two), which is what the old maps say with all four in play.
+- **The 4v4 needed it most.** Four Stormriders won 31 games of 174 against four of another faction, fewer than in a duel or a 2v2, and they win 71 of 161 with the change: 20 of 54 against the Solari League, 23 of 53 against Thornwood and 28 of 54 against Valemark. More 4v4s go the whole hour undecided now (31 of 192, where it was 18), as even matches do.
+- **The other pair would have been wrong.** The farms with the cavalry's health looked the nearer to level in duels and 2v2s, and in the 4v4 they won 55 games of 89. Which of the two grows with the size of the match was not asked (in round one the farms alone gave 14 duels in a hundred and 19 2v2s). The villagers' pace with the lancers' price brought the Stormriders to the same place in all three sizes, 44, 46 and 44 in a hundred, and it is the default match that has to come out level.
+- **Medium bots say the same** as Hard ones: 27 duels in a hundred as they were and 45 with the change.
+- **Keepfall is hardly touched, and it is not level.** There a keep musters a soldier in the time its price says (`musterTime()` in `src/sim/keepfall.ts`), so a cheaper lancer is one that comes sooner. That moved four duels of 180 their way, and there are no villagers to walk faster. But the ladder that asked it is the first of any size to set Keepfall's factions against each other (the first pass played twelve games), and Valemark wins two duels in three there. Its infantry has 15 in a hundred more health in a mode that is nothing but fights, where the Solari League's three bonuses are for gold, the price of technologies and the time an age takes, none of which Keepfall has. Nothing was changed for it here.
+
+**What was changed.** `FACTIONS.stormriders` in `src/sim/defs.ts` has two effects more, and its three lines for the player read "Cavalry +5% speed, Stables build 40% faster", "Outriders cost 25% less, Lancers 10% less" and "Villagers walk 10% faster". A lancer costs a Stormrider 54 food and 68 gold where it costs 60 and 75, and a villager walks 1.375 tiles a second where it walks 1.25. Nothing they had was taken away, no other faction was touched and no unit's own numbers were. The six trials are out of `scripts/trials.ts` again; one question about the bots is still in it and being played (`baseworth`: whether a bot should count a Stormrider's cheaper lancer at anybody's price). `tests/factions.test.ts` is new: every faction's lines stand there beside the numbers they speak of, and at every age the numbers that differ from a player without a faction have to be exactly those, so a line and its bonus can no longer drift apart unseen.
+
+**Every match with a Stormrider in it is another match,** and a match without one is bit for bit the match it was: a duel between Valemark and Thornwood ends on 2228741084 before and after, and so does a 2v2 without a Stormrider on 2884744603. The change as built plays the games of the trial: eight games (four duels, two 2v2s and two Keepfall 2v2s) ended on the same hashes with `try=vilspeed,ridercost` on the old table and without it on the new one. The reference games, each played twice with the same hash and no error inside the simulation (bots of a `bench.ts` game take the four factions in turn, so all but the Keepfall duel have a Stormrider):
+
+| Game | Ended on, as it was | Ends on now |
+|---|---|---|
+| `npx tsx scripts/bench.ts 4 30 steppe 7 3,3,2,2 teams=2v2` | 1182409398 | 2422996813 |
+| The same with `camps=0` | 4072107661 | 3073131331 |
+| The same with `wilds=0 camps=0` | 4014058658 | 3362141688 |
+| `npx tsx scripts/bench.ts 8 30 gloamwood 11 3,3,3,3,2,2,2,2 teams=4v4` | 4121472216 | 2700179757 |
+| The 2v2 with `heroes=1` | 2824526730 | 185600101 |
+| The 4v4 with `heroes=1` | 1057575902 | 2898493307 |
+| `npx tsx scripts/bench.ts 2 30 steppe 7 3,3 teams=1v1 mode=keepfall` | 112236060 | 112236060 |
+| `npx tsx scripts/bench.ts 8 30 marchwood 11 3,3,3,3,3,3,3,3 teams=4v4 mode=keepfall` | 4008579640 | 3432023025 |
+
+**Left open.**
+
+- *The top.* The Solari League wins 59 duels in a hundred and 55 2v2s, and Thornwood 54 2v2s, with Valemark and the Stormriders at 45 to 47. It is the same question for both ends: bring two down a little or two up a little. One bonus at a time, as here, will say which of the Solari League's three carries it.
+- *Keepfall's factions.* Valemark wins 65 duels in a hundred there, and Thornwood 41. The mode needs bonuses of its own, or none.
+- *People.* All of this is bots against bots. Speed, the cheap outrider and villagers that get away from a raid on foot are worth more to a person than to a bot, which is why the Stormriders were left a little under level; whether that is the right amount, only matches between people can say.
+- *A set of maps has a lean of its own, in the 4v4 too.* As they were, four Stormriders won 22 games of 87 on the 48 maps from seed 26000 and 9 of 87 on the 48 from 26100. A share from one set of 48 maps is good to ten in a hundred either way at best.
+- *Brutal bots,* whose armies are not level yet ([The armies](#the-armies)), were not asked.
+
+**Seeds used here:** 24000 and 25000 (180 maps each, duels), 24500 and 25500 (180 maps each, 2v2), 26000 and 26100 (48 maps each, 4v4), 26500 (180 maps, Keepfall duels), 27000 (180 maps, Medium duels), and for the second time 23500, 22000 and 22200.

@@ -508,8 +508,9 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
   const myTeam = rt.teams[pid];
   const allyHalls: Entity[] = [];
   /** Army value: what the soldiers alive cost (food, wood and gold). */
+  const anybodys = tryOn('baseworth', pid);
   const worthOf = (u: Entity): number => {
-    const c = rt.stats[u.owner].types[u.type].cost;
+    const c = anybodys ? UNITS[u.type].cost : rt.stats[u.owner].types[u.type].cost;
     return c[FOOD] + c[WOOD] + c[GOLD];
   };
   let myWorth = 0;

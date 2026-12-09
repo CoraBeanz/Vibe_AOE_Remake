@@ -11,6 +11,10 @@
 //       what: 'bots: the infantry army is a quarter lancers from the Citadel Age',
 //       apply: () => { COMPOSITION[2][2] = { militia: 3, spearman: 1.5, knight: 2, catapult: 0.6 }; },
 //     },
+//     ridercost: {
+//       what: 'Stormriders: lancers cost a tenth less',
+//       apply: () => { FACTIONS.stormriders.effects.push({ unit: ['knight'], stat: 'cost', mul: 0.9 }); },
+//     },
 //
 // - A switch in the bots' code: an entry with no `apply`, for a change that sits behind
 //   `tryOn('name', p.id)` in src/sim/ai.ts while it is being measured. A switch can be given to one side of
@@ -20,13 +24,18 @@
 //   npx tsx scripts/ladder.ts teams=2v2 sa=infantry sb=archers try=lancers
 //   npx tsx scripts/ladder.ts teams=2v2 sa=archers sb=archers try=save.A
 //   npx tsx scripts/arena.ts armies infantry@4800 archers@4800 age=2 techs=all counters=1 try=lancers
+//   npx tsx scripts/ladder.ts teams=1v1 games=360 fa=stormriders fb=cycle try=ridercost,vilspeed
+//
+// The last line is how a faction is measured: side A leads it in every game and side B each other faction
+// in turn, so no game is played that the trial cannot change, and side A's share is the faction's.
 //
 // Nothing here is part of the game, and src/sim never reads this file. When a trial has been decided, its
 // change goes into src/sim (and a switch is taken out of the code), with what the matches said in
 // docs/BALANCE.md, or it is dropped; either way its entry here is taken out. So this list is what is being
-// asked now, and BALANCE.md is the record. The armies of the bots were levelled this way ("The armies").
+// asked now, and BALANCE.md is the record. The armies of the bots were levelled this way ("The armies"), and
+// the Stormriders were given the two bonuses that brought them level with the other factions ("The
+// Stormriders").
 import { TRY } from '../src/sim/ai';
-import { Effect, FACTIONS } from '../src/sim/defs';
 
 export interface Trial {
   /** One line: what is changed. */
@@ -35,41 +44,13 @@ export interface Trial {
   apply?: () => void;
 }
 
-/** The Stormriders' bonuses, which the trials below add to or change. */
-const riders = (): Effect[] => FACTIONS.stormriders.effects;
-
 /**
- * What is being asked now: what would bring the Stormriders level with the other three factions (roadmap
- * item 13; docs/BALANCE.md, "The factions, with the armies level": they win 29 duels in a hundred and 41
- * 2v2s). Each is one bonus, added to the three they have or in place of one of them, to be played in duels
- * and in 2v2s beside the game as it is:
- *   npx tsx scripts/ladder.ts teams=1v1 a=3 b=3 games=360 seed=23500 fa=cycle fb=cycle try=ridertrain
+ * What is being asked now. A bot counts an army by what its soldiers cost their owner (worthOf() in
+ * src/sim/ai.ts), and a Stormrider's lancer costs a tenth less than anybody's and fights the same. So every
+ * bot takes an army of Stormriders for a little less than it is, the Stormriders' own bot too.
  */
 export const TRIALS: Record<string, Trial> = {
-  speed10: {
-    what: 'Stormriders: cavalry is 10% faster (it is 5%, and was 10% until pass one)',
-    apply: () => { for (const e of riders()) if (e.stat === 'speed') e.mul = 1.1; },
-  },
-  ridertrain: {
-    what: 'Stormriders: outriders and lancers train in four fifths of the time, as Thornwood\'s archers do',
-    apply: () => { riders().push({ unit: ['scout', 'knight'], stat: 'time', mul: 0.8 }); },
-  },
-  vilspeed: {
-    what: 'Stormriders: villagers walk 10% faster',
-    apply: () => { riders().push({ unit: ['villager'], stat: 'speed', mul: 1.1 }); },
-  },
-  cavhp: {
-    what: 'Stormriders: cavalry has 10% more health',
-    apply: () => { riders().push({ cls: ['cavalry'], stat: 'hp', mul: 1.1 }); },
-  },
-  ridercost: {
-    what: 'Stormriders: lancers cost a tenth less',
-    apply: () => { riders().push({ unit: ['knight'], stat: 'cost', mul: 0.9 }); },
-  },
-  farm10: {
-    what: 'Stormriders: farms yield 10% faster',
-    apply: () => { riders().push({ p: 'farm', mul: 1.1 }); },
-  },
+  baseworth: { what: 'bots: a soldier counts for what it costs anybody, so a faction\'s cheaper soldiers do not make its army look smaller' },
 };
 
 /** The switches named with a side ("save.A"): which side of a ladder each holds for. */
