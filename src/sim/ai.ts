@@ -51,6 +51,14 @@ export interface Level {
   /** Ticks between hit-and-run decisions for its archers (0 = never: they stand and shoot). */
   micro: number;
   /**
+   * Hit and run is for a handful: the bot steps back with its shooters only while it has no more archers and
+   * skirmishers than this, as a player does with a group of archers. A longer line stands and shoots. (With
+   * every shooter of a hundred stepping back in the tick it was due, a soldier on foot never got a blow in,
+   * and between such bots an army was worth the shooters in it: docs/BALANCE.md, "The armies between Brutal
+   * bots".)
+   */
+  handful: number;
+  /**
    * Judging a fight before taking it: the bot sets out only with at least
    * this many times the value of the target's army (or once its own army is
    * full, or after `patience` ticks without an attack, so games still end),
@@ -111,15 +119,15 @@ export interface Level {
 // the bots spend what they gather instead of banking it (thrift), play as a
 // team (a common target, help for an ally under attack) and give up a lost
 // game. Hard and Brutal weigh up the enemy army and the towers behind it
-// before they attack; Brutal also pulls its archers back between volleys and
-// comes home to defend.
+// before they attack; Brutal also steps back with a handful of archers between
+// volleys and comes home to defend.
 
 export const LEVELS: (Level | null)[] = [
   null,
-  { think: 40, vils: 20, ageVils: [18, 20, 99], maxAge: 2, barracksAt: 14, armyFirst: 6, armyGrow: 2, armyMax: 22, firstAttack: 600, upgrades: false, prod: 1, counters: false, halls: [1, 1, 1, 1], micro: 0, judge: 0, patience: 12000, recall: 0, fort: 0, team: false, concede: false, sites: 2, batch: 1, towers: 0, thrift: false },
-  { think: 20, vils: 42, ageVils: [17, 28, 40], maxAge: 3, barracksAt: 12, armyFirst: 10, armyGrow: 5, armyMax: 50, firstAttack: 450, upgrades: true, prod: 2, counters: false, halls: [1, 1, 1, 1], micro: 0, judge: 0, patience: 12000, recall: 0, fort: 0, team: true, concede: true, sites: 2, batch: 1, towers: 1, thrift: true },
-  { think: 10, vils: 68, ageVils: [16, 27, 42], maxAge: 3, barracksAt: 10, armyFirst: 12, armyGrow: 8, armyMax: 90, firstAttack: 360, upgrades: true, prod: 4, counters: true, halls: [1, 1, 2, 2], micro: 0, judge: 1, patience: 12000, recall: 0, fort: 250, team: true, concede: true, sites: 3, batch: 2, towers: 1, thrift: true },
-  { think: 10, vils: 90, ageVils: [16, 27, 44], maxAge: 3, barracksAt: 10, armyFirst: 14, armyGrow: 10, armyMax: 120, firstAttack: 300, upgrades: true, prod: 6, counters: true, halls: [1, 2, 3, 3], micro: 4, judge: 1.25, patience: 12000, recall: 1.5, fort: 250, team: true, concede: true, sites: 3, batch: 2, towers: 1, thrift: true },
+  { think: 40, vils: 20, ageVils: [18, 20, 99], maxAge: 2, barracksAt: 14, armyFirst: 6, armyGrow: 2, armyMax: 22, firstAttack: 600, upgrades: false, prod: 1, counters: false, halls: [1, 1, 1, 1], micro: 0, handful: 0, judge: 0, patience: 12000, recall: 0, fort: 0, team: false, concede: false, sites: 2, batch: 1, towers: 0, thrift: false },
+  { think: 20, vils: 42, ageVils: [17, 28, 40], maxAge: 3, barracksAt: 12, armyFirst: 10, armyGrow: 5, armyMax: 50, firstAttack: 450, upgrades: true, prod: 2, counters: false, halls: [1, 1, 1, 1], micro: 0, handful: 0, judge: 0, patience: 12000, recall: 0, fort: 0, team: true, concede: true, sites: 2, batch: 1, towers: 1, thrift: true },
+  { think: 10, vils: 68, ageVils: [16, 27, 42], maxAge: 3, barracksAt: 10, armyFirst: 12, armyGrow: 8, armyMax: 90, firstAttack: 360, upgrades: true, prod: 4, counters: true, halls: [1, 1, 2, 2], micro: 0, handful: 0, judge: 1, patience: 12000, recall: 0, fort: 250, team: true, concede: true, sites: 3, batch: 2, towers: 1, thrift: true },
+  { think: 10, vils: 90, ageVils: [16, 27, 44], maxAge: 3, barracksAt: 10, armyFirst: 14, armyGrow: 10, armyMax: 120, firstAttack: 300, upgrades: true, prod: 6, counters: true, halls: [1, 2, 3, 3], micro: 4, handful: 12, judge: 1.25, patience: 12000, recall: 1.5, fort: 250, team: true, concede: true, sites: 3, batch: 2, towers: 1, thrift: true },
 ];
 
 export interface AIState {
@@ -402,11 +410,11 @@ export function updateAI(state: GameState): void {
       p.aiState = s;
     }
     const ai = p.aiState as AIState;
-    if (lv.micro > 0 && !tryOn('nokite', p.id) && (state.tick + p.id) % lv.micro === 0) {
+    if (lv.micro > 0 && (state.tick + p.id) % lv.micro === 0) {
       try {
         // (A hero that its bot has taken out of a fight is not turned round to shoot: ai_heroes.ts. And an
         // archer that is after an enemy's hero turns back on that: ai_fell.ts.)
-        ai.kite = kiteRanged(state, p.id, ai.kite, heroOut(p, ai), ai.fell);
+        ai.kite = kiteRanged(state, p.id, ai.kite, lv.handful, heroOut(p, ai), ai.fell);
       } catch (err) {
         state.rt.errors++;
         state.rt.lastError = `bot ${p.id} micro: ${String(err)}`;
@@ -433,18 +441,20 @@ export function updateAI(state: GameState): void {
  * commands: one that has just shot and has a melee unit closing in steps
  * away from it while reloading, and turns back to fight when the next shot
  * is nearly ready. `kite` lists the units currently stepping away; the
- * updated list is returned. The unit `skip` is left alone. A unit that is
- * one of `hunt.ids` turns back on the hero `hunt.id` (the soldiers that the
- * bot has after an enemy's hero: ai_fell.ts), not on what is nearest.
- * Exported for the balance arena (scripts/).
+ * updated list is returned. With a `handful`, nobody sets out on a step
+ * while the player has more shooters than that (Level.handful; 0 = however
+ * many there are, which is how the balance arena asks what the stepping
+ * back is worth); those already on one are turned back all the same. The
+ * unit `skip` is left alone. A unit that is one of `hunt.ids` turns back on
+ * the hero `hunt.id` (the soldiers that the bot has after an enemy's hero:
+ * ai_fell.ts), not on what is nearest. Exported for the balance arena
+ * (scripts/).
  */
-export function kiteRanged(state: GameState, pid: number, kite: number[], skip = 0, hunt?: { id: number; ids: number[] }): number[] {
+export function kiteRanged(state: GameState, pid: number, kite: number[], handful = 0, skip = 0, hunt?: { id: number; ids: number[] }): number[] {
   const rt = state.rt;
   const { w, h } = state.map;
   const types = rt.stats[pid].types;
   const out: number[] = [];
-  // TRIAL `few6`, `few12`, `few20`, `few30`: a bot steps back with its shooters only while it has no more of them than that.
-  const few = tryOn('few6', pid) ? 6 : tryOn('few12', pid) ? 12 : tryOn('few20', pid) ? 20 : tryOn('few30', pid) ? 30 : 0;
   // Units that were stepping away: back into the fight once the shot is ready.
   for (const id of kite) {
     const u = rt.byId.get(id);
@@ -461,15 +471,8 @@ export function kiteRanged(state: GameState, pid: number, kite: number[], skip =
     if (t) applyCommand(state, pid, { t: 'move', ids: [id], x: t.x, y: t.y, am: true });
     else applyCommand(state, pid, { t: 'stop', ids: [id] });
   }
-  if (few > 0) {
-    let n = 0;
-    for (const u of state.ents) {
-      if (u.owner !== pid || u.k !== K_UNIT || u.dead) continue;
-      const def = UNITS[u.type];
-      if (def.range > 0 && def.splash <= 0 && !def.canGather && !def.hero) n++;
-    }
-    if (n > few) return out;
-  }
+  // Hit and run is for a handful: a player with a longer line of shooters than that lets it stand and shoot.
+  if (handful > 0 && shooters(state, pid) > handful) return out;
   for (const u of state.ents) {
     if (u.owner !== pid || u.k !== K_UNIT || u.dead || u.wind > 0 || u.cd <= 5 || u.id === skip) continue;
     const def = UNITS[u.type];
@@ -490,6 +493,17 @@ export function kiteRanged(state: GameState, pid: number, kite: number[], skip =
     out.push(u.id);
   }
   return out;
+}
+
+/** The archers and skirmishers a player has: the soldiers that hit and run (no engine, no hero). */
+export function shooters(state: GameState, pid: number): number {
+  let n = 0;
+  for (const u of state.ents) {
+    if (u.owner !== pid || u.k !== K_UNIT || u.dead) continue;
+    const def = UNITS[u.type];
+    if (def.range > 0 && def.splash <= 0 && !def.canGather && !def.hero) n++;
+  }
+  return n;
 }
 
 function sum4(a: number[], b: number[]): number[] {

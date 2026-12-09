@@ -23,7 +23,9 @@ import { killEntity } from '../src/sim/combat';
  * - 'focus': ranged units all shoot the same target (the enemy nearest to their group).
  * - 'kite+focus': both.
  * - 'hold': do not advance: stand and shoot or fight whatever comes (the defender's choice against melee).
- * - 'bot': the hit-and-run the Brutal bot uses (kiteRanged in src/sim/ai.ts), every 4 ticks.
+ * - 'bot': the hit-and-run the Brutal bot uses (kiteRanged in src/sim/ai.ts), every 4 ticks, by every shooter of
+ *   the side however many there are. (In a match such a bot does it only while it has a handful of shooters,
+ *   Level.handful; here the question is what the stepping back is worth.)
  */
 export type Micro = 'none' | 'kite' | 'focus' | 'kite+focus' | 'hold' | 'bot';
 
@@ -356,7 +358,7 @@ export interface Army {
   age?: number;
   techs?: 'none' | 'all' | string[];
   faction?: string;
-  /** 'bot': its shooters hit and run as the Brutal bot's do (kiteRanged in src/sim/ai.ts). */
+  /** 'bot': its shooters hit and run as a Brutal bot's handful does (kiteRanged in src/sim/ai.ts), all of them however many there are. */
   micro?: 'none' | 'bot';
 }
 

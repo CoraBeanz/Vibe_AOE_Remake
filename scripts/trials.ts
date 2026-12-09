@@ -35,7 +35,7 @@
 // asked now, and BALANCE.md is the record. The armies of the bots were levelled this way ("The armies"), the
 // Stormriders were given the two bonuses that brought them into the field ("The Stormriders"), and a switch
 // of this kind found that bots took a soldier for what its owner had paid (the same section).
-import { TRY } from '../src/sim/ai';
+import { LEVELS, TRY } from '../src/sim/ai';
 
 export interface Trial {
   /** One line: what is changed. */
@@ -44,13 +44,12 @@ export interface Trial {
   apply?: () => void;
 }
 
-/** What is being asked now: the armies between Brutal bots, whose shooters step back from a blade between two shots. */
+/** What is being asked now: the armies between Brutal bots as they were, beside the game as it is. */
 export const TRIALS: Record<string, Trial> = {
-  nokite: { what: 'bots: a Brutal bot\'s shooters stand and shoot, as a Hard bot\'s do' },
-  few6: { what: 'bots: a Brutal bot\'s shooters step back only while it has no more than six of them' },
-  few12: { what: 'bots: a Brutal bot\'s shooters step back only while it has no more than twelve of them' },
-  few20: { what: 'bots: a Brutal bot\'s shooters step back only while it has no more than twenty of them' },
-  few30: { what: 'bots: a Brutal bot\'s shooters step back only while it has no more than thirty of them' },
+  allstep: {
+    what: 'bots: every shooter of a Brutal bot steps back between two shots, however many it has, as it was',
+    apply: () => { LEVELS[4]!.handful = 0; },
+  },
 };
 
 /** The switches named with a side ("save.A"): which side of a ladder each holds for. */
