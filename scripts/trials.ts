@@ -57,6 +57,7 @@
 //       apply: () => { for (const e of FACTIONS.thornwood.effects) if (e.p === 'gather1') e.mul = 1.1501; },
 //     },
 import { TRY } from '../src/sim/ai';
+import { FACTIONS } from '../src/sim/defs';
 
 export interface Trial {
   /** One line: what is changed. */
@@ -65,8 +66,45 @@ export interface Trial {
   apply?: () => void;
 }
 
-/** What is being asked now. Nothing, at present. */
-export const TRIALS: Record<string, Trial> = {};
+/** What is being asked now: Valemark, the last of the four factions by a little (roadmap item 13, "Left" 3). */
+export const TRIALS: Record<string, Trial> = {
+  vsame: {
+    what: 'Valemark as it is, played again: houses and watchtowers go up 39.99% faster',
+    apply: () => { for (const e of FACTIONS.valemark.effects) if (e.stat === 'time') e.mul = 0.6001; },
+  },
+  vsame2: {
+    what: 'Valemark as it is, played a third time: houses and watchtowers go up 40.01% faster',
+    apply: () => { for (const e of FACTIONS.valemark.effects) if (e.stat === 'time') e.mul = 0.5999; },
+  },
+  nohp: {
+    what: "Valemark: infantry has everybody's health",
+    apply: () => { FACTIONS.valemark.effects = FACTIONS.valemark.effects.filter((e) => e.stat !== 'hp'); },
+  },
+  nofarm: {
+    what: "Valemark: farms cost what everybody pays",
+    apply: () => { FACTIONS.valemark.effects = FACTIONS.valemark.effects.filter((e) => e.stat !== 'cost'); },
+  },
+  nobuild: {
+    what: "Valemark: houses and watchtowers go up at everybody's pace",
+    apply: () => { FACTIONS.valemark.effects = FACTIONS.valemark.effects.filter((e) => e.stat !== 'time'); },
+  },
+  hp20: {
+    what: 'Valemark: infantry has 20% more health, where it is 15%',
+    apply: () => { for (const e of FACTIONS.valemark.effects) if (e.stat === 'hp') e.mul = 1.2; },
+  },
+  farms5: {
+    what: 'Valemark: farms yield 5% faster',
+    apply: () => { FACTIONS.valemark.effects.push({ p: 'farm', mul: 1.05 }); },
+  },
+  farms10: {
+    what: 'Valemark: farms yield 10% faster',
+    apply: () => { FACTIONS.valemark.effects.push({ p: 'farm', mul: 1.1 }); },
+  },
+  footcost: {
+    what: 'Valemark: infantry costs 10% less',
+    apply: () => { FACTIONS.valemark.effects.push({ cls: ['infantry'], stat: 'cost', mul: 0.9 }); },
+  },
+};
 
 /** The switches named with a side ("save.A"): which side of a ladder each holds for. */
 const sided: Record<string, string> = {};

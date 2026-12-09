@@ -4,23 +4,32 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# The two ends of the field in the default match (roadmap item 13, "Left" 3), round eight: all four, with the
-# Stormriders' lancers at 13% less.
+# Valemark, the last of the four factions by a little (roadmap item 13, "Left" 3), round one.
 #
-# Round seven (1,416 games by the game with 13% built in) said: four Stormriders win 200 games of the default
-# match of 391 against four of each other faction on the five sets of maps, where they won 166 of 397 as the
-# game was and 212 of 407 with 15%. With every faction against every other on the two new sets it is the
-# Stormriders 166 of 320, Thornwood 166 of 327, the League 159 of 322 and Valemark 160 of 333: four in a
-# hundred between the first and the last, where it was eight as the game was and eleven with 15%. The 384
-# games without Stormriders ended on the hashes of round five. Their 2v2s on new maps: 179 of 339, where
-# they won 163 of 352.
+# With every faction against every other between Hard bots, four of Valemark win 47 games of the default
+# match in a hundred, where the other three win 51 each (233 of 496 on the three sets of seeds 37900, 38000
+# and 38100), a Valemark bot wins 46 duels in a hundred, and in 2v2s a side with Valemark wins 46 against a
+# side with the League. This round asks three things of the default match on the first of those sets, where
+# four of Valemark against four of each other faction has been played by the game as it is, and of 2v2s on
+# maps that nothing has been played on.
 #
-# This round is what is left to say where all four stand now: every faction on both sides in turn in 2v2s
-# and in duels, on the maps where each round of this pass left its last word on the four, and the other
-# three factions' default match on the third new set, which makes 144 maps with every pairing on them.
-teams=2v2 a=3 b=3 games=360 seed=22000 fa=cycle fb=cycle
-teams=2v2 a=3 b=3 games=360 seed=22200 fa=cycle fb=cycle
-teams=1v1 a=3 b=3 games=360 seed=23500 fa=cycle fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=38100 fa=thornwood fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=38100 fa=solari fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=38100 fa=valemark fb=cycle
+# Is it the army? A Valemark bot fields the infantry army five times in six, and the health of its infantry
+# is worth most in that army: the first three lines give every bot of both sides the same army.
+teams=4v4 a=3 b=3 games=96 seed=37900 fa=valemark fb=cycle sa=archers sb=archers
+teams=4v4 a=3 b=3 games=96 seed=37900 fa=valemark fb=cycle sa=riders sb=riders
+teams=4v4 a=3 b=3 games=96 seed=37900 fa=valemark fb=cycle sa=infantry sb=infantry
+# What are its bonuses worth? Two of the three taken out, one at a time (the third, houses and watchtowers
+# that go up sooner, is asked in duels on a developer's machine), and the ladder as it is played again, which
+# says how much of a figure on this set is the luck of the draw.
+teams=4v4 a=3 b=3 games=96 seed=37900 fa=valemark fb=cycle try=nohp
+teams=4v4 a=3 b=3 games=96 seed=37900 fa=valemark fb=cycle try=nofarm
+teams=4v4 a=3 b=3 games=96 seed=37900 fa=valemark fb=cycle try=vsame
+# And three candidates, each a small thing on Valemark's own ground: a little more of the health its
+# infantry has, farms that yield a little faster, and infantry that costs a little less.
+teams=4v4 a=3 b=3 games=96 seed=37900 fa=valemark fb=cycle try=hp20
+teams=4v4 a=3 b=3 games=96 seed=37900 fa=valemark fb=cycle try=farms5
+teams=4v4 a=3 b=3 games=96 seed=37900 fa=valemark fb=cycle try=footcost
+# 2v2s on new maps: Valemark as it is, and with two of the candidates.
+teams=2v2 a=3 b=3 games=360 seed=38700 fa=valemark fb=cycle
+teams=2v2 a=3 b=3 games=360 seed=38700 fa=valemark fb=cycle try=hp20
+teams=2v2 a=3 b=3 games=360 seed=38700 fa=valemark fb=cycle try=farms5
