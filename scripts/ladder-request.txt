@@ -4,31 +4,23 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# Keepfall's factions and armies (roadmap item 13; docs/BALANCE.md, "Keepfall's factions and armies").
+# The two ends of the field in the default match (roadmap item 13, "Left" 3), round eight: all four, with the
+# Stormriders' lancers at 13% less.
 #
-# As the game was, Valemark won two Keepfall duels in three between Hard bots: its infantry's health decides
-# an opening that is swords against swords. No faction's bonuses count in Keepfall now, and a Keepfall bot
-# draws its army without a look at its faction. And the three armies were not level there: the riders' army
-# won two team games in three against either of the others. Every army has outriders in the Banner Age and
-# lancers for two fifths of its value from the Citadel Age now (KF_MIX in src/sim/ai_keepfall.ts).
+# Round seven (1,416 games by the game with 13% built in) said: four Stormriders win 200 games of the default
+# match of 391 against four of each other faction on the five sets of maps, where they won 166 of 397 as the
+# game was and 212 of 407 with 15%. With every faction against every other on the two new sets it is the
+# Stormriders 166 of 320, Thornwood 166 of 327, the League 159 of 322 and Valemark 160 of 333: four in a
+# hundred between the first and the last, where it was eight as the game was and eleven with 15%. The 384
+# games without Stormriders ended on the hashes of round five. Their 2v2s on new maps: 179 of 339, where
+# they won 163 of 352.
 #
-# This round is the confirmation, with both built in, on maps that nothing has been played on.
-#
-# All four factions in duels, every pairing from both seats. The simulation reads no faction in Keepfall any
-# more, so the two games of a map are the same game with the names changed: every faction has to win exactly
-# half.
-mode=keepfall teams=1v1 a=3 b=3 games=360 seed=35000 fa=cycle fb=cycle
-# The three armies against each other, every bot of a side with the army named: duels, 2v2s and 4v4s (three
-# sets of 48 maps for the 4v4s, because one set has a lean of its own).
-mode=keepfall teams=1v1 a=3 b=3 games=360 seed=35200 sa=infantry sb=riders
-mode=keepfall teams=1v1 a=3 b=3 games=360 seed=35200 sa=infantry sb=archers
-mode=keepfall teams=1v1 a=3 b=3 games=360 seed=35200 sa=archers sb=riders
-mode=keepfall teams=2v2 a=3 b=3 games=360 seed=35400 sa=infantry sb=riders
-mode=keepfall teams=2v2 a=3 b=3 games=360 seed=35400 sa=infantry sb=archers
-mode=keepfall teams=2v2 a=3 b=3 games=360 seed=35400 sa=archers sb=riders
-mode=keepfall teams=4v4 a=3 b=3 games=288 seed=35600 sa=infantry sb=riders
-mode=keepfall teams=4v4 a=3 b=3 games=288 seed=35600 sa=infantry sb=archers
-mode=keepfall teams=4v4 a=3 b=3 games=288 seed=35600 sa=archers sb=riders
-# The levels, which the new armies must leave in their order: Hard against Medium and Medium against Easy.
-mode=keepfall teams=2v2 a=3 b=2 games=96 seed=35800
-mode=keepfall teams=2v2 a=2 b=1 games=96 seed=35900
+# This round is what is left to say where all four stand now: every faction on both sides in turn in 2v2s
+# and in duels, on the maps where each round of this pass left its last word on the four, and the other
+# three factions' default match on the third new set, which makes 144 maps with every pairing on them.
+teams=2v2 a=3 b=3 games=360 seed=22000 fa=cycle fb=cycle
+teams=2v2 a=3 b=3 games=360 seed=22200 fa=cycle fb=cycle
+teams=1v1 a=3 b=3 games=360 seed=23500 fa=cycle fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=38100 fa=thornwood fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=38100 fa=solari fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=38100 fa=valemark fb=cycle

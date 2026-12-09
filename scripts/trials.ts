@@ -42,7 +42,20 @@
 // worth ("The Solari League"). A trial can also put back what was changed: `oldgold`, the League's gold
 // bonus as it was, played the old game on the maps of the new one. And Keepfall's factions and armies were
 // asked this way ("Keepfall's factions and armies"): Valemark's health at five values, every faction with no
-// bonus at all, and the bots' three armies there with outriders and lancers written into KF_MIX.
+// bonus at all, and the bots' three armies there with outriders and lancers written into KF_MIX. So were the
+// two ends of the default match ("The two ends: Thornwood and the Stormriders"): each of Thornwood's bonuses
+// out and a part off, and two candidates for the Stormriders, of which the cheaper lancer went in: at 15%
+// less first, and at 13% once the game with 15% built in had been set against all three other factions at
+// once and the Stormriders had come out first. So play a candidate against all four before it is built in.
+//
+// A trial can also change nothing that matters. One that moves a bonus by a hair leaves a faction as strong
+// as it was and makes every match another match, so the same ladder with it is a second draw of the same
+// question on the same maps, and says how much of a figure is the luck of its set (the same section):
+//
+//     again: {
+//       what: 'Thornwood as it is, played again: wood gathering +15.01%',
+//       apply: () => { for (const e of FACTIONS.thornwood.effects) if (e.p === 'gather1') e.mul = 1.1501; },
+//     },
 import { TRY } from '../src/sim/ai';
 
 export interface Trial {
