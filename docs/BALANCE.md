@@ -24,7 +24,7 @@ All tools are deterministic: the same command line gives the same result.
 | `scripts/arena.ts beast` | An army sent at the great beast from outside its ring: does the beast fall, how long does it take, what does it cost; the beast of a smaller match (`size=1` to `4`, the largest team) or one that has fallen before (`falls=`); and the two tricks the ring is there to stop (`micro=edge`, `micro=bait`) | `npx tsx scripts/arena.ts beast militia:20,archer:20 age=1 size=2` |
 | `scripts/arena.ts camp` | An army sent at a guarded camp from outside its ring: is the camp cleared, how long does it take, what does it cost; the two tricks (`micro=edge`, `micro=bait`); and guards with other numbers, to try a change before making it (`hp=`, `atk=`, `speed=` and so on) | `npx tsx scripts/arena.ts camp militia:8` |
 | `scripts/arena.ts armies` | Two armies of several kinds at equal cost, each drawn up as an army walks: who wins, what is left, and which kind did the killing, by what the dead cost. An army is a list (`militia:12,archer:8`) or one of the bots' three plans at a price (`infantry@4800`), and `counters=1` lets each plan answer the other as a Hard bot does. A quick look at a plan, and a brittle guide: see [The armies](#the-armies) | `npx tsx scripts/arena.ts armies infantry@4800 archers@4800 age=2 techs=all counters=1` |
-| `scripts/ladder.ts` | Many bot games, summarised: win rates by level, faction and map, game length, age-up times, villager counts, army mix; and every fight at the great beast's lair, with a summary for the first fall, the second and so on (`beastpay=0`, `boon` or `res` plays the same games with a kill that pays nothing or half, to measure what the reward does); and every clearing of a guarded camp: when, by whom, at what price (`camppay=0` plays the same games with camps that pay nothing, `camps=0` without camps); and with `heroes=1` the heroes: the levels they ended at, how often they fell, when the levels came, with a class list for each side (`ha=`, `hb=`) and five experiments that change one thing for one side only (`herocare=A`, `herohunt=A`, `heroxp=A`, `herofor=A`, `wb=2`); `swap=0` leaves side A in the first seats in every game, which is how to ask what a seat is worth, and every summary says how often the side to the east of the other won and the side to the south; `order=B` lets side B's bots decide before side A's, which says what the order of deciding is worth; `sa=infantry sb=archers` gives every bot of a side the army it favours (`archers`, `riders`, `infantry`), which is otherwise the one thing a bot match throws dice for; every game lists what each side trained, and the summary says what each side's dead soldiers cost and which kinds killed them; `try=name,name` plays the ladder with trial changes from `scripts/trials.ts` switched on, and `try=name.A` gives a trial in the bots' code to side A alone (the arena takes `try=` too) | `npx tsx scripts/ladder.ts a=3 b=2 games=60` |
+| `scripts/ladder.ts` | Many bot games, summarised: win rates by level, faction and map, game length, age-up times, villager counts, army mix; and every fight at the great beast's lair, with a summary for the first fall, the second and so on (`beastpay=0`, `boon` or `res` plays the same games with a kill that pays nothing or half, to measure what the reward does); and every clearing of a guarded camp: when, by whom, at what price (`camppay=0` plays the same games with camps that pay nothing, `camps=0` without camps); and with `heroes=1` the heroes: the levels they ended at, how often they fell, when the levels came, with a class list for each side (`ha=`, `hb=`) and five experiments that change one thing for one side only (`herocare=A`, `herohunt=A`, `heroxp=A`, `herofor=A`, `wb=2`); `swap=0` leaves side A in the first seats in every game, which is how to ask what a seat is worth, and every summary says how often the side to the east of the other won and the side to the south; `order=B` lets side B's bots decide before side A's, which says what the order of deciding is worth; `sa=infantry sb=archers` gives every bot of a side the army it favours (`archers`, `riders`, `infantry`), which is otherwise the one thing a bot match throws dice for; every game lists what each side trained, what its living soldiers cost per player at minutes 12, 16, 20 and 24 and the minute it lost its first player, and the summary says what each side's dead soldiers cost and which kinds killed them; `try=name,name` plays the ladder with trial changes from `scripts/trials.ts` switched on, and `try=name.A` gives a trial in the bots' code to side A alone (the arena takes `try=` too) | `npx tsx scripts/ladder.ts a=3 b=2 games=60` |
 | `scripts/trials.ts` | Not a tool to run: the list of changes that are being tried, by name. A change to the game's tables (`UNITS`, `TECHS`, `FACTIONS`, the bots' army tables) or a switch in the bots' code, measured with `try=` before it goes into the game or is dropped. Empty when nothing is being asked | `npx tsx scripts/ladder.ts teams=2v2 sa=infantry sb=archers try=<name>` |
 | `scripts/bench.ts` | One bot game with a timeline, for looking closely | `npx tsx scripts/bench.ts 8 60 marchwood 11 3,3,3,3,3,3,3,3 teams=4v4` |
 
@@ -41,6 +41,8 @@ Practical notes:
 - **Older results need `wilds=0`.** `scripts/bench.ts` and `scripts/ladder.ts` play with the great beast unless told otherwise, as the menus do, and a map with its lair is laid out differently in the middle. Every ladder and bench line quoted in this document from before "The great beast: first numbers" replays the games it was measured on only with `wilds=0` added (Keepfall lines excepted: that mode has no beast). `tests/wilds.test.ts` checks that a match without wilds has the map it always had. The guarded camps are the same story: both scripts play with them unless told `camps=0`, and a map with camps is laid out differently beside every base, so a line quoted from before "The guarded camps" needs `camps=0` as well.
 - **A ladder with the factions of both sides in rotation plays every pairing on every map, in 72 games.** With `fa=cycle fb=cycle` the pairings of factions come round every twelve rounds, and the maps move on by one after every twelve, so that 36 rounds, which is 72 games, play every pairing on every map from both sides: use a multiple of 72 to compare factions. Until [Heroes: the balance pass](#heroes-the-balance-pass) the maps did not move on, a pairing met on one map for ever, and a faction of side B knew one or two maps only. So the faction figures of the earlier sections were measured on a schedule that was not level, and a line with `fa=cycle fb=cycle` quoted from before that pass replays its games only up to the twenty-fourth (with `heroes=1` not at all). With heroes, the classes of such a ladder stay for four rounds and then move on by one, so that every faction leads each class as often as the others; before that pass they moved with side A's factions.
 - **One faction against the other three: `fa=<key> fb=cycle`.** Side A then leads that faction in every game and side B each of the others in turn, so no game is played that a change to the faction cannot change, and side A's share is the faction's. In a 2v2 or a 4v4 it is a whole side of one faction against a whole side of another, which `fa=cycle` cannot set up. Use 360 games, 120 against each of the three, on GitHub, and beside the shares count the games that changed hands against the same ladder without the change ([The Stormriders](#the-stormriders)).
+- **Play a ladder again to see what its figure owes to luck.** A trial that moves one bonus by a hair (wood gathering at +15.01%, where it is +15%) leaves a faction as strong as it was and makes every game another game, so the same line with that trial is a second draw of the same question on the same maps. Between two such draws four duels in ten change hands, about as many one way as the other. So 360 duels are good to about three in a hundred either way and the 120 against one faction to five or six, and a candidate is picked on a figure that is partly luck: play it again on maps that nothing has been played on, with the game as it is beside it, before it goes in ([The two ends: Thornwood and the Stormriders](#the-two-ends-thornwood-and-the-stormriders)).
+- **One job of a round can hang on its machine.** If a job is still playing long after its neighbours have finished, play its share on your machine: the same line with `shard=k/20` for the four parts of that job (job j of five plays parts 4j-4 to 4j-1 of twenty) and a shared `out=`. The games it had reported must end on the same hashes. A push of the next request cancels the job, and the report of a cancelled round still lists what arrived.
 
 `tests/balance.test.ts` pins the relations in point 1 and the direction of the bot ladder, so a change that breaks the counter triangle fails CI. It runs in a few seconds because it uses the arena, not full games.
 
@@ -1548,7 +1550,7 @@ What a bot fielded can be read off what it trained (a fifth swords or more is th
 
 With the bots' armies level, one faction lost everywhere and whatever army its bots fielded ([the last section](#the-factions-with-the-armies-level)). This section is what was asked about it, what the matches said and what was changed (pull request 24): 17,688 games in five rounds on GitHub, none with an error inside the simulation.
 
-**In short.** As they were, the Stormriders won a quarter of their duels against the other three factions between Hard bots, a little fewer of their 2v2s and fewer still of their 4v4s. Their three bonuses gave a bot nothing to win with. They have two more now: their villagers walk a tenth faster and their lancers cost a tenth less. With those they win 42 duels in a hundred, 50 2v2s and 40 4v4s, which puts them beside Valemark in duels and in the middle of the field in team games. On the way the work found a mistake in the bots, and it is mended: a bot took a soldier for what its owner had paid, and so an army of the Stormriders' cheaper riders for less than it was (rounds four and five). The Solari League is still ahead of everybody in duels, and it and Thornwood a little in team games: that is the next question, and it is a smaller one.
+**In short.** As they were, the Stormriders won a quarter of their duels against the other three factions between Hard bots, a little fewer of their 2v2s and fewer still of their 4v4s. Their three bonuses gave a bot nothing to win with. They have two more now: their villagers walk a tenth faster and their lancers cost a tenth less. With those they win 42 duels in a hundred, 50 2v2s and 40 4v4s, which puts them beside Valemark in duels and in the middle of the field in team games. On the way the work found a mistake in the bots, and it is mended: a bot took a soldier for what its owner had paid, and so an army of the Stormriders' cheaper riders for less than it was (rounds four and five). The Solari League is still ahead of everybody in duels, and it and Thornwood a little in team games: that is the next question, and it is a smaller one. (Since pull request 28 the lancers cost 13% less, where this section made it a tenth, and four Stormriders are level in the default match: [The two ends](#the-two-ends-thornwood-and-the-stormriders).)
 
 **How one faction is measured.** `scripts/ladder.ts fa=stormriders fb=cycle` gives side A the Stormriders in every game and side B each of the other factions in turn, four maps running from both seats. In a duel that is the Stormriders against each of the three, 120 games of 360 each. In a 2v2 it is two Stormriders against two of one other faction, and in a 4v4 four against four, which no ladder with `fa=cycle` can set up. Side A's share is the faction's, and no game is played that a change to the faction cannot change. A candidate is a trial (`scripts/trials.ts`) that changes `FACTIONS.stormriders` before any game starts, played on the same maps as the game without it. The tables below also give the games that changed hands: those the Stormriders won with the change and lost without it, against those the other way round, on the same map from the same seats. That pair says whether a change did anything better than two shares do: seven games in ten on one set of maps end the same way when a change does nothing (the first two candidates of round one), so two shares from the same maps are not two samples.
 
@@ -1700,7 +1702,7 @@ Duels with all four (seed 23500), 358 of 360 decided. The row beat the column:
 
 **What was changed.** Two things.
 
-*The faction.* `FACTIONS.stormriders` in `src/sim/defs.ts` has two effects more, and its three lines for the player read "Cavalry +5% speed, Stables build 40% faster", "Outriders cost 25% less, Lancers 10% less" and "Villagers walk 10% faster". A lancer costs a Stormrider 54 food and 68 gold where it costs 60 and 75, and a villager walks 1.375 tiles a second where it walks 1.25. Nothing they had was taken away, no other faction was touched and no unit's own numbers were. `tests/factions.test.ts` is new: every faction's lines stand there beside the numbers they speak of, and at every age the numbers that differ from a player without a faction have to be exactly those, so a line and its bonus can no longer drift apart unseen.
+*The faction.* `FACTIONS.stormriders` in `src/sim/defs.ts` has two effects more, and its three lines for the player read "Cavalry +5% speed, Stables build 40% faster", "Outriders cost 25% less, Lancers 10% less" and "Villagers walk 10% faster". A lancer costs a Stormrider 54 food and 68 gold where it costs 60 and 75, and a villager walks 1.375 tiles a second where it walks 1.25. (Since pull request 28 the line reads "Lancers 13% less" and the price is 52 food and 65 gold.) Nothing they had was taken away, no other faction was touched and no unit's own numbers were. `tests/factions.test.ts` is new: every faction's lines stand there beside the numbers they speak of, and at every age the numbers that differ from a player without a faction have to be exactly those, so a line and its bonus can no longer drift apart unseen.
 
 *The bots.* A soldier counts for the price of its kind wherever a bot weighs a strength (`src/sim/ai_worth.ts`, above). `tests/army_bots.test.ts` holds it three ways. A Hard bot plays six minutes against a seat that nobody plays, in whose town ten outriders stand: the Stormriders' in one game and Valemark's in the other, and the two have to be the same game (with the old count they parted after three minutes). A hero counts for the worth of its level. And the test reads the bots' source: the owner's price of a soldier on the map may be read in the two estimates of a loss and for a hero, and nowhere else.
 
@@ -2189,3 +2191,238 @@ And the armies as built play the games of their trial: the first 24 2v2s of infa
 - *People.* All of this is bots against bots.
 
 **Seeds used here:** 31000 (120 maps, duels with the armies named), 31200, 31600 and 31800 (180 maps each, duels by faction), 34000 (180 maps, 2v2s by faction), 34200 (120 maps, 2v2s with the armies named), 34500 and 34600 (48 maps each, 4v4s), and on GitHub 35000 (180 maps, duels by faction), 35200 (180 maps, duels with the armies named), 35400 (180 maps, 2v2s), 35600 (144 maps, 4v4s), and 35800 and 35900 (48 maps each, the levels); 35200, 35400 and 35600 were also played on a developer's machine with the tables as they were.
+
+## The two ends: Thornwood and the Stormriders
+
+The League's section ended on the default match of every faction, four of it against four of each other: Thornwood won 57 games in a hundred there, the League 54, Valemark 48 and the Stormriders 40, and Thornwood beat the Stormriders in 69 of a hundred ([The Solari League](#the-solari-league), "Left open"). This section is what was asked about the two ends of that field, what the matches said and what was changed (pull request 28): 17,340 games in eight rounds on GitHub and 7,992 more on a developer's machine, none with an error inside the simulation.
+
+**In short.** Neither end is the army its bots favour. With every bot of both sides on the same army Thornwood is still ahead and the Stormriders are still behind, in duels and in the default match, and the three armies stand to each other in a 4v4 as they do in a 2v2. It is the bonuses. The Stormriders' lancers cost 13% less now, where it was 10%: 52 food and 65 gold. With that four Stormriders win 51 games of the default match in a hundred against four of another faction, where they won 42, and with every faction set against every other the League, Thornwood and the Stormriders each win 51 games of the default match in a hundred and Valemark 47; in duels it is 52, 51, 50 and 46. 15% less was tried first and built in, and was a step too far: against all three others the Stormriders came out first, with 55 games of the default match in a hundred. Thornwood was not changed. Its wood carries it (worth 30 duels in a hundred, where its faster training is worth eight and its tile of range four), but it is ahead of two factions and not of three: against the League it wins as often as it loses, and what it led by in the default match was mostly what it won against the Stormriders. On maps that nothing had been played on it stood level with the League and Valemark there before anything was changed, and its wood is no fine lever: one point off it cost four duels in a hundred. Valemark is last now, by four to six games in a hundred, and it is the next question.
+
+**How it was measured.** As the League was: `scripts/ladder.ts fa=thornwood fb=cycle` gives side A Thornwood in every game and side B each of the other factions in turn, a candidate is a trial (`scripts/trials.ts`) that changes `FACTIONS` before any game starts, and it is played on the maps of the game without it. "Changed hands" are the games the faction won with the change and lost without it, against those the other way round, on the same map from the same seats. Four things are new here.
+
+- *A ladder played again* (1,440 duels on a developer's machine). A trial that changes a bonus by a hair (Thornwood's wood at +15.01% or +14.99%, the Stormriders' villagers 10.01% or 9.99% faster) changes no strength and every game: the first villager that arrives a tick sooner makes the match another match. So such a ladder is a second draw of the same question on the same maps, and it says what no ladder had said before: how much of a figure is the luck of the draw. On the 180 duel maps of seed 36000 Thornwood won 218 games of 360, then 209, then 210; the Stormriders 138 of 358, then 148 of 360, then 143 of 359. Between two draws of the same game 134 to 154 duels of 360 changed hands, four in ten, about as many one way as the other. So a ladder of 360 duels is good to about three in a hundred either way; a faction's share against one other faction, 120 duels, is good to five or six (Thornwood against the League: 64, 59 and 71 of 120; against Valemark 79, 73 and 64); and "changed hands" says something only by the difference between its two numbers, not by their size.
+- *New maps for every candidate.* A candidate is picked because it did well on the maps it was first played on, and so were the maps' own figures: the Stormriders' 138 duels of 358 on seed 36000 was a low draw (148 of 360 played again), and against it both candidates looked better than they are. Round four played everything again on maps that nothing had been played on, the game as it is beside each candidate, and each candidate kept about half of what it had seemed to give in duels.
+- *A side's soldiers by the minute, and its first player out.* Every game line of a ladder now says what the living soldiers of each side cost, per player, at minutes 12, 16, 20 and 24, and the minute at which each side lost its first player; the summary adds both up (`ARMY_AT` in `scripts/ladder.ts`). It was written to ask whether the Stormriders stand in the field with less than the others. By a little, late: a Stormrider has what the others have up to minute 20 and six to nine in a hundred less at minute 24, at every size of match (in the default match on the three new sets of round five, 4,460 a player against 4,830, in what the soldiers' kinds cost); with the lancer at 15% less it is four to seven less (4,520 against 4,800), and at 13% less seven in the default match (4,500 against 4,850 on the same sets). What it showed besides is how a 4v4 between bots is decided: in the seven 4v4 ladders of round three the side that lost a player first lost 552 games of 565, in all the 4v4 ladders of rounds three and five to eight 3,071 of 3,152, and the first player is out at minute 37 on average.
+- *All four against each other, before a number goes in.* A candidate was measured as the League's were, a side of its faction against each of the others in turn. The first choice here was confirmed that way on five sets of maps and built in, and only then set against all three others on the maps where each section before this one had left its last word on the four (duels on seed 23500, 2v2s on seeds 22000 and 22200). Those said it was too much (round six), and the number was changed a second time. They are a trial like any other and take half an hour on GitHub: play them before a number is built in, not after.
+
+One part of round two hung on its machine: one job of sixty was still playing after 38 minutes where its neighbours took 7 to 15. Its 72 games were played on a developer's machine (the same line with `shard=16/20` to `19/20`): all 72 ended, and the 63 that the job had reported before it hung ended on the same hashes. So it was the machine and not a match that does not end. The next push cancels such a job, and the report of the cancelled round still lists the games that arrived.
+
+**Round one: is it the armies?** (2,208 games on GitHub, and 2,520 duels on a developer's machine.) A faction's bots field its own army five times in six (`pickStyle()`), so a faction that is ahead might only have the better army. With `sa=` and `sb=` every bot of both sides fields the same one:
+
+| Hard against Hard, side A's share against the other three | Four of Thornwood (4v4s, seed 33200) | Thornwood (duels, seed 36000) | Four Stormriders (4v4s, seed 33200) | The Stormriders (duels, seed 36000) |
+|---|---|---|---|---|
+| The armies as the bots draw them | 51 of 80 (64%) | 218 of 360 (61%) | 30 of 78 (38%) | 138 of 358 (39%) |
+| Every bot the archers' army | 43 of 75 (57%) | 198 of 358 (55%) | 31 of 82 (38%) | 152 of 357 (43%) |
+| Every bot the riders' army | 47 of 82 (57%) | 190 of 359 (53%) | 38 of 73 (52%) | 145 of 360 (40%) |
+| Every bot the infantry army | 43 of 85 (51%) | 189 of 359 (53%) | 35 of 87 (40%) | 132 of 359 (37%) |
+| The three together | 133 of 242 (55%) | 577 of 1,076 (54%) | 104 of 242 (43%) | 429 of 1,076 (40%) |
+
+- **Thornwood is ahead with every army,** by five in a hundred in the default match and four in duels. With the armies as drawn it stands higher still, since its bots mostly field archers and the archers' army beats the riders' (below).
+- **The Stormriders are behind with every army:** 37 to 43 duels in a hundred, and 38 and 40 of the default match with two armies of the three. The 52 with every bot on riders is one ladder of 73 decided games, and the same question in duels says 40.
+- **On a second set of maps (seed 36800) the default match stood the same:** four of Thornwood won 47 games of 81 and four Stormriders 29 of 76.
+
+The same round took Thornwood's three bonuses out one at a time, and round two a part off each (duels on seed 36000, 2v2s on seed 36400; round three added the line for +13%):
+
+| Hard against Hard | Duels won | Changed hands | 2v2s won | Changed hands |
+|---|---|---|---|---|
+| Thornwood as it is | 218 of 360 (61%); played again 209 and 210 | | 188 of 344 (55%) | |
+| No wood bonus (`nowood`) | 106 of 360 (29%) | 35 for, 147 against | not played | |
+| Wood +10% (`wood10`) | 172 of 360 (48%) | 67 for, 113 against | not played | |
+| Wood +13% (`wood13`) | 174 of 360 (48%) | 47 for, 91 against | 168 of 346 (49%) | 64 for, 82 against |
+| Archers and skirmishers train at everybody's pace (`notrain`) | 181 of 358 (51%) | 61 for, 96 against | 178 of 344 (52%) | 65 for, 76 against |
+| They train 10% faster, where it is 20% (`train10`) | 207 of 360 (58%) | 61 for, 72 against | not played | |
+| No tile of range (`norange`) | 197 of 360 (55%) | 59 for, 80 against | 178 of 340 (52%) | 55 for, 63 against |
+| The tile of range from the Crown Age (`range3`) | 195 of 360 (54%) | 54 for, 77 against | not played | |
+
+- **The wood carries Thornwood.** Without it Thornwood wins 29 duels in a hundred, which is what a faction with nothing for its economy wins: the Stormriders as they first were won 25. Set against the three draws of Thornwood as it is (59 duels in a hundred), the wood is worth 30 duels in a hundred, the faster training eight and the tile of range four; in 2v2s the training and the range are worth about three each.
+- **The tile of range is worth the same from the Crown Age as not at all,** between bots: 195 and 197 duels. A bot's archers stand and shoot; what a longer reach is worth to a player who steps back with them is not in these numbers, which is one reason it was left alone.
+
+**Round two: the three armies in a 4v4** (2,664 games on GitHub, and the 72 of the part that hung and 1,080 duels on a developer's machine). The default match had been asked for the armies once, on 72 games a pairing by an older game ([The factions, with the armies level](#the-factions-with-the-armies-level)). Two new sets of 48 maps, every bot of a side on the army named and both sides leading all four factions:
+
+| Hard against Hard, won by the army named first | 4v4s, seed 36900 | 4v4s, seed 37000 | 4v4s, both | In 2v2s | In duels (seed 36200) |
+|---|---|---|---|---|---|
+| Infantry against archers | 40 of 79 | 37 of 76 | 77 of 155 (50%) | 45% | 168 of 359 (47%) |
+| Infantry against riders | 42 of 93 | 40 of 84 | 82 of 177 (46%) | 50% | 178 of 359 (50%) |
+| Archers against riders | 47 of 83 | 46 of 82 | 93 of 165 (56%) | 55% | 203 of 359 (57%) |
+
+The armies stand in the default match as they do in a 2v2, the archers' army a little ahead of the riders'. So the Stormriders' 38 in a hundred there is not their bots' army, and nothing in the bots' tables was touched. The last column is new: the three armies had never been set against each other in duels with the armies named (roadmap item 13, "Left" 4), and they stand there as they do in team games.
+
+**Round three: candidates** (2,472 games on GitHub, 720 duels on a developer's machine). For the Stormriders two things that their own section had found worth something alone: lancers at 15% less (`lancer15`; they are at 10%) and 5% more health for their cavalry (`cavhp5`). For Thornwood a small part off the wood (`wood13`, above). On the maps where each end had been played as it is:
+
+| Hard against Hard | The Stormriders as they are | Lancers 15% less | Changed hands | Cavalry +5% health | Changed hands |
+|---|---|---|---|---|---|
+| Duels (seed 36000) | 138 of 358 (39%); played again 148 of 360 | 162 of 356 (46%) | 80 for, 55 against | 154 of 360 (43%) | 78 for, 62 against |
+| 2v2s (seed 36400) | 168 of 344 (49%) | 186 of 346 (54%) | 65 for, 50 against | 184 of 345 (53%) | 67 for, 53 against |
+| 4v4s (seed 33200) | 30 of 78 (38%) | 41 of 78 (53%) | 13 for, 7 against | 38 of 78 (49%) | 12 for, 9 against |
+| 4v4s (seed 36800) | 29 of 76 (38%) | 36 of 83 (43%) | 17 for, 10 against | 40 of 81 (49%) | 18 for, 9 against |
+
+| Hard against Hard | Thornwood as it is | Wood +13% | Changed hands |
+|---|---|---|---|
+| Duels (seed 36000) | 218 of 360 (61%); played again 209 and 210 | 174 of 360 (48%) | 47 for, 91 against |
+| 2v2s (seed 36400) | 188 of 344 (55%) | 168 of 346 (49%) | 64 for, 82 against |
+| 4v4s (seed 33200) | 51 of 80 (64%) | 40 of 75 (53%) | 5 for, 13 against |
+| 4v4s (seed 33300) | 42 of 82 (51%) | 32 of 82 (39%) | 10 for, 20 against |
+| 4v4s (seed 36800) | 47 of 81 (58%) | 49 of 88 (56%) | 13 for, 16 against |
+
+- **Either candidate lifts the Stormriders, most in the default match:** ten 4v4s in a hundred (77 of 161 and 78 of 159, where they won 59 of 154), five 2v2s, and seven duels or four. Both together were not played: either alone takes their 2v2s over level.
+- **Two points off Thornwood's wood cost it too much:** eleven duels in a hundred against its three draws, six 2v2s and eight 4v4s (121 of 245, where it won 140 of 243), which would leave it under level at every size once the Stormriders are up.
+
+**Round four: new maps** (4,320 games). Both ends as they are and with each candidate, in duels (seed 37100) and 2v2s (seed 37500), and for Thornwood a smaller step beside the one that was too large:
+
+| Hard against Hard, new maps | Duels won | Changed hands | 2v2s won | Changed hands |
+|---|---|---|---|---|
+| The Stormriders as they are | 159 of 360 (44%) | | 163 of 352 (46%) | |
+| Lancers 15% less (`lancer15`) | 172 of 359 (48%) | 68 for, 54 against | 173 of 344 (50%) | 72 for, 62 against |
+| Cavalry +5% health (`cavhp5`) | 163 of 360 (45%) | 72 for, 68 against | 179 of 341 (52%) | 78 for, 57 against |
+| Thornwood as it is | 198 of 359 (55%) | | 191 of 346 (55%) | |
+| Wood +14% (`wood14`) | 183 of 359 (51%) | 76 for, 90 against | 173 of 348 (50%) | 55 for, 76 against |
+| Wood +13% (`wood13`) | 187 of 359 (52%) | 79 for, 90 against | 166 of 348 (48%) | 64 for, 86 against |
+
+- **Both candidates hold on new maps, by less.** The cheaper lancer: four duels in a hundred and four 2v2s, where the old maps had said seven and five. The health: one duel and six 2v2s, where they had said four and four.
+- **Thornwood stands at 55 in a hundred on new maps, in duels and in 2v2s,** and not at 61: the duel maps of seed 36000 are a high set for it (59 over three draws).
+- **Even one point of wood is a large step:** four duels in a hundred and five 2v2s for +14%, three and seven for +13%. Taken with the old maps, two points of the fifteen cost seven to eight games in a hundred at every size, a quarter of what the whole bonus is worth in a duel.
+
+**Round five: the default match on new maps** (1,152 games on GitHub, and 720 duels between Medium bots on a developer's machine). Three sets of 48 maps that nothing had been played on (seeds 37900, 38000 and 38100). On each of them the Stormriders as they are and with the cheaper lancer; on the first two a side of each other faction as well, so that all four can be read off the same maps as the game was:
+
+| 4v4s, Hard against Hard, new maps | The Stormriders as they are | Lancers 15% less | Changed hands |
+|---|---|---|---|
+| Seed 37900 | 40 of 81 (49%) | 48 of 80 (60%) | 14 for, 10 against |
+| Seed 38000 | 36 of 84 (43%) | 44 of 87 (51%) | 18 for, 9 against |
+| Seed 38100 | 31 of 78 (40%) | 43 of 79 (54%) | 17 for, 12 against |
+| The three | 107 of 243 (44%) | 135 of 246 (55%) | 49 for, 31 against |
+| With the two sets of round three | 166 of 397 (42%) | 212 of 407 (52%) | 79 for, 48 against |
+
+| The default match as the game was (seeds 37900 and 38000), won by four of | Against the League | Against Thornwood | Against Valemark | Against the Stormriders | Against the three |
+|---|---|---|---|---|---|
+| The League | | 54 of 105 | 58 of 112 | 53 of 101 | 165 of 318 (52%) |
+| Thornwood | 51 of 105 | | 59 of 114 | 56 of 106 | 166 of 325 (51%) |
+| Valemark | 54 of 112 | 55 of 114 | | 67 of 110 | 176 of 336 (52%) |
+| The Stormriders | 48 of 101 | 50 of 106 | 43 of 110 | | 141 of 317 (44%) |
+
+- **The cheaper lancer does in the default match on new maps what it did on the old:** eleven games in a hundred on the three new sets and ten over all five, where 79 games went to the Stormriders and 48 away from them. Against the League they win 71 of 133 with it where they won 62 of 133, against Thornwood 64 of 130 (50 of 129), against Valemark 77 of 144 (54 of 135).
+- **On new maps Thornwood is not ahead in the default match.** As the game was, the League, Valemark and Thornwood are within two games in a hundred of each other there, and only the Stormriders are out of line. The two sets of the League's section (seeds 33200 and 33300) had said 57 for Thornwood, 54 for the League, 48 for Valemark and 40 for the Stormriders; the four sets together say 54 (353 of 652), 53 (345 of 650), 50 (337 of 670) and 42 (273 of 644). For one faction two sets of 48 maps stand four to six in a hundred from two other sets, so the one thing all four sets say is that the Stormriders were last, and most of Thornwood's lead was what it won against them: 128 games of 210 (61%), where it won 108 of 219 against the League and 117 of 223 against Valemark.
+- **Between Medium bots the cheaper lancer is worth more than between Hard ones:** on new duel maps (seed 38300) the Stormriders won 157 of 360 as they are (44%) and 193 of 359 with it (54%); 83 duels went to them and 46 away.
+
+**The first choice: the Stormriders' lancers at 15% less, and Thornwood as it is.**
+
+- *The cheaper lancer is the candidate that helps in a duel too.* Over the old maps and the new the Stormriders win 297 duels of 718 as they are (41%), 334 of 715 with the cheaper lancer (47%) and 317 of 720 with the health (44%); 331 2v2s of 696 (48%), 359 of 690 (52%) and 363 of 686 (53%). In the default match the two did the same where both were played. So the health would have left the duels at 44 and taken the 2v2s furthest over level.
+- *It is a number in a line the Stormriders already have.* Their riders stay what their section made them, cheaper and no better: one of theirs is one of anybody's in a fight, so a fight between riders reads the same whoever leads them. What a lower price buys is more of them for the same money, and at equal cost that shows where lancers win already: against swords theirs win by 41 to 46 parts in a hundred of an army's value at three sizes of purse, where anybody's win by 18 to 35. The counter stands: spears beat their lancers by 77 to 78 parts in a hundred, where they beat anybody's by 81 to 82 (`tests/factions.test.ts` holds it).
+- *Thornwood is ahead of two factions, not of three.* As it is, a side of Thornwood won against a side of each of the others:
+
+| Thornwood as it is, won against | The League | The Stormriders | Valemark |
+|---|---|---|---|
+| Duels (seeds 36000 and 37100) | 115 of 239 (48%) | 152 of 240 (63%) | 149 of 240 (62%) |
+| 2v2s (seeds 36400 and 37500) | 116 of 232 (50%) | 133 of 230 (58%) | 130 of 228 (57%) |
+| 4v4s (seeds 33200, 33300 and 36800) | 43 of 83 (52%) | 50 of 76 (66%) | 47 of 84 (56%) |
+
+  Against the League it wins as often as it loses, at every size. What it led by in the default match was mostly what it won against the Stormriders, which a stronger Stormriders takes away. What is left is what Thornwood wins against Valemark, and that is Valemark's question, the next one. A part off Thornwood's wood on top would have put it under the League, which it does not beat.
+- *Its wood is no fine lever.* One point of the fifteen cost four duels in a hundred and five 2v2s on new maps, and it is the smallest step there is to take. If Thornwood still stands out once Valemark has been looked at, its faster training is the gentler one: half of it cost at most three duels in a hundred (207 of 360, where Thornwood as it is won 218, 209 and 210).
+
+**Round six: the game with 15% built in** (1,740 games), the lancer's price in `FACTIONS` and no trial in the tree.
+
+- *The trial, replayed.* The beginnings of three of the trial's ladders were played again by the game as built: 12 games of the default match on seed 37900, 36 2v2s on seed 37500 and 36 duels on seed 37100. All 84 ended on the hashes they had ended on as trials, so what rounds three to five measured as `lancer15` was this game.
+- *Nothing else moved.* A side of each of the other three factions was played again on the two new sets of round five (576 games). The 384 games without Stormriders ended on the hashes of round five, every one.
+- *And all four against each other,* which no round had asked of the candidate. In the default match: the 192 games of those six ladders that the Stormriders are in, with the two ladders of their own from round five. In duels and in 2v2s: the ladders with every faction on both sides in turn, on the maps where each section before this one left its last word on the four (seeds 23500, and 22000 with 22200).
+
+| The default match (seeds 37900 and 38000), won by four of | As the game was | With lancers at 15% less |
+|---|---|---|
+| The Stormriders | 141 of 317 (44%) | 180 of 326 (55%) |
+| Thornwood | 166 of 325 (51%) | 168 of 329 (51%) |
+| The League | 165 of 318 (52%) | 159 of 322 (49%) |
+| Valemark | 176 of 336 (52%) | 150 of 337 (45%) |
+
+| All four against each other, on the maps of the record | As the game was | With lancers at 15% less |
+|---|---|---|
+| Duels (seed 23500): Thornwood | 101 of 180 (56%) | 98 of 180 (54%) |
+| Duels: the Stormriders | 77 of 179 (43%) | 96 of 180 (53%) |
+| Duels: the League | 99 of 180 (55%) | 85 of 180 (47%) |
+| Duels: Valemark | 82 of 179 (46%) | 81 of 180 (45%) |
+| 2v2s (seeds 22000 and 22200): a side with the Stormriders against a side with Thornwood | 211 of 459 (46%) | 256 of 457 (56%) |
+| 2v2s: a side with the League against a side with Valemark | 252 of 455 (55%) | 249 of 461 (54%) |
+
+  (A 2v2 ladder with all four gives a side two factions that stand next to each other in the list, so every game in which the Stormriders are on one side only has Thornwood on the other, and so the League and Valemark: it yields those two figures. The sections before this one counted a faction that is on both sides as a win and a loss, which pulls every figure toward a half; by that count the same games read 47 and 54 before.)
+
+- **With 15% the Stormriders are first, not level.** Set against all three others they have about ten games in a hundred more than they had, at every size: 55 of the default match where they had 44 on these maps, 53 duels where they had 43, and 56 2v2s against Thornwood's side where they had 46. Their own ladders had said ten more in the default match too, and five more in duels and four in 2v2s, on other maps. The two kinds of ladder ask the same thing on different maps, and maps differ by that much. Taken together the cheaper lancer is worth seven to ten games in a hundred, and in team games the Stormriders were short by less than that: by two to four in 2v2s and by eight in the default match. Every game of the default match with it together: 300 of 566 (53%).
+- **And over level is the wrong side for this faction.** Its section left it a little under on purpose, because what it has besides, faster riders, a cheap outrider and villagers that get away on foot, is worth more in a person's hands than in a bot's. A faction that is first between bots and has the most to gain from a player is not what this pass was for.
+- **Valemark paid for it:** four of Valemark won 67 games of 110 against four Stormriders as the game was and 41 of 111 with the cheaper lancer, and went from first of the four on these maps to last.
+
+**The second choice: lancers at 13% less.** A price is whole food and whole gold, so there are few steps between 10% and 15%: the lancer costs 122 in all at 10% less, 120 at 11%, 119 at 12%, 117 at 13% and at 14%, and 115 at 15%. The step to 115 was worth about ten games in a hundred, and the Stormriders were short by eight in the default match (42 in a hundred over four sets of maps as the game was), by two to four in 2v2s and by seven to nine in duels. Five sevenths of the step, 117, is seven games in a hundred by that arithmetic: level in the match the game is made for, a little over in 2v2s, a little under in duels. So the price is 13% less: 52 food and 65 gold.
+
+**Rounds seven and eight: the game with 13% built in** (1,416 and 1,368 games on GitHub, and 1,080 duels and 360 2v2s on a developer's machine). Round seven: the Stormriders' default match on all five sets of maps, the other three factions' on the two new sets, and the Stormriders' 2v2s on the new 2v2 maps. Round eight: all four against each other in duels and 2v2s on the maps of the record, and the other three factions' default match on the third new set. On a developer's machine the Stormriders' duels and their 2v2s on the old maps, played as a trial on the old game (`lancer13`), which is the same game: the build ended the first eight duels of the trial's ladder on the trial's hashes, and the 360 duels with all four were played both ways, by the trial on a developer's machine and by the build in round eight, and ended on the same hashes, every one (they are counted once).
+
+| Hard against Hard, a side of Stormriders against a side of each other faction | Lancers 10% less, as the game was | 13% less, as it is now | 15% less |
+|---|---|---|---|
+| The default match, seed 33200 | 30 of 78 (38%) | 45 of 79 (57%) | 41 of 78 (53%) |
+| The default match, seed 36800 | 29 of 76 (38%) | 36 of 76 (47%) | 36 of 83 (43%) |
+| The default match, seed 37900 | 40 of 81 (49%) | 40 of 81 (49%) | 48 of 80 (60%) |
+| The default match, seed 38000 | 36 of 84 (43%) | 45 of 80 (56%) | 44 of 87 (51%) |
+| The default match, seed 38100 | 31 of 78 (40%) | 34 of 75 (45%) | 43 of 79 (54%) |
+| The five sets | 166 of 397 (42%) | 200 of 391 (51%) | 212 of 407 (52%) |
+| 2v2s, seed 36400 | 168 of 344 (49%) | 172 of 347 (50%) | 186 of 346 (54%) |
+| 2v2s, seed 37500 | 163 of 352 (46%) | 179 of 339 (53%) | 173 of 344 (50%) |
+| Duels, seed 36000 | 138 of 358 (39%); played again 148 and 143 | 168 of 358 (47%) | 162 of 356 (46%) |
+| Duels, seed 37100 | 159 of 360 (44%) | 156 of 360 (43%) | 172 of 359 (48%) |
+| Duels between Medium bots, seed 38300 | 157 of 360 (44%) | 188 of 360 (52%) | 193 of 359 (54%) |
+
+| All four against each other | Lancers 10% less | 13% less | 15% less |
+|---|---|---|---|
+| The default match (seeds 37900 and 38000): the Stormriders | 141 of 317 (44%) | 166 of 320 (52%) | 180 of 326 (55%) |
+| The default match: Thornwood | 166 of 325 (51%) | 166 of 327 (51%) | 168 of 329 (51%) |
+| The default match: the League | 165 of 318 (52%) | 159 of 322 (49%) | 159 of 322 (49%) |
+| The default match: Valemark | 176 of 336 (52%) | 160 of 333 (48%) | 150 of 337 (45%) |
+| Duels (seed 23500): the League | 99 of 180 (55%) | 94 of 180 (52%) | 85 of 180 (47%) |
+| Duels: Thornwood | 101 of 180 (56%) | 92 of 179 (51%) | 98 of 180 (54%) |
+| Duels: the Stormriders | 77 of 179 (43%) | 90 of 179 (50%) | 96 of 180 (53%) |
+| Duels: Valemark | 82 of 179 (46%) | 83 of 180 (46%) | 81 of 180 (45%) |
+| 2v2s (seeds 22000 and 22200): a side with the Stormriders against a side with Thornwood | 211 of 459 (46%) | 221 of 464 (48%) | 256 of 457 (56%) |
+| 2v2s: a side with the League against a side with Valemark | 252 of 455 (55%) | 249 of 460 (54%) | 249 of 461 (54%) |
+
+Round eight added the third new set (seed 38100) for the other three factions, so the default match can be read with every faction against every other on three sets of 48 maps, as the game is now:
+
+| The default match now (seeds 37900, 38000 and 38100), won by four of | Against the League | Against Thornwood | Against Valemark | Against the Stormriders | Against the three |
+|---|---|---|---|---|---|
+| The League | | 81 of 159 | 96 of 164 | 67 of 151 | 244 of 474 (51%) |
+| Thornwood | 78 of 159 | | 84 of 169 | 84 of 154 | 246 of 482 (51%) |
+| The Stormriders | 84 of 151 | 70 of 154 | 83 of 163 | | 237 of 468 (51%) |
+| Valemark | 68 of 164 | 85 of 169 | | 80 of 163 | 233 of 496 (47%) |
+
+- **With every faction against every other, the four are closer than they have been.** On the two sets where all three prices were played, four in a hundred lie between the first and the last in the default match, where it was eight as the game was and eleven with 15%; in duels six, where it was thirteen. On the three sets the League, Thornwood and the Stormriders are within one game in a hundred of each other, and Valemark is four under.
+- **One pairing of the six stands out in the default match: the League beats Valemark,** in 96 games of 164 (59%). It is uneven from set to set, 58 of 112 on the first two and 38 of 52 on the third, and it was 62 in a hundred on the maps of the League's own section. That pairing is all of what Valemark is short by there: against Thornwood and against the Stormriders it wins half. Thornwood beats the Stormriders in 84 of 154 (55%) and the Stormriders beat the League in 84 of 151 (56%); neither is more than that many games can say by chance.
+- **The Stormriders are level in the default match:** over every game of it with the Stormriders on one side they win 281 of 550 (51%), where they won 231 of 549 (42%) as the game was and 300 of 566 (53%) with 15%; with the third set of round eight for the other three factions it is 318 of 623 (51%). On their own five ladders 68 games went to them and 41 away.
+- **On the Stormriders' own ladders 13% gave more than the arithmetic had said:** nine games of the default match in a hundred, not seven, which is nearly all of what 15% gave there (51 and 52). Where the two prices differ is against all three others at once: 52 and 55 games of the default match in a hundred on the two sets, 50 and 53 duels, and 48 and 56 2v2s for their side against Thornwood's. On every one of those 13% is the nearer to level, and on none is it further from level than these rounds can tell from nothing.
+- **In 2v2s they are level, by both kinds of ladder.** On their own ladders the Stormriders win 351 games of 686 over the old maps and the new (51%), where they won 331 of 696 (48%) as the game was and 359 of 690 (52%) with 15%; on the old maps alone 13% moved next to nothing (172 of 347, where 168 of 344: 61 games went to them and 63 away). With all four on the maps of the record a side with the Stormriders wins 221 games of 464 against a side with Thornwood (48%), where it won 211 of 459 as the game was and 256 of 457 with 15%.
+- **In duels it is worth four in a hundred between Hard bots** (324 of 718 on the two sets, where 10% won 297 of 718 and 15% 334 of 715), which leaves a Stormrider at 45 in a hundred against the other three in turn and at 50 with all four on the maps of the record. Between Medium bots it is worth nine: 188 of 360, where 157 of 360.
+- **Nothing else moved.** The 384 games of round seven without Stormriders ended on the hashes of round five, every one, and so did the 300 of round eight on the maps of the record (180 duels and 120 2v2s) on the hashes they had in the League's section.
+
+**What was changed.** One number and the line that says it. `FACTIONS.stormriders` in `src/sim/defs.ts` multiplies the lancer's price by 0.87, where it was 0.9: 52 food and 65 gold, where anybody pays 60 and 75 and the Stormriders paid 54 and 68. The second of their three lines for the player reads "Outriders cost 25% less, Lancers 13% less". `tests/factions.test.ts` holds the line against the number, and holds the spears' counter at a purse where the price shows in the count (21 lancers for the price of anybody's 18). Bots weigh a soldier by the price of its kind and not by what its owner paid ([The Stormriders](#the-stormriders)), so the cheaper lancer makes no army look weaker to them. `scripts/ladder.ts` keeps the two new figures of a game line. The trials are out of `scripts/trials.ts` again.
+
+**What stayed.** A match without the Stormriders is bit for bit the match it was: the 384 games of round seven that have none ended on the hashes of round five, as the 384 of round six had, the 300 of round eight on the maps of the record ended on the hashes of the League's section, and a duel of Valemark against Thornwood ends where it did (below). No faction's bonuses count in Keepfall, so a Keepfall match is the match it was whoever plays it. The reference games, each played twice with the same hash and no error inside the simulation (the bots of a `bench.ts` game take the four factions in turn, so every standard game here with four players or more has a Stormrider in it and is a new game, as it must be):
+
+| Game | Ended on, before | Ends on now |
+|---|---|---|
+| `npx tsx scripts/bench.ts 4 30 steppe 7 3,3,2,2 teams=2v2` | 3011639461 | 3464475749 |
+| The same with `camps=0` | 1625630970 | 3059461555 |
+| The same with `wilds=0 camps=0` | 695708793 | 3958223075 |
+| `npx tsx scripts/bench.ts 8 30 gloamwood 11 3,3,3,3,2,2,2,2 teams=4v4` | 3957104904 | 425423175 |
+| The 2v2 with `heroes=1` | 2481512227 | 823197330 |
+| The 4v4 with `heroes=1` | 3498663059 | 105463353 |
+| `npx tsx scripts/bench.ts 2 30 steppe 7 3,3 teams=1v1 mode=keepfall` | 359545620 | 359545620 |
+| `npx tsx scripts/bench.ts 8 30 marchwood 11 3,3,3,3,3,3,3,3 teams=4v4 mode=keepfall` | 2903198753 | 2903198753 |
+| `npx tsx scripts/bench.ts 4 30 steppe 7 4,4,4,4 teams=2v2` | 3065967538 | 940589419 |
+| The same with `heroes=1` | 2782749112 | 2478401225 |
+| `npx tsx scripts/bench.ts 2 30 steppe 7 3,3 teams=1v1` (Valemark against Thornwood) | 2228741084 | 2228741084 |
+
+**Left open.**
+
+- *Valemark.* Last of the four now, by four to six games in a hundred: 47 of the default match with every faction against every other, 46 duels, and in 2v2s a side with it wins 46 in a hundred against a side with the League (211 of 460). In the default match what it is short by is what it loses to the League, 68 games of 164, where it wins half against Thornwood and against the Stormriders; in duels on the maps of the record it lost most to Thornwood (24 of 60) and was level with the League. It is the next question: begin as here, a side of it against a side of each other faction at all three sizes (`fa=valemark fb=cycle`) on maps that nothing has been played on, each ladder played twice, then its bonuses out one at a time, and a candidate against all four before it is built in.
+- *Thornwood* was left as it is. On new maps it is level with the League and Valemark in the default match, and ahead of Valemark in duels and 2v2s; if it still stands out once Valemark has been looked at, the lever is its faster training and not its wood.
+- *Why Thornwood's wood is so steep.* The whole bonus is worth 30 duels in a hundred, two for each of its fifteen points, and the last two points cost seven. Nothing in the rules has a step in it there: a villager's load grows by the bonus every tick (`gacc` in `src/sim/units.ts`). So it is either the bots, which wait for the whole price of a thing before they start it, or chance: two points cost three duels in a hundred on one set of maps and eleven on the other.
+- *The Stormriders between people.* Between bots they are level in the default match now, and no longer under it on purpose: the step that would have left them a little under was not found, since 13% gave nearly all of what 15% gave. What they have besides (faster riders, a cheap outrider, villagers that get away on foot) is worth more to a person than to a bot, so they may be strong in a person's hands, and only matches between people can say. The number to turn back is the lancer's price, and 12% less (53 food and 66 gold) and 11% (53 and 67) are the steps that were not played.
+- *The Stormriders in duels and at other levels.* 45 duels in a hundred between Hard bots against the other three in turn and 50 with all four on the maps of the record; 52 between Medium bots. Their team games between Medium bots, and everything between Brutal ones, were not played.
+- *The cavalry's health* (5% more) was the other way to the same place in team games, and did less in duels. The two together were not played.
+- *Thornwood's tile of range* is worth the same from the Crown Age as not at all between bots. What it is worth to a player who steps back with archers is not known.
+- *The archers' army against the riders'.* With the armies named it leads at every size of match: 57 duels in a hundred (203 of 359 on seed 36200), 55 2v2s and 56 4v4s. The infantry army is level with the riders' in duels (178 of 359) and a little under the archers' (168 of 359). That is the bots' tables (`COMPOSITION`, `ANSWERS`) and not the factions.
+- *A set of maps has a lean.* 48 maps of the default match say where a faction stands to within about five games in a hundred, and 180 duel maps to within three. A claim smaller than that needs more maps than any round here played.
+- *People.* All of this is bots against bots, as before.
+
+**Seeds used here:** 36000 and 37100 (180 maps each, duels), 36400 and 37500 (180 maps each, 2v2), 36800, 36900, 37000, 37900, 38000 and 38100 (48 maps each, 4v4), 38300 (180 maps, Medium duels), 36200 (180 maps, duels with the armies named), and again 33200, 33300, 23500, 22000 and 22200.

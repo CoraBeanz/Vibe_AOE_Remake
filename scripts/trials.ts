@@ -44,7 +44,9 @@
 // asked this way ("Keepfall's factions and armies"): Valemark's health at five values, every faction with no
 // bonus at all, and the bots' three armies there with outriders and lancers written into KF_MIX. So were the
 // two ends of the default match ("The two ends: Thornwood and the Stormriders"): each of Thornwood's bonuses
-// out and a part off, and two candidates for the Stormriders, of which the cheaper lancer went in.
+// out and a part off, and two candidates for the Stormriders, of which the cheaper lancer went in: at 15%
+// less first, and at 13% once the game with 15% built in had been set against all three other factions at
+// once and the Stormriders had come out first. So play a candidate against all four before it is built in.
 //
 // A trial can also change nothing that matters. One that moves a bonus by a hair leaves a faction as strong
 // as it was and makes every match another match, so the same ladder with it is a second draw of the same
