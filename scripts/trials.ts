@@ -75,6 +75,10 @@ export const TRIALS: Record<string, Trial> = {
     what: 'Thornwood: wood gathering +10%, where it is +15%',
     apply: () => { for (const e of FACTIONS.thornwood.effects) if (e.p === 'gather1') e.mul = 1.1; },
   },
+  wood13: {
+    what: 'Thornwood: wood gathering +13%, where it is +15%',
+    apply: () => { for (const e of FACTIONS.thornwood.effects) if (e.p === 'gather1') e.mul = 1.13; },
+  },
   train10: {
     what: 'Thornwood: archers and skirmishers train 10% faster, where it is 20%',
     apply: () => { for (const e of FACTIONS.thornwood.effects) if (e.stat === 'time') e.mul = 0.9; },
@@ -90,6 +94,10 @@ export const TRIALS: Record<string, Trial> = {
   cavhp5: {
     what: 'Stormriders: cavalry has 5% more health',
     apply: () => { FACTIONS.stormriders.effects.push({ cls: ['cavalry'], stat: 'hp', mul: 1.05 }); },
+  },
+  cavhp10: {
+    what: 'Stormriders: cavalry has 10% more health',
+    apply: () => { FACTIONS.stormriders.effects.push({ cls: ['cavalry'], stat: 'hp', mul: 1.1 }); },
   },
   vil15: {
     what: 'Stormriders: villagers walk 15% faster, where it is 10%',

@@ -97,6 +97,11 @@
 //                      whether the change makes a bot better
 //   quiet=1            print only the summary
 //
+// Every game's line also says what the living soldiers of each side cost, per player, at minutes 12, 16, 20
+// and 24 ("army@12/16/20/24": which side had the larger army on the way, where the winner only says who had
+// it at the end), and when each side lost its first player ("first out"); the summary gives the means, and
+// for team games which side lost a player first and how often that side went on to lose the match.
+//
 // Example: is Hard clearly better than Medium?
 //   npx tsx scripts/ladder.ts a=3 b=2 games=20
 // Keepfall between Hard bots, 4v4, two shards side by side:
@@ -201,7 +206,16 @@ interface SideStats {
    * before this was recorded.
    */
   lostTo?: Record<string, number>;
+  /**
+   * What the side's living soldiers cost (food, wood and gold), per player, at minutes 12, 16, 20 and 24;
+   * null where the game was over by then. Not in files written before this was recorded.
+   */
+  armyAt?: (number | null)[];
+  /** The minute at which the side lost its first player, or null. Not in files written before this was recorded. */
+  firstOut?: number | null;
 }
+/** The minutes at which a game's armies are weighed (SideStats.armyAt). */
+const ARMY_AT = [12, 16, 20, 24];
 /** One Concord countdown: which side held most waystones, when it began, how long it ran and what ended it. */
 interface ConcordRun {
   side: string;
@@ -364,18 +378,23 @@ function play(g: number): GameResult {
     place.dx += st.x * k;
     place.dy += st.y * k;
   });
-  const mk = (): SideStats => ({ ages: [null, null, null], vils10: 0, vils20: 0, peakArmy: 0, peakPop: 0, factions: [], trained: {}, float15: 0, kills: 0, lost: 0, lostTo: {} });
+  const mk = (): SideStats => ({ ages: [null, null, null], vils10: 0, vils20: 0, peakArmy: 0, peakPop: 0, factions: [], trained: {}, float15: 0, kills: 0, lost: 0, lostTo: {}, armyAt: ARMY_AT.map(() => null), firstOut: null });
   const stats: Record<string, SideStats> = { A: mk(), B: mk() };
   for (const p of s.players) stats[sideOf[p.id]].factions.push(p.faction);
   const census = () => {
     const vils: Record<string, number> = { A: 0, B: 0 };
     const army: Record<string, number> = { A: 0, B: 0 };
+    const worth: Record<string, number> = { A: 0, B: 0 };
     for (const e of s.ents) {
       if (e.k !== K_UNIT || e.owner < 0 || e.dead) continue;
       if (e.type === 'villager') vils[sideOf[e.owner]]++;
-      else army[sideOf[e.owner]]++;
+      else {
+        army[sideOf[e.owner]]++;
+        const c = UNITS[e.type].cost;
+        if (!UNITS[e.type].hero) worth[sideOf[e.owner]] += c[0] + c[1] + c[2];
+      }
     }
-    return { vils, army };
+    return { vils, army, worth };
   };
   // Concord countdowns: a waystone that goes neutral is remembered, so a broken countdown can say what broke it.
   const runs: ConcordRun[] = [];
@@ -587,6 +606,7 @@ function play(g: number): GameResult {
         } else if (ev.t === 'defeat' && kf.firstOut === null) kf.firstOut = s.tick / 1200;
         else if (ev.t === 'built' && ev.type === 'keep') kf.raised[sideOf[ev.owner]]++;
       }
+      if (ev.t === 'defeat' && stats[sideOf[ev.player]].firstOut === null) stats[sideOf[ev.player]].firstOut = s.tick / 1200;
       if (ev.t === 'death' && ev.k === K_UNIT && ev.owner >= 0 && ev.type !== 'villager' && !UNITS[ev.type].hero) {
         // Who kills whom: what the dead soldier cost, under the kind of what killed it.
         const c = UNITS[ev.type].cost;
@@ -611,6 +631,8 @@ function play(g: number): GameResult {
         if (c.army[k] / n > st.peakArmy) st.peakArmy = c.army[k] / n;
         if (c.army[k] > kf.peakSoldiers[k]) kf.peakSoldiers[k] = c.army[k];
         for (const p of s.players) if (sideOf[p.id] === k && p.pop > st.peakPop) st.peakPop = p.pop;
+        const at = ARMY_AT.indexOf(s.tick / 1200);
+        if (at >= 0) st.armyAt![at] = c.worth[k] / n;
         if (s.tick === 12000) st.vils10 = c.vils[k] / n;
         if (s.tick === 24000) st.vils20 = c.vils[k] / n;
         if (s.tick === 18000) {
@@ -654,6 +676,7 @@ function play(g: number): GameResult {
 
 const fmtAges = (a: (number | null)[]) => a.map((x) => (x === null ? '-' : x.toFixed(1))).join('/');
 const fmtTrained = (t: Record<string, number>) => Object.keys(t).sort((x, y) => t[y] - t[x]).map((k) => `${k} ${t[k]}`).join(', ');
+const fmtArmy = (a: (number | null)[]) => a.map((x) => (x === null ? '-' : x.toFixed(0))).join('/');
 const fmtMin = (x: number | null | undefined) => (x === null || x === undefined ? '-' : `${x.toFixed(1)}m`);
 const fmtRuns = (rs: ConcordRun[]) => (rs.length ? rs.map((c) => `${c.side}@${c.start.toFixed(1)}m ran ${c.ran.toFixed(1)}m ${c.end}`).join('; ') : 'no countdown');
 const other = (w: string) => (w === 'A' ? 'B' : 'A');
@@ -680,6 +703,7 @@ const line = (r: GameResult): string =>
   `g${r.g} ${r.map} seed ${r.seed}${r.swapped ? ' (swapped)' : ''}: ${r.winner === 'none' ? 'NO WINNER' : r.winner === 'draw' ? 'draw' : r.winner + ' wins'} at ${r.minutes.toFixed(1)}m`
   + ` | ages A ${fmtAges(r.A.ages)} B ${fmtAges(r.B.ages)}${r.kf ? '' : ` | vils@10 ${r.A.vils10.toFixed(0)}/${r.B.vils10.toFixed(0)} @20 ${r.A.vils20.toFixed(0)}/${r.B.vils20.toFixed(0)}`}`
   + ` | ${r.A.factions.join('+')} v ${r.B.factions.join('+')} | peak army ${r.A.peakArmy.toFixed(0)}/${r.B.peakArmy.toFixed(0)} pop ${r.A.peakPop}/${r.B.peakPop}${r.kf ? '' : ` | float@15 ${r.A.float15.toFixed(0)}/${r.B.float15.toFixed(0)}`}`
+  + (r.A.armyAt && r.B.armyAt ? ` | army@${ARMY_AT.join('/')} A ${fmtArmy(r.A.armyAt)} B ${fmtArmy(r.B.armyAt)} | first out A ${fmtMin(r.A.firstOut)} B ${fmtMin(r.B.firstOut)}` : '')
   + ` | A trained ${fmtTrained(r.A.trained)} | B trained ${fmtTrained(r.B.trained)}${r.errors ? ` | SIM ERRORS ${r.errors}: ${r.lastError}` : ''}${r.idleVils > 3 ? ` | idle villagers at end ${r.idleVils}` : ''}`
   + (opt.concord || opt.limit ? ` | won by ${WON_BY[r.wonBy]}, score ${r.score.A}/${r.score.B}, soldiers at end ${r.armyEnd.A}/${r.armyEnd.B}` : '')
   + (opt.concord ? ` | countdowns: ${fmtRuns(r.runs)}` : '')
@@ -721,6 +745,23 @@ if (lens.length) console.log(`   length of decided games: mean ${mean(lens).toFi
 console.log(`   mean minutes to reach ${AGE_NAMES.slice(1).join(' / ')}: A ${ageMean('A', 0)} / ${ageMean('A', 1)} / ${ageMean('A', 2)};  B ${ageMean('B', 0)} / ${ageMean('B', 1)} / ${ageMean('B', 2)}`);
 if (!keepfall) console.log(`   villagers per player at 10 min A ${mean(results.map((r) => r.A.vils10)).toFixed(0)} B ${mean(results.map((r) => r.B.vils10)).toFixed(0)}; at 20 min A ${mean(results.filter((r) => r.minutes >= 20).map((r) => r.A.vils20)).toFixed(0)} B ${mean(results.filter((r) => r.minutes >= 20).map((r) => r.B.vils20)).toFixed(0)}`);
 if (!keepfall) console.log(`   resources banked per player at 15 min: A ${mean(results.filter((r) => r.minutes >= 15).map((r) => r.A.float15)).toFixed(0)} B ${mean(results.filter((r) => r.minutes >= 15).map((r) => r.B.float15)).toFixed(0)}`);
+// How large the armies were on the way, and which side lost a player first. (Games read from files written before this was recorded are left out.)
+{
+  const told = results.filter((r) => r.A.armyAt && r.B.armyAt);
+  if (told.length > 0) {
+    const at = (k: 'A' | 'B'): string => ARMY_AT.map((_, i) => {
+      const xs = told.map((r) => r[k].armyAt![i]).filter((x): x is number => x !== null);
+      return xs.length ? mean(xs).toFixed(0) : '-';
+    }).join(' / ');
+    console.log(`   soldiers per player, in what they cost, at minute ${ARMY_AT.join(' / ')}: A ${at('A')};  B ${at('B')}`);
+    const out = told.filter((r) => (r.winner === 'A' || r.winner === 'B') && (r.A.firstOut !== null || r.B.firstOut !== null));
+    if (out.length > 0 && Math.max(sizes[0], sizes[1]) > 1) {
+      const first = (r: GameResult): 'A' | 'B' => (r.B.firstOut === null || (r.A.firstOut !== null && r.A.firstOut! <= r.B.firstOut!) ? 'A' : 'B');
+      const when = out.map((r) => r[first(r)].firstOut!).sort((x, y) => x - y);
+      console.log(`   the first player out: side A's in ${out.filter((r) => first(r) === 'A').length} of ${out.length} decided games, at minute ${mean(when).toFixed(1)} on average (earliest ${when[0].toFixed(1)}); the side that lost a player first lost ${out.filter((r) => r.winner !== first(r)).length} of them`);
+    }
+  }
+}
 console.log(`   highest population of any one player: A ${Math.max(0, ...results.map((r) => r.A.peakPop))} B ${Math.max(0, ...results.map((r) => r.B.peakPop))}`);
 // Who kills whom: what each side's dead soldiers cost, and what killed them.
 {
