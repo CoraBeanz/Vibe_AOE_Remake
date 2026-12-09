@@ -6,10 +6,11 @@
 
 import { describe, expect, it } from 'vitest';
 import type { AIState } from '../src/sim/ai';
+import { KF_FAVOURITE, KF_MIX } from '../src/sim/ai_keepfall';
 import { ownStone } from '../src/sim/ai_scout';
 import {
   canPlace, createGame, defaultConfig, deserializeState, Entity, GameState, hashState, K_BUILDING, K_UNIT, KEEPFALL_AGE_KILLS,
-  KEEPFALL_FIRST, MAP_TYPES, musterOf, serializeState, spawnBuilding, spawnUnit, step, TICK_RATE, UNITS, WON_BY_CONQUEST,
+  KEEPFALL_FIRST, MAP_TYPES, musterChoices, musterOf, refreshStats, serializeState, spawnBuilding, spawnUnit, step, TICK_RATE, UNITS, WON_BY_CONQUEST,
 } from '../src/sim';
 
 const MINUTE = 60 * TICK_RATE;
@@ -348,6 +349,92 @@ describe('keepfall bots: the same from either side of the map', () => {
       expect(both, mapType).toBeGreaterThan(0);
       expect(fought, mapType).toBe(false);
       expect(s.rt.errors, mapType).toBe(0);
+    }
+  });
+});
+
+// The three armies of Keepfall's bots (KF_MIX). The archers' army and the infantry army used to have no
+// outriders in the Banner Age and few lancers after it, and lost two team games in three to the riders' army:
+// the first keep to fall decides a match, a keep falls to rams, and it is lancers that catch rams
+// (docs/BALANCE.md, "Keepfall's factions and armies").
+describe('keepfall bots: the armies', () => {
+  const STYLES = ['archers', 'riders', 'infantry'];
+
+  /** A duel between two Hard bots that both favour the army `style`. */
+  function pinned(style: number, seed: number): GameState {
+    const s = game([3, 3], [0, 1], seed);
+    step(s, []);
+    for (const p of s.players) (p.aiState as AIState).style = style;
+    return s;
+  }
+
+  it('every army has shares for every age, of soldiers a keep musters by then, and opens as swords', () => {
+    expect(KF_MIX.length).toBe(STYLES.length);
+    expect(KF_FAVOURITE.length).toBe(STYLES.length);
+    const s = game([3, 3], [0, 1]);
+    for (let style = 0; style < STYLES.length; style++) {
+      expect(KF_MIX[style].length).toBe(4);
+      expect(KF_FAVOURITE[style].length).toBe(4);
+      for (let age = 0; age < 4; age++) {
+        s.players[0].age = age;
+        const can = musterChoices(s, 0);
+        const shares = KF_MIX[style][age];
+        expect(Object.keys(shares).length, `${STYLES[style]}, age ${age}`).toBeGreaterThan(0);
+        for (const u in shares) {
+          // A kind the age does not allow would be skipped without a word, and its share with it.
+          expect(can, `${STYLES[style]}, age ${age}: a keep does not muster ${u} yet`).toContain(u);
+          expect(shares[u], `${STYLES[style]}, age ${age}: ${u}`).toBeGreaterThan(0);
+          // Rams are counted apart, by KF_RAMS_TEAM and KF_RAMS_SOLO.
+          expect(UNITS[u].onlyBuildings, `${STYLES[style]}, age ${age}: ${u}`).toBeFalsy();
+        }
+        expect(can, `${STYLES[style]}, age ${age}: Easy's favourite`).toContain(KF_FAVOURITE[style][age]);
+      }
+      expect(KF_MIX[style][0]).toEqual({ [KEEPFALL_FIRST]: 1 });
+    }
+  });
+
+  it('every army has riders in it: outriders in the Banner Age, and lancers from the Citadel Age', () => {
+    for (let style = 0; style < STYLES.length; style++) {
+      expect(KF_MIX[style][1].scout, STYLES[style]).toBeGreaterThan(0);
+      for (const age of [2, 3]) {
+        const shares = KF_MIX[style][age];
+        let sum = 0;
+        for (const u in shares) sum += shares[u];
+        // Two fifths of the army's value or more: with a sixth, the infantry army lost its rams to the riders' lancers.
+        expect(shares.knight / sum, `${STYLES[style]}, age ${age}`).toBeGreaterThanOrEqual(0.4);
+      }
+    }
+  });
+
+  it('a bot of each army musters the riders its shares name', () => {
+    const trainedBy = (g: GameState, pid: number, into: Set<string>): void => {
+      for (const ev of g.events) if (ev.t === 'trained' && ev.owner === pid) into.add(ev.type);
+    };
+    for (let style = 0; style < STYLES.length; style++) {
+      // The Banner Age comes with the clock at minute five at the latest, and outriders with it.
+      const s = pinned(style, 21 + style);
+      const early = new Set<string>();
+      runUntil(s, 8 * MINUTE, () => {
+        trainedBy(s, 0, early);
+        return early.has('scout');
+      });
+      expect(early.has('scout'), `${STYLES[style]}: outriders in the Banner Age`).toBe(true);
+      expect(s.rt.errors, STYLES[style]).toBe(0);
+
+      // A match taken up in the Citadel Age: the keep musters its rams, then the army, and lancers are in it.
+      const c = pinned(style, 31 + style);
+      for (const p of c.players) {
+        p.age = 2;
+        refreshStats(c, p.id);
+      }
+      const late = new Set<string>();
+      runUntil(c, 6 * MINUTE, () => {
+        trainedBy(c, 0, late);
+        return late.has('knight');
+      });
+      expect(late.has('knight'), `${STYLES[style]}: lancers in the Citadel Age`).toBe(true);
+      expect(late.has('ram'), `${STYLES[style]}: rams before them`).toBe(true);
+      expect(c.rt.errors, STYLES[style]).toBe(0);
     }
   });
 });

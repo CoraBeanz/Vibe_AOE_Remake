@@ -175,16 +175,25 @@ describe('the Stormriders\' riders', () => {
     }
   });
 
-  it('in Keepfall, where a keep musters a soldier in the time its price says, come a little sooner', () => {
-    const cfg = defaultConfig();
-    cfg.mode = 'keepfall';
-    cfg.players = [
-      { name: 'Riders', team: 0, color: 0, faction: 'stormriders', ai: 0 },
-      { name: 'Others', team: 1, color: 1, faction: 'valemark', ai: 0 },
-    ];
-    const state = createGame(cfg);
-    expect(musterTime(state, 0, 'knight') / musterTime(state, 1, 'knight')).toBeCloseTo(122 / 135, 9);
-    expect(musterTime(state, 0, 'scout') / musterTime(state, 1, 'scout')).toBeCloseTo(0.75, 9);
-    expect(musterTime(state, 0, 'spearman')).toBe(musterTime(state, 1, 'spearman'));
+  it('in Keepfall, where no faction\'s bonuses count, come at everybody\'s pace', () => {
+    // A keep musters a soldier in the time its price says, so a cheaper lancer used to come a tenth sooner there
+    // and a cheaper outrider a quarter. No faction has anything in Keepfall now (tests/keepfall.test.ts,
+    // "keepfall: factions"); in the standard game the prices are what the lines above say.
+    const duel = (mode: string) => {
+      const cfg = defaultConfig();
+      cfg.mode = mode;
+      cfg.players = [
+        { name: 'Riders', team: 0, color: 0, faction: 'stormriders', ai: 0 },
+        { name: 'Others', team: 1, color: 1, faction: 'valemark', ai: 0 },
+      ];
+      return createGame(cfg);
+    };
+    const state = duel('keepfall');
+    for (const u of ['knight', 'scout', 'spearman']) expect(musterTime(state, 0, u), u).toBe(musterTime(state, 1, u));
+    expect(musterTime(state, 0, 'knight')).toBeCloseTo(135 / 14, 9);
+    const standard = duel('standard');
+    const cost = (pid: number, u: string) => standard.rt.stats[pid].types[u].cost.reduce((a, b) => a + b, 0);
+    expect(cost(0, 'knight') / cost(1, 'knight')).toBeCloseTo(122 / 135, 9);
+    expect(cost(0, 'scout') / cost(1, 'scout')).toBeCloseTo(0.75, 9);
   });
 });

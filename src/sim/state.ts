@@ -10,7 +10,7 @@ import {
   B_BUILDING, B_RES, B_TERRAIN, BEAST_GROWTH, BEAST_SEAT, BEAST_TEAM, CAMP_R, K_BUILDING, K_UNIT, LAIR_R, NEUTRAL, RT_NONE, T_ROCK, T_VOID,
   T_WATER,
 } from './constants';
-import { BUILDINGS, computePlayerStats, heroFold, PlayerStats, Stats, UNITS, VET_KILLS } from './defs';
+import { BUILDINGS, computePlayerStats, factionCounts, heroFold, PlayerStats, Stats, UNITS, VET_KILLS } from './defs';
 import { Pathfinder } from './path';
 
 export interface PlayerSetup {
@@ -568,22 +568,26 @@ export function initRuntime(state: GameState): void {
   };
   state.rt = rt;
   for (const p of state.players) {
-    rt.stats[p.id] = playerStats(p);
+    rt.stats[p.id] = playerStats(state, p);
     if (p.hero) rt.heroic = true;
   }
   for (const e of state.ents) rt.byId.set(e.id, e);
   rebuildBlock(state);
 }
 
-/** A player's stats: faction, age and technologies, and in a match with heroes the level of their hero. */
-function playerStats(p: Player): PlayerStats {
-  const ps = computePlayerStats(p.faction, p.age, p.techs);
+/**
+ * A player's stats: faction, age and technologies, and in a match with heroes the level of their hero. In a
+ * mode where the factions' bonuses do not count (factionCounts(): Keepfall), everybody has the stats of no
+ * faction.
+ */
+function playerStats(state: GameState, p: Player): PlayerStats {
+  const ps = computePlayerStats(factionCounts(state.config.mode) ? p.faction : '', p.age, p.techs);
   if (p.hero) heroFold(ps, p.hero.cls, p.hero.level);
   return ps;
 }
 
 export function refreshStats(state: GameState, pid: number): void {
-  state.rt.stats[pid] = playerStats(state.players[pid]);
+  state.rt.stats[pid] = playerStats(state, state.players[pid]);
 }
 
 export function terrainBlocks(t: number): boolean {

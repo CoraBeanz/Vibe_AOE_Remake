@@ -53,6 +53,7 @@
 .faction-motto { font-family: var(--font); font-size: 12px; font-style: italic; }
 .faction-perks { margin: 6px 0 0; padding-left: 18px; color: var(--text); }
 .faction-perks li { margin: 1px 0; }
+.faction-none { margin: 6px 0 0; color: var(--text); }
 .map-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .map-card {
   text-align: left;

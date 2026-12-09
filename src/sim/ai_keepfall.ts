@@ -91,14 +91,25 @@ const KF_LOST_TICKS = 1800;
  * The share of army value a bot wants in each kind of soldier, by style (0
  * archers, 1 cavalry, 2 infantry) and age. Rams are counted apart (see the
  * muster section). Kinds the bot's age does not allow yet are skipped.
+ *
+ * Every army has riders in it: outriders in the Banner Age, and lancers for
+ * two fifths of its value or more from the Citadel Age. The archers' army
+ * and the infantry army used to have none and then few, and lost two team
+ * games in three to the riders' army: the first keep to fall decides a
+ * match, a keep falls to rams, and it is lancers that catch rams, so the
+ * side with few of them lost its rams on the way and its keep to the rams
+ * it could not stop (docs/BALANCE.md, "Keepfall's factions and armies").
+ * A change here is measured with the armies named, at all three sizes:
+ * `scripts/ladder.ts mode=keepfall teams=2v2 a=3 b=3 games=240 sa=infantry
+ * sb=riders`, the other two pairings, and the same as duels and as 4v4s.
  */
-const KF_MIX: Record<string, number>[][] = [
-  [{ militia: 1 }, { archer: 3, spearman: 1, skirmisher: 1 }, { archer: 3, knight: 1.5, spearman: 1, skirmisher: 0.5 }, { archer: 3, knight: 2, spearman: 1, skirmisher: 0.5 }],
+export const KF_MIX: Record<string, number>[][] = [
+  [{ militia: 1 }, { archer: 3, scout: 2, spearman: 1, skirmisher: 0.5 }, { archer: 3, knight: 4, spearman: 1, skirmisher: 0.5 }, { archer: 3, knight: 5, spearman: 1, skirmisher: 0.5 }],
   [{ militia: 1 }, { scout: 3, spearman: 1, archer: 1 }, { knight: 4, archer: 1, spearman: 1 }, { knight: 4, archer: 1.5, spearman: 1 }],
-  [{ militia: 1 }, { militia: 3, spearman: 1, archer: 1, skirmisher: 0.5 }, { militia: 3, archer: 1.5, knight: 1, spearman: 0.5 }, { militia: 3, archer: 2, knight: 1.5, spearman: 0.5 }],
+  [{ militia: 1 }, { militia: 2, scout: 2, spearman: 1, archer: 1 }, { militia: 3, archer: 1.5, knight: 4, spearman: 0.5 }, { militia: 3, archer: 2, knight: 5, spearman: 0.5 }],
 ];
 /** Easy's favourite soldier by style and age: it musters little else. */
-const KF_FAVOURITE: string[][] = [
+export const KF_FAVOURITE: string[][] = [
   ['militia', 'archer', 'archer', 'archer'],
   ['militia', 'scout', 'knight', 'knight'],
   ['militia', 'militia', 'militia', 'militia'],

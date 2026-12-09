@@ -902,6 +902,19 @@ export const KEEPFALL_WAYSTONE_PCT = 10;
 export const KEEPFALL_SPOILS = 600;
 /** What a keep musters until its owner chooses. */
 export const KEEPFALL_FIRST = 'militia';
+/**
+ * Whether a faction's bonuses count in Keepfall. They do not. They are made for the standard game, most of
+ * them for its economy, which Keepfall does not have, and the few that are for a fight decided the mode: the
+ * sturdier infantry of one faction won it two duels in three (docs/BALANCE.md, "Keepfall's factions and
+ * armies"). So in Keepfall every player's keeps muster the same soldiers at the same pace, whatever faction
+ * the player chose.
+ */
+export const KEEPFALL_FACTIONS: boolean = false;
+
+/** Whether the factions' bonuses count in a match of `mode` (GameConfig.mode): everywhere but in Keepfall. */
+export function factionCounts(mode: string): boolean {
+  return mode !== 'keepfall' || KEEPFALL_FACTIONS;
+}
 
 // Market (logic in market.ts). There is one market for the whole match: its
 // prices are the gold one lot of food, wood or stone is worth, and every
