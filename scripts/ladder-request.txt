@@ -5,29 +5,32 @@
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
 # Two questions that roadmap item 13 left (docs/BALANCE.md, "The Stormriders" and "The armies between Brutal
-# bots", both under "Left open"). Round one of each.
+# bots", both under "Left open"). Round two of each.
 #
-# The Solari League wins 60 duels in a hundred between Hard bots and 54 2v2s, with the other three at 44 to
-# 52. Which of its three bonuses carries it?
-#   lines 1-4    the League against each of the other three in duels, on 180 maps nothing has been played on:
-#                as it is, then without its gold bonus, without its cheaper technologies, without its faster ages
-#   lines 5-8    the same in 2v2s, two of the League against two of another faction, on 180 other maps
+# The Solari League wins 55 duels in a hundred between Hard bots and 54 2v2s (round one, on these maps: 197 of
+# 359 and 188 of 345). Its gold bonus and its cheaper technologies are each worth about ten duels in a hundred
+# and more in 2v2s; its faster ages about three. So: one of the two a third smaller, or both.
+#   lines 1-3    the League against each of the other three in duels on the maps of round one: gold +10%,
+#                technologies 10% cheaper, both
+#   lines 4-6    the same in 2v2s
+#   lines 7-9    four of the League against four of another faction, the default size, on 48 new maps: as it
+#                is, gold +10%, technologies 10% cheaper
 #
-# Between Brutal bots the infantry army wins 40 2v2s in a hundred against the riders' army (87 of 234 on these
-# 128 maps), where Hard bots have 50, and the shooters' hit and run is not the cause. What else sets Brutal
-# apart from Hard is numbers in its row of LEVELS.
-#   lines 9-12   infantry against riders between Brutal bots on those maps, with one group of Brutal's numbers
-#                set to Hard's in each: the army called home to defend, the margin it wants before it sets out,
-#                the economy, the size and pace of the army
-teams=1v1 a=3 b=3 games=360 seed=29000 fa=solari fb=cycle
-teams=1v1 a=3 b=3 games=360 seed=29000 fa=solari fb=cycle try=nogold
-teams=1v1 a=3 b=3 games=360 seed=29000 fa=solari fb=cycle try=notech
-teams=1v1 a=3 b=3 games=360 seed=29000 fa=solari fb=cycle try=noage
-teams=2v2 a=3 b=3 games=360 seed=29500 fa=solari fb=cycle
-teams=2v2 a=3 b=3 games=360 seed=29500 fa=solari fb=cycle try=nogold
-teams=2v2 a=3 b=3 games=360 seed=29500 fa=solari fb=cycle try=notech
-teams=2v2 a=3 b=3 games=360 seed=29500 fa=solari fb=cycle try=noage
-teams=2v2 a=4 b=4 games=256 seed=28000 sa=infantry sb=riders try=recall0
-teams=2v2 a=4 b=4 games=256 seed=28000 sa=infantry sb=riders try=judge1
-teams=2v2 a=4 b=4 games=256 seed=28000 sa=infantry sb=riders try=hardeco
-teams=2v2 a=4 b=4 games=256 seed=28000 sa=infantry sb=riders try=hardarmy
+# Between Brutal bots the infantry army wins 37 2v2s in a hundred against the riders' army on these 128 maps
+# (87 of 234). Round one set one group of Brutal's numbers to Hard's at a time: 36 (the army called home), 43
+# (the margin it wants before it sets out), 41 (the economy) and 37 (the army's size and pace).
+#   line 10      Hard bots on the same maps: is it the level, or these maps?
+#   line 11      Brutal with the two that moved it, together
+#   line 12      Brutal with all four: a Hard bot that hits and runs with a handful
+teams=1v1 a=3 b=3 games=360 seed=29000 fa=solari fb=cycle try=gold10
+teams=1v1 a=3 b=3 games=360 seed=29000 fa=solari fb=cycle try=tech10
+teams=1v1 a=3 b=3 games=360 seed=29000 fa=solari fb=cycle try=gold10,tech10
+teams=2v2 a=3 b=3 games=360 seed=29500 fa=solari fb=cycle try=gold10
+teams=2v2 a=3 b=3 games=360 seed=29500 fa=solari fb=cycle try=tech10
+teams=2v2 a=3 b=3 games=360 seed=29500 fa=solari fb=cycle try=gold10,tech10
+teams=4v4 a=3 b=3 games=96 seed=29900 fa=solari fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=29900 fa=solari fb=cycle try=gold10
+teams=4v4 a=3 b=3 games=96 seed=29900 fa=solari fb=cycle try=tech10
+teams=2v2 a=3 b=3 games=256 seed=28000 sa=infantry sb=riders
+teams=2v2 a=4 b=4 games=256 seed=28000 sa=infantry sb=riders try=judge1,hardeco
+teams=2v2 a=4 b=4 games=256 seed=28000 sa=infantry sb=riders try=recall0,judge1,hardeco,hardarmy
