@@ -44,8 +44,12 @@ export interface Trial {
   apply?: () => void;
 }
 
-/** What is being asked now. Nothing, at present. */
-export const TRIALS: Record<string, Trial> = {};
+/** What is being asked now: the armies between Brutal bots, whose shooters step back from a blade between two shots. */
+export const TRIALS: Record<string, Trial> = {
+  nokite: { what: 'bots: a Brutal bot\'s shooters stand and shoot, as a Hard bot\'s do' },
+  near: { what: 'bots: a Brutal bot\'s shooters step back only from a blade within a tile and a half of them' },
+  dive: { what: 'bots: a Brutal bot\'s riders go for the enemy\'s shooters within six tiles of them' },
+};
 
 /** The switches named with a side ("save.A"): which side of a ladder each holds for. */
 const sided: Record<string, string> = {};

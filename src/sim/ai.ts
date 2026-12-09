@@ -402,11 +402,12 @@ export function updateAI(state: GameState): void {
       p.aiState = s;
     }
     const ai = p.aiState as AIState;
-    if (lv.micro > 0 && (state.tick + p.id) % lv.micro === 0) {
+    if (lv.micro > 0 && !tryOn('nokite', p.id) && (state.tick + p.id) % lv.micro === 0) {
       try {
         // (A hero that its bot has taken out of a fight is not turned round to shoot: ai_heroes.ts. And an
         // archer that is after an enemy's hero turns back on that: ai_fell.ts.)
         ai.kite = kiteRanged(state, p.id, ai.kite, heroOut(p, ai), ai.fell);
+        if (tryOn('dive', p.id)) chargeShooters(state, p.id, ai);
       } catch (err) {
         state.rt.errors++;
         state.rt.lastError = `bot ${p.id} micro: ${String(err)}`;
@@ -425,6 +426,33 @@ export function updateAI(state: GameState): void {
       state.rt.errors++;
       state.rt.lastError = `bot ${p.id}: ${String(err)}`;
     }
+  }
+}
+
+/** TRIAL `near`: a shooter steps away only from a blade within this many tiles of it. */
+export const KITE = { near: 1.5, dive: 6 };
+
+/**
+ * TRIAL `dive`: a bot's riders go for the enemy's shooters. A rider that has turned on something by itself,
+ * and it is no shooter, is sent at the nearest enemy archer, skirmisher or engine within KITE.dive tiles of
+ * it, and goes on with its march after that.
+ */
+function chargeShooters(state: GameState, pid: number, ai: AIState): void {
+  const after = ai.fell ? ai.fell.ids : [];
+  const shooter = (t: Entity): boolean => t.k === K_UNIT && t.owner >= 0 && UNITS[t.type].range > 0 && !UNITS[t.type].hero && !UNITS[t.type].canGather;
+  for (const u of state.ents) {
+    if (u.owner !== pid || u.k !== K_UNIT || u.dead || u.id === ai.scoutId) continue;
+    const def = UNITS[u.type];
+    if (def.range > 0 || def.hero || def.classes.indexOf('cavalry') < 0) continue;
+    const o = u.order;
+    if (!o || o.t !== 'attack' || !o.auto || after.indexOf(u.id) >= 0) continue;
+    const cur = state.rt.byId.get(o.id);
+    if (cur && (cur.owner < 0 || shooter(cur))) continue;
+    const t = findTarget(state, u, KITE.dive, true, 0, shooter);
+    if (!t) continue;
+    const next = u.queue.length > 0 ? u.queue[0] : null;
+    applyCommand(state, pid, { t: 'attack', ids: [u.id], id: t.id });
+    if (next && next.t === 'move' && next.am) applyCommand(state, pid, { t: 'move', ids: [u.id], x: next.x, y: next.y, am: true, q: true });
   }
 }
 
@@ -465,7 +493,7 @@ export function kiteRanged(state: GameState, pid: number, kite: number[], skip =
     if (def.range <= 0 || def.splash > 0 || def.canGather) continue;
     const o = u.order;
     if (o && o.t !== 'attack') continue; // marching, or already stepping away
-    const t = findTarget(state, u, types[u.type].range - 0.4, true);
+    const t = findTarget(state, u, tryOn('near', pid) ? Math.min(KITE.near, types[u.type].range - 0.4) : types[u.type].range - 0.4, true);
     if (!t) continue;
     const td = UNITS[t.type];
     if (td.range > 0 || td.onlyBuildings) continue; // only melee units are worth running from

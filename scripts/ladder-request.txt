@@ -4,16 +4,29 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# The Stormriders as they are now (roadmap item 13; docs/BALANCE.md, "The Stormriders").
+# The armies between Brutal bots (roadmap item 13; docs/BALANCE.md, "The armies").
 #
-# Five rounds (17,688 games) asked what would bring the Stormriders level with the other three factions, and
-# the answer is in the game: their villagers walk a tenth faster and their lancers cost a tenth less. On the
-# way the bots were mended: a soldier counts for the price of its kind, where a bot used to count what its
-# owner had paid and so took the Stormriders' cheaper riders for weaker ones (src/sim/ai_worth.ts).
+# Between Hard bots and between Medium ones the three armies are level. Between Brutal bots they are not:
+# infantry won 30 of 114 2v2s against archers and 38 of 115 against riders, and archers 64 of 99 against
+# riders. A Brutal bot's shooters step back from a blade between two shots, and in a fight of one kind against
+# another a shooter that does so is never caught by a soldier on foot: archers beat swords with all of them
+# left, and skirmishers beat the swords and spears they otherwise lose to.
 #
-# These two lines are two ladders of the last round again, with the last trial taken out of the tree: the
-# Stormriders against each of the others in duels, and Keepfall duels with all four. Every game has to end
-# on the hash it ended on there (151 duels of 360 for the Stormriders in the first; Valemark 117 of 180,
-# the Stormriders 90, the Solari League 81 and Thornwood 72 in the second).
-teams=1v1 a=3 b=3 games=360 seed=25000 fa=stormriders fb=cycle
-mode=keepfall teams=1v1 a=3 b=3 games=360 seed=26500 fa=cycle fb=cycle
+# Round one: is that what sets the armies apart, and two things that might mend it. The first 64 maps of
+# seed 18000 from both seats, every bot of a side given its army, as the earlier Brutal ladders were played.
+#   (nothing)  the game as it is
+#   nokite     a Brutal bot's shooters stand and shoot, as a Hard bot's do: the diagnosis
+#   near       they step back only from a blade within a tile and a half of them
+#   dive       a Brutal bot's riders go for the enemy's shooters within six tiles of them
+teams=2v2 a=4 b=4 games=128 seed=18000 sa=infantry sb=archers
+teams=2v2 a=4 b=4 games=128 seed=18000 sa=infantry sb=riders
+teams=2v2 a=4 b=4 games=128 seed=18000 sa=archers sb=riders
+teams=2v2 a=4 b=4 games=128 seed=18000 sa=infantry sb=archers try=nokite
+teams=2v2 a=4 b=4 games=128 seed=18000 sa=infantry sb=riders try=nokite
+teams=2v2 a=4 b=4 games=128 seed=18000 sa=archers sb=riders try=nokite
+teams=2v2 a=4 b=4 games=128 seed=18000 sa=infantry sb=archers try=near
+teams=2v2 a=4 b=4 games=128 seed=18000 sa=infantry sb=riders try=near
+teams=2v2 a=4 b=4 games=128 seed=18000 sa=archers sb=riders try=near
+teams=2v2 a=4 b=4 games=128 seed=18000 sa=infantry sb=archers try=dive
+teams=2v2 a=4 b=4 games=128 seed=18000 sa=infantry sb=riders try=dive
+teams=2v2 a=4 b=4 games=128 seed=18000 sa=archers sb=riders try=dive
