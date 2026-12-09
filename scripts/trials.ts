@@ -116,6 +116,10 @@ export const TRIALS: Record<string, Trial> = {
     what: 'Valemark: farms cost 40% less, where it is 30% (36 wood, where it is 42)',
     apply: () => { for (const e of FACTIONS.valemark.effects) if (e.stat === 'cost') e.mul = 0.6; },
   },
+  farm33: {
+    what: 'Valemark: farms cost a third less, where it is 30% (40 wood, where it is 42)',
+    apply: () => { for (const e of FACTIONS.valemark.effects) if (e.stat === 'cost') e.mul = 2 / 3; },
+  },
   farms2: {
     what: 'Valemark: farms yield 2% faster',
     apply: () => { FACTIONS.valemark.effects.push({ p: 'farm', mul: 1.02 }); },

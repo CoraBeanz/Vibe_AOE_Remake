@@ -4,34 +4,30 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# Valemark, the last of the four factions by a little (roadmap item 13, "Left" 3), round two.
+# Valemark, the last of the four factions by a little (roadmap item 13, "Left" 3), round three.
 #
-# Round one (1,944 games, and duels on a developer's machine) said three things. Its cheaper farms are the
-# larger of its bonuses: without them a Valemark bot wins 114 duels of 360 on new maps, where it wins 165
-# of 359, and four of them win 23 games of the default match of 81 on the set of seed 37900; without the
-# health of its infantry it is 143 duels of 359 and 27 of 80. The army matters as much as anywhere: with
-# every bot of both sides on the infantry army four of Valemark win 46 of 85 there, with the archers' or the
-# riders' army 31 of 78. And that one set of 48 maps cannot say where Valemark stands: as it is, four of
-# Valemark won 37 games of 82 on it and, played again, 46 of 84. Two of the three candidates were too much:
-# farms that yield 5% faster gave seven 2v2s in a hundred and sixteen games of the default match, against
-# the two draws together, and infantry that costs 10% less as many of the default match. Infantry with 20%
-# more health gave eight games of the default match in a hundred and nothing in 2v2s.
+# Round two (1,680 games, and duels on a developer's machine) asked smaller steps, each a number in a line
+# Valemark has. Five points more health for its infantry do nothing: a sword with 48 health stands as many
+# blows as one with 46 (164 duels of 360 where it wins 165 of 359; 171 2v2s of 342 where it wins 169 of
+# 347; 127 games of the default match of 247 on three sets, where the game as it is won 115 of 251 and,
+# played again, 124 of 244). The price of a farm is the lever. With farms at 35% less (39 wood, where it is
+# 42) a Valemark bot won 183 duels of 360, four of them 135 games of the default match of 249, and two of
+# them 158 2v2s of 344 where it was 169 of 347; with farms at 40% less (36 wood) four of them won 143 of
+# 251 and two of them 178 of 351. So 40% is too much in the default match, and 35% is the candidate.
 #
-# So this round asks smaller steps, each a number in a line Valemark already has, on the three sets where
-# its default match has been played by the game as it is: the health of its infantry at 20%, where it is 15%
-# (the set of seed 37900 has it from round one), and its farms at 35% and at 40% less, where it is 30%.
-teams=4v4 a=3 b=3 games=96 seed=38000 fa=valemark fb=cycle try=hp20
-teams=4v4 a=3 b=3 games=96 seed=38100 fa=valemark fb=cycle try=hp20
-teams=4v4 a=3 b=3 games=96 seed=37900 fa=valemark fb=cycle try=farm35
-teams=4v4 a=3 b=3 games=96 seed=38000 fa=valemark fb=cycle try=farm35
-teams=4v4 a=3 b=3 games=96 seed=38100 fa=valemark fb=cycle try=farm35
-teams=4v4 a=3 b=3 games=96 seed=37900 fa=valemark fb=cycle try=farm40
-teams=4v4 a=3 b=3 games=96 seed=38000 fa=valemark fb=cycle try=farm40
-teams=4v4 a=3 b=3 games=96 seed=38100 fa=valemark fb=cycle try=farm40
-# The game as it is, played again on the other two sets, so that every set has two draws to read a
-# candidate against.
-teams=4v4 a=3 b=3 games=96 seed=38000 fa=valemark fb=cycle try=vsame
-teams=4v4 a=3 b=3 games=96 seed=38100 fa=valemark fb=cycle try=vsame
-# 2v2s on the maps of round one, with the two prices of a farm.
-teams=2v2 a=3 b=3 games=360 seed=38700 fa=valemark fb=cycle try=farm35
-teams=2v2 a=3 b=3 games=360 seed=38700 fa=valemark fb=cycle try=farm40
+# This round sets it against all four factions on the maps of the record, before anything is built in:
+# the other three factions' default matches on the three sets (the games against Valemark are the ones
+# that change; Valemark's own were played in round two), and every faction against every other in 2v2s
+# and in duels. The Stormriders' own ladders said 52 for their lancers at 15% less and this said 55.
+teams=4v4 a=3 b=3 games=96 seed=37900 fa=solari fb=cycle try=farm35
+teams=4v4 a=3 b=3 games=96 seed=38000 fa=solari fb=cycle try=farm35
+teams=4v4 a=3 b=3 games=96 seed=38100 fa=solari fb=cycle try=farm35
+teams=4v4 a=3 b=3 games=96 seed=37900 fa=thornwood fb=cycle try=farm35
+teams=4v4 a=3 b=3 games=96 seed=38000 fa=thornwood fb=cycle try=farm35
+teams=4v4 a=3 b=3 games=96 seed=38100 fa=thornwood fb=cycle try=farm35
+teams=4v4 a=3 b=3 games=96 seed=37900 fa=stormriders fb=cycle try=farm35
+teams=4v4 a=3 b=3 games=96 seed=38000 fa=stormriders fb=cycle try=farm35
+teams=4v4 a=3 b=3 games=96 seed=38100 fa=stormriders fb=cycle try=farm35
+teams=2v2 a=3 b=3 games=360 seed=22000 fa=cycle fb=cycle try=farm35
+teams=2v2 a=3 b=3 games=360 seed=22200 fa=cycle fb=cycle try=farm35
+teams=1v1 a=3 b=3 games=360 seed=23500 fa=cycle fb=cycle try=farm35
