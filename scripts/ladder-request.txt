@@ -4,34 +4,28 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# Bots that guard their town (roadmap "Next" item 1, what is left of it): round one.
+# Bots that guard their town (roadmap "Next" item 1, what is left of it): round two.
 #
-# A bot's soldiers at home were always aggressive, and whatever came within 18 tiles of a hall was answered
-# by every soldier the bot had at home, again at every decision: a single outrider riding round a Hard bot's
-# town kept its army ten tiles from its rally point for as long as it rode, walking a thousand tiles in a
-# minute and a half, and while anything was that near a hall the bot neither set out nor led its wave.
+# The trial `guard` (a switch in think(), src/sim/ai.ts): the soldiers a bot has at home stand on the
+# defensive stance; a threat near home that is worth less than a real attack (RAID_WORTH within 30 tiles of a
+# hall) is met by a picket worth twice what has come, three soldiers at the least, on the aggressive stance
+# and called back from further than 22 tiles from every hall; the rest of the army waits where it was and
+# sets out when its time comes; and a real attack is met by everybody, aggressive, as it always was.
 #
-# The trial `guard` (a switch in think(), src/sim/ai.ts): the soldiers at home stand on the defensive
-# stance; a threat near home that is worth less than a real attack (RAID_WORTH within 30 tiles of a hall) is
-# met by a picket worth twice what has come, three soldiers at the least, on the aggressive stance and called
-# back from further than 22 tiles from every hall; the rest of the army waits where it was and sets out when
-# its time comes; and a real attack is met by everybody, aggressive, as it always was. With the same rider,
-# the army stays within four tiles of its rally point and three or four soldiers are away at a time, and
-# three swords, two lancers or four archers in the town are cleared in the seconds it took before.
+# Round one gave the switch to the bots of side A alone, the two sides the same in all else, in 2,160 games
+# on seeds 41100 to 43547, with no error in any. Side A won 529 duels of 955 (55 in a hundred: 53 between
+# Medium bots, 56 between Hard, 57 between Brutal), 289 2v2s of 598 (48: 51, 46 and 47) and 258 4v4s of 504
+# (51: 51, 53 and 45). So the guard wins duels, and in team games it is level as far as one round can say.
+# Three cells lean the other way, none of them by more than the luck of a ladder: the 2v2s between Hard
+# bots (105 of 226) and between Brutal ones (62 of 133), and the 4v4 between Brutal bots (28 of 62, with 34
+# games of 96 that had no winner in the hour).
 #
-# Bots do not bait each other, so what this round asks is whether the change costs a bot anything in a match
-# between bots: the switch for the bots of side A alone, the two sides the same in all else (the factions
-# in rotation and mirrored, every map from both seats), at the three sizes and the three levels that would
-# get it, on maps that nothing has been played on.
-teams=1v1 a=3 b=3 games=360 seed=41100 fa=cycle fb=mirror try=guard.A
-teams=2v2 a=3 b=3 games=240 seed=41500 fa=cycle fb=mirror try=guard.A
-teams=4v4 a=3 b=3 games=96 seed=41800 fa=cycle fb=mirror try=guard.A
-teams=4v4 a=3 b=3 games=96 seed=41900 fa=cycle fb=mirror try=guard.A
-teams=4v4 a=3 b=3 games=96 seed=42000 fa=cycle fb=mirror try=guard.A
-teams=1v1 a=2 b=2 games=360 seed=42100 fa=cycle fb=mirror try=guard.A
-teams=2v2 a=2 b=2 games=240 seed=42500 fa=cycle fb=mirror try=guard.A
-teams=4v4 a=2 b=2 games=96 seed=42800 fa=cycle fb=mirror try=guard.A
-teams=4v4 a=2 b=2 games=96 seed=42900 fa=cycle fb=mirror try=guard.A
-teams=1v1 a=4 b=4 games=240 seed=43000 fa=cycle fb=mirror try=guard.A
-teams=2v2 a=4 b=4 games=144 seed=43300 fa=cycle fb=mirror try=guard.A
-teams=4v4 a=4 b=4 games=96 seed=43500 fa=cycle fb=mirror try=guard.A
+# A figure that looks like a loss is played again before it is believed. So: those three cells twice more
+# each, and the 2v2 between Medium bots once more, on maps that nothing has been played on.
+teams=2v2 a=3 b=3 games=240 seed=43600 fa=cycle fb=mirror try=guard.A
+teams=2v2 a=3 b=3 games=240 seed=43900 fa=cycle fb=mirror try=guard.A
+teams=2v2 a=4 b=4 games=144 seed=44200 fa=cycle fb=mirror try=guard.A
+teams=2v2 a=4 b=4 games=144 seed=44400 fa=cycle fb=mirror try=guard.A
+teams=4v4 a=4 b=4 games=96 seed=44600 fa=cycle fb=mirror try=guard.A
+teams=4v4 a=4 b=4 games=96 seed=44700 fa=cycle fb=mirror try=guard.A
+teams=2v2 a=2 b=2 games=240 seed=44800 fa=cycle fb=mirror try=guard.A
