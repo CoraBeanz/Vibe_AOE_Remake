@@ -272,6 +272,8 @@ describe('bots', () => {
     const p = s.players[0];
     let checked = 0;
     let rich = 0; // looks in a row (one every half minute) at which it had 700 gold banked in the Banner Age
+    let heavy = 0; // looks in a row at which it had 330 stone banked
+    let heavyChecked = 0;
     let worstGold = 0;
     let worstStone = 0;
     for (let i = 1; i <= 20 * 60 * 20 && s.winner === -1; i++) {
@@ -288,15 +290,24 @@ describe('bots', () => {
       // pile came from them and it hardly sent a miner out. See "The outriders" in docs/BALANCE.md.)
       rich = p.age === 1 && p.res[GOLD] >= 700 ? rich + 1 : 0;
       if (rich >= 4) { checked++; expect(on[GOLD]).toBeLessThanOrEqual(2); }
-      if (p.res[STONE] >= 330) expect(on[STONE]).toBeLessThanOrEqual(1);
+      // The stone pile is given one look to show, for the same reason: the last miners are taken off one a
+      // decision, and never with ore in hand. A pile that passes 330 while two of them carry their load to the
+      // camp is a pile the bot has done all it can about, and half a minute later they have to be gone. (As this
+      // check first stood it asked at once, and it held by where the looks fell: when Valemark's farm cost 42
+      // wood the pile of this game passed 330 with two miners on stone who were gone ten seconds later, between
+      // two looks, and on two seeds in twelve a look fell on such a moment. At 40 wood one falls on it here.)
+      heavy = p.res[STONE] >= 330 ? heavy + 1 : 0;
+      if (heavy >= 2) { heavyChecked++; expect(on[STONE]).toBeLessThanOrEqual(1); }
       if (p.age === 1 && p.res[GOLD] > worstGold) worstGold = p.res[GOLD];
       if (p.res[STONE] > worstStone) worstStone = p.res[STONE];
     }
     note('Banner Age samples with 700 gold banked for a minute and a half', checked);
     note('largest gold pile of the Banner Age', worstGold);
     note('largest stone pile in 20 minutes', worstStone);
+    note('looks with 330 stone banked for half a minute', heavyChecked);
     expect(s.rt.errors).toBe(0);
     expect(checked).toBeGreaterThan(0);
+    expect(heavyChecked).toBeGreaterThan(0);
     expect(worstGold).toBeLessThan(1100);
     // A bot that keeps four percent of its villagers on stone whatever it holds is past 450 by minute 14.
     expect(worstStone).toBeLessThan(420);

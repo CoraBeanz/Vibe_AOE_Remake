@@ -13,6 +13,11 @@
 // fight (docs/BALANCE.md, "The Stormriders"). Their lancers came to cost a tenth less then, and 13% less when
 // four of them still won 42 of the default match in a hundred ("The two ends: Thornwood and the
 // Stormriders"). The last group holds that their cheaper lancers leave the counters where they are.
+//
+// Valemark's second line is a number that bot matches asked for too. It was the last of the four by a little,
+// and its farms cost a third less now, 40 wood, where they cost 30% less, 42: a step that is over level at
+// no size of match, where the step after it, 39 wood, put four of Valemark first in the default match
+// (docs/BALANCE.md, "Valemark").
 
 import { describe, expect, it } from 'vitest';
 import {
@@ -74,7 +79,7 @@ const price = (key: string, age: number, share: number): Numbers =>
 const LINES: Record<string, { line: string; does: (age: number) => Numbers }[]> = {
   valemark: [
     { line: 'Infantry +15% HP', does: (age) => each(ofClass('infantry'), 'hp', age, (v) => Math.round(v * 1.15)) },
-    { line: 'Farms cost 30% less', does: (age) => price('farm', age, 0.7) },
+    { line: 'Farms cost a third less', does: (age) => price('farm', age, 2 / 3) },
     { line: 'Houses and Watchtowers build 40% faster', does: (age) => each(['house', 'tower'], 'time', age, (v) => v * 0.6) },
   ],
   thornwood: [

@@ -4,23 +4,29 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# The two ends of the field in the default match (roadmap item 13, "Left" 3), round eight: all four, with the
-# Stormriders' lancers at 13% less.
+# Valemark, the last of the four factions by a little (roadmap item 13, "Left" 3), round six: the game as
+# built.
 #
-# Round seven (1,416 games by the game with 13% built in) said: four Stormriders win 200 games of the default
-# match of 391 against four of each other faction on the five sets of maps, where they won 166 of 397 as the
-# game was and 212 of 407 with 15%. With every faction against every other on the two new sets it is the
-# Stormriders 166 of 320, Thornwood 166 of 327, the League 159 of 322 and Valemark 160 of 333: four in a
-# hundred between the first and the last, where it was eight as the game was and eleven with 15%. The 384
-# games without Stormriders ended on the hashes of round five. Their 2v2s on new maps: 179 of 339, where
-# they won 163 of 352.
+# Round five (2,208 games) took the candidate, Valemark's farms at a third less (40 wood, where it was 42),
+# to four sets of the default match that nothing had been played on, beside the game as it was. Four of
+# Valemark won 134 games of 317 there as it was and 179 of 336 with it (42 and 53 in a hundred; 72 games
+# went their way and 39 the other way). In 2v2s with every faction against every other a side with Valemark
+# won 219 of 461, where it had won 211 of 460, and between Medium bots Valemark won 186 duels of 358, where
+# 174 of 359. So a third less is built in: FACTIONS.valemark in src/sim/defs.ts, and no trial is left.
 #
-# This round is what is left to say where all four stand now: every faction on both sides in turn in 2v2s
-# and in duels, on the maps where each round of this pass left its last word on the four, and the other
-# three factions' default match on the third new set, which makes 144 maps with every pairing on them.
-teams=2v2 a=3 b=3 games=360 seed=22000 fa=cycle fb=cycle
-teams=2v2 a=3 b=3 games=360 seed=22200 fa=cycle fb=cycle
-teams=1v1 a=3 b=3 games=360 seed=23500 fa=cycle fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=38100 fa=thornwood fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=38100 fa=solari fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=38100 fa=valemark fb=cycle
+# This round is the game as built, and it asks where the four stand now on those four new sets: the default
+# match of the other three factions there, a third of whose games are against Valemark. With Valemark's own
+# ladders of round five, which were played with the trial that is the built game now, that is every faction
+# against every other on 192 maps that no number was picked on.
+teams=4v4 a=3 b=3 games=96 seed=39300 fa=solari fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=39400 fa=solari fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=39500 fa=solari fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=39600 fa=solari fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=39300 fa=thornwood fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=39400 fa=thornwood fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=39500 fa=thornwood fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=39600 fa=thornwood fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=39300 fa=stormriders fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=39400 fa=stormriders fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=39500 fa=stormriders fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=39600 fa=stormriders fb=cycle

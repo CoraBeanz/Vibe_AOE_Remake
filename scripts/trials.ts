@@ -47,6 +47,9 @@
 // out and a part off, and two candidates for the Stormriders, of which the cheaper lancer went in: at 15%
 // less first, and at 13% once the game with 15% built in had been set against all three other factions at
 // once and the Stormriders had come out first. So play a candidate against all four before it is built in.
+// Valemark, the last of the four by a little, was asked the same way ("Valemark"): each of its bonuses out,
+// more health for its infantry, farms that yield faster, and its farm at four prices, of which a third less
+// went in once 35% less had put it first of the four in the default match.
 //
 // A trial can also change nothing that matters. One that moves a bonus by a hair leaves a faction as strong
 // as it was and makes every match another match, so the same ladder with it is a second draw of the same
