@@ -43,6 +43,7 @@ Practical notes:
 - **One faction against the other three: `fa=<key> fb=cycle`.** Side A then leads that faction in every game and side B each of the others in turn, so no game is played that a change to the faction cannot change, and side A's share is the faction's. In a 2v2 or a 4v4 it is a whole side of one faction against a whole side of another, which `fa=cycle` cannot set up. Use 360 games, 120 against each of the three, on GitHub, and beside the shares count the games that changed hands against the same ladder without the change ([The Stormriders](#the-stormriders)).
 - **Play a ladder again to see what its figure owes to luck.** A trial that moves one bonus by a hair (wood gathering at +15.01%, where it is +15%) leaves a faction as strong as it was and makes every game another game, so the same line with that trial is a second draw of the same question on the same maps. Between two such draws four duels in ten change hands, about as many one way as the other. So 360 duels are good to about three in a hundred either way and the 120 against one faction to five or six, and a candidate is picked on a figure that is partly luck: play it again on maps that nothing has been played on, with the game as it is beside it, before it goes in ([The two ends: Thornwood and the Stormriders](#the-two-ends-thornwood-and-the-stormriders)).
 - **Read the pairings, and reckon the fight first.** A faction's total with every faction against every other stands on three pairings, each of some 160 games on three sets of maps of the default match, and the draw of one pairing moves the total by up to four in a hundred: a move in such a table is believed when it comes back on maps that nothing has been played on. What a change gives one faction can come wholly out of one other, which the totals do not say and the pairings do. And before a ladder is spent on a number that counts in a fight, reckon what it changes there: health counts in blows, and a step that adds no blow is no step ([Valemark](#valemark)).
+- **Read every figure by map.** A ladder plays the kinds of map in turn, so its total is a mean over them, and every summary has the line `by map, side A won`. Between Hard bots a whole side of archers wins three forest games of the default match in four against a whole side of riders and loses three in five on the steppe, so a faction whose bots field archers leads in the forest and trails in the open whatever its bonuses are. Before a bonus is blamed for a lead on one map, play the faction with the same army on both sides (`sa=archers sb=archers`). And a side that is all of one army, or four of one faction, shows a difference larger than a side of several has it ([The map and the army a bot picks](#the-map-and-the-army-a-bot-picks)).
 - **One job of a round can hang on its machine.** If a job is still playing long after its neighbours have finished, play its share on your machine: the same line with `shard=k/20` for the four parts of that job (job j of five plays parts 4j-4 to 4j-1 of twenty) and a shared `out=`. The games it had reported must end on the same hashes. A push of the next request cancels the job, and the report of a cancelled round still lists what arrived.
 
 `tests/balance.test.ts` pins the relations in point 1 and the direction of the bot ladder, so a change that breaks the counter triangle fails CI. It runs in a few seconds because it uses the arena, not full games.
@@ -2647,3 +2648,134 @@ As the game was, Valemark was the last at every size and the League the first, o
 - *People.* All of this is bots against bots. A bot lays a farm by a rule, when it sends a villager to food and can pay; a person lays one when they choose, and what two wood are worth to a person is not in any of these numbers.
 
 **Seeds used here:** 38500 and 38900 (180 maps each, duels), 38700 (180 maps, 2v2), 39300, 39400, 39500 and 39600 (48 maps each, 4v4), 39700 (180 maps, Medium duels), and again 37900, 38000, 38100, 23500, 22000 and 22200.
+
+## The map and the army a bot picks
+
+The last section left two ends in the default match, Thornwood first with 54 games in a hundred and the League last with 46, and said they were the next to be asked ([Valemark](#valemark), "Left open"). This section is what came of asking (pull request 30). It began as a look at the games that had been played already, and what they said was larger than either end. Then the plain mend was tried and dropped, in 2,592 games, and the finding was asked again on new maps in 1,152 more. All of it is Hard bots against Hard bots unless it says otherwise, and no game had an error inside the simulation.
+
+**In short.** A faction's standing between bots goes with the kind of map, and by more than the factions differ from each other: four of Thornwood win 66 games of the default match in a hundred on the forest map and 41 on the open one, and four Stormriders 43 and 57. It is the army and not the bonuses. A whole side of archers holds the forest and loses the open map, the more so the larger the teams, and a faction's bots field the faction's army wherever they are. So "Thornwood leads the default match" and "the archers' army leads the riders'", which the last two sections left open as two things, are one thing, and neither is a number to change. The plain mend, a bot that weighs the map when it picks its army, was built behind a switch and measured: its side won no more games, and where every bot did it nearly a third of the forest games had no winner within the hour. It was taken out again. Asked again on maps that nothing had been played on, the finding came back between Hard bots, where a whole side of archers won 81 forest games in a hundred against a whole side of riders and 41 on the steppe, and between Brutal ones in the forest. Between Medium bots the map decides nothing, and their riders' army beats their archers' in six games of the default match in ten on every map, which is new and is left open. Nothing in the game is changed. The ladder says every result by map now, and that is how a figure is read from here on.
+
+**What the games already played said.** Every ladder plays its maps in turn, a third of its games on each of the three kinds, and every figure in the sections above is a share over all three. Read by the kind of map, the seven sets of the default match in which every faction has met every other ([Valemark](#valemark), round six: 2,268 decided games between Hard bots) come apart:
+
+| The default match, won by four of | On Gloamwood, the forest | On Marchwood | On the Highgrass Steppe, the open map | On all three |
+|---|---|---|---|---|
+| Thornwood | 231 of 351 (66%) | 216 of 381 (57%) | 158 of 384 (41%) | 605 of 1,116 (54%) |
+| The Stormriders | 151 of 350 (43%) | 193 of 384 (50%) | 225 of 398 (57%) | 569 of 1,132 (50%) |
+| Valemark | 180 of 360 (50%) | 178 of 388 (46%) | 220 of 406 (54%) | 578 of 1,154 (50%) |
+| The League | 151 of 365 (41%) | 176 of 373 (47%) | 189 of 396 (48%) | 516 of 1,134 (46%) |
+
+- **A faction's standing goes with the map, and by more than the factions differ.** Thornwood, the first of the four over the three maps, is the first by far in the forest and the last by far in the open: 25 games in a hundred lie between its two ends, where eight lie between the first and the last faction over all the maps. It beats each of the other three in the forest (59, 70 and 68 games in a hundred against the League, the Stormriders and Valemark) and loses to each of them on the steppe (40, 41 and 43).
+- **The Stormriders are its mirror**, 43 in the forest and 57 in the open, and the pairing of the two runs from 70 games in a hundred for Thornwood in the forest to 59 for the Stormriders on the steppe.
+- **On any one map the four are further apart than the table of the four says.** Between the first and the last there are 25 games in a hundred in the forest, eleven on Marchwood and sixteen on the steppe. A match is played on one map. And a new skirmish opens on the steppe unless its player picks another (`defaultSetup()` in `src/client/menu.ts`), where Thornwood is the last of the four and not the first.
+- **It was so before the last two changes.** On the three sets where the game after pull request 28 was played with every faction against every other, Thornwood won 64, 52 and 37 games in a hundred by the map and the Stormriders 40, 49 and 62.
+- **And at every size.** In duels with every faction against every other (seed 23500, 60 duels of a faction on each map) Thornwood wins 68, 50 and 37 in a hundred.
+
+**It is the army, not the bonuses.** A faction's bots field the army its bonuses are for five times in six (`pickStyle()` in `src/sim/ai.ts`): Thornwood's the archers' army, the Stormriders' the riders', Valemark's the infantry army, and the League's any of the three. Two kinds of ladder on record tell the faction from the army. With the same army named for every bot of both sides, what is left is the faction:
+
+| Thornwood against the other three, the same army on both sides | Gloamwood | Marchwood | Steppe |
+|---|---|---|---|
+| The default match, the three armies together (the game before pull request 28, seed 33200) | 45 of 76 (59%) | 45 of 86 (52%) | 43 of 80 (54%) |
+| Duels, the archers' army on both sides (seed 36000) | 66 of 120 | 68 of 118 | 64 of 120 |
+| Duels, the riders' | 60 of 120 | 62 of 119 | 68 of 120 |
+| Duels, the infantry army | 65 of 120 | 63 of 119 | 61 of 120 |
+| Duels, the armies as its bots and the others' draw them | 74 of 120 (62%); played again 75 of 120 | 73 of 120 (61%); played again 78 of 120 | 62 of 120 (52%); played again 57 of 120 |
+
+With the armies level, Thornwood stands the same on every map: 53, 54 and 54 duels in a hundred. With the armies its bots and the others' bots draw, it is ten in a hundred better in the forest than in the open. And with the factions in rotation and the armies named, what is left is the army:
+
+| Hard against Hard, the armies named | Gloamwood | Marchwood | Steppe | All three |
+|---|---|---|---|---|
+| The default match (seeds 36900 and 37000): archers against riders | 43 of 58 (74%) | 30 of 53 (57%) | 20 of 54 (37%) | 93 of 165 (56%) |
+| Archers against infantry | 33 of 49 (67%) | 27 of 54 (50%) | 18 of 52 (35%) | 78 of 155 (50%) |
+| Infantry against riders | 31 of 58 (53%) | 24 of 59 (41%) | 27 of 60 (45%) | 82 of 177 (46%) |
+| 2v2s (seeds 18000 and 21000, the game of pull request 23): archers against riders | 127 of 203 (63%) | 114 of 201 (57%) | 94 of 205 (46%) | 335 of 609 (55%) |
+| Archers against infantry | 133 of 201 (66%) | 114 of 200 (57%) | 91 of 210 (43%) | 338 of 611 (55%) |
+| Infantry against riders | 113 of 203 (56%) | 98 of 207 (47%) | 98 of 206 (48%) | 309 of 616 (50%) |
+| Duels (seed 36200): archers against riders | 70 of 119 (59%) | 72 of 120 (60%) | 61 of 120 (51%) | 203 of 359 (57%) |
+| Archers against infantry | 63 of 120 (52%) | 69 of 119 (58%) | 59 of 120 (49%) | 191 of 359 (53%) |
+| Infantry against riders | 67 of 120 (56%) | 61 of 119 (51%) | 50 of 120 (42%) | 178 of 359 (50%) |
+
+- **The archers' army holds the forest and loses the open map.** On these two sets, in a 4v4 on Gloamwood it beats the riders' army in three games of four and the infantry army in two of three; on the steppe it loses five games of eight to either. The figures on record for the armies, "the archers' army leads the riders' by 56 games in a hundred" and "the three are level in 2v2s", are the means of that.
+- **The larger the teams, the more the map decides.** Between the forest and the steppe the pairing of archers and riders moves by eight duels in a hundred, by seventeen 2v2s and by 37 games of a 4v4.
+- **So the two things the last sections left open are one thing.** "Thornwood leads the default match" and "the archers' army leads the riders'" are the forest, and what Thornwood loses on the steppe is the same army in the wrong place. Why the forest is the archers' is not measured here. The likely reading is the plain one: on a trail between the trees the spearmen at the front of that army fill the way, every archer behind them shoots, and lancers have no way round; in the open they come from every side.
+- **Medium bots do not show it, and Brutal bots show half of it**, on the little that was played of them with the armies named (2v2s only): between Medium bots the archers' army won 17 games of 42 against the riders' in the forest, and between Brutal ones 42 of 69 there and 35 of 75 on the steppe, where it beat the infantry army in 53 of 83. Round two, below, asks both in the default match.
+
+**The trial: a bot that weighs the map.** If the army decides and the map decides for the army, the plain mend is a bot that looks at the map before it picks. So `pickStyle()` was given a switch for the time of the asking (`lean`, in `scripts/trials.ts`): on a map with a line in a table, a bot drew its army by weight, the map's weight for each of the three armies, times ten for the army its faction's bonuses are for. Ten to one and one is the five times in six of the game as it is, so a map whose three weights are equal changed nothing. Two tables were played. The strong one gave the forest 30 to 1 to 1 for archers, riders and infantry and the steppe 1 to 30 to 20: every bot but a quarter of the Stormriders' and Valemark's fields archers in the forest, and on the steppe five Thornwood bots in six leave their archers. The mild one gave 6 to 1 to 1 and 1 to 6 to 4: in the forest a third of the Stormriders' and Valemark's bots and three League bots in four field archers, and on the steppe half of Thornwood's still do. Marchwood had no line and was drawn for as ever. Round one was 1,152 games of the default match on GitHub and 1,440 duels on a developer's machine, between Hard bots, with no error in any.
+
+| Only side A's bots weigh the map; both sides lead the same factions | On Gloamwood | On the steppe | Both |
+|---|---|---|---|
+| The default match, the strong table (seeds 39900 and 40000) | 36 of 72 | 42 of 91 | 78 of 163 (48%) |
+| The default match, the mild table (the same maps) | 39 of 73 | 44 of 89 | 83 of 162 (51%) |
+| Duels, the strong table (seed 40200) | 190 of 360 | 187 of 360 | 377 of 720 (52%) |
+| Duels, the mild table (the same maps) | 184 of 360 | 190 of 360 | 374 of 720 (52%) |
+
+- **A side whose bots weigh the map is not the better side.** In the default match it won 161 games of 325, and on neither map and with neither table more than 39 of 73. This is the one kind of ladder that says whether a change makes a bot better ([The armies](#the-armies)), and it says that this one does not.
+- **In duels there may be two games in a hundred in it, which is less than two draws of one ladder differ by** ([Valemark](#valemark), round four). What there is of it is the League's: a League bot, which has no army of its own and takes the map's for nothing, won 203 duels of 360 against a League bot that drew as ever, and the other three factions 548 of 1,080. A Thornwood bot that weighed the steppe with the strong table, which takes it off its archers five times in six, won 38 duels of 90.
+- **What whole sides promise is small in a side of several, and it did not show.** In the forest games of the strong table side A's bots fielded archers six times in seven and side B's one time in three. If an army counted, in a side of several, for a quarter of what a side of four of it counts for, and for what it is worth in the hands of its own faction (below), the strong table would be worth some eight forest games in a hundred and two on the steppe, and the mild one about half as much: about 175 of these 325 games, where 161 were won. Two tables on two sets of maps cannot tell 175 from 161 for certain. They do say that weighing the map is worth no more in a side of several than whole sides promise, and nothing says that it is worth as much.
+
+**Where the map and the faction pull apart.** Three of the twelve pairs of a faction and a map have a faction's army against the map's: the Stormriders and Valemark in the forest, and Thornwood on the steppe. Four ladders set four of a faction with the map's army against four of the same faction with its own (seed 40100, 96 games each):
+
+| The default match, four of a faction against four of the same | The map's army won |
+|---|---|
+| The Stormriders on Gloamwood, archers against their riders | 51 of 81 (63%) |
+| Valemark on Gloamwood, archers against its infantry | 40 of 70 (57%) |
+| Thornwood on the steppe, riders against its archers | 36 of 76 (47%) |
+| Thornwood on the steppe, infantry against its archers | 46 of 87 (53%) |
+
+- **A faction's own army does better in its hands**, by eleven to fourteen games in a hundred for the Stormriders and for Thornwood and by three for Valemark: that is what lies between these figures and the same pairings with the factions in rotation (77, 60, 61 and 64 over four sets of maps; round two, below).
+- **In the forest the archers' army is the better one even in the hands of a faction whose bonuses are for another**, when the whole side takes it. **On the steppe Thornwood's archers are as good as anything else it could field.** So what Thornwood loses on the open map it does not lose by its bots' choice, and a rule for the steppe would have cost it its bonuses for nothing.
+
+**With every bot weighing the map.** Every faction's default match on a set of maps where the game as it is had been played (seed 39300, the strong table; 384 games, of which the 128 on Marchwood ended on the hashes they had, as they had to):
+
+| Won by four of | On Gloamwood, as the game is | With every bot weighing the map | On the steppe, as the game is | With every bot weighing the map |
+|---|---|---|---|---|
+| Thornwood | 42 of 57 (74%) | 27 of 53 (51%) | 20 of 56 (36%) | 24 of 55 (44%) |
+| The Stormriders | 24 of 55 (44%) | 18 of 43 (42%) | 32 of 63 (51%) | 34 of 57 (60%) |
+| Valemark | 24 of 57 (42%) | 24 of 41 (59%) | 35 of 61 (57%) | 30 of 58 (52%) |
+| The League | 24 of 59 (41%) | 19 of 39 (49%) | 32 of 58 (55%) | 24 of 54 (44%) |
+| Games with a winner within the hour | 114 of 128 | 88 of 128 | 119 of 128 | 112 of 128 |
+
+- **The four come closer in the forest**, from 33 games in a hundred between the first and the last to 17, on one set of maps and some fifty games a cell. On the steppe 16 lie between them where 21 did, and the order is another.
+- **And the forest stops ending.** Where nearly every bot fields archers, 40 forest games of 128 had no winner within the hour, where 14 had. It is the same thing seen from the other side: an army that holds a trail holds it against its like as well. Of Valemark's 96 forest games of archers against infantry above, 26 had no winner.
+
+**So the switch was taken out, and a bot picks its army as it did.** No ladder saw a side win by it. What whole sides promise for it is a few games in a hundred, in the forest. Against that, where every bot fields the map's army nearly a third of the forest games have no winner within the hour; a player who meets the Stormriders in the forest meets archers, and the factions that the game tells apart by their armies look alike on two maps of three; and what it would level, the four factions on one kind of map, is a figure that only whole sides of one faction show. `pickStyle()` says in its comment that the map has no say and that this was asked.
+
+**Round two: the finding again, on new maps.** With nothing left to try, the second round asked the finding itself, in the game as it is and on maps that nothing had been played on: the three armies against each other in the default match with the factions in rotation, 1,152 games with no error. Six ladders were between Hard bots on two new sets, and six between Medium and Brutal bots, of whom only 2v2s had been played with the armies named.
+
+| The default match, the armies named, on maps that nothing had been played on | Gloamwood | Marchwood | Steppe | All three |
+|---|---|---|---|---|
+| Hard (seeds 40400 and 40500): archers against riders | 38 of 47 (81%) | 29 of 54 (54%) | 23 of 56 (41%) | 90 of 157 (57%) |
+| Archers against infantry | 28 of 52 (54%) | 29 of 56 (52%) | 20 of 54 (37%) | 77 of 162 (48%) |
+| Infantry against riders | 40 of 55 (73%) | 25 of 54 (46%) | 25 of 58 (43%) | 90 of 167 (54%) |
+| Hard, with the two sets on record: archers against riders | 81 of 105 (77%) | 59 of 107 (55%) | 43 of 110 (39%) | 183 of 322 (57%) |
+| Archers against infantry | 61 of 101 (60%) | 56 of 110 (51%) | 38 of 106 (36%) | 155 of 317 (49%) |
+| Infantry against riders | 71 of 113 (63%) | 49 of 113 (43%) | 52 of 118 (44%) | 172 of 344 (50%) |
+| Medium (40600 and 40700): archers against riders | 26 of 62 (42%) | 23 of 63 (37%) | 26 of 63 (41%) | 75 of 188 (40%) |
+| Medium (40600): archers against infantry | 19 of 31 | 17 of 31 | 15 of 31 | 51 of 93 (55%) |
+| Brutal (40800 and 40900): archers against riders | 32 of 38 (84%) | 23 of 44 (52%) | 23 of 50 (46%) | 78 of 132 (59%) |
+| Brutal (40800): archers against infantry | 14 of 21 | 9 of 20 | 13 of 23 | 36 of 64 (56%) |
+
+- **Between Hard bots the finding came back.** On the two new sets a whole side of archers won 81 forest games in a hundred against a whole side of riders and 41 on the steppe, where the two sets on record had 74 and 37. Over the four sets it is 77 and 39, with Marchwood between them at 55.
+- **The forest has an order and the steppe has the other one.** Over the four sets, in the forest the archers' army beats the infantry army (60 in a hundred) and the riders' (77), and the infantry army beats the riders' (63). On the steppe the riders' army beats the infantry army (56) and the archers' (61), and the infantry army beats the archers' (64). Over the three maps the pairings come out at 57, 49 and 50: what is on record as three armies that are level but for the archers' lead over the riders' ([The armies](#the-armies)) is the mean of two orders. One cell is less sure than the rest: the infantry army against the riders' in the forest stood at 53 on the sets on record and at 73 on the new ones.
+- **Between Medium bots the map decides nothing, and the riders' army leads on every map.** The archers' army won 42, 37 and 41 games in a hundred against it by the map, 75 of 188 in all (z by map -2.9). In 2v2s the two had been level, 58 of 125 for the archers' ([The armies](#the-armies)), and it was 2v2s that the armies were levelled in. A Medium bot fields its shares and does not answer the enemy's army, and what its riders are worth grows with the teams. This is the level a new skirmish gives its bots. It is not mended here.
+- **Between Brutal bots the forest is the archers' as it is between Hard ones**, 32 games of 38 against the riders', **and the steppe is nobody's**, 23 of 50.
+- **How often a match ends goes with the level.** Between Medium bots 281 of these 288 games had a winner within the hour, in 40 minutes on average. Between Hard bots 486 of 576 had one, in 47 to 48 minutes. Between Brutal bots 196 of 288 had one, and of their 96 forest games 59.
+
+**What was changed.** Nothing in the game. `src/sim` differs from the game of pull request 29 by the comment on `pickStyle()`, and the reference game `npx tsx scripts/bench.ts 4 30 steppe 7 3,3,2,2 teams=2v2` ends on 3049877002 as it did. `scripts/ladder.ts` prints one line more in the summary of a ladder that played more than one kind of map: `by map, side A won: gloamwood 43 of 58, marchwood 30 of 53, steppe 20 of 54`. `scripts/trials.ts` is empty again, and its header says what this trial was.
+
+**How a figure is read from here on.**
+
+- *By map.* A ladder plays the kinds of map in turn, so its total is a mean over them, and the two ends of that mean lie further apart than most things a ladder is asked about. A figure for a faction or an army is read from the line `by map, side A won` first. The sections above are not rewritten: their figures are right as means over three maps, and a match is played on one.
+- *A whole side of a kind is a magnifying glass.* The default match of four of a faction against four of another, and a ladder with an army named for a whole side, both set a side that is all of one kind against a side that is all of another. That is what makes a difference large enough to see in a hundred games. It is not the match people play, where the bots of a side lead factions drawn one by one and field several armies. What one faction or one army is worth in such a side is not measured, since a ladder cannot name a faction for one seat; a quarter of what four are worth is a reckoning, and round one could not tell it from nothing.
+- *Before a faction's bonus is blamed for a lead on one map,* play it with the same army on both sides (`sa=archers sb=archers`). Thornwood's lead in the default match was looked for in its bonuses twice ([The two ends](#the-two-ends-thornwood-and-the-stormriders), [Valemark](#valemark)) before it was read by map.
+
+**Left open.**
+
+- *The League.* The last of the four in the default match with 46 games in a hundred, and under half on every kind of map (41, 47 and 48), so its place is not the map's doing as Thornwood's is. It is still the first in duels and 2v2s. The one thing found here that moves it, a League bot that takes the map's army (203 duels of 360), moves it where it leads already. Its three bonuses a part at a time at all three sizes, and Valemark's farm at 41 wood, are what is left to ask ([Valemark](#valemark), "Left open").
+- *Why a trail is the archers'.* Nothing here measured the fight itself: the arena has no terrain. The plain reading is that on a trail the spearmen at the front of that army fill the way, every archer behind them shoots, and lancers have no way round, while in the open they come from every side. If the forest is found too much the archers', between people or between bots, the mend is not in the pick. It is in what the other two armies bring against a line of archers (`COMPOSITION`, `ANSWERS`) or in the width of the trails (`mapgen.ts`).
+- *Forest games that do not end.* Over the seven sets, 183 forest games of 896 between Hard bots had no winner within the hour, 133 on Marchwood and 104 on the steppe; where nearly every bot fields archers it is one forest game in three. A match can be given a time limit or a Concord ([Concord and the time limit](#concord-and-the-time-limit)), and none of these ladders had one.
+- *A faction as one of four.* What a faction is worth in a side of several factions, by map, which is what a match with friends is. It needs a ladder that can name a faction for one seat, and, at a quarter of what whole sides show, some thousands of games a figure.
+- *The armies between Medium bots in the default match.* A whole side of riders beats a whole side of archers in 60 games of a hundred there, on every kind of map (113 of 188), and the archers' army beat the infantry army in 51 of 93. Two pairings were played, on two sets and on one, and the third not at all. A Medium bot fields its shares and no answers, so a mend is in the shares (`COMPOSITION`), measured at the size of the default match, which the levelling of the armies was not.
+- *Brutal's games that do not end.* A third of the default match between Brutal bots with the armies named has no winner within the hour (92 of 288), and two forest games in five (37 of 96).
+- *People.* All of this is bots against bots. Whether a person holds a trail with archers as a bot does, and whether a person on the steppe rides them down, is in none of these figures.
+
+**Seeds used here:** 39900 and 40000 (48 maps each, 4v4, the forest and the steppe only), 40100 (48 maps, 4v4, one kind of map a ladder), 40200 (180 maps, duels, one kind of map a ladder), 40400, 40500, 40600, 40700, 40800 and 40900 (48 maps each, 4v4), and again 39300.
