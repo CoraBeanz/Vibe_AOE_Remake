@@ -6,7 +6,7 @@ import {
   AGE_NAMES, AI_NAMES, CONCORD_CHOICES, FACTIONS, FACTION_KEYS, GameConfig, MAP_TYPES, MAX_PLAYERS, PLAYER_COLORS,
   PLAYER_COLOR_NAMES, PlayerSetup, RES_NAMES, START_RES, TIME_LIMIT_CHOICES,
 } from '../sim';
-import { BUILDINGS, KEEPFALL_FOLLOW, MARKET_LOT, MARKET_MAX_LOTS, MODE_KEYS, MODES, TRIBUTE_FEE_PCT, UNITS } from '../sim';
+import { BUILDINGS, factionCounts, KEEPFALL_FOLLOW, MARKET_LOT, MARKET_MAX_LOTS, MODE_KEYS, MODES, TRIBUTE_FEE_PCT, UNITS } from '../sim';
 import { BEAST, beastBounty, beastHealth, BEAST_RETURN, BEAST_WAKE, MEND_SHARE } from '../sim';
 import { CAMP_GUARDS, CAMP_PRIZE, CAMP_RETURN, GUARD } from '../sim';
 import { HERO_KEYS, HERO_MAX_LEVEL, HERO_WAIT_LEVEL, HEROES, heroForSeat, heroWait } from '../sim';
@@ -64,6 +64,8 @@ const beastHp = (size: number, slain: number) => beastHealth(UNITS[BEAST].hp, si
 export const WILDS_HINT = `The ${UNITS[BEAST].name} wakes in its lair at the middle of the map, ${BEAST_WAKE / 60} minutes in. The team that slays it is paid in food and gold, and its soldiers mend out of battle until the beast is back. (A map set too small for the lair has no beast.)`;
 /** What the setup screens say about the guarded camps. */
 export const CAMPS_HINT = `Every player has a den beside their base, guarded by ${CAMP_GUARDS} ${UNITS[GUARD].name}s that go for nobody who has not gone for them. The player whose soldiers hurt them most has their hoard of ${CAMP_PRIZE} food and ${CAMP_PRIZE} gold, and ${CAMP_RETURN / 60} minutes later the guards and the hoard are back. (A map set smaller than the automatic size may have no room for them.)`;
+/** What the setup screens say in place of a faction's bonuses, in a mode where they do not count (`factionCounts()`). */
+export const NO_BONUS_HINT = `In ${MODES.keepfall.name} no faction's bonuses count: every player commands the same soldiers.`;
 
 /** The levels at which a hero learns a skill, as the screens say them: "2, 4 and 6". */
 const SKILL_LEVELS = [...new Set(HERO_KEYS.flatMap((k) => HEROES[k].skills.map((sk) => sk.level)))].sort((a, b) => a - b)
@@ -466,7 +468,8 @@ export function showSkirmishSetup(root: HTMLElement, actions: SkirmishActions): 
       factionBox.append(
         el('div', 'faction-name', [f.name, el('span', 'muted faction-motto', ` “${f.motto}”`)]),
         el('div', 'muted', f.desc),
-        el('ul', 'faction-perks', f.perks.map((p) => el('li', null, p))),
+        // A faction's bonuses are for the standard game: where they do not count, the box says so instead of listing them.
+        factionCounts(setup.mode) ? el('ul', 'faction-perks', f.perks.map((p) => el('li', null, p))) : el('div', 'faction-none', NO_BONUS_HINT),
       );
     };
     renderFaction();
@@ -808,6 +811,13 @@ export function howToContent(): HTMLElement {
     `Every enemy soldier you kill counts toward the next age; the top bar shows how many you have and how many you need. With an age come all its soldiers and upgrades at once, and from the ${AGE_NAMES[UNITS.ram.age]} the ${UNITS.ram.name.toLowerCase()}.`,
     `Being first is worth a head start, not the match: ${KEEPFALL_FOLLOW} seconds after the first player reaches an age, everyone has it, and the clock brings each age to all at a fixed minute whatever the kills. The top bar shows the time it comes to you, and an alert names whoever got there first.`,
   );
+  if (!factionCounts('keepfall')) {
+    section(
+      kf,
+      'Factions',
+      'A faction\'s bonuses are for the standard game, and none of them counts here. Every keep musters the same soldiers at the same pace whatever faction its player chose, so what decides is which soldiers you ask for and how you fight with them.',
+    );
+  }
   section(
     kf,
     'Waystones',
@@ -826,7 +836,7 @@ export function howToContent(): HTMLElement {
   controls.appendChild(table);
 
   const factions = page('Factions');
-  factions.appendChild(el('p', null, 'Every faction shares the same units and buildings, with its own bonuses.'));
+  factions.appendChild(el('p', null, `Every faction shares the same units and buildings, with its own bonuses.${factionCounts('keepfall') ? '' : ` The bonuses are for the standard game. In ${MODES.keepfall.name} none of them counts, and every player commands the same soldiers.`}`));
   const facs = el('div', 'howto-factions');
   for (const k of FACTION_KEYS) {
     const f = FACTIONS[k];

@@ -17,7 +17,7 @@ import { scoutDuty } from './ai_scout';
 import { worthOf as soldierOf } from './ai_worth';
 import { applyCommand } from './commands';
 import { findTarget } from './combat';
-import { BUILDINGS, techCost, TECHS, UNITS } from './defs';
+import { BUILDINGS, factionCounts, techCost, TECHS, UNITS } from './defs';
 import { dist, randInt } from './dmath';
 import { isKeepfall } from './keepfall';
 import {
@@ -189,7 +189,9 @@ const ESCALATE_TICKS = 2400;
 /**
  * Army style of a new bot: 0 archers, 1 cavalry, 2 infantry. Most bots play
  * the style their faction's bonuses favour; the rest, and the factions
- * without a military bonus, pick at random.
+ * without a military bonus, pick at random. So does every bot in a mode where
+ * the bonuses do not count (factionCounts(): Keepfall), which is asked with
+ * no faction: a bonus that is not there is no reason for a taste.
  */
 function pickStyle(state: GameState, faction: string): number {
   const fav = faction === 'thornwood' ? 0 : faction === 'stormriders' ? 1 : faction === 'valemark' ? 2 : -1;
@@ -401,7 +403,7 @@ export function updateAI(state: GameState): void {
     if (!lv) continue;
     if (!p.aiState) {
       const s: AIState = {
-        next: 20 + p.id * 3, n: 0, style: pickStyle(state, p.faction), wave: 0, waveSize: 0, attacking: false, atkTick: 0,
+        next: 20 + p.id * 3, n: 0, style: pickStyle(state, factionCounts(state.config.mode) ? p.faction : ''), wave: 0, waveSize: 0, attacking: false, atkTick: 0,
         waveIds: [], scoutId: 0, kite: [], rallyX: -1, rallyY: -1, orph: {}, noRes: [0, 0, 0, 0], focus: -1, lost: 0,
       };
       // A regent starts in the middle of a match: its patience with an army

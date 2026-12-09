@@ -34,6 +34,7 @@ Practical notes:
 
 - A ladder of 96 one-against-one games takes about three minutes on four cores when split with `shard=0/4` … `shard=3/4` and a shared `out=` file.
 - **Long ladders run on GitHub.** A ladder of twelve 4v4 games is a quarter of an hour of four cores. Write its arguments on a line of `scripts/ladder-request.txt` and push the branch (any branch but `main`): the `Ladder` workflow spreads each ladder over up to five machines that play four games at a time, and its `report` job lists every game and prints the summary, which also appears on the page of the run. `Run workflow` on the Actions page does the same from typed arguments. Every game is printed with the hash of its final state, so the same line played on your machine must show the same hash; a game with an error inside the simulation fails the run.
+- **Keepfall ladders are short enough for a developer's machine.** A Keepfall duel between bots takes about a second of one core, a 2v2 three and a 4v4 ten, so 240 2v2s are three to four minutes in four parts (`shard=k/4` with a shared `out=`, then `in=` for the report). Play a batch of them from a copy of the repository that nothing edits (`git worktree add --detach`, with `node_modules` linked into it): a ladder loads `src/sim` when it starts, so an edit in the working tree changes the ladders still to start ([Keepfall's factions and armies](#keepfalls-factions-and-armies)).
 - **Sample size matters.** With about 15 games per faction pairing, a 9 to 6 result means nothing. Look at a faction's total over 45 or more games, and repeat on new seeds (`seed=`) before believing a difference of less than 15 points.
 - **Count by map when the answer should be a half.** What a seat or a side of the map is worth is asked of games that share maps, and the games on one map are not so many tries. Take for every map the games the one won less the games the other won, and set the sum of those against the root of the sum of their squares; two ladders on one set of maps are one sample ([The armies](#the-armies), "For the next ladder").
 - To test a change without touching your working tree, copy the repository to a scratch folder, link `node_modules` into it, change the number there and run the ladder from that folder. For a change that is a number in a table or a switch in the bots, a trial does it without a copy: an entry in `scripts/trials.ts` and `try=<name>` on the ladder's line, which also plays on GitHub.
@@ -354,7 +355,7 @@ In the 72 games between Hard bots the first keep fell at minute 14.3 and the mat
 
 - **Losing the first keep is still losing the match.** Both sides razed a keep in 18 percent of the 72 games (12 percent before). A player with one keep is out when it falls and the razer gains a second; half the spoils changed nothing. A second keep for every player at the start is the change left to try, and it changes the opening.
 - **1v1 and 2v2 are short**, 13 to 16 minutes, because the first keep to fall is the last one or nearly so. That may be right for a small match; people will say.
-- **Factions** in Keepfall have not been measured beyond the twelve games of the first pass. *Since measured* ([The Stormriders](#the-stormriders)): in 360 duels between Hard bots, every pairing from both seats, Valemark wins 65 in a hundred, the Stormriders 50, the Solari League 45 and Thornwood 40. Nothing has been changed for it.
+- **Factions** in Keepfall have not been measured beyond the twelve games of the first pass. *Since measured* ([The Stormriders](#the-stormriders)): in 360 duels between Hard bots, every pairing from both seats, Valemark wins 65 in a hundred, the Stormriders 50, the Solari League 45 and Thornwood 40. Nothing has been changed for it. *Since changed* ([Keepfall's factions and armies](#keepfalls-factions-and-armies)): no faction's bonuses count in Keepfall now.
 - **People.** All of this is bots against bots. A person can disband soldiers with the Delete key, but nothing tells them that a ram is waiting for room except the keep's own panel.
 
 ## The great beast: first numbers
@@ -1722,7 +1723,7 @@ The trials are out of `scripts/trials.ts` again, and the switch out of `think()`
 
 - *The top.* The Solari League wins 60 duels in a hundred and 54 2v2s, and Thornwood 52 of each, with Valemark and the Stormriders at 44 in duels and 46 to 48 in 2v2s. It is the same question for both ends: bring two down a little or two up a little. One bonus at a time, as here, will say which of the Solari League's three carries it. ([The Solari League](#the-solari-league) is what came of that.)
 - *The 4v4.* Four Stormriders win 40 games in a hundred against four of another faction, from two sets of maps that say 35 and 45. More maps first.
-- *Keepfall's factions.* Valemark wins 65 duels in a hundred there, and Thornwood 40. The mode needs bonuses of its own, or none.
+- *Keepfall's factions.* Valemark wins 65 duels in a hundred there, and Thornwood 40. The mode needs bonuses of its own, or none. *Since done:* none ([Keepfall's factions and armies](#keepfalls-factions-and-armies)).
 - *People.* All of this is bots against bots. Speed, the cheap outrider and villagers that get away from a raid on foot are worth more to a person than to a bot, which is why the Stormriders were left a little under level; whether that is the right amount, only matches between people can say.
 - *Where the old count cost the Stormriders.* Their outrider, their party at the lair or the riders at an enemy's camp: the three were not told apart (round five).
 - *A set of maps has a lean of its own, in the 4v4 too.* As they were, four Stormriders won 22 games of 87 on the 48 maps from seed 26000 and 9 of 87 on the 48 from 26100 (with the old count), and with their bonuses they win 29 of 83 on the one and 36 of 80 on the other.
@@ -1962,7 +1963,7 @@ And with the trials out of the tree, the beginnings of three ladders of the last
 - *The Stormriders in the default match.* 40 games in a hundred, and 31 against Thornwood, where they are at 42 to 44 in duels and near level in 2v2s. Their section left them a little under level on purpose, for what speed is worth to a person; in the match that the game is made for it is more than a little.
 - *Valemark.* 46 in a hundred in duels and in 2v2s and 48 in the default match, and it loses 62 4v4s in a hundred to the League.
 - *The technologies' discount* was the other way to the same place in duels and 2v2s, and its 4v4 was not asked on more than 48 maps.
-- *Keepfall's factions* are where they were: the League's change does nothing there.
+- *Keepfall's factions* are where they were: the League's change does nothing there. *Since changed:* no faction's bonuses count there ([Keepfall's factions and armies](#keepfalls-factions-and-armies)).
 - *People.* All of this is bots against bots, as before.
 
 **Seeds used here:** 29000 and 32000 (180 maps each, duels), 29500 and 32500 (180 maps each, 2v2), 29900, 33000, 33100, 33200 and 33300 (48 maps each, 4v4), 32200 (180 maps, Medium duels), and again 23500, 22000 and 22200.
@@ -2006,3 +2007,185 @@ The pairing was played on the 128 maps of seed 28000 from both seats, where the 
 
 - *What a margin is worth to the bot that has it* is the ladder with the change on one side of a mirror (`sa=riders sb=riders`, and so for the other two armies). A number in `LEVELS` is the same for both sides, so that ladder needs a switch in `think()` where `lv.judge` is read (`tryOn('judge1', p.id)`), not a trial that writes into the table.
 - *The margin is counted in what soldiers cost, and a cheap army has many heads.* A margin in heads, or one that counts the cap an army can reach, is the other thing to try.
+
+## Keepfall's factions and armies
+
+[The Stormriders](#the-stormriders) measured Keepfall's factions for the first time and left them: Valemark won 65 duels in a hundred there. This section is what was asked about it, what the matches said and what was changed (pull request 27): 18,768 Keepfall games, all but 192 of them between Hard bots: 15,192 on a developer's machine, where a Keepfall duel takes about a second to play, a 2v2 three and a 4v4 ten, and 3,576 on GitHub, none with an error inside the simulation.
+
+**In short.** As the game was, a Valemark bot won two Keepfall duels in three against the other three factions, and a side of Valemark 60 2v2s in a hundred and 56 4v4s. One bonus did it, the health of its infantry, and no smaller value of that bonus was level, because every army opens as swords, and a sword that stands one blow more than another stands an eighth more. So no faction's bonuses count in Keepfall now: every player's keeps muster the same soldiers at the same pace. With the bonuses out, a faction still decided which army its bots fielded, and the three armies were not level there either: the riders' army won two team games in three against each of the other two. So a Keepfall bot draws its army without a look at its faction, and the two armies that lost were given what the riders' army had: outriders in the Banner Age, and lancers for two fifths of their value or more from the Citadel Age. On 504 maps that nothing had been played on, where the armies as they were and as they are played the same maps, the archers' army and the riders' are level in team games now: the archers' wins 52 2v2s in a hundred and 48 4v4s, where it won 36 and 31. The infantry army is still the weakest of the three, by less than it was: 45 and 44 2v2s in a hundred against the other two and 39 and 40 4v4s, where it won 33 and 36, and 25 and 40.
+
+**How it was measured.** As the factions of the standard game were, with `mode=keepfall` on the ladder's line: `fa=<key> fb=cycle` sets one faction against each of the others, `fa=cycle fb=cycle` all four against each other, `sa=` and `sb=` give every bot of a side the army named, and a candidate is a trial in `scripts/trials.ts` played on the maps of the game without it. The ladders of the search were played from a frozen copy of the repository (`git worktree add --detach`), each in four parts at once (`shard=k/4`), so that an edit to the working tree could not change the ladders still to start. A Keepfall match between bots throws the same dice as any bot match, the army each bot favours and nothing else, so with the armies named nothing in a ladder is left to chance but its maps.
+
+**The factions as the game was.** Every bot of both sides with the same army, and the four factions in duels against each other (seed 31200, 360 duels a row, so every faction is in 180):
+
+| Every bot fields | Valemark | Stormriders | Thornwood | Solari |
+|---|---|---|---|---|
+| The archers' army | 125 of 180 (69%) | 87 (48%) | 81 (45%) | 67 (37%) |
+| The riders' army | 128 of 180 (71%) | 82 (46%) | 77 (43%) | 73 (41%) |
+| The infantry army | 139 of 180 (77%) | 81 (45%) | 67 (37%) | 73 (41%) |
+
+Valemark against each of the other three (seed 31600, 360 duels a row), by what its infantry is given:
+
+| Valemark's infantry has | Valemark won |
+|---|---|
+| 15% more health, as in the game | 237 of 360 (66%) |
+| 10% more | 226 of 360 (63%) |
+| 8% more | 214 of 360 (59%) |
+| 5% more | 206 of 360 (57%) |
+| No more than anybody's | 154 of 360 (43%) |
+| 15% more from the Banner Age on | 193 of 360 (54%) |
+| 15% more from the Citadel Age on | 163 of 360 (45%) |
+
+All four against each other (seed 31800, 360 duels a row), and a side of Valemark against a side of each other faction in team games (seed 34000 for the 2v2s, 34500 for the 4v4s):
+
+| Duels won | Valemark | Stormriders | Solari | Thornwood |
+|---|---|---|---|---|
+| The game | 118 of 180 (66%) | 91 (51%) | 78 (43%) | 73 (41%) |
+| Valemark's bonus from the Banner Age on | 103 of 180 (57%) | 92 (51%) | 87 (48%) | 78 (43%) |
+| No faction has any bonus | 82 of 180 (46%) | 95 (53%) | 95 (53%) | 88 (49%) |
+
+| Won by Valemark's side | The game | No faction has any bonus |
+|---|---|---|
+| 2v2s | 215 of 360 (60%) | 129 of 360 (36%) |
+| 4v4s | 54 of 96 (56%) | 39 of 93 (42%) |
+
+- **It is one bonus, and it works whatever army a bot fields.** Valemark won 392 duels of 540 with all bots on one army, 69 in a hundred with the archers' army and 71 with the riders'. In the second table it won 43 in a hundred without the health of its infantry.
+- **The opening is where it works.** Every army opens as swords, because the Hearth Age has no other soldier (`KF_MIX[style][0]` in `src/sim/ai_keepfall.ts`). A sword has 40 health and another sword's blow takes 5, so it stands eight blows. With 46 health it stands ten: fifteen in a hundred more health is a quarter more fight in a sword. Kills bring the ages, so the side that wins the opening has the Banner Age first, and then the Citadel Age and its rams. Given from the Banner Age on, the same bonus is worth eleven duels in a hundred where it was worth 23, and from the Citadel Age on it is worth two.
+- **No smaller value is level.** With any more than 40 health a sword stands a ninth blow, so 5 in a hundred more still won 57 duels in a hundred. The bonus cannot be made small in a mode whose first five minutes are swords against swords.
+- **The other factions have next to nothing there.** A keep musters a soldier in the time its price says and an age brings its upgrades for nothing, so of the twelve lines of the four factions these count in Keepfall: Valemark's health, the Stormriders' cavalry speed and their cheaper Outriders and Lancers (cheaper is sooner there), and Thornwood's longer reach from the Citadel Age. The Solari League has nothing at all, and was last or next to last in every table of the game as it was.
+- **With no bonuses the factions are not level either, and that is the bots.** A bot fields the army its faction's bonuses suit five times in six (`pickStyle()` in `src/sim/ai.ts`), and the armies are not level in Keepfall (below). Valemark's bots field infantry, and with no bonuses a side of them won 36 2v2s in a hundred. As the game was, the Stormriders beat Valemark in 65 2v2s of 120, health bonus and all.
+
+**The choice: no faction's bonuses count in Keepfall.**
+
+- *The bonuses are made for another game.* Eight of the twelve lines are about villagers, gathering, building, training or research, which Keepfall does not have. A faction there was whichever of the remaining four it happened to hold.
+- *The one that decided it cannot be tuned.* Any more health in a sword is a ninth blow.
+- *It is the mode's own rule.* Keepfall takes the roster and its counters from the standard game "without a second set of numbers" ([GAME_DESIGN.md](GAME_DESIGN.md#keepfall-the-battle-mode)). Bonuses of Keepfall's own for every faction would be a second set, to be balanced apart from the first for a mode that is an extra. That stays the alternative, and it is listed for the owner in the roadmap.
+- *A person can read it.* The setup screen, the lobby and How to play say that no faction's bonuses count there, where they would list them. A faction is still chosen, and is a name and a banner.
+
+**The armies, with no faction's bonuses.** What a faction still decided was the army its bots field, so the three armies were set against each other, every bot of a side with the army named and the two sides the same in all else:
+
+| Won by the side named first | Duels (seed 31000) | 2v2s (seed 34200) | 4v4s (seed 34600) |
+|---|---|---|---|
+| Infantry against riders | 104 of 240 (43%) | 79 of 240 (33%) | 26 of 96 (27%) |
+| Infantry against archers | 98 of 240 (41%) | 95 of 240 (40%) | 29 of 95 (31%) |
+| Archers against riders | 131 of 240 (55%) | 83 of 239 (35%) | 32 of 93 (34%) |
+
+- **The infantry army is behind at every size, and the riders' army wins the more the larger the teams.** The archers' army beats the riders' in a duel and loses two team games in three to it.
+- **So a bot's faction must not pick its army there.** A Keepfall bot now draws one of the three armies evenly, whatever its faction (`pickStyle()` is asked with no faction where `factionCounts()` says no). A side of Valemark's bots would otherwise field the weakest army five times in six.
+
+**Why the riders' army wins team games.** The 240 2v2s of infantry against riders were played again with everything counted: who set out when, what each side mustered and lost and to what, and what became of the rams.
+
+- *The first keep to fall is the match.* Both sides razed a keep in one game of 240. The first keep falls at minute 15.4 and the match is over at 17.0.
+- *The opening is the same for both.* Every army is swords until the Banner Age, both sides stand at 75 soldiers of the 80 their keeps house at minute four, and until minute seven the two sides' soldiers are worth the same.
+- *Nor is it who goes first.* The side that set out first with its rams won 144 games of 240, and that was the infantry side in 118.
+- *It is the rams.* The infantry side made 23.2 rams a game and lost 20.7 of them, 9.1 to lancers. The riders' side made 20.1 and lost 15.0, 4.3 to lancers. A ram is slow, a blade takes more off it than off anything else, and a lancer is the fastest blade there is: a bot's soldiers go for rams at their team's keeps before anything else, and lancers get there. By the end of a match the riders' side had mustered 27 lancers and 32 outriders, the infantry side 14 and 5.
+- *What follows is the army.* From the first siege on the infantry side's soldiers dwindle and the riders' do not: worth 3,388 against 3,811 at minute ten, 2,279 against 3,447 at minute fourteen. A keep that falls takes its muster with it and gives the razer a second.
+- *Archers against riders is the same picture:* the archers' side lost 19.8 rams of 22.4, 8.6 of them to lancers, and the riders' 14.2 of 19.2.
+- *In a duel there are next to no lancers.* A bot's one keep musters its six rams first, which takes it two minutes of the Citadel Age, and the match is over less than three minutes after that: the infantry side mustered two lancers a game and the riders' five. A duel is decided in the Banner Age and by the first siege. The side that set out first won 198 duels of 240.
+
+**What was tried** (2v2s on the 120 maps of seed 34200, 240 games a ladder; each line changes the table of one army, and the other side is as it was unless the line says both):
+
+| Trial | Infantry against riders | Infantry against archers | Archers against riders |
+|---|---|---|---|
+| As it was | 79 of 240 (33%) | 95 of 240 (40%) | 83 of 239 (35%) |
+| A lancer takes two places in a keep, where it takes one | 86 of 240 (36%) | 91 of 240 (38%) | 98 of 238 (41%) |
+| The riders' army takes the infantry's shares from the Citadel Age | 104 of 240 (43%) | | |
+| Infantry: lancers for 2 and 3 parts, where they were 1 and 1.5 | 87 of 239 (36%) | 98 of 240 (41%) | |
+| Infantry: lancers for 4 and 5 parts | 93 of 240 (39%) | 123 of 240 (51%) | |
+| Infantry: outriders in the Banner Age | 92 of 240 (38%) | | |
+| Infantry: both | 108 of 240 (45%) | | |
+| Archers: lancers for 3 and 4 parts, where they were 1.5 and 2 | | 80 of 239 (33%) | 101 of 240 (42%) |
+| Archers: lancers for 4 and 5 parts | | | 99 of 240 (41%) |
+| Archers: outriders in the Banner Age | | | 105 of 240 (44%) |
+| Archers: both | | | 123 of 240 (51%) |
+| Both armies, both changes | 108 of 240 (45%) | 110 of 240 (46%) | 123 of 240 (51%) |
+
+- **It is not the room in a keep.** A keep houses forty soldiers by heads and a lancer costs what two swords cost, so a full army of lancers is worth nearly twice a full army of swords. With a lancer taking two places the riders' army still won 64 games in a hundred against the infantry.
+- **It is the riders in the riders' army, early and late.** With the infantry's shares from the Citadel Age on, the riders' army came down by ten games in a hundred. The seven it kept are the Banner Age, where it had outriders and the infantry army swords.
+- **Lancers and outriders each do a part, and the parts add up.** For the infantry army lancers alone gave six games in a hundred against the riders' and outriders alone five, and the two together twelve. For the archers' army it was six, nine and sixteen. Past three or four parts more lancers gave the archers' army nothing.
+- **An army with more lancers is stronger against everything,** not only against riders: the infantry army with them won half its games against the archers' army as it was, and the archers' army with them took seven more in a hundred off the infantry as it was.
+
+**The change** (`KF_MIX` in `src/sim/ai_keepfall.ts`: the parts of an army's value a bot wants in each kind, by the army it favours and its age; every army is swords in the Hearth Age):
+
+| Army | Banner Age | Citadel Age | Crown Age |
+|---|---|---|---|
+| Archers, as it was | archers 3, spearmen 1, skirmishers 1 | archers 3, lancers 1.5, spearmen 1, skirmishers 0.5 | archers 3, lancers 2, spearmen 1, skirmishers 0.5 |
+| Archers, now | archers 3, outriders 2, spearmen 1, skirmishers 0.5 | archers 3, lancers 4, spearmen 1, skirmishers 0.5 | archers 3, lancers 5, spearmen 1, skirmishers 0.5 |
+| Infantry, as it was | swords 3, spearmen 1, archers 1, skirmishers 0.5 | swords 3, archers 1.5, lancers 1, spearmen 0.5 | swords 3, archers 2, lancers 1.5, spearmen 0.5 |
+| Infantry, now | swords 2, outriders 2, spearmen 1, archers 1 | swords 3, archers 1.5, lancers 4, spearmen 0.5 | swords 3, archers 2, lancers 5, spearmen 0.5 |
+| Riders, unchanged | outriders 3, spearmen 1, archers 1 | lancers 4, archers 1, spearmen 1 | lancers 4, archers 1.5, spearmen 1 |
+
+The parts are of an army's value, and a lancer costs nearly what two swords or two archers cost. By heads an infantry army of the Citadel Age is still two fifths swords, three in ten lancers and a fifth archers, and an archers' army more than two fifths archers and three in ten lancers; the riders' army is half lancers. A Hard bot also adds its answers to what the enemy fields to the table (`KF_COUNTER`), and every army's first soldiers are swords, as many as its keep houses, so what two sides muster over a match is closer than their tables.
+
+With the change, on the maps of the trials:
+
+| Won by the side named first | Duels | 2v2s | 4v4s |
+|---|---|---|---|
+| Infantry against riders | 119 of 240 (50%), was 43% | 108 of 240 (45%), was 33% | 40 of 95 (42%), was 27% |
+| Infantry against archers | 109 of 240 (45%), was 41% | 110 of 240 (46%), was 40% | 39 of 94 (41%), was 31% |
+| Archers against riders | 130 of 240 (54%), was 55% | 123 of 240 (51%), was 35% | 40 of 94 (43%), was 34% |
+
+Counted again with the change, the 2v2s of infantry against riders are a match between equals for longer. The infantry side still loses 19.8 rams of 23.1, 8.7 of them to lancers, and the riders' side now loses 17.8 of 21.9, 6.2 to lancers, where it lost 15.0 of 20.1 and 4.3. The two sides' soldiers are worth the same until minute ten (3,575 against 3,583) and 2,776 against 3,006 at minute fourteen, and the infantry side loses 1.11 keeps a game to the riders' 0.91, where it was 1.35 to 0.66. In the 4v4s the riders' side still has the larger army from the first siege on: 5,297 against 7,029 at minute fourteen, where it was 4,836 against 7,585, and the infantry side loses 2.54 keeps a game to the riders' 1.92, where it was 3.12 to 1.29.
+
+**The confirmation,** on maps that nothing had been played on: 3,576 games on GitHub with the rule and the armies built in, and 3,024 on a developer's machine with the armies as they were.
+
+*The factions.* All four in duels, every pairing from both seats (`mode=keepfall teams=1v1 fa=cycle fb=cycle`, 360 duels on the 180 maps of seed 35000): every faction won 90 of its 180 games. It could not be otherwise, and that is the point. The two games of a map differ in nothing but the factions' names, and each of the 180 pairs ended on one hash, with the same seat the winner of both.
+
+*The armies,* every bot of a side with the army named, on 180 maps for the duels (seed 35200), 180 for the 2v2s (seed 35400) and 144 for the 4v4s (seed 35600, three sets of 48). The same ladders were played on a developer's machine with the rule built in and the tables as they were (3,024 games), so that the change is measured on these maps and not only on the maps it was found on. "Changed hands" counts the games that ended otherwise, by their number in the ladder. "By map" is the count of [Tools](#tools): for every map the games the side named first won there less the games the other side won, and the sum of those set against the root of the sum of their squares; for the change, what the side named first gained on each map.
+
+| Won by the side named first | As it was | Now | By map, now | Changed hands | By map, the change |
+|---|---|---|---|---|---|
+| Duels, infantry against riders | 157 of 360 (44%) | 177 of 360 (49%) | z -0.4 | 72 to the infantry, 52 from it | z +1.7 |
+| Duels, infantry against archers | 159 of 360 (44%) | 163 of 360 (45%) | z -2.3 | 61 to the infantry, 57 from it | z +0.4 |
+| Duels, archers against riders | 184 of 360 (51%) | 208 of 360 (58%) | z +3.0 | 77 to the archers, 53 from them | z +2.1 |
+| 2v2s, infantry against riders | 120 of 360 (33%) | 163 of 360 (45%) | z -1.9 | 85 to the infantry, 42 from it | z +3.7 |
+| 2v2s, infantry against archers | 130 of 360 (36%) | 158 of 360 (44%) | z -2.5 | 88 to the infantry, 60 from it | z +2.2 |
+| 2v2s, archers against riders | 128 of 359 (36%) | 186 of 358 (52%) | z +0.8 | 111 to the archers, 52 from them | z +4.4 |
+| 4v4s, infantry against riders | 71 of 288 (25%) | 111 of 288 (39%) | z -4.0 | 82 to the infantry, 42 from it | z +3.5 |
+| 4v4s, infantry against archers | 115 of 285 (40%) | 115 of 285 (40%) | z -3.3 | 66 to the infantry, 65 from it | z 0.0 |
+| 4v4s, archers against riders | 88 of 286 (31%) | 137 of 286 (48%) | z -0.7 | 91 to the archers, 43 from them | z +4.1 |
+
+- **The riders' army no longer wins the team games.** Against the archers' army it won 64 2v2s in a hundred on these maps and 69 4v4s, and wins 48 and 52 now, which these maps cannot tell from half.
+- **The infantry army is still the weakest of the three, by less.** In 2v2s it came from 33 and 36 in a hundred to 45 and 44, and in 4v4s from 25 to 39 against the riders' army. Against the archers' army in 4v4s it stands at 40 as it did: the change gave both armies their riders, 66 games went to the infantry and 65 from it, and the ten in a hundred that the maps of the trials showed there (31 to 41 on 48 maps) were those maps. It is level with the riders' army in a duel and five in a hundred under the archers', five to six under both in a 2v2, and ten to eleven under both in a 4v4, which is no chance (z -4.0 and -3.3 by map).
+- **In a duel the archers' army leads the riders'** by more than chance, 58 in a hundred on these maps. On the maps of the trials it led before the change (55) and the change did nothing to it (54); on these it stood at 51 and the change gave it 24 games (z +2.1 by map). Over both sets, 300 maps, it won 315 duels of 600 before and 338 after. What the archers' army has in a duel that it did not have is outriders in the Banner Age, where a duel is decided; whether they are those games was not asked.
+- **What the infantry army has that the other two do not is swords,** for a third of its value. At equal cost a line of swords loses to archers and to lancers ([The armies](#the-armies)), and those are the same soldiers here. More lancers and archers in the swords' place would level the army and leave no infantry in it, so it was left where two rounds of trials brought it.
+- **The first seat of a duel is still short of half:** 500 of the 1,080 duels with the armies named (z -1.6 by map), which agrees with the 46 in a hundred of [The outriders](#the-outriders). In the 2v2s the first seats won 574 of 1,078 and in the 4v4s 453 of 859 (z +1.6 and +1.3 by map), which these maps cannot tell from half.
+
+*The levels* stand in their order with the new armies: Hard beat Medium in 66 2v2s of 96 and Medium beat Easy in 90 of 96 (seeds 35800 and 35900).
+
+**What was changed.**
+
+- *The rule.* `KEEPFALL_FACTIONS` and `factionCounts()` in `src/sim/defs.ts`; `playerStats()` in `src/sim/state.ts` resolves a Keepfall player's stats with no faction, at the start, after an age and from a snapshot alike. `Player.faction` is what the player chose, and the hash never held it.
+- *The bots.* `updateAI()` asks `pickStyle()` with no faction in Keepfall; `KF_MIX` is the table above.
+- *What a player is told.* The setup screen and the lobby say "In Keepfall no faction's bonuses count: every player commands the same soldiers." where they list a faction's three lines in the standard game, and How to play says it on the Keepfall page and on the Factions page (`NO_BONUS_HINT` in `src/client/menu.ts`).
+- *Tests.* `tests/keepfall.test.ts`, the group "keepfall: factions": the bonuses count in the standard game and not in Keepfall; every faction has the same soldiers at the same pace in every age; a duel between bots is the same duel, hash for hash, whatever factions the two lead; a bot draws its army without a look at its faction. `tests/keepfall_bots.test.ts`, the group "keepfall bots: the armies": every kind an army's parts name is one a keep musters by that age; every army has outriders in the Banner Age and lancers for two fifths of its value or more after it; a bot of each army musters them. `tests/factions.test.ts` held the old rule in one case (the Stormriders' cheaper riders come sooner in Keepfall) and holds the new one.
+
+**What stayed.** A standard match is bit for bit the match it was: nothing in it asks `factionCounts()` for anything but yes. The reference games, each played twice with the same hash and no error inside the simulation; the two Keepfall games are new games, as they must be:
+
+| Game | Ended on, before | Ends on now |
+|---|---|---|
+| `npx tsx scripts/bench.ts 4 30 steppe 7 3,3,2,2 teams=2v2` | 3011639461 | 3011639461 |
+| The same with `camps=0` | 1625630970 | 1625630970 |
+| The same with `wilds=0 camps=0` | 695708793 | 695708793 |
+| `npx tsx scripts/bench.ts 8 30 gloamwood 11 3,3,3,3,2,2,2,2 teams=4v4` | 3957104904 | 3957104904 |
+| The 2v2 with `heroes=1` | 2481512227 | 2481512227 |
+| The 4v4 with `heroes=1` | 3498663059 | 3498663059 |
+| `npx tsx scripts/bench.ts 2 30 steppe 7 3,3 teams=1v1 mode=keepfall` | 112236060 | 359545620 |
+| `npx tsx scripts/bench.ts 8 30 marchwood 11 3,3,3,3,3,3,3,3 teams=4v4 mode=keepfall` | 2199174652 | 2903198753 |
+| `npx tsx scripts/bench.ts 4 30 steppe 7 4,4,4,4 teams=2v2` | 3065967538 | 3065967538 |
+| The same with `heroes=1` | 2782749112 | 2782749112 |
+
+And the armies as built play the games of their trial: the first 24 2v2s of infantry against archers and the first 24 duels of archers against riders, played by the old tables with the trial and by the new ones without, ended on the same 48 hashes.
+
+**Left open.**
+
+- *The infantry army.* Level with the riders' army in a duel and five games in a hundred under the archers', five to six under both in a 2v2 and ten to eleven in a 4v4. Three ways on: still more lancers and archers in it, which makes it one of the other two armies; a draw between two armies only; or a use for the sword in the mode's rules (next point).
+- *A soldier's price in Keepfall is time, and gold counts as food does.* A guess, not tested: in the standard game gold is what runs short, and the soldiers that cost little of it or none have their place for that, the sword among them. A keep musters by the whole price, so that reason is gone there. A keep's time could weigh gold more than food and wood; that is a rule of the mode, it changes the mode for people, and it is the owner's to ask for.
+- *The lancer in Keepfall.* A keep houses by heads, and a lancer is worth nearly two swords; a ram is slow, and a lancer is the fastest blade. A lancer that takes two places in a keep moved the three pairings by three, two and six games in a hundred, so the room in a keep is not most of it. Whether a person finds that outriders and then lancers are the answer to everything there has to be seen, and if so it is a matter for the mode's rules and not for the bots' tables.
+- *The size of the teams.* The riders' army wins 42 duels in a hundred against the archers' army, 48 2v2s and 52 4v4s. A 3v3 was not played.
+- *Who sets out first.* In a duel the bot that set out first with its rams won 198 games of 240, and in a 2v2 the side that did won 144. When to set out is the bots' judgement. The first seat of a Keepfall duel is still short of half ([ROADMAP.md](ROADMAP.md), item 14).
+- *Medium, Brutal and Easy.* The three pairings were played between Hard bots only. A Medium bot does not answer the enemy's army, so its army is its table and nothing else. Brutal bots in Keepfall have never been measured. An Easy bot musters little but its favourite soldier (`KF_FAVOURITE`), which was not changed: one of the infantry army is swords to the end.
+- *Bonuses of Keepfall's own* for the factions are the alternative to none. `KEEPFALL_FACTIONS` set to true gives the standard game's bonuses back, which is where this section began.
+- *People.* All of this is bots against bots.
+
+**Seeds used here:** 31000 (120 maps, duels with the armies named), 31200, 31600 and 31800 (180 maps each, duels by faction), 34000 (180 maps, 2v2s by faction), 34200 (120 maps, 2v2s with the armies named), 34500 and 34600 (48 maps each, 4v4s), and on GitHub 35000 (180 maps, duels by faction), 35200 (180 maps, duels with the armies named), 35400 (180 maps, 2v2s), 35600 (144 maps, 4v4s), and 35800 and 35900 (48 maps each, the levels); 35200, 35400 and 35600 were also played on a developer's machine with the tables as they were.

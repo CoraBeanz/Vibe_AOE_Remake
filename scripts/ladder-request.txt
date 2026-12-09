@@ -4,18 +4,31 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# The Solari League as it is now (roadmap item 13; docs/BALANCE.md, "The Solari League").
+# Keepfall's factions and armies (roadmap item 13; docs/BALANCE.md, "Keepfall's factions and armies").
 #
-# The League was ahead of the other three factions at every size of match between Hard bots: 54 duels in a
-# hundred, 56 2v2s and 59 4v4s. Four rounds (10,080 games) found which of its bonuses carry that and what
-# brings it level: its gold mining is +10% now, where it was +15%, and it wins 51 duels in a hundred, 51 2v2s
-# and 52 4v4s. The last round also asked the default match of every faction: four of Thornwood win 57 4v4s
-# in a hundred and four Stormriders 40.
+# As the game was, Valemark won two Keepfall duels in three between Hard bots: its infantry's health decides
+# an opening that is swords against swords. No faction's bonuses count in Keepfall now, and a Keepfall bot
+# draws its army without a look at its faction. And the three armies were not level there: the riders' army
+# won two team games in three against either of the others. Every army has outriders in the Banner Age and
+# lancers for two fifths of its value from the Citadel Age now (KF_MIX in src/sim/ai_keepfall.ts).
 #
-# These three lines are the beginnings of three ladders of the last two rounds again, with the trials taken
-# out of the tree: the League against each of the other three in duels and in 2v2s on the confirmation's new
-# maps, and four of Thornwood against four of each other faction. Every game has to end on the hash it ended
-# on there.
-teams=1v1 a=3 b=3 games=36 seed=32000 fa=solari fb=cycle
-teams=2v2 a=3 b=3 games=36 seed=32500 fa=solari fb=cycle
-teams=4v4 a=3 b=3 games=12 seed=33200 fa=thornwood fb=cycle
+# This round is the confirmation, with both built in, on maps that nothing has been played on.
+#
+# All four factions in duels, every pairing from both seats. The simulation reads no faction in Keepfall any
+# more, so the two games of a map are the same game with the names changed: every faction has to win exactly
+# half.
+mode=keepfall teams=1v1 a=3 b=3 games=360 seed=35000 fa=cycle fb=cycle
+# The three armies against each other, every bot of a side with the army named: duels, 2v2s and 4v4s (three
+# sets of 48 maps for the 4v4s, because one set has a lean of its own).
+mode=keepfall teams=1v1 a=3 b=3 games=360 seed=35200 sa=infantry sb=riders
+mode=keepfall teams=1v1 a=3 b=3 games=360 seed=35200 sa=infantry sb=archers
+mode=keepfall teams=1v1 a=3 b=3 games=360 seed=35200 sa=archers sb=riders
+mode=keepfall teams=2v2 a=3 b=3 games=360 seed=35400 sa=infantry sb=riders
+mode=keepfall teams=2v2 a=3 b=3 games=360 seed=35400 sa=infantry sb=archers
+mode=keepfall teams=2v2 a=3 b=3 games=360 seed=35400 sa=archers sb=riders
+mode=keepfall teams=4v4 a=3 b=3 games=288 seed=35600 sa=infantry sb=riders
+mode=keepfall teams=4v4 a=3 b=3 games=288 seed=35600 sa=infantry sb=archers
+mode=keepfall teams=4v4 a=3 b=3 games=288 seed=35600 sa=archers sb=riders
+# The levels, which the new armies must leave in their order: Hard against Medium and Medium against Easy.
+mode=keepfall teams=2v2 a=3 b=2 games=96 seed=35800
+mode=keepfall teams=2v2 a=2 b=1 games=96 seed=35900

@@ -6,11 +6,12 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  applyCommand, BUILDINGS, canPlace, Command, createGame, defaultConfig, deserializeState, Entity, GameState, hashState, isKeepfall,
-  K_BUILDING, K_UNIT, KEEPFALL_AGE_KILLS, KEEPFALL_AGE_MINUTES, KEEPFALL_FIRST, KEEPFALL_FOLLOW, KEEPFALL_SPOILS,
-  KEEPFALL_WAYSTONE_PCT, keepfallAgeDue, keepfallProgress, MODE_KEYS, MODES, musterChoices, musterOf, musterPace, musterTime, normalizeConfig, serializeState, SimEvent,
-  spawnUnit, step, STONE, TECHS, TICK_RATE,
+  applyCommand, BUILDINGS, canPlace, Command, createGame, defaultConfig, deserializeState, Entity, FACTION_KEYS, factionCounts, GameState, hashState, isKeepfall,
+  K_BUILDING, K_UNIT, KEEPFALL_AGE_KILLS, KEEPFALL_AGE_MINUTES, KEEPFALL_FACTIONS, KEEPFALL_FIRST, KEEPFALL_FOLLOW, KEEPFALL_SPOILS,
+  KEEPFALL_WAYSTONE_PCT, keepfallAgeDue, keepfallProgress, MODE_KEYS, MODES, musterChoices, musterOf, musterPace, musterTime, normalizeConfig, refreshStats, serializeState, SimEvent,
+  spawnUnit, step, STONE, TECHS, TICK_RATE, UNITS,
 } from '../src/sim';
+import type { AIState } from '../src/sim/ai';
 import { parseClientMsg, validateCommand } from '../src/net/protocol';
 
 const MINUTE = 60 * TICK_RATE;
@@ -513,5 +514,105 @@ describe('keepfall: hostile input, snapshots, and the standard game', () => {
     expect(hashState(a)).toBe(hashState(b));
     expect(a.ents.some((e) => e.type === 'keep')).toBe(false);
     expect(a.rt.errors).toBe(0);
+  });
+});
+
+// A faction's bonuses are for the standard game. In Keepfall none of them counts (factionCounts(),
+// KEEPFALL_FACTIONS in defs.ts): every keep musters the same soldiers at the same pace, and a bot draws its
+// army without a look at its faction. As they were, one faction's sturdier infantry won it two Keepfall duels
+// in three between equal bots (docs/BALANCE.md, "Keepfall's factions").
+describe('keepfall: factions', () => {
+  /** A match with a seat of every faction, on two teams: idle people, or bots of level `ai`. */
+  function four(mode: string, ai = 0, seed = 77): GameState {
+    const cfg = defaultConfig();
+    cfg.seed = seed;
+    cfg.mapType = 'steppe';
+    cfg.mode = mode;
+    cfg.players = FACTION_KEYS.map((faction, i) => ({ name: `P${i + 1}`, team: i % 2, color: i, faction, ai }));
+    return createGame(cfg);
+  }
+  /** A duel between two Hard bots of the factions named. */
+  function duel(fa: string, fb: string, seed: number): GameState {
+    const cfg = defaultConfig();
+    cfg.seed = seed;
+    cfg.mapType = 'steppe';
+    cfg.mode = 'keepfall';
+    cfg.players = [fa, fb].map((faction, i) => ({ name: `P${i + 1}`, team: i, color: i, faction, ai: 3 }));
+    return createGame(cfg);
+  }
+
+  it('the bonuses count in the standard game and not in Keepfall', () => {
+    expect(KEEPFALL_FACTIONS).toBe(false);
+    expect(factionCounts('keepfall')).toBe(false);
+    expect(factionCounts('standard')).toBe(true);
+  });
+
+  it('every faction has the same soldiers at the same pace, in every age', () => {
+    expect(FACTION_KEYS.length).toBeGreaterThan(1);
+    const s = four('keepfall');
+    const same = (when: string) => {
+      const first = JSON.stringify(s.rt.stats[0]);
+      for (const p of s.players) {
+        expect(JSON.stringify(s.rt.stats[p.id]), `${p.faction}, ${when}`).toBe(first);
+        for (const u of musterChoices(s, 0)) expect(musterTime(s, p.id, u), `${u} of ${p.faction}, ${when}`).toBe(musterTime(s, 0, u));
+      }
+    };
+    same('at the start');
+    // They are the numbers of no faction: the sword of the faction with the sturdier infantry is anybody's sword.
+    for (const p of s.players) {
+      expect(s.rt.stats[p.id].types.militia.hp, p.faction).toBe(UNITS.militia.hp);
+      expect(s.rt.stats[p.id].types.knight.cost, p.faction).toEqual(UNITS.knight.cost);
+    }
+    // A bonus that waits for an age does not come with that age either. (The age is simply given here.)
+    for (let age = 1; age <= 3; age++) {
+      for (const p of s.players) {
+        p.age = age;
+        refreshStats(s, p.id);
+      }
+      same(`in age ${age}`);
+      for (const p of s.players) expect(s.rt.stats[p.id].types.archer.range, `${p.faction}, age ${age}`).toBe(UNITS.archer.range);
+    }
+  });
+
+  it('in the standard game the factions are what they were', () => {
+    const s = four('standard');
+    const vale = s.players.find((p) => p.faction === 'valemark')!;
+    const storm = s.players.find((p) => p.faction === 'stormriders')!;
+    expect(s.rt.stats[vale.id].types.militia.hp).toBeGreaterThan(UNITS.militia.hp);
+    expect(s.rt.stats[storm.id].types.knight.cost[0]).toBeLessThan(UNITS.knight.cost[0]);
+    const seen = new Set(s.players.map((p) => JSON.stringify(s.rt.stats[p.id])));
+    expect(seen.size).toBe(FACTION_KEYS.length);
+  });
+
+  it('a duel between bots is the same duel whatever factions the two lead', () => {
+    // Nothing in a Keepfall match knows a faction: not the soldiers, not the pace of a keep and not the army a
+    // bot draws. (The hash leaves a player's faction out, so two matches that differ in nothing else agree.)
+    for (const seed of [5, 6]) {
+      const a = duel('valemark', 'solari', seed);
+      const b = duel('stormriders', 'thornwood', seed);
+      for (let m = 1; m <= 8 && a.winner === -1; m++) {
+        run(a, MINUTE);
+        run(b, MINUTE);
+        expect(hashState(b), `seed ${seed}, minute ${m}`).toBe(hashState(a));
+      }
+      expect(a.tick).toBeGreaterThan(MINUTE);
+      expect(a.rt.errors + b.rt.errors).toBe(0);
+    }
+  });
+
+  it('a bot draws its army without a look at its faction', () => {
+    // In the standard game three bots in four of a faction field the army its bonuses favour. Here the bots
+    // of one faction are spread over the three armies as the dice fall.
+    const drawn = [0, 0, 0];
+    for (let seed = 1; seed <= 30; seed++) {
+      const s = four('keepfall', 3, seed);
+      run(s, 1);
+      for (const p of s.players) if (p.faction === 'valemark' || p.faction === 'stormriders') drawn[(p.aiState as AIState).style]++;
+    }
+    expect(drawn[0] + drawn[1] + drawn[2]).toBe(60);
+    for (const n of drawn) {
+      expect(n).toBeGreaterThanOrEqual(10);
+      expect(n).toBeLessThanOrEqual(30);
+    }
   });
 });

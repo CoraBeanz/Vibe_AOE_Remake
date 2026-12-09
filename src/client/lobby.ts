@@ -14,8 +14,8 @@ import {
   AI_NAMES, CONCORD_CHOICES, FACTIONS, FACTION_KEYS, MAP_TYPES, MODE_KEYS, MODES, PLAYER_COLOR_NAMES, PLAYER_COLORS,
   TIME_LIMIT_CHOICES,
 } from '../sim';
-import { HERO_KEYS, HEROES, UNITS } from '../sim';
-import { CAMPS_HINT, heroCard, HEROES_HINT, modeIgnoresStartRes, WILDS_HINT } from './menu';
+import { factionCounts, HERO_KEYS, HEROES, UNITS } from '../sim';
+import { CAMPS_HINT, heroCard, HEROES_HINT, modeIgnoresStartRes, NO_BONUS_HINT, WILDS_HINT } from './menu';
 import type { Driver } from '../net/driver';
 import { NetClient, rememberedRoom } from '../net/netdriver';
 import {
@@ -834,7 +834,7 @@ class RoomView implements View {
     const sizes = new Map<number, number>();
     for (const s of r.seats) if (s.kind === 'human' || s.kind === 'bot') sizes.set(s.team, (sizes.get(s.team) ?? 0) + 1);
     setText(this.matchup, [...sizes.keys()].sort((x, y) => x - y).map((t) => sizes.get(t)).join(' v '));
-    this.renderFaction(mine ? mine.faction : '');
+    this.renderFaction(mine ? mine.faction : '', factionCounts(r.cfg.mode));
     this.renderHero(mine && withHeroes ? mine.hero : '');
 
     const cfg = r.cfg;
@@ -987,10 +987,11 @@ class RoomView implements View {
     }
   }
 
-  /** What my chosen faction is good at, under the seat list. */
-  private renderFaction(key: string): void {
-    if (key === this.factionShown) return;
-    this.factionShown = key;
+  /** What my chosen faction is good at, under the seat list; in a mode where the bonuses do not count, that instead of them. */
+  private renderFaction(key: string, counts: boolean): void {
+    const shown = key && !counts ? `${key} without` : key;
+    if (shown === this.factionShown) return;
+    this.factionShown = shown;
     const card = this.factionCard;
     card.textContent = '';
     show(card, key !== '');
@@ -998,12 +999,19 @@ class RoomView implements View {
     const f = FACTIONS[key];
     if (!f) {
       card.append(h('div', 'lobby-faction-name', 'Random faction'));
-      card.append(h('p', 'muted', 'One of the factions is drawn for you when the match starts. Pick one in your row to see what it is good at.'));
+      card.append(h('p', 'muted', counts
+        ? 'One of the factions is drawn for you when the match starts. Pick one in your row to see what it is good at.'
+        : 'One of the factions is drawn for you when the match starts.'));
+      if (!counts) card.append(h('p', 'lobby-faction-none', NO_BONUS_HINT));
       return;
     }
     const head = h('div', 'lobby-faction-head');
     head.append(h('span', 'lobby-faction-name', f.name), h('span', 'muted lobby-faction-motto', f.motto));
     card.append(head, h('p', 'muted', f.desc));
+    if (!counts) {
+      card.append(h('p', 'lobby-faction-none', NO_BONUS_HINT));
+      return;
+    }
     const list = h('ul', 'lobby-perks');
     for (const perk of f.perks) list.append(h('li', undefined, perk));
     card.append(list);
