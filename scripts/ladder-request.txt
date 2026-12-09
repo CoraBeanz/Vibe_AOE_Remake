@@ -4,18 +4,18 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# The armies between Brutal bots as they are now (roadmap item 13; docs/BALANCE.md, "The armies between
-# Brutal bots").
+# The Solari League as it is now (roadmap item 13; docs/BALANCE.md, "The Solari League").
 #
-# Every shooter of a Brutal bot used to step back from a blade between two shots, however many the bot had,
-# and a shooter that does so is never caught by a soldier on foot: between Brutal bots the infantry army won
-# 26 2v2s in a hundred against the archers' army. Four rounds (6,192 games) found that and what mends it: a
-# bot steps back with its shooters only while it has a handful of them (Level.handful: twelve), as a player
-# does with a group of archers, and a longer line stands and shoots.
+# The League was ahead of the other three factions at every size of match between Hard bots: 54 duels in a
+# hundred, 56 2v2s and 59 4v4s. Four rounds (10,080 games) found which of its bonuses carry that and what
+# brings it level: its gold mining is +10% now, where it was +15%, and it wins 51 duels in a hundred, 51 2v2s
+# and 52 4v4s. The last round also asked the default match of every faction: four of Thornwood win 57 4v4s
+# in a hundred and four Stormriders 40.
 #
-# These two lines are two ladders of the last round again, with the last trial taken out of the tree:
-# infantry against archers on the first 64 of the new maps, and Brutal against Hard. Every game has to end
-# on the hash it ended on there (42 games of 114 for the infantry in the first, 60 of 69 for Brutal in the
-# second).
-teams=2v2 a=4 b=4 games=128 seed=28000 sa=infantry sb=archers
-teams=2v2 a=4 b=3 games=72 seed=22500
+# These three lines are the beginnings of three ladders of the last two rounds again, with the trials taken
+# out of the tree: the League against each of the other three in duels and in 2v2s on the confirmation's new
+# maps, and four of Thornwood against four of each other faction. Every game has to end on the hash it ended
+# on there.
+teams=1v1 a=3 b=3 games=36 seed=32000 fa=solari fb=cycle
+teams=2v2 a=3 b=3 games=36 seed=32500 fa=solari fb=cycle
+teams=4v4 a=3 b=3 games=12 seed=33200 fa=thornwood fb=cycle

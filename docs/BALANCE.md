@@ -1720,7 +1720,7 @@ The trials are out of `scripts/trials.ts` again, and the switch out of `think()`
 
 **Left open.**
 
-- *The top.* The Solari League wins 60 duels in a hundred and 54 2v2s, and Thornwood 52 of each, with Valemark and the Stormriders at 44 in duels and 46 to 48 in 2v2s. It is the same question for both ends: bring two down a little or two up a little. One bonus at a time, as here, will say which of the Solari League's three carries it.
+- *The top.* The Solari League wins 60 duels in a hundred and 54 2v2s, and Thornwood 52 of each, with Valemark and the Stormriders at 44 in duels and 46 to 48 in 2v2s. It is the same question for both ends: bring two down a little or two up a little. One bonus at a time, as here, will say which of the Solari League's three carries it. ([The Solari League](#the-solari-league) is what came of that.)
 - *The 4v4.* Four Stormriders win 40 games in a hundred against four of another faction, from two sets of maps that say 35 and 45. More maps first.
 - *Keepfall's factions.* Valemark wins 65 duels in a hundred there, and Thornwood 40. The mode needs bonuses of its own, or none.
 - *People.* All of this is bots against bots. Speed, the cheap outrider and villagers that get away from a raid on foot are worth more to a person than to a bot, which is why the Stormriders were left a little under level; whether that is the right amount, only matches between people can say.
@@ -1817,10 +1817,192 @@ So a Brutal bot still hits and runs where a player would: with the handful of ar
 
 **Left open.**
 
-- **Infantry against riders between Brutal bots in 2v2s:** 141 games of 353, 40 in a hundred, where Hard bots have 50 and Brutal bots in 4v4s 59. Stepping back is not it (above). What else sets Brutal apart from Hard is in its row of `LEVELS`: a larger economy (90 villagers for 68, and more halls), a larger army that sets out sooner and more buildings to train it from, an army that sets out only when it is worth a quarter more than the enemy's (`judge`), and one that is called home when the enemy at its base is worth half as much again as the defenders there (`recall`), a walk that riders make in two thirds of the time swords need. Each is a number, so each can be a trial (`apply: () => { LEVELS[4].recall = 0; }`), played on the 128 maps of `seed=28000` beside the 87 games of 234 that the game has there.
+- **Infantry against riders between Brutal bots in 2v2s:** 141 games of 353, 40 in a hundred, where Hard bots have 50 and Brutal bots in 4v4s 59. Stepping back is not it (above). What else sets Brutal apart from Hard is in its row of `LEVELS`: a larger economy (90 villagers for 68, and more halls), a larger army that sets out sooner and more buildings to train it from, an army that sets out only when it is worth a quarter more than the enemy's (`judge`), and one that is called home when the enemy at its base is worth half as much again as the defenders there (`recall`), a walk that riders make in two thirds of the time swords need. Each is a number, so each can be a trial (`apply: () => { LEVELS[4].recall = 0; }`), played on the 128 maps of `seed=28000` beside the 87 games of 234 that the game has there. ([Brutal's infantry against riders](#brutals-infantry-against-riders) played them.)
 - **Keepfall's Brutal bots** were never measured, before or after. A keep musters soldiers free, so a bot there has more than a handful of shooters within minutes, and its shooters now stand for most of a match.
 - **What a person meets.** A Brutal bot's line of archers can now be caught by swords and spears, where it never could. That makes Brutal a little easier to play against with an army on foot, and whether it is still the level it should be for a person has to be seen.
 - **A group, not a count.** A player would hit and run with a dozen archers on one flank whatever stood elsewhere. The bot counts every shooter it has, wherever they are.
 - **The archers' army is a little ahead** of the riders' between Brutal bots as between Hard ones, 56 games in a hundred and 55.
 
 **Seeds used here:** 18000 again (the first 64 maps, 2v2), 28000 (128 maps, 2v2), 23000 again (36 maps, 4v4), 22500 again (Brutal against Hard), and 28200 to 28205 for the six games played on one machine.
+
+## The Solari League
+
+With the Stormriders in the field, one faction was still ahead of the rest: the Solari League won 60 duels in a hundred between Hard bots and 54 2v2s ([The Stormriders](#the-stormriders), "Left open"). This section is what was asked about it, what the matches said and what was changed (pull request 26): 10,080 games in four rounds on GitHub, none with an error inside the simulation. Seven more ladders of the same rounds asked about the armies of Brutal bots, and the [next section](#brutals-infantry-against-riders) has them.
+
+**In short.** As it was, a side of the League won 54 duels in a hundred against a side of each other faction between Hard bots, 56 2v2s and 59 4v4s, and 57 duels between Medium bots. Two of its three bonuses carry that, the gold and the cheaper technologies, each worth about ten duels in a hundred; the faster ages are worth three. Its gold bonus is +10% now, where it was +15%. With that the League wins 51 duels in a hundred, 51 2v2s and 52 4v4s, and 51 duels between Medium bots. The last round asked the default match of every faction for the first time, four of it against four of each other: Thornwood wins 57 games in a hundred there, the League 54, Valemark 48 and the Stormriders 40. So the League is where it should be, and the two ends of the field are the next question.
+
+**How it was measured.** As the Stormriders were: `scripts/ladder.ts fa=solari fb=cycle` gives side A the League in every game and side B each of the other factions in turn, a candidate is a trial (`scripts/trials.ts`) that changes `FACTIONS.solari` before any game starts, and it is played on the maps of the game without it. "Changed hands" are the games the League won with the change and lost without it, against those the other way round, on the same map from the same seats.
+
+**Round one: one bonus out at a time** (duels on seed 29000 and 2v2s on 29500, 180 maps each that nothing had been played on; 2,880 games).
+
+| Hard against Hard | Duels won | Changed hands | 2v2s won | Changed hands |
+|---|---|---|---|---|
+| The League as it was | 197 of 359 (55%) | | 188 of 345 (54%) | |
+| No gold bonus (`nogold`) | 161 of 359 (45%) | 60 for, 97 against | 140 of 338 (41%) | 52 for, 96 against |
+| Technologies at their full price (`notech`) | 157 of 360 (44%) | 58 for, 98 against | 126 of 344 (37%) | 43 for, 99 against |
+| Ages at everybody's pace (`noage`) | 187 of 358 (52%) | 73 for, 81 against | 163 of 347 (47%) | 57 for, 86 against |
+
+- **The League was ahead of each of the three,** not of one: it won 70 duels of 120 against the Stormriders, 63 of 119 against Thornwood and 64 of 120 against Valemark, and 63 2v2s of 114, 58 of 117 and 67 of 114.
+- **The gold and the technologies carry it.** Without either the League is behind the others: 45 and 44 duels in a hundred, 41 and 37 2v2s. Each is worth about ten duels in a hundred and 13 to 18 2v2s.
+- **The faster ages are worth three duels in a hundred,** which 360 duels cannot tell from nothing (73 changed hands for, 81 against), and seven 2v2s. With them the League reaches the Banner Age at minute 7.1, the Citadel Age at 12.9 and the Crown Age at 20.3, and without them at 7.3, 13.2 and 20.9.
+- **A whole bonus is too much to take.** Without either of the two the League is as far under level as it was over, or further. So the next round asked for a third of one.
+
+**Round two: a third off** (the same maps, and for the 4v4 the 48 maps from seed 29900; 2,448 games).
+
+| Hard against Hard | Duels won | Changed hands | 2v2s won | Changed hands | 4v4s won | Changed hands |
+|---|---|---|---|---|---|---|
+| The League as it was | 197 of 359 (55%) | | 188 of 345 (54%) | | 45 of 83 (54%) | |
+| Gold mining +10% (`gold10`) | 184 of 360 (51%) | 72 for, 85 against | 164 of 342 (48%) | 57 for, 77 against | 42 of 83 (51%) | 11 for, 19 against |
+| Technologies 10% cheaper, where it is 15% (`tech10`) | 176 of 359 (49%) | 67 for, 87 against | 178 of 343 (52%) | 59 for, 67 against | 44 of 77 (57%) | 13 for, 9 against |
+| Both | 164 of 360 (46%) | 59 for, 92 against | 149 of 352 (42%) | 52 for, 95 against | not played | |
+
+- **Either one brings the League level, and both together take it under** (46 duels in a hundred and 42 2v2s).
+- **The gold gave the same answer at all three sizes:** 51, 48 and 51 in a hundred. The technologies gave 49 and 52, and 57 in the 4v4, on 77 games that say little either way.
+
+**The choice: the gold, at +10%.**
+
+- *It was level in a duel, a 2v2 and a 4v4.* The Stormriders' work had a pair of bonuses that was level in duels and 2v2s and won 62 4v4s in a hundred, and the 4v4 is the default match. So a candidate is asked at all three sizes before it is chosen. On 48 maps the gold came out at 51 4v4s in a hundred and the discount at 57: too few games to tell the two apart, and the only hint there was. Rounds three and four then asked the gold's 4v4 on four more sets of maps.
+- *One number in one line.* The League's three lines for the player read "Gold mining +10%", "Technologies cost 15% less" and "Advancing an age is 15% faster". The smiths that money buys and the timing of the ages, which are what the League is about, are what they were.
+- *Nothing else moves.* No other faction's numbers were touched and no unit's, so every match without the League is the match it was.
+
+**Round three: the confirmation** (3,264 games), with the bonus in `FACTIONS`. The trial's 360 duels were played again by the game as built, and every one ended on the hash it had ended on as a trial. Then the League against the other three on maps that nothing had been played on, in duels, 2v2s and two sets of 4v4s and between Medium bots, the 4v4s and the Medium duels also as the League was (`try=oldgold`, a trial that puts the 15 back), and all four factions on the maps they were last set against each other on. **Round four** (1,488 games) added the League as it was on the new maps of the duels and the 2v2s, by the same trial, and the default match for every faction on two more sets of maps.
+
+The League against each of the other three:
+
+| Hard against Hard unless said | As it was | With gold mining +10% | Changed hands |
+|---|---|---|---|
+| Duels (seed 29000) | 197 of 359 (55%) | 184 of 360 (51%) | 72 for, 85 against |
+| Duels (seed 32000) | 194 of 360 (54%) | 182 of 360 (51%) | 68 for, 80 against |
+| 2v2s (seed 29500) | 188 of 345 (54%) | 164 of 342 (48%) | 57 for, 77 against |
+| 2v2s (seed 32500) | 195 of 344 (57%) | 190 of 349 (54%) | 61 for, 68 against |
+| 4v4s (seed 29900) | 45 of 83 (54%) | 42 of 83 (51%) | 11 for, 19 against |
+| 4v4s (seed 33000) | 51 of 85 (60%) | 42 of 83 (51%) | 9 for, 17 against |
+| 4v4s (seed 33100) | 49 of 79 (62%) | 43 of 83 (52%) | 15 for, 16 against |
+| 4v4s (seed 33200) | not played | 43 of 88 (49%) | |
+| 4v4s (seed 33300) | not played | 51 of 85 (60%) | |
+| Duels, Medium against Medium (seed 32200) | 204 of 359 (57%) | 183 of 360 (51%) | 64 for, 86 against |
+| All the duels between Hard bots | 391 of 719 (54%) | 366 of 720 (51%) | 140 for, 165 against |
+| All the 2v2s | 383 of 689 (56%) | 354 of 691 (51%) | 118 for, 145 against |
+| The 4v4s on the three sets played both ways | 145 of 247 (59%) | 127 of 249 (51%) | 35 for, 52 against |
+| The 4v4s on all five sets | | 221 of 422 (52%) | |
+
+With the bonus at +10% the League won 128 duels of 240 against the Stormriders, 118 of 240 against Thornwood and 120 of 240 against Valemark; 118 2v2s of 227, 106 of 228 and 130 of 236; and 76 4v4s of 139, 68 of 144 and 77 of 139.
+
+Duels with all four (seed 23500, the maps of [The Stormriders](#the-stormriders)), 359 of 360 decided. The row beat the column:
+
+| | Solari | Thornwood | Valemark | Stormriders | All | It was |
+|---|---|---|---|---|---|---|
+| Solari | | 31 of 60 | 30 of 60 | 38 of 60 | 99 of 180 (55%) | 108 of 179 (60%) |
+| Thornwood | 29 of 60 | | 36 of 60 | 36 of 60 | 101 of 180 (56%) | 94 of 180 (52%) |
+| Valemark | 30 of 60 | 24 of 60 | | 28 of 59 | 82 of 179 (46%) | 78 of 179 (44%) |
+| Stormriders | 22 of 60 | 24 of 60 | 31 of 59 | | 77 of 179 (43%) | 78 of 178 (44%) |
+
+2v2s with all four, 720 games on 360 maps (seeds 22000 and 22200). In these a side is two factions that stand next to each other in the list, so the League is one player of a side:
+
+| A faction's share of the games it was in | Thornwood | Solari | Valemark | Stormriders |
+|---|---|---|---|---|
+| 2v2s, Hard | 364 of 691 (53%) | 369 of 689 (54%) | 317 of 683 (46%) | 322 of 681 (47%) |
+| As it was | 359 of 690 (52%) | 369 of 686 (54%) | 317 of 686 (46%) | 327 of 682 (48%) |
+
+| 2v2s, won by the side named first | Now | As it was |
+|---|---|---|
+| Thornwood against the Stormriders, the same partner beside both | 125 of 231 (54%) | 125 of 228 (55%) |
+| Solari against Valemark, the same partner beside both | 130 of 227 (57%) | 136 of 230 (59%) |
+| Thornwood and Solari against the Stormriders and Valemark | 66 of 115 (57%) | 61 of 114 (54%) |
+| Thornwood and Valemark against Solari and the Stormriders | 57 of 113 (50%) | 56 of 114 (49%) |
+
+The default match: four of a faction against four of each other faction in turn, on 96 maps that nothing had been played on (seeds 33200 and 33300), 768 games of which 660 were decided. Every game is in two rows of the first table, once for each side.
+
+| 4v4s, Hard, a faction's share of the games it was in | Both sets | Seed 33200 | Seed 33300 |
+|---|---|---|---|
+| Thornwood | 187 of 327 (57%) | 101 of 163 (62%) | 86 of 164 (52%) |
+| Solari | 180 of 332 (54%) | 84 of 168 (50%) | 96 of 164 (59%) |
+| Valemark | 161 of 334 (48%) | 78 of 170 (46%) | 83 of 164 (51%) |
+| Stormriders | 132 of 327 (40%) | 69 of 163 (42%) | 63 of 164 (38%) |
+
+| 4v4s, won by the four named first | |
+|---|---|
+| Thornwood against the Stormriders | 72 of 104 (69%) |
+| Solari against Valemark | 68 of 110 (62%) |
+| Valemark against the Stormriders | 68 of 115 (59%) |
+| Thornwood against Valemark | 58 of 109 (53%) |
+| Solari against the Stormriders | 55 of 108 (51%) |
+| Solari against Thornwood | 57 of 114 (50%) |
+
+- **The League is level with the other three taken together.** 51 duels in a hundred and 51 2v2s, on the maps of the trial and on new ones, 52 4v4s over five sets of maps, and 51 duels between Medium bots. Everywhere it was played both ways it came down: by four duels in a hundred, four 2v2s, eight 4v4s and six duels between Medium bots.
+- **The default match is where it stood highest and where it moved most:** 145 games of 247 as it was, 127 of 249 now, on the same three sets of maps. Why there most was not asked. A 4v4 between Hard bots lasts 48 minutes where a duel lasts 35, and gold is what a late army costs.
+- **A set of maps has a lean of its own, here too.** The League's five sets of 4v4s say 51, 51, 52, 49 and 60 in a hundred, and its two sets of 2v2s 48 and 54. The second set of 2v2s is the one where it had stood highest as it was, at 57.
+- **With all four in duels the League came from 60 to 55 on the maps of seed 23500,** where Thornwood is first now with 56. The 180 duels of that ladder without the League ended on the hashes they had, and so did the 120 2v2s without it: no match was touched that the League is not in.
+- **Beside another faction in a 2v2 the change shows less.** Of the 480 2v2s of that ladder with more of the League on one side than on the other, the side with more won 252 of 455 where it had won 255 of 458, with 92 games changed hands for it and 97 against. One player of a side has the smaller bonus there, and 455 games cannot show half of four in a hundred.
+- **The League still beats Valemark in team games:** 130 2v2s of 236 and, in the last round, 68 4v4s of 110. Against the other two it wins as often as it loses.
+- **The default match is not level, and it is the two ends now.** Four of Thornwood win 57 games in a hundred and four Stormriders 40, and Thornwood beats the Stormriders in 69 4v4s of a hundred. As side A against each of the others in turn, which is the ladder their own section played on two older sets of maps, the Stormriders won 59 games of 161 here and 65 of 163 there: 38 in a hundred on 192 maps. And with the League down a step Thornwood is first in duels with all four as well: the seven duels it gained there are all against the League.
+
+**What was changed.** One number and the line that says it. `FACTIONS.solari` in `src/sim/defs.ts` multiplies gold mining by 1.1, where it was 1.15, and the first of the League's three lines for the player reads "Gold mining +10%". `tests/factions.test.ts` holds the line against the number. The trials are out of `scripts/trials.ts` again.
+
+**What stayed.** A match without the League is bit for bit the match it was: the 300 games of round three that have none ended on the hashes of [The Stormriders](#the-stormriders), round five. Keepfall has no gold, so a Keepfall match is the match it was whoever plays it. The reference games, each played twice with the same hash and no error inside the simulation (bots of a `bench.ts` game take the four factions in turn, so every game here with four players or more has the League in it, and the two Keepfall games end where they did because Keepfall has no gold):
+
+| Game | Ended on, before | Ends on now |
+|---|---|---|
+| `npx tsx scripts/bench.ts 4 30 steppe 7 3,3,2,2 teams=2v2` | 722535991 | 3011639461 |
+| The same with `camps=0` | 1479554180 | 1625630970 |
+| The same with `wilds=0 camps=0` | 2349867539 | 695708793 |
+| `npx tsx scripts/bench.ts 8 30 gloamwood 11 3,3,3,3,2,2,2,2 teams=4v4` | 3075385109 | 3957104904 |
+| The 2v2 with `heroes=1` | 1706023821 | 2481512227 |
+| The 4v4 with `heroes=1` | 3397943468 | 3498663059 |
+| `npx tsx scripts/bench.ts 2 30 steppe 7 3,3 teams=1v1 mode=keepfall` | 112236060 | 112236060 |
+| `npx tsx scripts/bench.ts 8 30 marchwood 11 3,3,3,3,3,3,3,3 teams=4v4 mode=keepfall` | 2199174652 | 2199174652 |
+| `npx tsx scripts/bench.ts 4 30 steppe 7 4,4,4,4 teams=2v2` | 769760677 | 3065967538 |
+| The same with `heroes=1` | 808362890 | 2782749112 |
+
+And with the trials out of the tree, the beginnings of three ladders of the last two rounds were played once more on GitHub: 36 duels and 36 2v2s of the League against the other three on the confirmation's new maps, and 12 4v4s of four of Thornwood against four of each other faction. All 84 games ended on the hashes they had.
+
+**Left open.**
+
+- *Thornwood.* First in duels with all four (56 in a hundred on one set of maps) and in the default match (57). In duels and 2v2s it has not been measured as the Stormriders and the League were, a side of it against a side of each other faction (`fa=thornwood fb=cycle`), nor with one bonus out at a time.
+- *The Stormriders in the default match.* 40 games in a hundred, and 31 against Thornwood, where they are at 42 to 44 in duels and near level in 2v2s. Their section left them a little under level on purpose, for what speed is worth to a person; in the match that the game is made for it is more than a little.
+- *Valemark.* 46 in a hundred in duels and in 2v2s and 48 in the default match, and it loses 62 4v4s in a hundred to the League.
+- *The technologies' discount* was the other way to the same place in duels and 2v2s, and its 4v4 was not asked on more than 48 maps.
+- *Keepfall's factions* are where they were: the League's change does nothing there.
+- *People.* All of this is bots against bots, as before.
+
+**Seeds used here:** 29000 and 32000 (180 maps each, duels), 29500 and 32500 (180 maps each, 2v2), 29900, 33000, 33100, 33200 and 33300 (48 maps each, 4v4), 32200 (180 maps, Medium duels), and again 23500, 22000 and 22200.
+
+## Brutal's infantry against riders
+
+[The armies between Brutal bots](#the-armies-between-brutal-bots) left one pairing short: in 2v2s between Brutal bots the infantry army won 40 games in a hundred against the riders' army, where Hard bots have 50, and stepping back was not it. Seven ladders of the first two rounds of [The Solari League](#the-solari-league) asked what is (1,792 games on GitHub, none with an error inside the simulation). Nothing was changed for it, and this section is what they said.
+
+**What was asked.** In a match without heroes and without a Concord countdown, which is every match of these ladders, a Brutal bot is a Hard bot with other numbers in its row of `LEVELS` (`src/sim/ai.ts`), and nothing else sets the two apart: what the two accept at the beast's lair, at a camp and for their outrider is the same. Hit and run is one of those numbers, and the last section measured it. The others fall into four groups, and each group was set to what Hard has, as a trial that writes into Brutal's row before any game starts (`apply: () => { Object.assign(LEVELS[4], { judge: 1 }); }`):
+
+- *The army called home* (`recall`). A Brutal bot calls its army back when the enemy at its base is worth half as much again as the defenders there. A Hard bot never does.
+- *The margin before it sets out* (`judge`). A Brutal bot sets out only with an army worth a quarter more than the army of the player it goes for, unless its own is full or it has waited out its patience. A Hard bot sets out with an army worth as much.
+- *The economy* (`vils`, `ageVils`, `halls`). 90 villagers where Hard has 68, the Crown Age at 44 villagers for 42, and two Great Halls from the Banner Age and three from the Citadel Age where Hard has one and then two.
+- *The army* (`armyFirst`, `armyGrow`, `armyMax`, `firstAttack`, `prod`). A first attack from minute five with 14 soldiers where Hard's is from minute six with 12, waves that grow by 10 for 8 up to 120 for 90, and six buildings of a kind to train from for four.
+
+The pairing was played on the 128 maps of seed 28000 from both seats, where the game has it at 87 games of 234. The last row is Hard bots on the same maps.
+
+| 2v2s, infantry against riders | Infantry won | Changed hands against the game | The same, by map |
+|---|---|---|---|
+| Brutal as it is | 87 of 234 (37%) | | |
+| The army is never called home | 85 of 236 (36%) | 18 for, 25 against | z -0.3 |
+| It sets out with an army worth the enemy's | 102 of 238 (43%) | 28 for, 16 against | z +2.0 |
+| Hard's economy | 99 of 244 (41%) | 45 for, 39 against | z +1.2 |
+| Hard's army | 82 of 219 (37%) | 36 for, 48 against | z -0.5 |
+| An army worth the enemy's, and Hard's economy | 113 of 246 (46%) | 52 for, 36 against | z +2.5 |
+| All four: a Hard bot that hits and runs with a handful | 107 of 247 (43%) | 60 for, 43 against | z +2.0 |
+| Hard bots | 122 of 244 (50%) | 67 for, 42 against | z +3.1 |
+
+"By map" is the count of [Tools](#tools), between two ladders on the same maps: for every map, the games the infantry won there in that ladder less the games it won there as the game is, and the sum of those set against the root of the sum of their squares. Where a row is set against level below, it is the same count within one ladder: the games the infantry won on a map less the games the riders won there.
+
+- **It is the level and not the maps.** On the maps where Brutal's infantry wins 37 games in a hundred, Hard's wins exactly half (by map, z 0.0 for Hard and -3.9 for Brutal).
+- **No one number is it.** The margin gave six games in a hundred and the economy three; calling the army home and the size and pace of the army gave nothing that 128 maps can tell from chance.
+- **The margin and the economy together give back nine of the thirteen.** With both at Hard's the infantry wins 46 in a hundred, which these maps cannot tell from Hard's 50 (9 games fewer over the same maps, z -0.8) nor from level (z -1.3).
+- **All four together give back less than those two** (43 in a hundred), though not by more than chance does: 15 games fewer than Hard bots over the same maps, z -1.4. What is left between that row and the last is hit and run with a handful, which is not it: on the maps of [The armies between Brutal bots](#the-armies-between-brutal-bots) the pairing stood at 44 in a hundred with no shooter stepping back at all and at 45 with the handful.
+
+**How the two would do it** is what the code says, and no match was taken apart to see it. A bot weighs an army by what its soldiers cost (`src/sim/ai_worth.ts`), and a lancer costs 135 where a sword costs 70. So an army of riders is worth nearly twice an army of as many swords. The bot of the riders' army has its quarter more almost as soon as it has an army, and sets out. The bot of the infantry army has it only with more than twice the heads, which it reaches late or never, and mostly sets out when its army is full. A larger economy fills the riders' army with lancers sooner, and gold is what a lancer costs.
+
+**Why nothing was changed.** The margin and the economy are two of the things that set a Brutal bot above a Hard one (Brutal won 60 2v2s of 69 against Hard), and what either is worth there was not asked. A margin of nothing brings this pairing to 43 in a hundred, not to 50, and what it does to the other two pairings, to the 4v4 and to Brutal against Hard was not asked. And a person does not meet the pairing. A person meets a Brutal bot of one army or another, and what the pairing says about that is that the one with riders is the harder of the two in a 2v2.
+
+**For the next ladder.**
+
+- *What a margin is worth to the bot that has it* is the ladder with the change on one side of a mirror (`sa=riders sb=riders`, and so for the other two armies). A number in `LEVELS` is the same for both sides, so that ladder needs a switch in `think()` where `lv.judge` is read (`tryOn('judge1', p.id)`), not a trial that writes into the table.
+- *The margin is counted in what soldiers cost, and a cheap army has many heads.* A margin in heads, or one that counts the cap an army can reach, is the other thing to try.

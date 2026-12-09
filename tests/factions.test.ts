@@ -82,7 +82,7 @@ const LINES: Record<string, { line: string; does: (age: number) => Numbers }[]> 
     { line: 'Archers +1 range from the Citadel Age', does: (age) => (age >= CITADEL ? each(ofClass('archer'), 'range', age, (v) => v + 1) : {}) },
   ],
   solari: [
-    { line: 'Gold mining +15%', does: () => ({ 'mods.gather': [1, 1, 1.15, 1] }) },
+    { line: 'Gold mining +10%', does: () => ({ 'mods.gather': [1, 1, 1.1, 1] }) },
     { line: 'Technologies cost 15% less', does: () => ({ 'mods.techCost': 0.85 }) },
     { line: 'Advancing an age is 15% faster', does: () => ({ 'mods.ageTime': 0.85 }) },
   ],

@@ -34,9 +34,12 @@
 // docs/BALANCE.md, or it is dropped; either way its entry here is taken out. So this list is what is being
 // asked now, and BALANCE.md is the record. The armies of the bots were levelled this way ("The armies"), the
 // Stormriders were given the two bonuses that brought them into the field ("The Stormriders"), a switch of
-// this kind found that bots took a soldier for what its owner had paid (the same section), and a number in
-// the table of levels, tried at four values, is how a Brutal bot came to hit and run with a handful of its
-// shooters and no more ("The armies between Brutal bots").
+// this kind found that bots took a soldier for what its owner had paid (the same section), a number in the
+// table of levels, tried at four values, is how a Brutal bot came to hit and run with a handful of its
+// shooters and no more ("The armies between Brutal bots"), and a faction that was ahead of the others came
+// level by a third off one bonus, after each of its three had been taken out in turn to see what it was
+// worth ("The Solari League"). A trial can also put back what was changed: `oldgold`, the League's gold
+// bonus as it was, played the old game on the maps of the new one.
 import { TRY } from '../src/sim/ai';
 
 export interface Trial {
