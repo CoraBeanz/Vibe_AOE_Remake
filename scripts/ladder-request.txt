@@ -4,30 +4,32 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# Valemark, the last of the four factions by a little (roadmap item 13, "Left" 3), round four.
+# Valemark, the last of the four factions by a little (roadmap item 13, "Left" 3), round five.
 #
-# Round three (1,944 games) set farms at 35% less (39 wood, where it is 42) against all four factions on
-# the maps of the record, and in the default match it is a step too far: with every faction against every
-# other on the three sets, four of Valemark won 272 games of 499 and came out first, where they had won 233
-# of 496 (and 242 of 489 with their own ladders played again); Thornwood won 247 of 472, the League 222 of
-# 476 and the Stormriders 222 of 479. In 2v2s a side with Valemark won 220 of 451 where it had won 211 of
-# 460, and in duels Valemark won 86 of 179 where it had won 83 of 180: level, and no more. The 876 games
-# without Valemark ended on the hashes of the record.
+# Round four (1,152 games) played the default match with every faction against every other on the three
+# sets of the record, with Valemark's farms at a third less (40 wood, where it is 42). Four of Valemark won
+# 231 games of 489, where they had won 233 of 496 and, with their own ladders played again, 242 of 489;
+# at 35% less (39 wood) it was 272 of 499, and first of the four. In duels a third less gave 174 of 359 on
+# the maps of round one, where the game as it is wins 165; 83 of 180 with all four on the maps of the
+# record, where it had 83 of 180; and 183 of 359 on a second set of new maps, where the game as it is
+# wins 187 of 360. So a third less is over at no size, and by its own ladders it cannot be told from the
+# game as it is; by the whole run of prices (42, 40, 39 and 36 wood: 48, 47, 55 and 57 games of the
+# default match in a hundred, and 46, 48, 51 and 54 duels on the maps of round one) it is worth two or
+# three in a hundred. It is the candidate: a small step toward level, where the step after it is past it.
 #
-# So the candidate is the step below: farms at a third less, 40 wood. In duels on the maps of round one a
-# Valemark bot wins 174 of 359 with it, where it wins 165 of 359 (and 183 of 360 at 35% less, 192 of 358 at
-# 40%). This round is its default match with every faction against every other on the same three sets:
-# Valemark's own ladders, and the other three factions' (the games against Valemark are the ones that
-# change).
-teams=4v4 a=3 b=3 games=96 seed=37900 fa=valemark fb=cycle try=farm33
-teams=4v4 a=3 b=3 games=96 seed=38000 fa=valemark fb=cycle try=farm33
-teams=4v4 a=3 b=3 games=96 seed=38100 fa=valemark fb=cycle try=farm33
-teams=4v4 a=3 b=3 games=96 seed=37900 fa=solari fb=cycle try=farm33
-teams=4v4 a=3 b=3 games=96 seed=38000 fa=solari fb=cycle try=farm33
-teams=4v4 a=3 b=3 games=96 seed=38100 fa=solari fb=cycle try=farm33
-teams=4v4 a=3 b=3 games=96 seed=37900 fa=thornwood fb=cycle try=farm33
-teams=4v4 a=3 b=3 games=96 seed=38000 fa=thornwood fb=cycle try=farm33
-teams=4v4 a=3 b=3 games=96 seed=38100 fa=thornwood fb=cycle try=farm33
-teams=4v4 a=3 b=3 games=96 seed=37900 fa=stormriders fb=cycle try=farm33
-teams=4v4 a=3 b=3 games=96 seed=38000 fa=stormriders fb=cycle try=farm33
-teams=4v4 a=3 b=3 games=96 seed=38100 fa=stormriders fb=cycle try=farm33
+# This round takes it to maps that nothing has been played on, beside the game as it is: the default
+# match on four new sets of 48 maps.
+teams=4v4 a=3 b=3 games=96 seed=39300 fa=valemark fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=39400 fa=valemark fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=39500 fa=valemark fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=39600 fa=valemark fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=39300 fa=valemark fb=cycle try=farm33
+teams=4v4 a=3 b=3 games=96 seed=39400 fa=valemark fb=cycle try=farm33
+teams=4v4 a=3 b=3 games=96 seed=39500 fa=valemark fb=cycle try=farm33
+teams=4v4 a=3 b=3 games=96 seed=39600 fa=valemark fb=cycle try=farm33
+# Every faction against every other in 2v2s on the maps of the record, which no round has asked of it.
+teams=2v2 a=3 b=3 games=360 seed=22000 fa=cycle fb=cycle try=farm33
+teams=2v2 a=3 b=3 games=360 seed=22200 fa=cycle fb=cycle try=farm33
+# Duels between Medium bots on new maps, as the game is and with it: no round has asked Medium of Valemark.
+teams=1v1 a=2 b=2 games=360 seed=39700 fa=valemark fb=cycle
+teams=1v1 a=2 b=2 games=360 seed=39700 fa=valemark fb=cycle try=farm33
