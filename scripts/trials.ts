@@ -4,8 +4,9 @@
 // matches both ways. A trial is a named change of one of two kinds:
 //
 // - A change to the tables the game is played from (UNITS, TECHS and FACTIONS in src/sim/defs.ts; the bots'
-//   COMPOSITION, PRODUCTION, ANSWERS, GOLD_RICH and LEVELS in src/sim/ai.ts), made by its `apply` in this
-//   process before any game starts. It holds for both sides of every game: the tables are the game's.
+//   COMPOSITION, PRODUCTION, ANSWERS, GOLD_RICH and LEVELS in src/sim/ai.ts, and KF_MIX, their armies in
+//   Keepfall, in src/sim/ai_keepfall.ts), made by its `apply` in this process before any game starts. It
+//   holds for both sides of every game: the tables are the game's.
 //
 //     lancers: {
 //       what: 'bots: the infantry army is a quarter lancers from the Citadel Age',
@@ -39,7 +40,9 @@
 // shooters and no more ("The armies between Brutal bots"), and a faction that was ahead of the others came
 // level by a third off one bonus, after each of its three had been taken out in turn to see what it was
 // worth ("The Solari League"). A trial can also put back what was changed: `oldgold`, the League's gold
-// bonus as it was, played the old game on the maps of the new one.
+// bonus as it was, played the old game on the maps of the new one. And Keepfall's factions and armies were
+// asked this way ("Keepfall's factions and armies"): Valemark's health at five values, every faction with no
+// bonus at all, and the bots' three armies there with outriders and lancers written into KF_MIX.
 import { TRY } from '../src/sim/ai';
 
 export interface Trial {
