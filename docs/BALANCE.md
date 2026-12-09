@@ -1954,6 +1954,8 @@ The default match: four of a faction against four of each other faction in turn,
 | `npx tsx scripts/bench.ts 4 30 steppe 7 4,4,4,4 teams=2v2` | 769760677 | 3065967538 |
 | The same with `heroes=1` | 808362890 | 2782749112 |
 
+And with the trials out of the tree, the beginnings of three ladders of the last two rounds were played once more on GitHub: 36 duels and 36 2v2s of the League against the other three on the confirmation's new maps, and 12 4v4s of four of Thornwood against four of each other faction. All 84 games ended on the hashes they had.
+
 **Left open.**
 
 - *Thornwood.* First in duels with all four (56 in a hundred on one set of maps) and in the default match (57). In duels and 2v2s it has not been measured as the Stormriders and the League were, a side of it against a side of each other faction (`fa=thornwood fb=cycle`), nor with one bonus out at a time.
