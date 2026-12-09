@@ -36,6 +36,7 @@ import { dist } from './dmath';
 import { blockedAt, Camp, Entity, GameState, Player } from './state';
 import { CAMP_PRIZE, GUARD } from './wilds';
 import type { AIState, Level } from './ai';
+import { worthOf } from './ai_worth';
 import type { Odds } from './ai_beast';
 
 /** A bot's memory of its camp: plain data in Player.aiState (hashed, in snapshots), created at its first call. */
@@ -121,7 +122,11 @@ const CAP = 480;
 
 const NONE: number[] = [];
 
-const worthOf = (state: GameState, u: Entity): number => {
+/**
+ * What a soldier cost its owner: the price of losing it, which is what the estimate of a fight counts a
+ * party's losses in. (Strength is another matter, and is counted at the price of the kind: worthOf().)
+ */
+const paid = (state: GameState, u: Entity): number => {
   const c = state.rt.stats[u.owner].types[u.type].cost;
   return c[FOOD] + c[WOOD] + c[GOLD];
 };
@@ -176,7 +181,7 @@ export function campOdds(state: GameState, party: Entity[], camp: Camp, tough = 
     dps.push(hit / (st.reload + def.windup));
     hp.push(u.hp);
     bite.push(Math.max(1, gs.atk - (gd.atkType === 'melee' ? st.armorM : gd.atkType === 'pierce' ? st.armorP : 0)) / blow);
-    const w = worthOf(state, u);
+    const w = paid(state, u);
     worth.push(w);
     total += w;
     if (def.range <= 0) blades++;

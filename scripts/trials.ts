@@ -36,6 +36,7 @@
 // the Stormriders were given the two bonuses that brought them level with the other factions ("The
 // Stormriders").
 import { TRY } from '../src/sim/ai';
+import { FACTIONS } from '../src/sim/defs';
 
 export interface Trial {
   /** One line: what is changed. */
@@ -45,12 +46,19 @@ export interface Trial {
 }
 
 /**
- * What is being asked now. A bot counts an army by what its soldiers cost their owner (worthOf() in
- * src/sim/ai.ts), and a Stormrider's lancer costs a tenth less than anybody's and fights the same. So every
- * bot takes an army of Stormriders for a little less than it is, the Stormriders' own bot too.
+ * What is being asked now. Bots take a soldier for the price of its kind since they stopped taking it for
+ * what its owner paid (src/sim/ai_worth.ts), and every earlier figure on the Stormriders was played by bots
+ * that took their riders for too little. So the faction is measured again, and beside it the faction as it
+ * was before its two new bonuses, to say what the two are worth between bots that judge an army truly.
  */
 export const TRIALS: Record<string, Trial> = {
-  baseworth: { what: 'bots: a soldier counts for what it costs anybody, so a faction\'s cheaper soldiers do not make its army look smaller' },
+  oldriders: {
+    what: 'Stormriders: as they were before their two new bonuses (lancers at the full price, villagers at the common pace)',
+    apply: () => {
+      const f = FACTIONS.stormriders;
+      f.effects = f.effects.filter((e) => !(e.stat === 'cost' && e.unit?.[0] === 'knight') && !(e.stat === 'speed' && e.unit?.[0] === 'villager'));
+    },
+  },
 };
 
 /** The switches named with a side ("save.A"): which side of a ladder each holds for. */

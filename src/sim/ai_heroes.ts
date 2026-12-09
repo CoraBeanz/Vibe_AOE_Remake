@@ -42,7 +42,7 @@
 // Keepfall has no heroes, and think() is not called there. In a match without heroes this file does nothing,
 // not even make room for its memory (see heroDuty()).
 
-import { ACT_ATTACK, CAMP_R, FOOD, GOLD, K_BUILDING, K_UNIT, LAIR_R, TICK_RATE, WOOD } from './constants';
+import { ACT_ATTACK, CAMP_R, K_BUILDING, K_UNIT, LAIR_R, TICK_RATE } from './constants';
 import type { Command } from './commands';
 import { BUILDINGS, UNITS } from './defs';
 import { dist } from './dmath';
@@ -54,6 +54,7 @@ import {
 import { DEFENSIVE_LEASH, isWalkBack } from './units';
 import { campGuards } from './wilds';
 import type { AIState } from './ai';
+import { worthOf } from './ai_worth';
 
 /** A bot's memory of its care for its hero: plain data in Player.aiState (hashed, in snapshots), created at its first decision with a hero on the map. */
 export interface HeroCare {
@@ -184,11 +185,6 @@ const SAME = 3;
 const GO_HOME = 1;
 const GO_BEHIND = 2;
 const GO_REAR = 3;
-
-const worthOf = (state: GameState, u: Entity): number => {
-  const c = state.rt.stats[u.owner].types[u.type].cost;
-  return c[FOOD] + c[WOOD] + c[GOLD];
-};
 
 /** Does the point lie in a ring of the wilds that has something in it to fight: a camp with guards, the lair of a beast that is awake? */
 function onWildGround(state: GameState, x: number, y: number): boolean {

@@ -32,10 +32,11 @@
 // over in the middle of a match (a regent) reads everything it needs from
 // the state on its first decision.
 
-import { DT, FOOD, GOLD, K_BUILDING, K_UNIT, WOOD } from './constants';
+import { DT, K_BUILDING, K_UNIT } from './constants';
 import type { AIState, Level } from './ai';
 import { findBuildSpot, FOCUS_WINDOW, LEVELS, TEAM_BEAT } from './ai';
 import { scoutDuty } from './ai_scout';
+import { soldierWorth, worthOf } from './ai_worth';
 import { applyCommand } from './commands';
 import { BUILDINGS, UNITS } from './defs';
 import { dist } from './dmath';
@@ -104,13 +105,6 @@ const KF_FAVOURITE: string[][] = [
 ];
 
 type KfMemory = NonNullable<AIState['kf']>;
-
-/** Army value: what a soldier cost its owner (food, wood and gold), as in think(). */
-function valueOf(state: GameState, owner: number, type: string): number {
-  const c = state.rt.stats[owner].types[type].cost;
-  return c[FOOD] + c[WOOD] + c[GOLD];
-}
-const worthOf = (state: GameState, u: Entity): number => valueOf(state, u.owner, u.type);
 
 export function thinkKeepfall(state: GameState, p: Player, ai: AIState, lv: Level): void {
   const pid = p.id;
@@ -354,7 +348,7 @@ export function thinkKeepfall(state: GameState, p: Player, ai: AIState, lv: Leve
       const ok = (item.p <= fresh && !b.stall) || !can(u) || (b.stall && u !== 'ram' && (ramsShort() || over(u) > KF_OVER));
       if (ok) free.push(b);
       else if (u === 'ram') ramsPlan++;
-      else plan[u] = (plan[u] ?? 0) + valueOf(state, pid, u);
+      else plan[u] = (plan[u] ?? 0) + soldierWorth(u);
     }
     let ramKeeps = 0;
     const maxRamKeeps = Math.max(1, Math.ceil(keeps.length / 2));
@@ -376,7 +370,7 @@ export function thinkKeepfall(state: GameState, p: Player, ai: AIState, lv: Leve
           if (gap > bestGap) { bestGap = gap; pick = k; }
         }
         if (!pick) pick = 'militia';
-        plan[pick] = (plan[pick] ?? 0) + valueOf(state, pid, pick);
+        plan[pick] = (plan[pick] ?? 0) + soldierWorth(pick);
       }
       if (musterOf(b) !== pick) cmd({ t: 'muster', ids: [b.id], unit: pick });
     }

@@ -9,9 +9,12 @@
 // lancers above all, came to the armies that happened to have the stables. Now a bot from Medium up keeps
 // aside the price of a kind its army is short of and adds the building that kind comes from.
 
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { AIState, answerClass, ANSWERS, answersTo, buildingFor, COMPOSITION, GOLD_RICH, orderSoldiers, PRODUCTION, shortfall, TRY } from '../src/sim/ai';
-import { BUILDINGS, createGame, defaultConfig, GameState, K_BUILDING, step, TICK_RATE, UNITS } from '../src/sim';
+import { soldierWorth, worthOf } from '../src/sim/ai_worth';
+import { BUILDINGS, createGame, defaultConfig, GameState, heroOf, K_BUILDING, K_UNIT, refreshStats, spawnUnit, STANCE_HOLD, step, TICK_RATE, UNITS } from '../src/sim';
 
 const MINUTE = 60 * TICK_RATE;
 const STYLES = ['archers', 'riders', 'infantry'];
@@ -238,5 +241,112 @@ describe('the armies: answers to what the enemy fields', () => {
     const spears = ANSWERS.find((a) => a.cls === 'cavalry')!;
     expect(spears.unit).toBe('spearman');
     expect(answersTo(f).spearman).toBeGreaterThan(spears.add / 2);
+  });
+});
+
+// What a bot takes a soldier for (src/sim/ai_worth.ts). A bot weighs armies by what their soldiers cost, and
+// it used to count what the owner had paid. The Stormriders buy their riders for less, and those riders fight
+// as anybody's do: so every bot took an army of Stormriders for a tenth to a quarter less than it was. It
+// marched on armies it could not beat and answered riders it had counted too few, which between Hard bots was
+// worth nine duels in a hundred to the Stormriders (docs/BALANCE.md, "The Stormriders").
+describe('the armies: what a soldier counts for', () => {
+  const sum = (c: number[]) => c[0] + c[1] + c[2];
+  /** A duel of a Hard bot of the Solari League with a seat that nobody plays, of the faction named. */
+  const against = (faction: string): GameState => {
+    const cfg = defaultConfig();
+    cfg.seed = 7;
+    cfg.mapType = 'steppe';
+    cfg.wilds = true;
+    cfg.camps = true;
+    cfg.players = [
+      { name: 'Bot', team: 0, color: 0, faction: 'solari', ai: 3 },
+      { name: 'Idle', team: 1, color: 1, faction, ai: 0 },
+    ];
+    return createGame(cfg);
+  };
+
+  it('the price of its kind, whatever its owner paid', () => {
+    const s = against('stormriders');
+    const paid = (pid: number, type: string) => sum(s.rt.stats[pid].types[type].cost);
+    // The Stormriders pay less for both their riders, and nobody else pays less for a soldier ...
+    expect(paid(1, 'knight')).toBeLessThan(paid(0, 'knight'));
+    expect(paid(1, 'scout')).toBeLessThan(paid(0, 'scout'));
+    // ... and a rider of theirs counts for what the other's does.
+    for (const type of ['knight', 'scout', 'spearman', 'archer']) {
+      expect(soldierWorth(type)).toBe(sum(UNITS[type].cost));
+      const mine = spawnUnit(s, type, 0, 20, 20);
+      const theirs = spawnUnit(s, type, 1, 22, 20);
+      expect(worthOf(s, theirs)).toBe(worthOf(s, mine));
+      expect(worthOf(s, mine)).toBe(paid(0, type));
+    }
+  });
+
+  it('a hero counts for what its level makes it worth', () => {
+    // Nobody buys a hero: the price in its player's numbers stands for its worth, and rises with its level.
+    const cfg = defaultConfig();
+    cfg.seed = 7;
+    cfg.mapType = 'steppe';
+    cfg.heroes = true;
+    cfg.players = [0, 1].map((i) => ({ name: `P${i + 1}`, team: i, color: i, faction: 'solari', ai: 0, hero: 'oathblade' }));
+    const s = createGame(cfg);
+    const hero = (pid: number) => heroOf(s, pid)!;
+    expect(worthOf(s, hero(0))).toBe(soldierWorth('oathblade'));
+    s.players[1].hero!.level = 5;
+    refreshStats(s, 1);
+    expect(worthOf(s, hero(0))).toBe(soldierWorth('oathblade'));
+    expect(worthOf(s, hero(1))).toBeGreaterThan(soldierWorth('oathblade'));
+    expect(worthOf(s, hero(1))).toBe(sum(s.rt.stats[1].types.oathblade.cost));
+  });
+
+  it('a bot plays the same game against the Stormriders\' riders as against anybody\'s', () => {
+    // Ten outriders stand in the idle seat's town and hold their ground. At what the Stormriders pay they
+    // come to 600 and at the price of an outrider to 800; the bot has six spearmen and its own outrider, and
+    // with its first sword it stands between seven tenths of the one and of the other: pressed for soldiers
+    // or not, by the measure it takes. Counting what the owner paid, it played another game from the third
+    // minute on. Nothing else sets the two games apart: the seat does nothing, and a Stormrider's rider that
+    // stands still is anybody's rider.
+    const games = ['stormriders', 'valemark'].map((faction) => {
+      const s = against(faction);
+      const st = s.map.starts;
+      for (let i = 0; i < 9; i++) spawnUnit(s, 'scout', 1, st[1].x + 3 + (i % 5) * 0.9, st[1].y + 3 + Math.floor(i / 5) * 0.9);
+      for (let i = 0; i < 6; i++) spawnUnit(s, 'spearman', 0, st[0].x + 3 + (i % 5) * 0.9, st[0].y + 3 + Math.floor(i / 5) * 0.9);
+      for (const e of s.ents) if (e.owner === 1 && e.k === K_UNIT) e.stance = STANCE_HOLD;
+      return s;
+    });
+    const seat = (s: GameState): string => {
+      const mine = s.ents.filter((e) => e.owner === 0 && !e.dead).map((e) => `${e.id} ${e.type} ${e.x} ${e.y} ${e.hp} ${e.order ? e.order.t : '-'}`);
+      return `${s.players[0].res.join(' ')} | age ${s.players[0].age} | ${mine.join('; ')}`;
+    };
+    let apart = -1;
+    for (let tick = 0; tick < 6 * MINUTE && apart < 0; tick++) {
+      for (const s of games) step(s, []);
+      if (seat(games[0]) !== seat(games[1])) apart = games[0].tick;
+    }
+    expect(games[0].rt.errors + games[1].rt.errors).toBe(0);
+    expect(apart).toBe(-1);
+    // (The bot did something in that time: it has trained soldiers of its own.)
+    expect(games[0].ents.filter((e) => e.owner === 0 && e.type === 'militia' && !e.dead).length).toBeGreaterThan(0);
+  });
+
+  it('no bot weighs an army by what its owner paid; only what a job would lose is counted so', () => {
+    // The owner's price of a soldier on the map: rt.stats[<owner>].types[<type>].cost. Two estimates read it,
+    // for the soldiers a party would lose to a camp's guards or to the beast, which they set against what
+    // the job pays: a soldier that was cheaper to buy is cheaper to lose. Every strength is worthOf().
+    const dir = join(__dirname, '..', 'src', 'sim');
+    const reads: string[] = [];
+    for (const f of readdirSync(dir).sort()) {
+      if (!f.startsWith('ai') || !f.endsWith('.ts')) continue;
+      const lines = readFileSync(join(dir, f), 'utf8').split('\n');
+      lines.forEach((line, i) => {
+        if (/^\s*(\/\/|\*|\/\*)/.test(line)) return;
+        if (/stats\[[^\]]+\]\.types\[[^\]]+\]\.cost/.test(line)) reads.push(`${f}: ${lines[i - 1].trim()}`);
+      });
+    }
+    // (And worthOf() itself reads it for a hero, whose price there is the worth of its level.)
+    expect(reads).toEqual([
+      'ai_beast.ts: const paid = (state: GameState, u: Entity): number => {',
+      'ai_camps.ts: const paid = (state: GameState, u: Entity): number => {',
+      'ai_worth.ts: if (!UNITS[u.type].hero) return soldierWorth(u.type);',
+    ]);
   });
 });

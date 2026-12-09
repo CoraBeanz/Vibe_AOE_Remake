@@ -14,6 +14,7 @@ import { HeroCare, heroDuty, heroOut } from './ai_heroes';
 import { thinkKeepfall } from './ai_keepfall';
 import { botMarket, marketDue } from './ai_market';
 import { scoutDuty } from './ai_scout';
+import { worthOf as soldierOf } from './ai_worth';
 import { applyCommand } from './commands';
 import { findTarget } from './combat';
 import { BUILDINGS, techCost, TECHS, UNITS } from './defs';
@@ -507,12 +508,11 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
   const stones: Entity[] = []; // the waystones of the match, whoever holds them
   const myTeam = rt.teams[pid];
   const allyHalls: Entity[] = [];
-  /** Army value: what the soldiers alive cost (food, wood and gold). */
-  const anybodys = tryOn('baseworth', pid);
-  const worthOf = (u: Entity): number => {
-    const c = anybodys ? UNITS[u.type].cost : rt.stats[u.owner].types[u.type].cost;
-    return c[FOOD] + c[WOOD] + c[GOLD];
-  };
+  /**
+   * Army value: what the soldiers alive cost (food, wood and gold), at the price of their kind and not at what
+   * their owner paid (ai_worth.ts): a faction's cheaper riders are not weaker ones.
+   */
+  const worthOf = (u: Entity): number => soldierOf(state, u);
   let myWorth = 0;
   let foeWorth = 0; // every enemy army together
   for (const e of state.ents) {
