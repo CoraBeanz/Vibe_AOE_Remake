@@ -4,26 +4,18 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# Nothing is asked at present.
+# Farmers that bank their food on the spot, round one: the game as it is, before the change.
 #
-# The last request was round two of the guard of a bot's town (roadmap item 1, the bots; docs/BALANCE.md,
-# "The guard of a bot's town"). Its lines stand below, commented out, because the switch they name is gone:
-# the guard went into the game for every bot from Medium up (Level.guard in src/sim/ai.ts), scripts/trials.ts
-# is empty again, and a line with try=guard.A would not start.
-#
-# What the two rounds said. The switch was given to the bots of side A alone, the two sides the same in all
-# else, in 3,360 games on seeds 41100 to 43547 and 43600 to 44919, with no error in any. The side that
-# guards won 529 duels of 955 (55 in a hundred: 53 between Medium bots, 56 between Hard, 57 between Brutal),
-# 774 2v2s of 1,555 (50: 52, 48 and 50) and 320 4v4s of 640 (50: 51, 53 and 45). Round one's three cells
-# under a half were played again on new maps. The 2v2s between Brutal bots came back level (62 of 133, then
-# 69 of 125 and 66 of 133), the 2v2s between Hard bots half way (105 of 226, then 110 of 231 and 114 of
-# 230), and the 4v4s between Brutal bots stayed under it (28 of 62, then 34 of 69 and 28 of 67), which is
-# not told from a half and is written down as open. Seeds are free from 45000.
-#
-# teams=2v2 a=3 b=3 games=240 seed=43600 fa=cycle fb=mirror try=guard.A
-# teams=2v2 a=3 b=3 games=240 seed=43900 fa=cycle fb=mirror try=guard.A
-# teams=2v2 a=4 b=4 games=144 seed=44200 fa=cycle fb=mirror try=guard.A
-# teams=2v2 a=4 b=4 games=144 seed=44400 fa=cycle fb=mirror try=guard.A
-# teams=4v4 a=4 b=4 games=96 seed=44600 fa=cycle fb=mirror try=guard.A
-# teams=4v4 a=4 b=4 games=96 seed=44700 fa=cycle fb=mirror try=guard.A
-# teams=2v2 a=2 b=2 games=240 seed=44800 fa=cycle fb=mirror try=guard.A
+# The owner asked for farmers that do not walk their food to a drop site, with slower farming for it. That
+# changes every match's economy at once, for every faction, and one faction unevenly: the Stormriders'
+# villagers walk a tenth faster, which shortens a farmer's walk like anybody's. So the same six lines are
+# played twice: by the game as it is (this push) and by the game with the change (the next one). What is read:
+# the pace of a match (the summary's soldiers by minute and its length), every faction's share in duels and
+# 2v2s, and the two factions whose bonuses touch a farm, the Stormriders and Valemark, in duels and in the
+# default match. Seeds 45100 to 46447, which nothing has been played on.
+teams=1v1 a=3 b=3 games=360 seed=45100 fa=cycle fb=cycle
+teams=1v1 a=3 b=3 games=360 seed=45500 fa=stormriders fb=cycle
+teams=2v2 a=3 b=3 games=216 seed=45900 fa=cycle fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=46200 fa=stormriders fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=46300 fa=stormriders fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=46400 fa=valemark fb=cycle
