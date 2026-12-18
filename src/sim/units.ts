@@ -633,6 +633,9 @@ function orderGather(state: GameState, e: Entity, o: Extract<Order, { t: 'gather
   }
 }
 
+/** Ticks between two looks for a drop site by a farmer that came to its field with food from the land and found none. */
+const FARM_LOAD_LOOK = 64;
+
 function orderFarm(state: GameState, e: Entity, o: Extract<Order, { t: 'farm' }>, stats: Stats): void {
   const rt = state.rt;
   const f = rt.byId.get(o.id);
@@ -657,19 +660,33 @@ function orderFarm(state: GameState, e: Entity, o: Extract<Order, { t: 'farm' }>
     }
     f.wk = e.id;
   }
-  if (e.carry > 0 && e.carryT !== FOOD) e.carry = 0;
-  const cap = carryCap(state, e);
-  if (e.carry >= cap) { e.ph = 2; e.path = null; e.drop = 0; return; }
+  if (e.carry > 0) {
+    // What a field grows is never in the farmer's hands (below), so a load here is one the villager came
+    // with. Anything but food is put down, as a change of work always did. Food from the land goes home
+    // first, by the walk every such load takes: a farm is no drop site, or one beside the berries would be
+    // a granary for the price of a field. With no drop site standing the villager keeps the load, farms,
+    // and looks again every few seconds (e.ph 1: it has looked once).
+    if (e.carryT !== FOOD) e.carry = 0;
+    else if (e.ph === 0 || (state.tick + e.id) % FARM_LOAD_LOOK === 0) {
+      if (findDropSite(state, e, FOOD)) { e.ph = 2; e.path = null; e.drop = 0; return; }
+      e.ph = 1;
+    }
+  }
   const d = dist(e.x, e.y, f.x, f.y);
   if (d <= 1.0) {
     e.path = null;
     e.pw = false;
     e.act = ACT_GATHER;
+    // A farmer carries nothing: what the field grows is in the stockpile as it is grown. FARM_RATE has the
+    // price of that in it (defs.ts).
     e.gacc += FARM_RATE * rt.stats[e.owner].mods.farm * DT;
-    while (e.gacc >= 1 && e.carry < cap) {
-      e.gacc -= 1;
-      e.carry++;
-      e.carryT = FOOD;
+    if (e.gacc >= 1) {
+      const p = state.players[e.owner];
+      while (e.gacc >= 1) {
+        e.gacc -= 1;
+        p.res[FOOD]++;
+        p.score.gathered[FOOD]++;
+      }
     }
   } else {
     if (!e.path) {

@@ -525,7 +525,7 @@ export const BUILDINGS: Record<string, BuildingDef> = {
   granary: B({
     key: 'granary',
     name: 'Granary',
-    desc: 'Drop-off point for food. Researches farming upgrades.',
+    desc: 'Drop-off point for berries. Researches farming upgrades.',
     size: 2,
     cost: [0, 100, 0, 0],
     time: 22,
@@ -536,7 +536,7 @@ export const BUILDINGS: Record<string, BuildingDef> = {
   farm: B({
     key: 'farm',
     name: 'Farm',
-    desc: 'An endless, steady source of food for one villager. Build near a Granary or Great Hall.',
+    desc: 'An endless, steady source of food for one villager. What it grows goes straight to your stockpile, wherever the farm lies.',
     size: 3,
     cost: [0, 60, 0, 0],
     time: 10,
@@ -881,7 +881,14 @@ export const FACTION_KEYS = Object.keys(FACTIONS);
 
 /** Base gather rates in resource units per second, by stockpile resource. */
 export const GATHER_RATE = [0.5, 0.58, 0.56, 0.52];
-export const FARM_RATE = 0.48;
+/**
+ * Food per second from a worked farm. A farmer carries nothing: what its field grows is in the stockpile as
+ * it is grown (orderFarm() in units.ts), wherever the farm lies. The rate has the price of that in it. When
+ * farmers still walked their loads to a granary or a hall, a field gave 0.48 a second and the walk took a
+ * tenth of a farmer's time in bot matches of every size (docs/BALANCE.md, "Farmers that carry nothing"), so
+ * a tenth less from the field leaves a town's food where it was.
+ */
+export const FARM_RATE = 0.432;
 export const BASE_CARRY = 10;
 
 /** Veterancy: kills needed for each rank. Each rank gives +1 attack and +8% max HP. */

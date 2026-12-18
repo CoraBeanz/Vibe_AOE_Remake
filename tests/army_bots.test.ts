@@ -175,11 +175,16 @@ describe('the armies: the plan leads', () => {
     expect(share(0, 'knight')).toBeGreaterThan(0.15);
     expect(share(0, 'archer')).toBeLessThan(0.15);
     expect(share(0, 'militia') + share(0, 'spearman')).toBeGreaterThan(0.45);
-    // The army of archers: more ranges than stables, and more than a third archers (it had as many stables
-    // as ranges, and as many lancers as archers).
+    // The army of archers: more ranges than stables, and archers well ahead of its lancers (it had as many
+    // stables as ranges, and as many lancers as archers). The two lines used to stand at a third and at
+    // 0.22, which was the course of this one game: in fifteen such duels, seeds 7 to 21, archers are 0.26 to
+    // 0.44 of what that army trains and lancers 0.08 to 0.24, as they were before farmers stopped carrying
+    // their food (0.27 to 0.44 and 0.10 to 0.22), and in this one they are 0.32 and 0.24 now, where they
+    // were 0.44 and 0.11. So the lines stand outside what fifteen duels showed, and the fault itself is asked.
     expect(built(1, 'range')).toBeGreaterThan(built(1, 'stable'));
-    expect(share(1, 'archer')).toBeGreaterThan(0.33);
-    expect(share(1, 'knight')).toBeLessThan(0.22);
+    expect(share(1, 'archer')).toBeGreaterThan(0.25);
+    expect(share(1, 'knight')).toBeLessThan(0.27);
+    expect(share(1, 'archer')).toBeGreaterThan(share(1, 'knight') * 1.25);
   });
 });
 

@@ -41,7 +41,7 @@ A player advances by researching the next age at the Great Hall. Which age unloc
 
 | Resource | Comes from | Dropped at | Mostly pays for |
 |---|---|---|---|
-| Food | Berry bushes, then farms | Great Hall, Granary | Villagers, most soldiers, advancing an age |
+| Food | Berry bushes, then farms | Great Hall, Granary (berries; a farm's food needs no drop-off) | Villagers, most soldiers, advancing an age |
 | Wood | Trees | Great Hall, Lumberyard | Buildings, farms, palisades, ranged units, siege |
 | Gold | Gold ore, held waystones, selling at the Market | Great Hall, Miner's Camp | The strongest units and most military upgrades |
 | Stone | Stone outcrops | Great Hall, Miner's Camp | Great Halls, Watchtowers, stone walls and gates |
@@ -52,6 +52,7 @@ Design points:
 
 - **Walking time is the hidden cost.** A villager carries a limited load back to a drop-off, so placing a Lumberyard, Miner's Camp or Granary next to the resource is the first economic skill the game teaches.
 - **Farms never run out** and are worked by one villager each. Food is therefore safe in the late game and needs no upkeep.
+- **A farmer carries nothing.** What its field grows is in the stockpile as it is grown, wherever the farm lies and whether or not a drop-off still stands, and a field gives a tenth less a second for it (`FARM_RATE`): the walk that it saves took a tenth of a farmer's time in bot matches ([BALANCE.md](BALANCE.md#farmers-that-carry-nothing)). So the walk is a cost of what lies on the map, where a player chooses the place of the drop-off, and not of the farms, where the only way to save it was to crowd them against a granary. A farm is no drop-off itself: berries in a villager's hands go to a granary or a hall before it farms.
 - **Gold is the contested resource.** Ore runs out; waystones keep paying. Spearmen, Skirmishers, Outriders and Battering Rams cost no gold (as the costs stand), so a player short of gold can still field an army and still bring a town down, but cannot field the strongest army. The ram is on that list on purpose: when it cost gold, wars that outlasted the ore could not be finished ([BALANCE.md](BALANCE.md), "Wars that could not end").
 - **Population** is limited by housing (Houses and Great Halls) and by the match's population cap.
 
@@ -327,6 +328,7 @@ What bots do not do yet: they are not limited by fog of war (they read the whole
 | Walls and gates do not keep a player in the game. | A match must not hang on a forgotten stretch of palisade in a corner of the map. |
 | Battering Rams cost food and wood, no gold. | The ore runs out. A side that has won the field must still be able to take the town. |
 | Farms are permanent and take one villager. | Removes a late-game chore without removing the decision of how many to build. |
+| A farmer carries nothing: a field's food is in the stockpile as it is grown, at a rate a tenth lower. | The owner's request. Laying farms round a granary was a chore with one right answer, and the farms that could not touch one paid for it. The rate is lower by what the walk took, so a town has the food it had. |
 | Villagers at work pass through each other and through their own idle soldiers. | Resource lines never jam, and a parked army cannot shut down its own economy. |
 | Every attack has a wind-up; projectiles can miss a moving target; nothing is random. | Control is rewarded and outcomes are explainable. |
 | Leading Shots is a technology. | Dodging stays a skill early and has a paid answer later. |
