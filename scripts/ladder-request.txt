@@ -4,15 +4,17 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# Farmers that bank their food on the spot, round one: the game as it is, before the change.
+# Farmers that carry nothing, round two: the game with the change (docs/BALANCE.md, "Farmers that carry
+# nothing").
 #
 # The owner asked for farmers that do not walk their food to a drop site, with slower farming for it. That
 # changes every match's economy at once, for every faction, and one faction unevenly: the Stormriders'
-# villagers walk a tenth faster, which shortens a farmer's walk like anybody's. So the same six lines are
-# played twice: by the game as it is (this push) and by the game with the change (the next one). What is read:
-# the pace of a match (the summary's soldiers by minute and its length), every faction's share in duels and
-# 2v2s, and the two factions whose bonuses touch a farm, the Stormriders and Valemark, in duels and in the
-# default match. Seeds 45100 to 46447, which nothing has been played on.
+# villagers walk a tenth faster, which shortened a farmer's walk like anybody's. So the same six lines are
+# played twice: round one by the game as it was (commit 98849b5), and this one by the game in which a farmer
+# carries nothing and a field gives a tenth less a second. What is read: the pace of a match (the summary's
+# soldiers by minute and its length), every faction's share in duels and 2v2s, and the two factions whose
+# bonuses touch a farm, the Stormriders and Valemark, in duels and in the default match. Seeds 45100 to
+# 46447, which nothing had been played on.
 teams=1v1 a=3 b=3 games=360 seed=45100 fa=cycle fb=cycle
 teams=1v1 a=3 b=3 games=360 seed=45500 fa=stormriders fb=cycle
 teams=2v2 a=3 b=3 games=216 seed=45900 fa=cycle fb=cycle
