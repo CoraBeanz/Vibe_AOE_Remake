@@ -6,24 +6,22 @@
 
 # Nothing is asked at present.
 #
-# The last request was round two of the guard of a bot's town (roadmap item 1, the bots; docs/BALANCE.md,
-# "The guard of a bot's town"). Its lines stand below, commented out, because the switch they name is gone:
-# the guard went into the game for every bot from Medium up (Level.guard in src/sim/ai.ts), scripts/trials.ts
-# is empty again, and a line with try=guard.A would not start.
+# The last request was round two of "Farmers that carry nothing" (docs/BALANCE.md, under that heading): the
+# six lines below, played by the game as it was (commit 98849b5) and by the game in which a farmer carries
+# nothing and a field gives a tenth less a second (commit 54f9665), 1,224 matches each between Hard bots on
+# seeds 45100 to 46447, with no error in any.
 #
-# What the two rounds said. The switch was given to the bots of side A alone, the two sides the same in all
-# else, in 3,360 games on seeds 41100 to 43547 and 43600 to 44919, with no error in any. The side that
-# guards won 529 duels of 955 (55 in a hundred: 53 between Medium bots, 56 between Hard, 57 between Brutal),
-# 774 2v2s of 1,555 (50: 52, 48 and 50) and 320 4v4s of 640 (50: 51, 53 and 45). Round one's three cells
-# under a half were played again on new maps. The 2v2s between Brutal bots came back level (62 of 133, then
-# 69 of 125 and 66 of 133), the 2v2s between Hard bots half way (105 of 226, then 110 of 231 and 114 of
-# 230), and the 4v4s between Brutal bots stayed under it (28 of 62, then 34 of 69 and 28 of 67), which is
-# not told from a half and is written down as open. Seeds are free from 45000.
+# What the two rounds said. Side A won 173 of 360 and then 175 of 360 in the duels of every faction against
+# every other, and 100 of 206 and 101 of 206 in the 2v2s. The Stormriders, whose faster villagers no longer
+# shorten a farmer's walk, won 237 of 539 duels and then 240, and 75 of 164 games of the default match and
+# then 73 of 162. Four of Valemark won 39 of 81 and then 43 of 81, and with the Stormriders' two ladders 66
+# of 135 and then 82 of 140, which is written down as a lean to ask (roadmap item 13, "Left" 9). A match is
+# as long as it was; the Citadel Age comes five seconds sooner and the Crown Age ten. Seeds are free from
+# 48000 (45001 to 45008 and 47000 to 47023 were played on a developer's machine).
 #
-# teams=2v2 a=3 b=3 games=240 seed=43600 fa=cycle fb=mirror try=guard.A
-# teams=2v2 a=3 b=3 games=240 seed=43900 fa=cycle fb=mirror try=guard.A
-# teams=2v2 a=4 b=4 games=144 seed=44200 fa=cycle fb=mirror try=guard.A
-# teams=2v2 a=4 b=4 games=144 seed=44400 fa=cycle fb=mirror try=guard.A
-# teams=4v4 a=4 b=4 games=96 seed=44600 fa=cycle fb=mirror try=guard.A
-# teams=4v4 a=4 b=4 games=96 seed=44700 fa=cycle fb=mirror try=guard.A
-# teams=2v2 a=2 b=2 games=240 seed=44800 fa=cycle fb=mirror try=guard.A
+# teams=1v1 a=3 b=3 games=360 seed=45100 fa=cycle fb=cycle
+# teams=1v1 a=3 b=3 games=360 seed=45500 fa=stormriders fb=cycle
+# teams=2v2 a=3 b=3 games=216 seed=45900 fa=cycle fb=cycle
+# teams=4v4 a=3 b=3 games=96 seed=46200 fa=stormriders fb=cycle
+# teams=4v4 a=3 b=3 games=96 seed=46300 fa=stormriders fb=cycle
+# teams=4v4 a=3 b=3 games=96 seed=46400 fa=valemark fb=cycle

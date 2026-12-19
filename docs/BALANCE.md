@@ -2923,3 +2923,128 @@ Every match of the standard game with a bot from Medium up in it is another matc
 - *People.* What baited the bots here is a script: one rider on a circle, and raiders that walk in. Nobody has tried to get round the guard on purpose. Four swords at a time, which is under the alarm and draws eight soldiers, is the first thing to try.
 
 **Seeds used here:** round one 41100 and 42100 (180 maps each, duels), 43000 (120 maps, duels), 41500 and 42500 (120 maps each, 2v2s), 43300 (72 maps, 2v2s), 41800, 41900, 42000, 42800, 42900 and 43500 (48 maps each, 4v4s); round two 43600, 43900 and 44800 (120 maps each, 2v2s), 44200 and 44400 (72 maps each, 2v2s), 44600 and 44700 (48 maps each, 4v4s). Free from 45000.
+
+## Farmers that carry nothing
+
+The owner asked for two things on 18 December 2026: that farms need no reseeding, "if they aren't already", and that farmers need not walk their food to a drop site: "it just automatically deposits upon gaining it", with slower farming for it. The first was already so: a farm never runs out. This section is the second, what it cost before, and what the slower rate is.
+
+**In short.** A farmer carries nothing now. What its field grows is in the stockpile as it is grown, a food at a time, wherever the farm lies and whether or not a granary or a hall still stands. For that a field gives a tenth less a second: `FARM_RATE` is 0.432, where it was 0.48. The tenth is what the walk took: in bot matches of every size a farmer spent nine tenths of its time at its field and one tenth on the way to a drop site and back, so a bot's town has the food it had. A farm that a player had laid right against a granary or a hall yields a tenth less than it did; one with another farm between it and the granary yields a tenth more; and nobody has to think about where a farm goes any more. In 2,448 matches between Hard bots, half by each game, a match is as long as it was, the ages come five to ten seconds sooner, and no faction moved by more than two draws of one ladder differ by; Valemark, whose bonus is the farm, leans up in the default match and is written down to be asked. No command, no message and no field of the state was added.
+
+**What the walk cost.** One villager on one farm for ten minutes, with nothing researched, by the game as it was and as it is (a scratch script, not in the repository):
+
+| The farm lies | Food in ten minutes, before | Now |
+|---|---|---|
+| against a granary or a Great Hall | 286 | 259 |
+| one tile from a granary | 270 | 259 |
+| three tiles from it, which is a farm between | 237 | 259 |
+| six tiles from it | 200 | 259 |
+
+A farmer works from anywhere within a tile of the middle of its field and reaches a building from 0.8 of a tile, so on a farm that touched its drop site it came to stand where it reached both, and its loads cost it nothing. The farms a town can lay against its hall and its granaries are few, though, and every ring further out paid more.
+
+Nine bot matches by the game as it was, 30 minutes each, with every farmer watched in every tick from its first food on (seeds 7 and 45001 to 45008, a scratch script): what a farmer gathered, against what the field would have given it had it never left.
+
+| Match | Share of a farmer's time at its field | Farmer-minutes |
+|---|---|---|
+| Duel, Hard, steppe | 0.878 | 735 |
+| Duel, Hard, gloamwood | 0.893 | 1,000 |
+| Duel, Medium, steppe | 0.918 | 626 |
+| Duel, Brutal, marchwood | 0.884 | 1,244 |
+| 2v2, Hard, steppe | 0.901 | 1,873 |
+| 2v2, Hard, gloamwood | 0.908 | 1,820 |
+| 2v2, Medium, marchwood | 0.902 | 1,498 |
+| 4v4, Hard, steppe | 0.906 | 3,666 |
+| 4v4, Hard, gloamwood | 0.897 | 3,927 |
+| All nine | 0.900 | 16,389 |
+
+- **A tenth, at every size of match.** No game was under 0.88 or over 0.92, and the two games of the default match were at 0.90 and 0.91.
+- **It went with the minute.** The first farms, which a bot lays nearest its hall, lost five or six in a hundred up to minute 10. From minute 10 to minute 20, when the rings fill, it was 11 to 13. After minute 25, with Handcarts and Wagons, 7 to 8. One rate cannot be all three, so the new one is a little under what the first farms gave (about five in a hundred) and a little over what the farms of the middle of a match gave (two or three).
+- **Now a farmer is at its field.** Four of the same matches by the game as it is: 0.9993 to 0.9999 of a farmer's time is at its field, and in none of them had a farmer a load in its hands in any tick.
+
+**The rate.** 0.48 times 0.900 is 0.432. The owner asked for farming that is slower "for this tradeoff", and how much slower was left open. A tenth is the size at which the trade is even for a town as bots lay it, which is also what every figure in this document was played with. A larger step would have been a change to the economy of every match on top of the one asked for; this one can be made at a word (`FARM_RATE` in `src/sim/defs.ts`; [ROADMAP.md](ROADMAP.md), "Decisions waiting for the owner").
+
+**What it does to a match.** 24 duels between Hard bots, 30 minutes each, on seeds 47000 to 47023 with the three kinds of map in turn and the factions in rotation, by the game as it was and as it is (48 players each; a scratch script). The matches are not the same matches, so these are means of two draws:
+
+| | Before | Now |
+|---|---|---|
+| Banner Age, Citadel Age, Crown Age reached, mean minute | 7.14, 12.90, 20.18 | 7.15, 12.81, 20.33 |
+| Food gathered by minute 10, 15, 20, 25 | 2,242, 4,709, 8,636, 13,697 | 2,271, 4,771, 8,822, 13,919 |
+| Wood gathered by minute 10, 15, 20, 25 | 1,873, 4,042, 6,571, 11,030 | 1,876, 4,054, 6,669, 11,149 |
+| Gold gathered by minute 10, 15, 20, 25 | 867, 1,296, 3,151, 6,149 | 882, 1,316, 3,265, 6,391 |
+| Villagers at minute 10, 15, 20, 25 | 32, 40, 59, 67 | 32, 40, 59, 65 |
+
+The ages come when they came, and a player has gathered one or two in a hundred more food by every mark. Part of that is the duels between Hard bots, whose farmers were at their fields for 0.88 to 0.89 of their time, a little under the nine tenths of all nine matches; the ladders below, which are fifty times as many matches, find the same small lead at every size.
+
+**What is different, and for whom.**
+
+- **Where a farm lies is no skill any more.** That is what was asked for. A player who had every farm against a granary has a tenth less food from them; a player whose farms lay where there was room has more. Farms still want to be inside the town, for the reason everything does.
+- **Handcarts and Wagons do nothing for a farmer.** A larger load meant fewer walks, and a farmer has no load. Both still do what they did for wood, gold, stone and berries, and villagers still walk faster with them.
+- **The Stormriders' faster villagers do nothing for a farm,** for the same reason. A tenth off a walk that took a tenth of the time was one part in a hundred of a farm's food, and the ladders below do not find it.
+- **A farm is no drop site.** A villager that comes to a farm with berries in its hands walks them to a granary or a hall first and farms then; if no drop site stands it keeps them, farms, and looks again every few seconds (`FARM_LOAD_LOOK`). Were a load banked at the field, a farm beside the bushes would be a granary for the price of a field. Wood, gold or stone in hand is put down when a villager turns to a farm, as it always was at a change of work.
+- **A town with no hall and no granary still farms.** It could not before: a farmer filled its hands and stood.
+- **Bots were not changed,** and two of their habits read a farmer's hands. A bot picks a builder a little less willingly if it carries something (`pickBuilder()` in `src/sim/ai.ts`), and takes a villager off a resource it has too many on only if its hands are empty (the rebalance in `think()`). A farmer's hands are always empty now, so farmers build and change work a little more readily than they did. The table above has that in it.
+
+**A test that was the course of one game.** `tests/army_bots.test.ts` plays one duel between a bot with the infantry army and one with the archers' army and asked that more than a third of what the second trains be archers and under 0.22 lancers. In that duel it is 0.32 and 0.24 now, where it was 0.44 and 0.11. Fifteen such duels, seeds 7 to 21, by both games:
+
+| What the archers' army trained, fifteen duels | Before | Now |
+|---|---|---|
+| Archers, mean and span | 0.34, 0.27 to 0.44 | 0.35, 0.26 to 0.44 |
+| Lancers, mean and span | 0.14, 0.10 to 0.22 | 0.16, 0.08 to 0.24 |
+| Spearmen, mean | 0.29 | 0.28 |
+
+The army is the army it was, and the old line stood in the middle of the old game too: in nine of its fifteen duels the archers were 0.33 of that army or less. The test's two lines stand outside the spans now (0.25 and 0.27), and it asks the fault itself as well, that the archers' army trains clearly more archers than lancers.
+
+**The factions and the pace, in 2,448 matches.** A change to every town's food is a change to every faction's game, and to one faction's unevenly, so the same six ladders were played on GitHub twice between Hard bots: by the game as it was and by the game as it is, 1,224 matches each on seeds 45100 to 46447, which nothing had been played on. No match of either round had an error inside the simulation. 54 of the first round and 56 of the second had no winner within the hour, all but one of each in team games.
+
+| Ladder | Side A won, before | Now |
+|---|---|---|
+| Duels, every faction against every other, 360 | 173 of 360 | 175 of 360 |
+| Duels, the Stormriders against each of the others, 360 | 161 of 359 (45%) | 166 of 359 (46%) |
+| 2v2s, every faction, 216 | 100 of 206 | 101 of 206 |
+| The default match, four Stormriders against four of another faction, 96 | 36 of 78 (46%) | 34 of 78 (44%) |
+| The same on another set of maps, 96 | 39 of 86 (45%) | 39 of 84 (46%) |
+| The default match, four of Valemark against four of another faction, 96 | 39 of 81 (48%) | 43 of 81 (53%) |
+
+| Every faction against every other | Duels, of 180, before | Now | 2v2s, a player's games, before | Now |
+|---|---|---|---|---|
+| The Solari League | 107 | 98 | 109 of 206 | 106 of 205 |
+| Thornwood | 87 | 102 | 96 of 208 | 108 of 203 |
+| Valemark | 90 | 86 | 97 of 206 | 100 of 207 |
+| The Stormriders | 76 | 74 | 110 of 204 | 98 of 209 |
+
+- **The two rounds are two draws.** Of the 1,119 matches that had a winner in both rounds, 478 went to the other side in the second, which is the four in ten that any two draws of a ladder differ by ("The two ends", above). So a cell of these tables is good to what one ladder is good to, and no more: about three in a hundred for 360 duels and five for a set of the default match.
+- **The Stormriders stand where they stood.** Theirs is the one bonus that the change takes a part of. In their duels they won 237 of 539 and win 240 (both ladders), and in the default match 75 of 164 and 73 of 162. In the 2v2s their players won 110 games of 204 and win 98 of 209, with Thornwood, the faction they share a side with there, the other way about; that is one ladder of 216 and under what it can tell.
+- **Valemark leans up in the default match, and it is the faction to ask first.** Four of Valemark won 39 of 81 and win 43, and as the other side of the Stormriders' two ladders four of Valemark won 27 of 54 and win 39 of 59: together 66 of 135 and 82 of 140, 49 in a hundred and 59. That is ten in a hundred over three sets of maps, about one and a half times what such a difference is uncertain by, so it is written down and not believed yet. It has a reason that would fit: Valemark's farms cost a third less, so its bots have more of them sooner, and its Citadel Age comes a fifth of a minute sooner than it did where everybody else's comes a tenth sooner. In duels nothing of the kind shows (90 of 180 and 86, and 66 of 120 against the Stormriders and 69). Asking it properly is three sets of the default match or more by both games, with the price of Valemark's farm beside it, and belongs to roadmap item 13.
+- **Thornwood and the League are two draws.** Thornwood is up fifteen duels of 180 in the first ladder and down ten of 120 against the Stormriders in the second; the League is down nine in the first and level in the second.
+- **Both rounds say something that neither is about.** On these maps the Stormriders win 44 duels in a hundred and 45 or 46 games of the default match, before the change and after it, where the record has them at about 50 in both ("The two ends" and "Valemark", above). The record was played before bots guarded their towns and on other maps, and one set of maps has a lean of its own; this is one more thing for item 13 to ask, and it is not this change.
+
+The pace, over every decided match of the six ladders (1,170 before, 1,168 now), both sides:
+
+| | Before | Now |
+|---|---|---|
+| Citadel Age and Crown Age reached, mean minute | 12.75, 20.21 | 12.67, 20.05 |
+| Soldiers a player has, in what they cost, at minute 12, 16, 20, 24 | 562, 986, 2,171, 4,635 | 586, 1,018, 2,311, 4,757 |
+| Villagers a player has at minute 20 | 58 | 59 |
+| Length of a decided duel, 2v2, default match, mean minutes | 34.9, 43.2, 47.6 | 34.9, 43.6, 47.5 |
+
+A match is as long as it was, and a little ahead on the way: the Citadel Age comes five seconds sooner and the Crown Age ten, and a player has three to six in a hundred more soldiers at every mark. A tenth off the field is therefore a hair less than the whole price of the walk between bots. Why was not measured. What would fit: half a load was always in every farmer's hands or on the road, and is in the stockpile now; farmers, who stand nearest to where a town builds, are picked to build more readily than villagers who had to come from the trees; and the farms of the middle of a match give two or three in a hundred more than they did. A rate that took that back as well would be somewhere near 0.42 to 0.425, by reckoning and not by measurement. It was left at the tenth, which is a figure with a reason, and the difference is far under what a player's own layout of farms was worth either way.
+
+**What is another match.** The reference games, each played twice with the same hash and no error inside the simulation:
+
+| Game | Ended on, before | Ends on now |
+|---|---|---|
+| `npx tsx scripts/bench.ts 4 30 steppe 7 3,3,2,2 teams=2v2` | 396515855 | 2075297077 |
+| The same with `camps=0` | 1393863685 | 3151092595 |
+| The same with `wilds=0 camps=0` | 553879794 | 1283607472 |
+| `npx tsx scripts/bench.ts 8 30 gloamwood 11 3,3,3,3,2,2,2,2 teams=4v4` | 2383290134 | 3334384000 |
+| The 2v2 with `heroes=1` | 3503750236 | 4190213204 |
+| The 4v4 with `heroes=1` | 851923226 | 190502255 |
+| `npx tsx scripts/bench.ts 4 30 steppe 7 4,4,4,4 teams=2v2` | 1987505450 | 3575100900 |
+| `npx tsx scripts/bench.ts 4 25 steppe 7 1,1,1,1 teams=2v2`, which is Easy bots | 854259094 | 2522143189 |
+| `npx tsx scripts/bench.ts 2 30 steppe 7 3,3 teams=1v1 mode=keepfall` | 359545620 | 359545620 |
+| `npx tsx scripts/bench.ts 4 12 gloamwood 5 3,3,3,3 teams=2v2 mode=keepfall` | 695161558 | 695161558 |
+| `npx tsx scripts/bench.ts 8 30 marchwood 11 3,3,3,3,3,3,3,3 teams=4v4 mode=keepfall` | 2903198753 | 2903198753 |
+
+Every match of the standard game in which somebody farms is another match, the Easy bots' too. Keepfall has no farms and is bit for bit what it was.
+
+- *What was changed.* `orderFarm()` in `src/sim/units.ts`: the food of a field goes to `Player.res` and to the score as it is grown, and a load of food that the villager came with goes to a drop site first. `FARM_RATE` in `src/sim/defs.ts`, and the lines players read: the farm's and the granary's descriptions, the farm's panel, and How to play.
+- *Tests.* `tests/farming.test.ts`, nine cases: the food comes a food at a time and the farmer never leaves its field or holds anything; a farm yields the same beside a granary, far from everything and with no drop site standing; the farming upgrades count and the carts do not; the rate is under the bushes' and under what it was; a snapshot taken while a farmer works goes on as the game does; berries in hand go to a drop site and not to the farm; with no drop site they stay in hand until one is built; wood in hand is put down; and a farmer whose field is razed takes home a load it still holds. Seven of the nine fail on the game as it was.

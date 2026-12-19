@@ -836,7 +836,7 @@ export class Hud {
           body += this.queueHtml(e);
           if (e.q.length === 0 && e.type === 'farm') {
             const w = e.wk ? state.rt.byId.get(e.wk) : undefined;
-            body += `<div class="sel-task">${w && !w.dead ? 'Being worked' : 'No farmer: right-click it with a villager'}</div>`;
+            body += `<div class="sel-task">${w && !w.dead ? 'Being worked: its food goes straight to your stockpile' : 'No farmer: right-click it with a villager'}</div>`;
           } else if (e.q.length === 0 && def.trains && e.rx >= 0) {
             body += '<div class="sel-task muted">Rally point set (right-click to move it)</div>';
           }

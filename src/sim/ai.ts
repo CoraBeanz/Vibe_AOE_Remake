@@ -923,7 +923,8 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
         return true;
       }
       if (canAfford(p, costOf('farm')) && (!firstDue || p.res[WOOD] >= costOf('farm')[WOOD] + costOf(first)[WOOD] + hold[WOOD])) {
-        // Farms hug a granary or the hall.
+        // Farms hug a granary or the hall. Not for the walk: a farmer carries nothing (orderFarm() in
+        // units.ts). A town that keeps together is one its hall, its towers and its guard can hold.
         const anchors = builtOf('granary').concat(halls);
         for (const a of anchors) {
           if (tryBuild('farm', a.x, a.y, 0, 7, 0, v)) return true;
