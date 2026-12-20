@@ -3116,3 +3116,59 @@ The buildings are houses, lumberyards, mining camps, granaries and farms, wherev
 **What a side that is whole costs.** A Hard bot works up to 68 villagers and a Medium one to 42 (`LEVELS` in `src/sim/ai.ts`). So spies against one Hard bot at its full number cost 2,920 gold and against a side of four 11,080; against four Medium bots, 6,920. In 25 minutes of the default 4v4 (four Hard bots against four Medium ones) a Hard bot gathered 4,852 to 7,182 gold in all and a Medium one 5,982 to 6,956, and in a duel of 31 minutes two Hard bots gathered 8,074 and 11,983. So against a whole side of a team game the price is more than a player's gold of the whole match, and in a duel it is a quarter to a third of it, which is the price of the Crown Age three times over for a look at an enemy who can still answer what is seen.
 
 **What is not known.** All of this is bots, who neither buy spies nor hide. Whether a person buys them in a duel that is still open, and what that does to the duel, only play between people can say; the dial is `perVillager` in `TECHS.spies`, and the floor beside it is what a match that is truly over pays. The price also tells the buyer how many villagers the enemy has, on the button, before anything is paid.
+
+## Keepfall's upgrades
+
+In Keepfall a player researches now: a Forge and a Guildhall stand behind every keep from the first second, an age opens their technologies and no longer hands them out, and a technology costs its time and nothing else (`src/sim/keepfall_works.ts`; [GAME_DESIGN.md](GAME_DESIGN.md#keepfall-the-battle-mode)). Eleven technologies came with it that count in that mode alone. This section is what bot matches said about it on 20 December 2026: 1,464 Keepfall games on a developer's machine, none with an error inside the simulation, on maps that nothing had been played on (seeds 50000 to 50819). They were asked three things: do matches still end, and as soon; what is research worth; and does anything in a standard match change.
+
+**In short.** Matches between bots that both research are what they were: every one of 648 ended, at the lengths they had. Research decides more than any army or bonus that was measured in this mode before: a Hard bot that researches beats one that does not in four duels of five, in nineteen 2v2s of twenty and in every 4v4 that was played. And a standard match is, hash for hash, the match it was.
+
+**Do matches still end, and as soon.** The same line on `main` as it was (an age hands out every technology) and on the branch, on the same maps, between Hard bots:
+
+| Ladder (`scripts/ladder.ts mode=keepfall a=3 b=3`, and) | `main`: decided, mean and median length | With research: decided, mean and median length | With research: longest |
+|---|---|---|---|
+| `teams=1v1 games=240 seed=50000` | 240 of 240, 13.1 and 12.8 minutes | 240 of 240, 13.7 and 13.4 minutes | 20.9 minutes |
+| `teams=2v2 games=120 seed=50200` | 120 of 120, 16.4 and 15.6 | 120 of 120, 16.7 and 15.6 | 28.7 |
+| `teams=4v4 games=48 seed=50400` | 48 of 48, 22.5 and 19.3 | 48 of 48, 22.5 and 20.4 | 41.6 |
+
+A duel is half a minute longer, because a soldier's blade and armour come a technology at a time where an age used to bring them all at once; a team game is as long as it was. The ages come when they came (the Banner Age at 4.6 minutes in a duel, where it was 4.5). The other levels were played as duels on the branch alone: 40 between Easy bots (seed 50500) ended after 14.9 minutes on average, 80 between Medium ones (50600) after 15.7, 80 between Brutal ones (50700) after 15.2, and a Hard bot beat an Easy one in 39 duels of 40 (50800).
+
+**A side of the map.** The two buildings stand behind the keep, on the side away from the middle, the same way round for everybody (`placeWorks()`), and with research the side to the east won 118 duels of 240 and the side to the south 124 of 238; in 2v2s 64 and 70 of 120, in 4v4s 28 of 46 and 22 of 48. A ladder plays every map twice with the sides swapped, which is one match seen from both seats, so 70 of 120 is 35 maps of 60 and no lean that can be told from none. The one thing that is not the same for both ends is the ground: a tree where a building belongs moves it to the nearest free place, and the trees of the two ends are not each other's picture.
+
+**What research is worth.** The same three ladders in a copy of the game in which the players of the second team research nothing (one line in `worksDuty()`, in a scratch copy and not in the game), so that the two sides are the same in all else:
+
+| Ladder | The side that researches won | By maps |
+|---|---|---|
+| 240 duels, seed 50000 | 196 of 240 | 98 of 120 |
+| 120 2v2s, seed 50200 | 114 of 120 | 57 of 60 |
+| 48 4v4s, seed 50400 | 48 of 48 | 24 of 24 |
+
+That is the whole Forge and the whole Guildhall against none of either, so it is the most that research can be worth, and it is the size of the mistake a person makes who never opens the two buildings. It is why the start of a match says where they are, why the button in the top bar is lit while an upgrade waits, and why bots of every level research (an Easy one only at the Forge, in the order of its list, with most of a minute between two technologies). What one technology is worth was not asked: nothing was tried that takes one out.
+
+**What a bot takes first.** A building that stands idle is given the open technology that makes the most of the bot's army better, by what those soldiers cost (`techWorth()` in `src/sim/ai_works.ts`), and between equals the earlier on the building's list. So a Hard bot has Stonework on its way ten seconds into a match and Arrow Loops after it, since nothing of the Forge is open before the Banner Age, and from then on its Forge follows its army: an army of archers has Fletching before Forging. `tests/keepfall_upgrades.test.ts` holds that order.
+
+**Stone against rams.** A keep falls to rams, and the Guildhall's stone is what the defender can do about it. Rams alone at a keep in the Citadel Age, whose owner does nothing but let it muster:
+
+| Rams | The keep | What happened |
+|---|---|---|
+| Six | As it starts: 5,000 hit points, armour 20/12 | Down in 47 seconds, three rams left |
+| Six | With Stonework and Buttresses: 6,050 hit points, armour 22/14 | Stands with 965 hit points, no ram left |
+| Eight | With Stonework and Buttresses | Down in 37 seconds, five rams left |
+| Six, with Siegecraft, in the Crown Age | As it starts | Down in 41 seconds |
+| Six, with Siegecraft, in the Crown Age | With all the stone and all the arrows | Stands with 920 hit points, no ram left |
+
+So both steps of stone are worth two rams, or an escort, to the attacker. The keep's arrows are not what does it (10 a shot at the start, 18 with everything the two buildings have for them): in the Citadel Age the keep with its stone ended on the same 965 hit points with Arrow Loops and Hoardings as without them, because a ram shrugs arrows off. What kills rams that come alone is the soldiers the keep goes on mustering, and the stone buys them the time. Between bots, which bring their soldiers with their rams, it lengthened nothing (the table above). It is the one place where the new technologies press on a rule the mode stands on, that six rams bring a keep down in under a minute, so it is the first thing to look at if matches between people drag.
+
+**What it does not touch.** A standard match. A technology of Keepfall counts only where `computePlayerStats()` is told the mode, the `research` command refuses it elsewhere, and nothing was added to the state or the hash. Two bot matches replayed to the hash they have on `main` (at `3677d2f`):
+
+| Match | Hash, on `main` and with the change |
+|---|---|
+| `npx tsx scripts/bench.ts 2 14 steppe 7 3,3 teams=1v1` | 4020933475 |
+| `npx tsx scripts/bench.ts 4 16 gloamwood 31 3,3,2,2 teams=2v2` | 1277613142 |
+
+A Keepfall match is another match than it was, as it has to be. Two for a later change to be held against, each the same on a second run: `npx tsx scripts/bench.ts 2 30 steppe 11 3,3 teams=1v1 mode=keepfall` ends at tick 14479 on hash 2980283075, and `npx tsx scripts/bench.ts 4 30 gloamwood 23 3,3,2,1 teams=2v2 mode=keepfall` at tick 15006 on 624307929.
+
+**Left.** Everything here is bots. Whether a person finds the two buildings, and in time, is a question for play between people; so are the numbers of the eleven technologies, which are first guesses that matches between bots did not contradict (`TECHS` in `src/sim/defs.ts`, each with `keepfall: true`). The works cannot be hurt, so nothing was measured about a raid on them. And the three armies a Keepfall bot fields were not set against each other again ([Keepfall's factions and armies](#keepfalls-factions-and-armies)): the Forge's lines are what they were handed before, a step at a time, but the last step of each line and the Guildhall are new, and the infantry army, the weakest of the three, is the one that the armour of the Forge's last step favours.
+
+- *What was changed.* `src/sim/keepfall_works.ts` and `src/sim/ai_works.ts` (new); `KEEPFALL_WORKS`, `BUILDINGS.guildhall`, eleven entries in `TECHS` and the fourth argument of `computePlayerStats()` in `defs.ts`; `advance()` and `keepfallStart()` in `keepfall.ts`; `worksProof()` and `countBuildings()` in `state.ts`; `canAttack()` and `applyDamage()` in `combat.ts`; the `research` and `delete` commands; one line in `thinkKeepfall()`; and on the client the works button, the U key, the alerts, the Guildhall's model and How to play.
+- *Tests.* `tests/keepfall_upgrades.test.ts`, 30 cases in six groups: the works of a start, research, the technologies that count nowhere else, what they do, works that cannot be hurt, and the bots. Each rule was checked by breaking it once.
