@@ -866,7 +866,10 @@ export class Hud {
       } else {
         let stats = '';
         if (st.atk > 0) {
-          stats += this.stat('bow', `${Math.round(st.atk)}`, 'Attack (pierce)');
+          // (A building with a volley, the keep of Keepfall, shows how many arrows are in it.)
+          const arrows = def.volley ?? 1;
+          if (arrows > 1) stats += this.stat('bow', `${Math.round(st.atk)} ×${arrows}`, `Attack (pierce): a volley of ${arrows} arrows, each at another enemy`);
+          else stats += this.stat('bow', `${Math.round(st.atk)}`, 'Attack (pierce)');
           stats += this.stat('range', `${Math.round(st.range * 10) / 10}`, 'Range');
         }
         stats += this.stat('shield', `${Math.round(st.armorM)}/${Math.round(st.armorP)}`, 'Armour: melee / pierce');
