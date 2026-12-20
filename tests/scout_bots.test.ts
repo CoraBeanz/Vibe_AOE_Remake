@@ -141,7 +141,8 @@ describe('outriders: where they start', () => {
   it('in a duel the two are each other\'s image turned round, and in a team game no outrider gains much more than a tile on another', () => {
     for (const mapType of Object.keys(MAP_TYPES)) {
       for (let seed = 1; seed <= 8; seed++) {
-        for (const mode of ['standard', 'keepfall']) {
+        // (The standard game: nobody has an outrider at the start of a Keepfall match.)
+        for (const mode of ['standard']) {
           const s = match([0, 0], [0, 1], mapType, seed, mode);
           const st = s.map.starts;
           const a = outrider(s, 0);

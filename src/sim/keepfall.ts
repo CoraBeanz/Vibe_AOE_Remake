@@ -240,11 +240,11 @@ export function keepfallRazed(state: GameState, b: Entity, byOwner: number): voi
   const need = musterFor(state, byOwner).razes;
   let sent = 0;
   if (razes >= need) {
-    // In the yard, on the cross between the keeps: the same place for everybody, seen from their own fort.
+    // In the yard, where the lanes between the keeps cross: the same place for everybody.
     const { w, h } = state.map;
     const s = state.map.starts[byOwner];
     for (let i = 0; i < KEEPFALL_VILLAGERS; i++) {
-      const t = nearestFreeTile(state, Math.min(w - 1, Math.max(0, s.x - 1 + (i % 2))), Math.min(h - 1, Math.max(0, s.y - 1)), 12);
+      const t = nearestFreeTile(state, Math.min(w - 1, Math.max(0, Math.floor(s.x))), Math.min(h - 1, Math.max(0, Math.floor(s.y))), 12);
       if (t < 0) break;
       spawnUnit(state, 'villager', byOwner, (t % w) + 0.5, Math.floor(t / w) + 0.5);
       sent++;

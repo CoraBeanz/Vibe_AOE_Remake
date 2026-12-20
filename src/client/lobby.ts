@@ -15,7 +15,7 @@ import {
   TIME_LIMIT_CHOICES,
 } from '../sim';
 import { factionCounts, HERO_KEYS, HEROES, UNITS } from '../sim';
-import { CAMPS_HINT, heroCard, HEROES_HINT, modeIgnoresStartRes, NO_BONUS_HINT, WILDS_HINT } from './menu';
+import { CAMPS_HINT, heroCard, HEROES_HINT, modeIgnoresStartRes, musterHint, NO_BONUS_HINT, WILDS_HINT } from './menu';
 import type { Driver } from '../net/driver';
 import { NetClient, rememberedRoom } from '../net/netdriver';
 import {
@@ -144,7 +144,7 @@ function endingsText(concord: number, limit: number, mode: string): string {
   const parts: string[] = [];
   // Keepfall changes what conquest means; the line says so in place of the general hint (the full rules are the mode's tooltip and How to play).
   if (mode === 'keepfall') {
-    parts.push('Keepfall: no economy, keeps muster soldiers by themselves, and the last team with a keep wins.');
+    parts.push('Keepfall: no economy. Everyone starts in a fort of four keeps that muster their faction\'s soldier by themselves, and the last team with a keep wins.');
     if (concord > 0) parts.push(`Or hold most Waystones for ${concord} minutes in a row.`);
     if (limit > 0) parts.push(`After ${limit} minutes the best score wins.`);
     return parts.join(' ');
@@ -1009,7 +1009,7 @@ class RoomView implements View {
     head.append(h('span', 'lobby-faction-name', f.name), h('span', 'muted lobby-faction-motto', f.motto));
     card.append(head, h('p', 'muted', f.desc));
     if (!counts) {
-      card.append(h('p', 'lobby-faction-none', NO_BONUS_HINT));
+      card.append(h('p', 'lobby-faction-none', musterHint(f.key)));
       return;
     }
     const list = h('ul', 'lobby-perks');

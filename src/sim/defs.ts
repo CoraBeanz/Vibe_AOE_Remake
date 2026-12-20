@@ -729,7 +729,7 @@ export const BUILDINGS: Record<string, BuildingDef> = {
   keep: B({
     key: 'keep',
     name: 'Keep',
-    desc: 'Musters soldiers by itself and houses them. Lose your last one and you are out; raze an enemy keep and its stone raises one of your own.',
+    desc: 'Musters your faction\'s soldier by itself, for nothing. Nobody builds a new one: lose your last and you are out.',
     size: 4,
     cost: [0, 0, 0, 600],
     time: 90,

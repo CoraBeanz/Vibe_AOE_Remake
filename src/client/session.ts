@@ -17,7 +17,7 @@ import { Minimap } from './minimap';
 import { isFoe, orderSees } from './orders';
 import { buildingVisible, createWorldView, FrameInput, Ghost, PickResult, WallPreview, WorldView } from './render';
 import { WALL_MAX, wallLine } from '../sim';
-import { isKeepfall, keepfallAgeDue, makesSoldiers, musterChoices, musterOf, musterPace, musterTime } from '../sim';
+import { isKeepfall, KEEPFALL_BUILDS, KEEPFALL_TOWERS, keepfallBuilds, keepfallDeletes, keepfallTrains, makesSoldiers, musterFor, musterHave } from '../sim';
 import { BEAST, beastBounty, beastLeader, isAsleep } from '../sim';
 import { CAMP_PRIZE, CAMP_RETURN, GUARD, hasCamps } from '../sim';
 import { hasHeroes, heroBeastXp, HEROES, heroOf, heroWait } from '../sim';
@@ -30,12 +30,6 @@ export type { CmdButton, GameResult } from './cmd';
 export { SLOT_KEYS } from './cmd';
 import { SLOT_KEYS } from './cmd';
 
-/**
- * Keepfall: the keep's card slot for Raise a Keep (bottom row, key V). The soldiers a keep musters fill the
- * first two rows, and the stance of its new soldiers is on Z X C before it, as on every building that makes
- * soldiers (YARD_STANCES).
- */
-const RAISE_SLOT = 13;
 /** Shelter: Take shelter on a unit's card (key G), and Sound the alarm and All clear on a Great Hall's (Z and X). */
 const SHELTER_SLOT = 9;
 const ALARM_SLOT = 10;
@@ -334,34 +328,6 @@ export class GameSession {
   /** True once the final result (not just our own defeat) has been shown. */
   private decided = false;
 
-  /** Keepfall: the tick and age of the last "first to an age" that was announced (see keepfallAge()). */
-  private kfAgeSaid = -1;
-
-  /**
-   * Keepfall: an age is news once, when the first player of the match gets
-   * there, because everyone else follows at a known time (keepfallAgeDue()).
-   * The player's own age is always told, since it comes with everything in it.
-   */
-  private keepfallAge(owner: number, age: number, state: GameState): void {
-    const me = this.localPlayer;
-    const name = AGE_NAMES[age];
-    // The first of this tick's events for an age that nobody had before this tick.
-    const key = state.tick * 8 + age;
-    const first = state.kfAges[age - 1] === state.tick && this.kfAgeSaid !== key;
-    if (first) this.kfAgeSaid = key;
-    // Is that player alone ahead, or did the age come to everyone at once (the clock)?
-    const ahead = first && state.players.some((q) => !q.defeated && q.age < age);
-    const due = clock(Math.ceil(keepfallAgeDue(state, age - 1) / TICK_RATE));
-    if (owner === me) {
-      this.hud.alert(ahead ? `You are first to the ${name}: its soldiers and upgrades are yours alone until ${due}.`
-        : `You have reached the ${name}: new soldiers and upgrades!`, 'good');
-      this.audio.play('fanfare', 0.6);
-    } else if (ahead) {
-      this.hud.alert(`${state.players[owner].name} is first to the ${name}: everyone else has it by ${due}.`, 'info');
-    } else if (first && me < 0) {
-      this.hud.alert(`The ${name} has come to everyone.`, 'info');
-    }
-  }
 
   /**
    * A player's spies are out (spies.ts). Everybody is told: the team that sees more from now on, and the
@@ -422,10 +388,9 @@ export class GameSession {
         }
         break;
       case 'age':
-        if (this.keepfall) {
-          this.keepfallAge(ev.owner, ev.age, state);
-        } else if (ev.owner === me) {
-          this.hud.alert(`You have reached the ${AGE_NAMES[ev.age]}!`, 'good');
+        if (ev.owner === me) {
+          // (Keepfall: an age is a player's own, earned by kills, and brings its soldiers' upgrades with it.)
+          this.hud.alert(this.keepfall ? `You have reached the ${AGE_NAMES[ev.age]}: stronger soldiers!` : `You have reached the ${AGE_NAMES[ev.age]}!`, 'good');
           this.audio.play('fanfare', 0.6);
         } else {
           this.hud.alert(`${state.players[ev.owner].name} reached the ${AGE_NAMES[ev.age]}.`, 'info');
@@ -442,14 +407,19 @@ export class GameSession {
       case 'built':
         if (ev.owner === me) {
           this.audio.play('done', 0.3);
-          if (BUILDINGS[ev.type].muster && this.keepfall) this.hud.alert('Your new keep stands and musters soldiers.', 'good');
         }
         break;
-      case 'spoils':
-        // Razing a keep pays for one of your own: the player must not miss that they can raise it now.
+      case 'raze':
+        // Keepfall: a raze brings villagers, and the player must not miss that they have come.
         if (ev.player === me && state.winner === -1) {
-          this.hud.alert(`Spoils: +${ev.stone} stone. Raise a keep of your own: click the stone in the top bar, or select a keep and press ${SLOT_KEYS[RAISE_SLOT]}.`, 'good');
-          this.audio.play('coin', 0.6);
+          const what = BUILDINGS[ev.type].name;
+          const left = ev.need - ev.razes;
+          if (ev.villagers > 0) {
+            this.hud.alert(`You razed a ${what}: ${ev.villagers} villagers have come to your fort. They build the yards that train other soldiers (the . key finds them).`, 'good');
+            this.audio.play('coin', 0.6);
+          } else if (left > 0) {
+            this.hud.alert(`You razed a ${what}: ${left} more ${left === 1 ? 'raze' : 'razes'} and every raze brings villagers.`, 'good');
+          }
         }
         break;
       case 'regent':
@@ -1123,33 +1093,9 @@ export class GameSession {
     const p = this.player;
     if (ok && p && !canAfford(p, this.state.rt.stats[p.id].types[this.placing].cost)) {
       ok = false;
-      why = this.raising() ? 'Not enough stone: raze an enemy keep first' : 'Not enough resources';
+      why = 'Not enough resources';
     }
     this.placeTile = { tx, ty, ok, why };
-  }
-
-  /** Keepfall: whether the local player's stone pays for a keep now. */
-  canRaise(): boolean {
-    const p = this.player;
-    return p !== null && !p.defeated && !this.result && this.keepfall && canAfford(p, this.state.rt.stats[p.id].types.keep.cost);
-  }
-
-  /** Keepfall: take a keep in hand to raise (the Raise a Keep button, or a click on the stone in the top bar). */
-  startRaise(): void {
-    if (this.result) return;
-    if (!this.canRaise()) {
-      this.hud.alert('Not enough stone: raze an enemy keep to raise one', 'bad');
-      this.audio.play('deny', 0.4);
-      return;
-    }
-    this.placing = 'keep';
-    this.targeting = null;
-    this.audio.play('click', 0.3);
-  }
-
-  /** Keepfall: the building in hand is a keep to raise from spoils, which needs no builder. */
-  private raising(): boolean {
-    return this.placing !== null && BUILDINGS[this.placing].muster === true && this.keepfall;
   }
 
   /** Left click while placing a building. */
@@ -1158,12 +1104,6 @@ export class GameSession {
     if (!this.placeTile.ok) {
       this.hud.alert(this.placeTile.why || 'Cannot build there', 'bad');
       this.audio.play('deny', 0.4);
-      return;
-    }
-    if (this.raising()) {
-      this.send({ t: 'raise', tx: this.placeTile.tx, ty: this.placeTile.ty });
-      this.audio.play('place', 0.4);
-      if (!shift) this.cancelModes();
       return;
     }
     const ids = this.ownUnits().filter((u) => UNITS[u.type].canBuild).map((u) => u.id);
@@ -1467,9 +1407,16 @@ export class GameSession {
   }
 
   deleteSelected(): void {
-    const ids = this.selected().filter((e) => e.owner === this.localPlayer).map((e) => e.id);
+    const own = this.selected().filter((e) => e.owner === this.localPlayer);
     // Deleting is destructive: one entity per key press.
-    if (ids.length) this.send({ t: 'delete', ids: [ids[0]] });
+    if (own.length === 0) return;
+    if (this.keepfall && own[0].k === K_BUILDING && !keepfallDeletes(own[0])) {
+      // (Keepfall: nobody takes their own fort down. The simulation refuses it too.)
+      this.hud.alert('The keeps, gates and towers of a fort cannot be taken down by their owner.', 'bad');
+      this.audio.play('deny', 0.4);
+      return;
+    }
+    this.send({ t: 'delete', ids: [own[0].id] });
   }
 
   // ---------------------------------------------------------------------
@@ -1495,9 +1442,11 @@ export class GameSession {
         let slot = 0;
         for (const key in BUILDINGS) {
           const def = BUILDINGS[key];
-          if (def.menu !== tab) continue;
+          // (Keepfall: one list, of what a fort's villagers may lay out.)
+          if (this.keepfall ? KEEPFALL_BUILDS.indexOf(key) < 0 : def.menu !== tab) continue;
           const cost = stats.types[key].cost;
-          const why = need(def.age) ?? afford(cost);
+          const why = need(def.age) ?? afford(cost)
+            ?? (this.keepfall && !keepfallBuilds(this.state, p.id, key) ? `A fort has at most ${KEEPFALL_TOWERS} Watchtowers` : undefined);
           out.push({
             slot: slot++, icon: key, title: `Build ${def.name}`, desc: def.desc, cost, time: stats.types[key].time,
             enabled: !why, why, active: this.placing === key,
@@ -1507,7 +1456,9 @@ export class GameSession {
         out.push({ slot: 14, icon: 'back', title: 'Back', desc: '', enabled: true, action: () => { this.menu = ''; this.cancelModes(); } });
         return out;
       }
-      if (hasVil) {
+      if (hasVil && this.keepfall) {
+        out.push({ slot: 0, icon: 'buildMil', title: 'Build', desc: 'Yards that train other soldiers than your keeps muster, and towers, walls and gates. Nothing has a price in Keepfall.', enabled: true, action: () => { this.menu = 'mil'; } });
+      } else if (hasVil) {
         out.push({ slot: 0, icon: 'buildEco', title: 'Build: Economy', desc: 'Houses, farms, drop-off buildings, Great Halls.', enabled: true, action: () => { this.menu = 'eco'; } });
         out.push({ slot: 1, icon: 'buildMil', title: 'Build: Military', desc: 'Barracks, archery yards, stables, towers and more.', enabled: true, action: () => { this.menu = 'mil'; } });
       }
@@ -1557,6 +1508,7 @@ export class GameSession {
       if (def.shelter) this.shelterCard(out, same.filter((b) => b.built));
       let slot = 0;
       for (const u of def.trains ?? []) {
+        if (this.keepfall && !keepfallTrains(u)) continue;
         const ud = UNITS[u];
         const st = stats.types[u];
         const why = need(ud.age) ?? afford(st.cost);
@@ -1652,50 +1604,23 @@ export class GameSession {
   }
 
   /**
-   * Keepfall: the card of one or more finished keeps. Every soldier of the
-   * roster keeps its own slot, in roster order, so a key always means the same
-   * soldier; the ones the age does not allow yet are shown disabled. The kind
-   * the keeps muster is lit. The stance of the soldiers to come is on the
-   * stance buttons, and Raise a Keep sits apart on RAISE_SLOT.
+   * Keepfall: the card of one or more finished keeps. A keep musters the one soldier of its player's faction,
+   * by itself and for nothing, so the first button only says what that is, how often one comes and how many
+   * the keeps keep up. The stance of the soldiers to come is on the stance buttons.
    */
   private keepCard(out: CmdButton[], p: Player, keeps: Entity[]): CmdButton[] {
     const state = this.state;
-    const stats = state.rt.stats[p.id];
-    const can = musterChoices(state, p.id);
-    const pace = musterPace(state, p.id);
-    const ids = keeps.map((b) => b.id);
-    let slot = 0;
-    for (const u in UNITS) {
-      const ud = UNITS[u];
-      if (ud.canGather || ud.canBuild || ud.wild || ud.hero) continue;
-      if (slot >= STANCE_BUTTONS[0].slot) break;
-      const st = stats.types[u];
-      const ok = can.indexOf(u) >= 0;
-      const why = ok ? undefined : ud.age > p.age ? `Requires the ${AGE_NAMES[ud.age]}` : 'Cannot be mustered';
-      let on = 0;
-      for (const b of keeps) if (musterOf(b) === u) on++;
-      const secs = musterTime(state, p.id, u) / pace;
-      out.push({
-        slot: slot++, icon: u, title: `Muster ${st.name}`,
-        desc: `${ud.desc} Free: one arrives every ${Math.round(secs)} seconds${pace > 1 ? ', sped up by your Waystones' : ''}. Changing what a keep musters loses the work on the soldier in hand.`,
-        cost: [0, 0, 0, 0], time: secs, enabled: ok, why,
-        active: on > 0 && on === keeps.length,
-        badge: keeps.length > 1 && on > 0 ? on : undefined,
-        action: () => {
-          this.send({ t: 'muster', ids, unit: u });
-          this.audio.play('click', 0.3);
-        },
-      });
-    }
-    this.yardStances(out, keeps);
-    const cost = stats.types.keep.cost;
-    const short = canAfford(p, cost) ? undefined : 'Not enough stone: raze an enemy keep to earn it';
+    const m = musterFor(state, p.id);
+    const st = state.rt.stats[p.id].types[m.unit];
+    const have = musterHave(state, p.id);
+    const full = have >= m.cap;
     out.push({
-      slot: RAISE_SLOT, icon: 'keep', title: `Raise a ${stats.types.keep.name}`,
-      desc: 'Click where it should stand. Nobody needs to build it: it rises by itself, musters what your first keep musters and houses soldiers of its own. Spoils from a razed enemy keep pay for it.',
-      cost, time: stats.types.keep.time, enabled: !short, why: short, active: this.raising(),
-      action: () => this.startRaise(),
+      slot: 0, icon: m.unit, title: `Musters ${st.name}`,
+      desc: `${UNITS[m.unit].desc} Free: every keep sends one every ${Math.round(m.every * 10) / 10} seconds while you have fewer than ${m.cap} of them. You have ${have}${full ? ', so your keeps wait' : ''}. Other soldiers come from the yards your villagers build.`,
+      cost: [0, 0, 0, 0], time: m.every, enabled: true, active: !full, badge: have,
+      action: () => { this.audio.play('click', 0.3); },
     });
+    this.yardStances(out, keeps);
     return out;
   }
 

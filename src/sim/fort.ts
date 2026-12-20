@@ -62,15 +62,18 @@ export function fortPlan(sx: number, sy: number, w: number, h: number): FortPlan
   const lo = -FORT_R;
   const hi = FORT_R - 1;
   // Along the front (u) and across it (v): a tile of the fort is at start + u * front + v * side.
+  // (The four ways a fort can face are one fort turned, not mirrored: the keeps come in the same order
+  // for the player across the map, and so does everything that goes by that order.)
   const at = (u: number, v: number): Tile => (fx !== 0
-    ? { tx: sx + (fx > 0 ? u : -1 - u), ty: sy + v }
-    : { tx: sx + v, ty: sy + (fy > 0 ? u : -1 - u) });
+    ? { tx: sx + (fx > 0 ? u : -1 - u), ty: sy + (fx > 0 ? v : -1 - v) }
+    : { tx: sx + (fy > 0 ? -1 - v : v), ty: sy + (fy > 0 ? u : -1 - u) });
   const keeps: Tile[] = [];
   for (const u of [LANE, -LANE - KEEP]) {
     for (const v of [-LANE - KEEP, LANE]) {
-      // (The top-left tile of a square that reaches from u to u + KEEP - 1 along the front, whichever way that is.)
+      // (The top-left tile of a square that reaches from u to u + KEEP - 1 along the front and from v to
+      // v + KEEP - 1 across it, whichever way those are.)
       const a = at(u, v);
-      const b = at(u + KEEP - 1, v);
+      const b = at(u + KEEP - 1, v + KEEP - 1);
       keeps.push({ tx: Math.min(a.tx, b.tx), ty: Math.min(a.ty, b.ty) });
     }
   }
