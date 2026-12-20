@@ -215,7 +215,8 @@ Left click selects, right click gives the order that fits what is under the poin
 | Click the camp's chip in the top bar | Look at the guarded camp beside your base (right click a guard to attack it) |
 | ` (the key left of 1), or click the hero's chip in the top bar | In a match with heroes: select your hero; again to look at it |
 | Tab (hold) | Show the players: teams, colours, factions and ages, and in a match with heroes everybody's hero with its level |
-| Arrow keys, the mouse pushed to a side of the screen, middle-drag, mouse wheel | Move and zoom the camera. In a browser window the view keeps moving while the pointer is past the edge it left over; the browser's full screen (F11) stops the pointer at the edge. Settings turns the mouse's part off |
+| Arrow keys, the mouse pushed to a side of the screen, middle-drag, mouse wheel | Move and zoom the camera. In a browser window the view keeps moving while the pointer is past the edge it left over; on a full screen the pointer stops at the edge. Settings turns the mouse's part off |
+| Alt+Enter, or the button beside the menu button | Full screen and back, so that the mouse stays on the game. In Chrome and Edge, Esc stays the game's key there and holding it leaves the full screen; in other browsers Esc leaves it (the browser's own full screen, F11, keeps Esc for the game in all of them) |
 | Delete | Destroy the selected unit or building |
 | Esc, F10, P or Pause | Cancel, deselect or menu / menu / pause |
 | Enter, Shift+Enter | Chat with everyone / with allies (multiplayer) |
