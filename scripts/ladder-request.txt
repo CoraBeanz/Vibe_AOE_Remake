@@ -18,20 +18,25 @@
 # meets. Between Brutal bots the archers' army beats the riders' in 72 of 105 2v2s, where it won 88 of 114
 # with the old plans, the infantry army wins 57 of 117 against the riders' and 47 of 118 against the archers'.
 #
-# This round asks for half of the infantry army's step (`ihalf`: 0.9 and 1.15 parts of catapults), beside
-# what is on record for the whole step and for none: between Hard bots on the maps it was picked on and on
-# new ones and at the size of the default match, between Medium bots in 2v2s and in the default match (three
-# ways there, since nothing was played of it), and between Brutal bots. Seeds free from 58900.
+# Round six (run 50593298666, seeds 52300 to 58847) asked for half of the infantry army's step (`ihalf`: 0.9
+# and 1.15 parts of catapults), beside what is on record for the whole step and for none. Between Medium bots
+# it is what the whole step overdid: the infantry army wins 125 of 239 2v2s against the archers' army with it
+# (147 with the whole step, 107 with none) and 49 of 92 games of the default match (46 of 92, and 42 of 93).
+# Between Hard bots in 2v2s it cannot be told from the whole step (101 of 227 and 107 of 224 against the
+# archers' army, where it was 110 of 229 and 107 of 226; 101 of 229 and 111 of 227 against the riders', where
+# it was 121 of 230 and 120 of 230). But in the default match between Hard bots the infantry army won 31 of 84
+# against the archers' with it, where it won 43 of 84 with the whole step, and between Brutal bots 37 of 116
+# 2v2s, where it won 47 of 118.
+#
+# This round, the last, asks whether those two falls are the half step's or one draw's: the default match
+# between Hard bots with the old plans on the maps of the other two, and all three on maps that nothing was
+# played on; Brutal bots on new maps both ways; and Medium bots' 2v2s with the whole step on new maps, to
+# see whether 147 of 239 comes back. Seeds free from 59400.
 
-teams=2v2 a=3 b=3 games=240 seed=52600 sa=infantry sb=archers try=ihalf
-teams=2v2 a=3 b=3 games=240 seed=56600 sa=infantry sb=archers try=ihalf
-teams=2v2 a=3 b=3 games=240 seed=52300 sa=infantry sb=riders try=ihalf
-teams=2v2 a=3 b=3 games=240 seed=56300 sa=infantry sb=riders try=ihalf
-teams=4v4 a=3 b=3 games=96 seed=56900 sa=infantry sb=riders try=ihalf
-teams=4v4 a=3 b=3 games=96 seed=57000 sa=infantry sb=archers try=ihalf
-teams=2v2 a=2 b=2 games=240 seed=57900 sa=infantry sb=archers try=ihalf
-teams=2v2 a=2 b=2 games=240 seed=57600 sa=infantry sb=riders try=ihalf
-teams=4v4 a=2 b=2 games=96 seed=58800 sa=infantry sb=archers try=ihalf
-teams=4v4 a=2 b=2 games=96 seed=58800 sa=infantry sb=archers
-teams=4v4 a=2 b=2 games=96 seed=58800 sa=infantry sb=archers try=oldplans
-teams=2v2 a=4 b=4 games=128 seed=58700 sa=infantry sb=archers try=ihalf
+teams=4v4 a=3 b=3 games=96 seed=57000 sa=infantry sb=archers try=oldplans
+teams=4v4 a=3 b=3 games=96 seed=58900 sa=infantry sb=archers
+teams=4v4 a=3 b=3 games=96 seed=58900 sa=infantry sb=archers try=ihalf
+teams=4v4 a=3 b=3 games=96 seed=58900 sa=infantry sb=archers try=oldplans
+teams=2v2 a=4 b=4 games=128 seed=59000 sa=infantry sb=archers
+teams=2v2 a=4 b=4 games=128 seed=59000 sa=infantry sb=archers try=ihalf
+teams=2v2 a=2 b=2 games=240 seed=59200 sa=infantry sb=archers
