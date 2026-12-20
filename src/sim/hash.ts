@@ -75,7 +75,7 @@ function plainHash(v: unknown): number {
   return x;
 }
 
-const ORDER_CODE: Record<string, number> = { move: 1, attack: 2, gather: 3, farm: 4, build: 5, patrol: 6 };
+const ORDER_CODE: Record<string, number> = { move: 1, attack: 2, gather: 3, farm: 4, build: 5, patrol: 6, garrison: 7 };
 
 /** 32-bit FNV-1a style fold over the whole gameplay state. */
 export function hashState(state: GameState): number {
@@ -102,6 +102,7 @@ export function hashState(state: GameState): number {
       case 'gather': mix(o.tile); mix(o.res); break;
       case 'farm': mix(o.id); break;
       case 'build': mix(o.id); break;
+      case 'garrison': mix(o.id); break;
       case 'patrol':
         mixF(o.x); mixF(o.y); mixF(o.bx); mixF(o.by);
         // The route, where there is one: its points, the unit's place in it and its way through it.
@@ -255,6 +256,32 @@ export function hashState(state: GameState): number {
       // The stance a building holds for the soldiers it trains. Mixed only where one is set, so that a match
       // in which nobody sets one hashes as it always did.
       if (e.stance !== 0) { mix(0x57a9ce); mix(e.stance); }
+      // The units sheltering inside: who they are and what they come out with. They are in no other list.
+      // Mixed only where there are some, so that a match in which nobody shelters hashes as it always did.
+      if (e.gar.length > 0) {
+        mix(0x6a55e7);
+        mix(e.gar.length);
+        for (const u of e.gar) {
+          mix(u.id);
+          mix(strHash(u.type));
+          mix(u.owner);
+          mixF(u.x);
+          mixF(u.y);
+          mixF(u.hp);
+          mix(u.cd);
+          mix(u.carry);
+          mix(u.carryT);
+          mixF(u.gacc);
+          mix(u.kills);
+          mix(u.rank);
+          mix(u.stance);
+          if (u.order) mixOrder(u.order);
+          else mix(0);
+          mix(u.queue.length);
+          for (let i = 0; i < u.queue.length; i++) mixOrder(u.queue[i]);
+          if (u.job) { mix(0x10b5eed); mixOrder(u.job); }
+        }
+      }
       mix(e.q.length);
       for (let i = 0; i < e.q.length; i++) {
         const it = e.q[i];

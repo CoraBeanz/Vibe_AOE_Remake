@@ -67,6 +67,14 @@ Every unit is a figure with joints, and so is the great beast. Soldiers walk wit
 
 Teammates start side by side, and every player gets the same starting resources.
 
+### Shelter in the Great Hall
+
+<p align="center"><img src="docs/images/shelter.jpg" alt="Minute twenty-three of a 2v2: enemy soldiers fight the player's at the edge of a blue town, and arrows fly at them from the Great Hall. The hall is selected. A disc at the end of its bar says 15, its panel says Sheltering 15 of 15: 15 more arrows in every volley above a row of fifteen villagers, and its command card has Sound the alarm on Z and All clear on X" width="100%"></p>
+
+When raiders come, ring the bell. Select your Great Hall and press Z, and the villagers nearby drop their work and run inside, as many as fifteen; soldiers on foot go in too, with a right-click on the hall. Nothing can harm them in there, and each one inside adds an arrow to every volley, so a full hall shoots sixteen arrows where an empty one shoots one. Six raiding swords last a minute and a half under an empty hall and ten seconds under a full one. Press X when it is over, and every villager walks back to the tree, the ore or the field it left.
+
+It is a trade and not a wall. Villagers inside gather nothing, so a raid that makes you ring has cost you something all the same. Rams take no notice of arrows, a real army brings a full hall down nearly as fast as an empty one, and whoever was inside then stands in the open. The number at the end of a hall's bar says how many are inside, to you and to the raider. Bots do not shelter their people yet.
+
 ### The great beast
 
 <table>
@@ -148,6 +156,7 @@ For a fight without an economy, choose **Keepfall** under Mode in the skirmish s
 - **Combat with micro:** every attack has a wind-up and a reload, arrows and stones are real projectiles that can be dodged, and units earn ranks for kills. Stances, patrol routes with as many as twelve points (or closed to a round), an attack-move in one click (Ctrl+right click, or every right click of your soldiers if you turn that on in Settings) and control groups are all there, and a barracks can be told which stance its new soldiers step out with.
 - **Four factions** on one shared, readable unit roster, each with three small bonuses: Valemark (sturdier infantry, cheaper farms), the Thornwood Clans (wood, and archers that train sooner and reach further), the Solari League (gold, cheaper technologies, faster ages) and the Stormriders (faster cavalry, cheaper riders, villagers that are quick on their feet). The bonuses are for the standard game; in Keepfall a faction is a name and a banner.
 - **Walls and gates:** palisades from the first age, stone walls and gates from the second. Drag to lay a line; your team walks through your gates and enemies do not; armies break in where a wall is in their way.
+- **Shelter in the Great Hall:** a hall takes fifteen of your villagers and soldiers on foot inside, where nothing can harm them, and each one inside adds an arrow to its volley. Sound the alarm and the villagers nearby run in; give the all clear and each goes back to the work it left.
 - **Waystones:** standing stones that give gold and vision to whoever holds them. One stands at the middle of the map and one between every two neighbouring starts, so every player has one that is as near to them as everybody else's is.
 - **The great beast:** the Cairnback, asleep in its lair at the middle of the map until minute twelve. The team that slays it is paid in food and gold, and its soldiers mend between battles until the beast is back, tougher and worth more. It is as big as the teams of the match. Its state is on every player's screen, and a match can be set up without it.
 - **Guarded camps:** a den beside every player's base where three Cairnlings guard a hoard of food and gold. Whoever clears it with their soldiers has the hoard, and the guards are back eight minutes later. A match can be set up without them.
@@ -196,7 +205,7 @@ Left click selects, right click gives the order that fits what is under the poin
 | Left click / drag | Select a unit or building / box-select units |
 | Double-click or Ctrl+click | Select everything of that type on screen |
 | Shift+click | Add to or remove from the selection |
-| Right click | Move, attack, gather, build, repair or set a rally point |
+| Right click | Move, attack, gather, build, repair, take shelter or set a rally point |
 | Shift+right click | Queue the order after the current one |
 | Q W E R T / A S D F G / Z X C V B | The command card buttons, laid out like the keyboard |
 | Ctrl+right click | Attack-move in one go: the soldiers go there and fight everything on the way. Settings can make every right click of your soldiers do this; Ctrl+right click is then the plain walk |
@@ -206,6 +215,8 @@ Left click selects, right click gives the order that fits what is under the poin
 | D, then Shift+clicks | A patrol route of more points, walked out and back; a Shift+click where the route began makes it a round. The routes of the selected soldiers are drawn on the ground |
 | Z / X / C | Stance of the selected soldiers: aggressive (chase what they see) / defensive (a short way, then back to their post) / hold position (never leave the spot) |
 | Z / X / C, at a building that makes soldiers | The stance its new soldiers step out with (in Keepfall, at a keep) |
+| Right click on your Great Hall, or G | Take shelter: the selected villagers and soldiers on foot go inside, where nothing can harm them and each adds an arrow to the hall's volley (G: into the nearest hall with room). A villager right-clicked on a damaged hall mends it instead |
+| Z / X, at a Great Hall | Sound the alarm: the villagers nearby run inside / All clear: everybody comes out, and villagers go back to their work. Click a unit in the hall's panel to send out only that one |
 | Palisade or Stone Wall chosen, then drag | Lay a line of segments from where you press to where you let go; the pointer shows how many and what they cost (Shift keeps the piece in hand, right click cancels) |
 | Gate chosen, then click | Place a gate in a gap, or on a finished wall segment of yours to replace it |
 | Q W E / A S D / Z, at a Market | Sell food, wood or stone for gold / buy them with gold (Shift: five lots) / open the tribute panel |
@@ -254,7 +265,7 @@ Handy URLs while developing (on the dev client):
 | `src/client/` | The browser game: the Three.js renderer (behind one interface, so that it can be replaced), the units' figures and animations, HUD, input, minimap, menus, lobby, sound. |
 | `src/net/` | The driver interface, the local (single-player) driver, the network driver and the wire protocol. |
 | `server/` | The game server: static files, rooms, authoritative simulation, WebSocket. |
-| `tests/` | Vitest suites: simulation, regressions, networking, balance, map generation, and one per feature (stances, endings, market, walls, Keepfall, the great beast and the bots that hunt it, the guarded camps and the bots that clear them, the heroes and the bots that look after theirs and go for an enemy's, the armies bots field, the guard of their town, the factions' bonuses, spies, the units' figures). |
+| `tests/` | Vitest suites: simulation, regressions, networking, balance, map generation, and one per feature (stances, endings, market, walls, shelter in the Great Hall, farming, Keepfall, the great beast and the bots that hunt it, the guarded camps and the bots that clear them, the heroes and the bots that look after theirs and go for an enemy's, the armies bots field, the guard of their town, the factions' bonuses, spies, the units' figures). |
 | `scripts/` | Development tools (`dev.mjs`, `bench.ts`), balance tools, `screenshots.cjs`, which retakes the pictures on this page, and `renderstats.cjs`, which counts what the renderer draws. |
 | `docs/` | Architecture, game design, roadmap, contributing, hosting, balance and design research; `docs/images/` holds the pictures. |
 
@@ -303,6 +314,8 @@ The full set of rules, with reasons, is in [CLAUDE.md](CLAUDE.md#hard-rules) and
 **A town that keeps its army.** The stances are there so that a player's soldiers cannot be led about by one enemy unit, and bots did not use them. Asked why a bot's army could be baited, the game gave a larger answer than the stance: a bot sent every soldier it had at home after whatever came near its hall, again and again, and did nothing else while it was there. One Outrider riding round a Hard bot's town had the whole army in a string behind it and kept the bot from ever setting out. From Medium up a bot guards its town now. Its soldiers at home stand on the defensive stance, a rider or a few raiders at the door draw a picket worth twice what has come, and the army waits where it was and sets out when its time comes; a real attack is still met by everybody. Between bots, who do not bait each other, it costs nothing that 3,360 matches could see: with one side guarding and the other not, the side that guards won 55 duels in a hundred and half of the team games. An Easy bot can still be led about, which is left for a new player to find.
 
 **Farmers that carry nothing.** Farms never needed reseeding. A farmer still filled its hands and walked them to a granary or a hall, so the farms that touched one lost nothing and every farm further out paid for its place. Now a farmer carries nothing: what its field grows is in the stockpile as it is grown, wherever the farm lies. A field gives a tenth less a second for it, which is what the walk took in bot matches of every size, so a town has the food it had and the ages come when they came.
+
+**Shelter in the Great Hall.** From the first matches on the hosted game came the wish for a way to house units in the Great Hall, safe from attack and adding to its arrows. A hall takes fifteen villagers and soldiers on foot now, each one inside adds an arrow of the hall's own to every volley, an alarm calls the villagers in and the all clear sends each back to the work it left. Under a full hall six raiding swords are gone in ten seconds, where an empty one needs a minute and a half; against rams or an army of the late ages a full hall falls nearly as fast as an empty one, and whoever was inside comes out alive in the middle of it. Only people use it so far: bots do not ring the bell.
 
 **Spies.** A player is out when their last building falls, and the last buildings of a beaten player are a lumberyard at the far end of a wood and a few houses under the fog. A bot finds them, because a bot sees the whole map. A person looked for them while a match that was decided went on. Now the Great Hall can send out Spies from the Banner Age: the team sees whatever its enemies see, for the rest of the match. The price is what keeps the fog in every other match: 200 gold and 40 more for every villager the enemies have. A beaten Easy bot has 2 to 18 villagers left when its last hall falls, so finding the rest of it costs 280 to 920 gold. A whole side of four Hard bots works up to some 270 villagers, which makes the price about 11,000 gold: more than any of the four gathers in 25 minutes.
 

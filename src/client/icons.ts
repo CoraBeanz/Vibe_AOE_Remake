@@ -227,6 +227,36 @@ function drawSymbols(): void {
     c.fillStyle = '#d7a64a';
     c.beginPath(); c.arc(66, 52, 5, 0, Math.PI * 2); c.fill();
   }));
+  // Take shelter: a hall's doorway with an arrow going in.
+  cache.set('shelter', symbol('#35587a', (c) => {
+    c.fillStyle = '#c9c7bd';
+    c.beginPath(); c.moveTo(16, 66); c.lineTo(16, 34); c.lineTo(40, 14); c.lineTo(64, 34); c.lineTo(64, 66); c.closePath(); c.fill();
+    c.fillStyle = '#1d2430';
+    c.beginPath(); c.moveTo(30, 66); c.lineTo(30, 46); c.quadraticCurveTo(40, 34, 50, 46); c.lineTo(50, 66); c.closePath(); c.fill();
+    c.strokeStyle = '#ffd95a'; c.lineWidth = 5;
+    c.beginPath(); c.moveTo(40, 70); c.lineTo(40, 52); c.stroke();
+    c.beginPath(); c.moveTo(33, 58); c.lineTo(40, 50); c.lineTo(47, 58); c.stroke();
+  }));
+  // Sound the alarm: a horn and the sound of it.
+  cache.set('alarm', symbol('#8a4a22', (c) => {
+    c.fillStyle = '#e8dcc0';
+    c.beginPath(); c.moveTo(14, 34); c.lineTo(22, 34); c.lineTo(50, 20); c.lineTo(50, 60); c.lineTo(22, 46); c.lineTo(14, 46); c.closePath(); c.fill();
+    c.fillStyle = '#d7a64a';
+    c.fillRect(22, 33, 5, 14);
+    c.strokeStyle = '#ffe9a8'; c.lineWidth = 4;
+    c.beginPath(); c.arc(50, 40, 10, -0.9, 0.9); c.stroke();
+    c.beginPath(); c.arc(50, 40, 18, -0.9, 0.9); c.stroke();
+  }));
+  // All clear: the doorway with an arrow coming out.
+  cache.set('allClear', symbol('#3d6b3a', (c) => {
+    c.fillStyle = '#c9c7bd';
+    c.beginPath(); c.moveTo(16, 66); c.lineTo(16, 34); c.lineTo(40, 14); c.lineTo(64, 34); c.lineTo(64, 66); c.closePath(); c.fill();
+    c.fillStyle = '#1d2430';
+    c.beginPath(); c.moveTo(30, 66); c.lineTo(30, 46); c.quadraticCurveTo(40, 34, 50, 46); c.lineTo(50, 66); c.closePath(); c.fill();
+    c.strokeStyle = '#8dff9a'; c.lineWidth = 5;
+    c.beginPath(); c.moveTo(40, 48); c.lineTo(40, 68); c.stroke();
+    c.beginPath(); c.moveTo(33, 61); c.lineTo(40, 70); c.lineTo(47, 61); c.stroke();
+  }));
   // Aggressive stance: two crossed blades.
   cache.set('stanceAggressive', symbol('#8a2f2a', (c) => {
     c.strokeStyle = '#e9edf3'; c.lineWidth = 6;
