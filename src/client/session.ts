@@ -19,6 +19,7 @@ import { isKeepfall, keepfallAgeDue, makesSoldiers, musterChoices, musterOf, mus
 import { BEAST, BEAST_AWAKE, beastBounty, beastLeader, beastPhase, isAsleep, WILD } from '../sim';
 import { CAMP_PRIZE, CAMP_RETURN, campOf, GUARD, hasCamps } from '../sim';
 import { hasHeroes, heroBeastXp, HEROES, heroOf, heroWait } from '../sim';
+import { foeVillagers, SPIES, techPrice } from '../sim';
 import { clock } from './dom';
 import { onSettings, QUALITY, settings } from './settings';
 
@@ -334,6 +335,28 @@ export class GameSession {
     }
   }
 
+  /**
+   * A player's spies are out (spies.ts). Everybody is told: the team that sees more from now on, and the
+   * players who are seen, who must not have to guess it.
+   */
+  private spiesOut(owner: number, state: GameState): void {
+    const me = this.localPlayer;
+    const who = state.players[owner];
+    if (me < 0) {
+      this.hud.alert(`${who.name} has sent out spies: ${this.teamLabel(who.team)} sees whatever its enemies see.`, 'info');
+    } else if (who.team === this.team) {
+      this.hud.alert(owner === me ? 'Your spies are out: your team sees whatever your enemies see.'
+        : `${who.name}'s spies are out: your team sees whatever your enemies see.`, 'good');
+      this.audio.play('done', 0.5);
+      // (The fog follows by itself: it is worked out afresh every few ticks.)
+    } else {
+      const alone = this.state.players.filter((q) => q.team === who.team).length === 1;
+      this.hud.alert(alone ? `${who.name} has spies among your people and sees whatever you see, for the rest of the match.`
+        : `${who.name} has spies among your people: ${this.teamLabel(who.team)} sees whatever you see, for the rest of the match.`, 'bad');
+      this.audio.play('alarm', 0.5);
+    }
+  }
+
   private resultFor(winner: number): GameResult {
     if (winner === -2) return 'draw';
     if (this.localPlayer < 0) return 'over';
@@ -381,7 +404,9 @@ export class GameSession {
         }
         break;
       case 'tech':
-        if (ev.owner === me) {
+        if (ev.key === SPIES) {
+          this.spiesOut(ev.owner, state);
+        } else if (ev.owner === me) {
           this.hud.alert(`Research complete: ${TECHS[ev.key].name}`, 'good');
           this.audio.play('done', 0.4);
         }
@@ -1382,7 +1407,8 @@ export class GameSession {
         // (The stance buttons of a building that makes soldiers keep their slots, whatever it researches.)
         if (yard && slot === STANCE_BUTTONS[0].slot) slot = STANCE_BUTTONS[STANCE_BUTTONS.length - 1].slot + 1;
         if (slot > 14) break;
-        const cost = techCost(t, stats.mods);
+        // (A price that follows the match, Spies: so much for every villager the enemies have right now.)
+        const cost = t.perVillager ? techPrice(state, p.id, t, this.foeCount(p.id)) : techCost(t, stats.mods);
         const busy = p.researching[key];
         const why = busy ? 'Already being researched' : need(t.age) ?? afford(cost);
         out.push({
@@ -1398,6 +1424,16 @@ export class GameSession {
     }
     return out;
   }
+
+  /** The villagers the local player's enemies have, counted once a tick at most (the price of Spies goes by it). */
+  private foeCount(pid: number): number {
+    if (this.foes.tick !== this.state.tick) {
+      this.foes.tick = this.state.tick;
+      this.foes.n = foeVillagers(this.state, pid);
+    }
+    return this.foes.n;
+  }
+  private foes = { tick: -1, n: 0 };
 
   /**
    * The stance buttons of buildings that make soldiers: the stance their new soldiers step out with. The lit
