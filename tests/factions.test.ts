@@ -176,17 +176,28 @@ describe('the Stormriders\' riders', () => {
     expect(Math.round(((score(fight(spears, theirs, purse)) - score(fight(theirs, spears, purse))) / 2) * 100)).toBeGreaterThan(40);
   });
 
-  it('still ride down archers and swords, by a little more than anybody\'s lancers for the same money', () => {
-    const plainLancers: Side = { unit: 'knight', age: CITADEL, techs: 'all' };
-    for (const foe of ['archer', 'militia']) {
-      const theirs = duel(riders('knight', CITADEL, 'all'), { unit: foe, age: CITADEL, techs: 'all' });
-      const anybodys = duel(plainLancers, { unit: foe, age: CITADEL, techs: 'all' });
+  it('still ride down archers, and swords that have no upgrades, by a little more than anybody\'s lancers for the same money', () => {
+    for (const [foe, techs] of [['archer', 'all'], ['archer', 'none'], ['militia', 'none']] as const) {
+      const theirs = duel(riders('knight', CITADEL, techs), { unit: foe, age: CITADEL, techs });
+      const anybodys = duel({ unit: 'knight', age: CITADEL, techs }, { unit: foe, age: CITADEL, techs });
       expect(theirs, foe).toBeGreaterThan(10);
       expect(theirs, foe).toBeGreaterThanOrEqual(anybodys);
       // A lower price is more lancers for the same money (ten here, where anybody has nine), not another kind
       // of fight.
       expect(theirs - anybodys, foe).toBeLessThan(25);
     }
+  });
+
+  it('against swords with every upgrade, a fight that is near even for anybody\'s lancers, have the one lancer more that turns it', () => {
+    // Since the lancer was brought down after test play (docs/BALANCE.md, "The lancer, after test play"),
+    // swords with every upgrade stand up to lancers of the same price: nine of anybody's lose to seventeen by
+    // a little. Ten for the same money win by a little, and no more than that.
+    const swords: Side = { unit: 'militia', age: CITADEL, techs: 'all' };
+    const theirs = duel(riders('knight', CITADEL, 'all'), swords);
+    const anybodys = duel({ unit: 'knight', age: CITADEL, techs: 'all' }, swords);
+    expect(theirs).toBeGreaterThanOrEqual(anybodys);
+    expect(theirs).toBeLessThan(40);
+    expect(anybodys).toBeGreaterThan(-60);
   });
 
   it('in Keepfall, where no faction\'s bonuses count, come at everybody\'s pace', () => {

@@ -587,9 +587,8 @@ describe('the bots\' arithmetic for a camp', () => {
     // price. On the field it depends on who gets there first, and when it is the archers (the arena puts
     // the first kind named in the front row) the guards cut everybody down.
     const thin: [string, BeastArmy][] = [
-      ['4 archers and 1 lancer', { units: { archer: 4, knight: 1 }, age: 2 }],
-      ['3 archers, 1 outrider and 1 lancer', { units: { archer: 3, scout: 1, knight: 1 }, age: 2 }],
-      ['1 militia, 3 archers and 1 lancer', { units: { militia: 1, archer: 3, knight: 1 }, age: 2 }],
+      ['5 archers, 1 spearman and 1 lancer', { units: { archer: 5, spearman: 1, knight: 1 }, age: 2 }],
+      ['3 archers, 1 spearman, 1 outrider and 1 lancer', { units: { archer: 3, spearman: 1, scout: 1, knight: 1 }, age: 2 }],
     ];
     for (const [name, army] of thin) {
       let plain: ReturnType<typeof campOdds> | null = null;
@@ -603,7 +602,7 @@ describe('the bots\' arithmetic for a camp', () => {
     // So the bot stays at home with them (soldiers without upgrades, as in those fights)...
     const s = game([2, 0]);
     const camp = campFor(s);
-    const party = [...soldiers(s, 0, 'knight', 1), ...soldiers(s, 0, 'archer', 4)];
+    const party = [...soldiers(s, 0, 'knight', 1), ...soldiers(s, 0, 'spearman', 1), ...soldiers(s, 0, 'archer', 5)];
     expect(campOdds(s, party, camp).falls).toBe(true);
     expect(run(s, 20 * SECOND, () => out(s))).toBe(false);
     for (const g of guardsOf(s, camp)) expect(g.hp).toBe(maxHpOf(s, g));

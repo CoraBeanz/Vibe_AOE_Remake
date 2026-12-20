@@ -73,11 +73,11 @@ The arena showed several taught relations failing or lopsided in the first build
 | Archers: +1 attack and a bonus against all infantry (was spears only); crossbow and arbalest upgrades add to it | "Archers shred slow infantry" holds in every age |
 | Skirmishers: longer range, no minimum range, larger bonus against spears; the veteran upgrade adds range | They reliably beat archers and are not helpless when something reaches them |
 | Spearmen: slightly slower; the pike upgrade gives a little less health | Still the answer to cavalry, no longer an all-purpose line |
-| Lancers: more health and melee armour; the heavy lance upgrade is larger | The gold-heavy unit is worth its gold: it beats everything except spears |
+| Lancers: more health and melee armour; the heavy lance upgrade is larger | The gold-heavy unit is worth its gold: it beats everything except spears. (Taken back after the first report from a real game: [The lancer, after test play](#the-lancer-after-test-play).) |
 | Catapults: less damage to units, more to buildings | Still punish clumps; no longer erase armies |
 | Leading Shots costs less; the Crown Age costs more and takes longer | The technology is bought; the last age arrives in the target window |
 
-Where it stands (row against column, equal value, no micro):
+Where it stood after pass one (row against column, equal value, no micro; the matrix with the lancer as it is now is under [The lancer, after test play](#the-lancer-after-test-play)):
 
 ```
 Banner Age, no upgrades
@@ -268,7 +268,8 @@ One thing that was watched. In the Hard against Hard ladder the team in the firs
 ## Open questions for playtesters
 
 - Is the Stormriders' 5 percent speed still worth picking them for, and does Solari with mass lancers feel unfair?
-- Are lancers too strong late for anyone who cannot afford spears in time? The matrix says spears answer them; games may say otherwise.
+- ~~Are lancers too strong late for anyone who cannot afford spears in time? The matrix says spears answer them; games may say otherwise.~~ A game said otherwise: [The lancer, after test play](#the-lancer-after-test-play).
+- With the lancer brought down, the sword line with every upgrade wins five fights of six at equal cost in the Crown Age and loses only to archers. Is the Champion the unit to ask about next, or does its pace keep it honest?
 - Does kiting with archers feel rewarding without feeling mandatory?
 - Is the Great Hall's defensive fire right against early pressure in team games, where two players can rush one?
 - 4v4 games between Hard bots all end now, but they take 50 to 55 minutes where pass one took 44, and the longest in 24 games ran 77. Late in such a game bots sit on tens of thousands of food and wood with armies of 20 to 70, because their production buildings are capped (`prod`). To try: bots that add production and switch to spearmen and scouts when they are rich and out of gold. Bots now contest a Concord countdown, and with it on the same games took as long (49.9 minutes against 48.2), so Concord by default would not shorten a team game of bots: should it be on by default for people?
@@ -3048,3 +3049,190 @@ Every match of the standard game in which somebody farms is another match, the E
 
 - *What was changed.* `orderFarm()` in `src/sim/units.ts`: the food of a field goes to `Player.res` and to the score as it is grown, and a load of food that the villager came with goes to a drop site first. `FARM_RATE` in `src/sim/defs.ts`, and the lines players read: the farm's and the granary's descriptions, the farm's panel, and How to play.
 - *Tests.* `tests/farming.test.ts`, nine cases: the food comes a food at a time and the farmer never leaves its field or holds anything; a farm yields the same beside a granary, far from everything and with no drop site standing; the farming upgrades count and the carts do not; the rate is under the bushes' and under what it was; a snapshot taken while a farmer works goes on as the game does; berries in hand go to a drop site and not to the farm; with no drop site they stay in hand until one is built; wood in hand is put down; and a farmer whose field is razed takes home a load it still holds. Seven of the nine fail on the game as it was.
+
+## Shelter in the Great Hall
+
+The owner asked on 19 December 2026, from test play, for "a way of housing units in town centers such that they will shoot more arrows and be safe from attack". What was built is in [GAME_DESIGN.md](GAME_DESIGN.md#shelter-in-the-great-hall). This section is what its numbers do in a fight, so that they can be changed with open eyes. The request named none of them.
+
+**In short.** A hall holds fifteen, and each unit inside adds one arrow of the hall's own to every volley: 5 piercing damage at a range of 6.5 tiles, once in two seconds, whatever the unit is. A full hall therefore shoots sixteen arrows where it shot one. That ends a raid of a handful of soldiers in seconds and with next to no harm to the hall, and it changes little against rams or against an army of the late ages, which bring a full hall down nearly as fast as an empty one. So shelter is an answer to raids and not a second set of walls. It was not measured in matches: bots do not shelter, so no ladder can ask it, and every match between bots is the match it was.
+
+**What the arrows do.** A finished hall on cleared ground, villagers inside, and raiders eight tiles off with an order to attack the hall, stepped until the raiders are dead, the hall is down or three minutes have passed (a scratch script, not in the repository). Nothing researched unless the row says so.
+
+| Raiders | Inside | What happened | The hall lost, of 2,400 |
+|---|---|---|---|
+| 6 Militia | 0 | all dead after 98 s | 624 |
+| | 5 | all dead after 22 s | 108 |
+| | 10 | all dead after 13 s | 52 |
+| | 15 | all dead after 10 s | 36 |
+| 6 Outriders | 0 | 2 still there after 180 s | 336 |
+| | 5 | all dead after 43 s | 64 |
+| | 10 | all dead after 25 s | 36 |
+| | 15 | all dead after 18 s | 25 |
+| 20 Militia | 0 | the hall fell after 75 s, 16 left | 2,400 |
+| | 15 | all dead after 27 s | 352 |
+| 4 Battering Rams | 0 | the hall fell after 32 s | 2,400 |
+| | 15 | the hall fell after 37 s, 3 rams left | 2,400 |
+| 4 Battering Rams and 12 Militia | 0 | the hall fell after 28 s | 2,400 |
+| | 15 | the hall fell after 30 s, 14 of the 16 left | 2,400 |
+| 20 of the Crown Age's infantry (all three drills, both mails, the three forge technologies for the blade) | 0 | the hall fell after 25 s, 20 left | 2,400 |
+| | 15 | the hall fell after 30 s, 11 left | 2,400 |
+| 12 Lancers of the Crown Age (Heavy Lances, both bardings, two forge technologies) | 0 | the hall fell after 35 s, 12 left | 2,400 |
+| | 15 | the hall fell after 37 s, 11 left | 2,400 |
+
+Three things to read off it.
+
+- *The first five count most.* Five inside cut the time six swords last from 98 seconds to 22; the next ten bring it to 10. A player who rings the bell with a third of a hall has most of what a full one gives, which is as it should be: the price is paid per villager and the first ones buy the most.
+- *The early ages are where it decides.* Twenty Militia bring an empty hall down and lose four; under a full one all twenty are dead in under half a minute. That is a large swing for the Hearth and Banner Ages, and it is the one to watch in play: a rush on a town can no longer end at the hall itself while the defender has villagers to put in it. What the rush still takes is the gathering of every villager inside for as long as it stays, and everything a hall's arrows do not reach.
+- *Armour and rams undo it.* An arrow of the hall takes one point off a ram and off a Lancer with both bardings, and three off a soldier on foot in the Crown Age's mail, who has 70 health by then, so sixteen arrows are sixteen scratches: a full hall buys two to five seconds and a few of the attackers. Whoever is inside then comes out alive in the middle of the army that did it.
+
+**The other numbers.** The alarm calls the villagers within `ALARM_RANGE` (16 tiles) of the hall, which takes in a hall's own fields, the wood and the gold beside it and not a camp at the far end of the town. The arrows of a volley leave `SHELTER_ARROW_GAP` (two ticks) apart, so a volley of sixteen takes a second and a half of the two the hall reloads in: it reads as a stream, and a target that falls in the middle of it leaves the rest for the next one. Who may go in is `canShelter()`: villagers and soldiers on foot. An archer inside adds what a villager adds, on purpose for a first version: the count on the hall's bar is then all an attacker has to read.
+
+**What it does not touch.** Nothing in a match in which nobody shelters: a building's `gar` is mixed into the hash only when somebody is inside, and four bot matches replayed to the hash they had before the change, among them the default 4v4, a Keepfall game and a game with heroes.
+
+| Match | Hash, before and after |
+|---|---|
+| `npx tsx scripts/bench.ts 4 30 steppe 7 3,3,3,3 teams=2v2` | 3953581067 |
+| `npx tsx scripts/bench.ts 8 22 gloamwood 11 3,3,3,3,2,2,2,2 teams=4v4` | 3069091522 |
+| `npx tsx scripts/bench.ts 4 20 steppe 11 3,3,3,3 teams=2v2 mode=keepfall` | 1272186409 |
+| `npx tsx scripts/bench.ts 4 25 marchwood 9 4,4,2,2 teams=2v2 heroes=1` | 134059099 |
+
+**Left.** Bots that shelter their villagers, with the rule for when to ring and when to stop measured by `scripts/town.ts raid` and then by ladders for one side alone. Whether fifteen and one arrow each are right is a question for play between people, and the two dials are `shelter` on the hall and, for an arrow that should be worth more or less than the hall's own, `shelterVolley()` in `src/sim/buildings.ts`.
+
+- *What was changed.* `src/sim/shelter.ts` (new), the `garrison` and `eject` commands, `orderGarrison()` in `units.ts`, `shelterVolley()` in `buildings.ts`, `killEntity()` in `combat.ts` for a hall that falls, the hash, and on the client the buttons, the hall's panel and the number on its bar.
+- *Tests.* `tests/shelter.test.ts`, 29 cases in eight groups: who goes in, that nothing can harm whoever is inside, an arrow for each, out again, when the hall falls, the state, what counts a player's villagers (the price of Spies), and bots.
+
+## Spies: the price
+
+Spies let a team see whatever its enemies see, for the rest of the match (`src/sim/spies.ts`; [GAME_DESIGN.md](GAME_DESIGN.md#spies)). They are there so that a match that is won can be ended, and the price is the only thing that keeps them out of a match that is not: `TECHS.spies` costs a floor in gold and so much more for every villager the buyer's enemies have at the moment of the order. Two things were measured to set the two numbers, both on 20 December 2026 with the game as it was after pull request 34. No ladder was played: bots do not buy spies, and a match between bots has the hash it had (three were replayed before and after, a duel, 25 minutes of the default 4v4 and a 2v2 with heroes, and a Keepfall 4v4).
+
+**What a beaten player has left.** A Hard bot against a weaker one, on the open map and the forest map with three seeds each, and a look at the weaker one at the moment its last Great Hall fell:
+
+| The beaten bot | Villagers left | Buildings left that keep it in the match | From the fall of the hall to the end |
+|---|---|---|---|
+| Easy, six games | 2 to 18 (2, 4, 4, 5, 8, 18) | 8 to 20 | 0.7 to 2.3 minutes |
+| Medium, four games of six (it won the other two) | 3 to 36 (3, 4, 13, 36) | 21 to 43 | 0.9 to 2.7 minutes |
+
+The buildings are houses, lumberyards, mining camps, granaries and farms, wherever the wood and the gold were. A bot ends such a match within three minutes, because it sees them. That time is what a person does not have, and those buildings are what spies are for. At 40 gold a villager over a floor of 200, finding an Easy bot's last buildings costs 280 to 920 gold and a Medium bot's 320 to 1,640.
+
+**What a side that is whole costs.** A Hard bot works up to 68 villagers and a Medium one to 42 (`LEVELS` in `src/sim/ai.ts`). So spies against one Hard bot at its full number cost 2,920 gold and against a side of four 11,080; against four Medium bots, 6,920. In 25 minutes of the default 4v4 (four Hard bots against four Medium ones) a Hard bot gathered 4,852 to 7,182 gold in all and a Medium one 5,982 to 6,956, and in a duel of 31 minutes two Hard bots gathered 8,074 and 11,983. So against a whole side of a team game the price is more than a player's gold of the whole match, and in a duel it is a quarter to a third of it, which is the price of the Crown Age three times over for a look at an enemy who can still answer what is seen.
+
+**What is not known.** All of this is bots, who neither buy spies nor hide. Whether a person buys them in a duel that is still open, and what that does to the duel, only play between people can say; the dial is `perVillager` in `TECHS.spies`, and the floor beside it is what a match that is truly over pays. The price also tells the buyer how many villagers the enemy has, on the button, before anything is paid.
+
+## The lancer, after test play
+
+The first report on a unit from a real game came on 20 December 2026, from the owner, test playing the hosted game: "heavy calvalry are wayyyy too strong", and "the pikemen and archers need a buff respect to them". This document says at its top that reports from real games are the higher authority, and its open questions had asked this one: "Are lancers too strong late for anyone who cannot afford spears in time? The matrix says spears answer them; games may say otherwise." This section is what the report was measured against, what was changed, and what bot matches say of the change.
+
+**In short.** The report holds, and the matrix had hidden it. At equal cost spearmen did beat lancers, which is all the matrix asks. But ten lancers rode down fifteen spearmen and thirty archers, the answer the game teaches (spears with archers behind them) lost to lancers of the same price until every upgrade of the Citadel Age was bought, an arrow took 3 of a lancer's 115 health, and the lancer beat every kind of soldier but the spearman at every stage of a match. The lancer has 100 health now and 2/1 armour (it had 115 and 3/2), Heavy Lances give +20 health and +2 attack (+25 and +4), and a spearman has +16 against cavalry (+14; a pikeman +26). Its price, its speed and its blow are what they were, and it is still the strongest soldier there is one against one. Fifteen spearmen beat ten lancers at every stage now, spears with archers behind them beat lancers of the same price at every stage, a pikeman with the Citadel Age's upgrades beats a lancer with them one against one, and a lancer falls to 25 arrows where it took 39. Pass one had made the lancer tougher "so that the gold-heavy unit is worth its gold: it beats everything except spears"; that is the change this one takes back, with something added for the spear.
+
+**What the report was measured against.** Scripted fights on a cleared field, both sides attack-moving at each other, each fight both ways round (`scripts/arena.ts`; the fights by heads and the mixed armies with a scratch script on `scripts/arena-lib.ts`, and `tests/balance.test.ts` holds the ones that matter). Four states of a match: the Citadel Age with no upgrade bought, the Citadel Age with the Banner Age's upgrades (the usual state of things when lancers first ride), the Citadel Age with every upgrade, and the Crown Age with every upgrade, where the Lancer is the Heavy Lancer and the Spearman the Pikeman. In Keepfall a player has every upgrade of an age the moment the age comes, so the third and the fourth are Keepfall's fights.
+
+By heads, which is what a player sees. Ten lancers (1,350 resources) against fifteen spearmen (825), against thirty archers (2,100) and against thirty swords (2,100): who is left, lancers / the others, the mean of both ways round.
+
+| Ten lancers against | | No upgrades | Banner Age's upgrades | Citadel, every upgrade | Crown, every upgrade |
+|---|---|---|---|---|---|
+| 15 spearmen | before | 6.5 / 0 | 6.5 / 0 | 0 / 13.5 | 1.5 / 1.5 |
+| | now | 0 / 10.5 | 0 / 10.5 | 0 / 14 | 0 / 12.5 |
+| 10 spearmen | before | 10 / 0 | 10 / 0 | 2 / 2.5 | 9 / 0 |
+| | now | 7.5 / 0 | 7.5 / 0 | 0 / 7 | 5 / 0 |
+| 30 archers | before | 9 / 0 | 8 / 0 | 6 / 0 | 7.5 / 0 |
+| | now | 7 / 0 | 6 / 0 | 0 / 6.5 | 5.5 / 0 |
+| 30 swords | before | | 7.5 / 0 | | |
+| | now | | 0 / 9 | | |
+
+Twenty lancers (2,700) against armies of the same price: the share of its value each side kept, lancers / the others.
+
+| Twenty lancers against | | No upgrades | Banner Age's upgrades | Citadel, every upgrade | Crown, every upgrade |
+|---|---|---|---|---|---|
+| 25 spearmen and 19 archers | before | 23 / 0 | 23 / 0 | 0 / 74 | 0 / 45 |
+| | now | 0 / 63 | 0 / 64 | 0 / 81 | 0 / 71 |
+| 12 spearmen and 29 archers | before | 60 / 0 | 61 / 0 | 28 / 0 | 52 / 0 |
+| | now | 43 / 0 | 37 / 0 | 0 / 62 | 25 / 0 |
+| 39 archers | before | 87 / 0 | 82 / 0 | 73 / 0 | 79 / 0 |
+| | now | 79 / 0 | 72 / 0 | 57 / 0 | 66 / 0 |
+| 20 swords and 19 archers | before | 84 / 0 | 77 / 0 | 53 / 0 | 55 / 0 |
+| | now | 72 / 0 | 61 / 0 | 21 / 0 | 14 / 0 |
+| 39 swords | before | 86 / 0 | 74 / 0 | 24 / 0 | 25 / 0 |
+| | now | 76 / 0 | 59 / 0 | 0 / 36 | 0 / 50 |
+| 49 spearmen | before | 0 / 60 | 0 / 60 | 0 / 81 | 0 / 64 |
+| | now | 0 / 71 | 0 / 71 | 0 / 83 | 0 / 77 |
+
+- **Spears alone were always the answer, and only spears alone.** Forty-nine spearmen beat twenty lancers at every stage, before and now, which is the cell the matrix shows. An army is not forty-nine spearmen. Half spears and half archers, the army How to play teaches against riders, lost to lancers until the last upgrade of the Citadel Age was in, and by heads a player needed two spearmen for every lancer before a line of them held.
+- **Archers did nothing to a lancer.** An arrow of 5 against 2 pierce armour takes 3, and the upgrades of the two kept step (an arrow of 8 against armour of 5 in the Citadel Age, 9 against 5 in the Crown Age). A lancer stood 39 arrows, 35 as a Heavy Lancer. Thirty archers, which cost half as much again as ten lancers, brought down one to four of them.
+- **Nothing but a spear beat it.** At equal cost the lancer won against swords, archers, skirmishers, outriders and catapults at every stage, by 86 to 100 in a hundred with no upgrades and still by 29 against swords with every upgrade in. "No unit is good against everything" held by the one cell.
+
+**Reckoned in blows**, which is what a number in a fight comes to (`computePlayerStats()`; a blow or an arrow takes its attack and bonus less the armour).
+
+| | No upgrades | Banner Age's upgrades | Citadel, every upgrade | Crown, every upgrade |
+|---|---|---|---|---|
+| Arrows to bring down a lancer, before and now | 39, 25 | 39, 25 | 39, 25 | 35, 24 |
+| A spearman's blows to bring down a lancer | 9, 6 | 9, 6 | 5, 4 | 6, 4 |
+| A sword's blows to bring down a lancer | 58, 34 | 39, 25 | 23, 17 | 16, 12 |
+| A lancer's blows to fell a spearman | 5, 5 | 5, 5 | 6, 6 | 4, 4 |
+| A lancer's blows to fell an archer | 3, 3 | 3, 3 | 4, 4 | 3, 3 |
+| A lancer's blows to fell a sword | 4, 4 | 5, 5 | 7, 7 | 5, 6 |
+| A spearman's blows to bring down an outrider | 4, 3 | 4, 3 | 3, 3 | 3, 3 |
+
+The lancer hits what it hit, in the blows it took, with one exception: a Champion stands six blows of a Heavy Lancer where it stood five. What changed is how long the lancer stands. So a charge into archers that nobody protects ends as it did, and a charge into a line that holds does not. The third row is where the lancer's melee armour of 3 showed most: a sword that strikes for 5 took 2 off a lancer and takes 3 now, and a militiaman needed 58 blows for one. The last row is what the spear's two points do beside what they were for: an outrider without the Light Cavalry upgrade falls to three blows of a spear where it stood four. It lost to spears by 84 in a hundred at equal cost before and loses by 86.
+
+**What was changed,** all of it in `src/sim/defs.ts`:
+
+| | Was | Is |
+|---|---|---|
+| Lancer, health | 115 | 100 |
+| Lancer, armour against blows and against arrows | 3 / 2 | 2 / 1 |
+| Heavy Lances (Crown Age) | +25 health, +4 attack | +20 health, +2 attack |
+| Spearman, bonus against cavalry | +14 | +16 (with Pike Drill +26, where it was +24) |
+
+The archer was asked for by name and has no number of its own changed: what it gains against lancers is the point of armour the lancer lost against arrows, so that it stands to every other unit as it stood, the outrider included, which is the cheap answer to archers and keeps its 2. The lancer's health and melee armour are those of the first build, before pass one, less five health.
+
+**What was tried on the way,** in the same fights:
+
+- *Health alone (100).* Fifteen spearmen still lost to ten lancers without upgrades (4 lancers left), and swords with every upgrade still lost at equal cost (+13 for the lancers).
+- *Health and melee armour, the spear as it was.* Fifteen spearmen beat ten lancers with 5.5 left; with +16 for the spear it is 10.5. More than +16 gave little more (+18: the mixed army kept 66 in a hundred where it keeps 63), and a larger bonus from Pike Drill changed no fight that was tried, because a pikeman's blows to bring down a lancer stay four up to a bonus that would make it three, which is +32.
+- *No pierce armour at all (2 / 0).* Thirty archers then beat ten lancers in the Citadel Age with 16.5 left and are level with ten Heavy Lancers. Not taken: cavalry is the game's answer to archers, and at equal cost lancers should go on riding down archers that nobody stands in front of (79, 66 and 70 in a hundred now; it was 86, 79 and 81).
+- *A bonus against cavalry for the archer.* +1 does for a lancer exactly what a point of its armour does, and falls on the outrider as well.
+- *Heavy Lances at +20 and +3.* The same blows as +2 against every soldier but the Champion, so nothing that could be told apart.
+
+**Where it stands** (row against column at equal cost, no micro, as in pass one; `npx tsx scripts/arena.ts matrix age=2 techs=all` and so on):
+
+```
+Citadel Age, no upgrades
+              militia  spearman    archer skirmishe     scout    knight  catapult
+    militia         .       +35       -51       +72       +37       -76        +8
+   spearman       -35         .       -55        -0       +86       +74       +14
+     archer       +51       +55         .       -77       -58       -79       -95
+ skirmisher       -72        +0       +77         .       -89       -94       -97
+      scout       -37       -86       +58       +89         .       -82       +45
+     knight       +76       -74       +79       +94       +82         .      +100
+   catapult        -8       -14       +95       +97       -45      -100         .
+
+Citadel Age, every upgrade
+              militia  spearman    archer skirmishe     scout    knight  catapult
+    militia         .       +69       -34       +75       +42       +30        -7
+   spearman       -69         .       -58       +36       +80       +84       -62
+     archer       +34       +58         .       -69       -76       -66       -65
+ skirmisher       -75       -36       +69         .       -93       -91       -84
+      scout       -42       -80       +76       +93         .       -25       +53
+     knight       -30       -84       +66       +91       +25         .       +51
+   catapult        +7       +62       +65       +84       -53       -51         .
+
+Crown Age, every upgrade
+              militia  spearman    archer skirmishe     scout    knight  catapult
+    militia         .       +74       -28       +83       +60       +47       +36
+   spearman       -74         .       -65       +49       +74       +78       -23
+     archer       +28       +65         .       -60       -73       -70       -25
+ skirmisher       -83       -49       +60         .       -93       -93       -84
+      scout       -60       -74       +73       +93         .       -43       +53
+     knight       -47       -78       +70       +93       +43         .       +59
+   catapult       -36       +23       +25       +84       -53       -59         .
+```
+
+Three things to read off it.
+
+- **Swords with every upgrade beat lancers at equal cost now** (-30 in the Citadel Age, -47 in the Crown Age, where it was +29 both times), and lose to them until their own upgrades are bought (+76, and +57 with the Banner Age's). That fight was always near even, and it is steep: nine lancers lose to seventeen swords by 30 and ten win by 14, which is the whole of what the Stormriders' cheaper lancer buys (`tests/factions.test.ts`). It was not asked for and follows from the rest. It is also what the first principle of this document always said: it names archers and siege as what a lancer rides down, and never named swords.
+- **In the Crown Age the sword line wins five fights of six** at equal cost and loses only to archers, where the lancer used to win five of six and lose only to spears. A Champion is slow, so it wins the fights it is given and not the ones it chooses, which is the other half of what made the lancer too strong: it was the best soldier and the fastest but one. Whether the Champion is now the unit to ask about is a question for a real game, and is written down with the others.
+- **The outrider loses to the lancer by less** (-25 with every upgrade, where it was -51). Nothing of the outrider's changed but what spears do to it: +86 for the spears in the Banner Age, where it was +84.
+
+**Tests.** `tests/balance.test.ts`, the group "the lancer, after test play", five cases of which four fail with the lancer as it was: fifteen spearmen beat ten lancers at all four stages; spears with archers behind them beat lancers of the same price at all four; a pikeman with the Citadel Age's upgrades beats a lancer with them one against one; a lancer falls to 25 arrows or fewer at every stage, thirty archers bring down ten lancers in the Citadel Age, and lancers still ride down archers at equal cost; and a lancer still beats every other soldier one against one. Beside them, "lancers ride down archers and swords" became two: they ride down archers, and swords that have no upgrades; and swords with every upgrade stand up to them and are not run over either (between -60 and +10). `tests/factions.test.ts` says of the Stormriders' cheaper lancer what is true now: by a little more than anybody's against archers and against swords without upgrades, and against swords with every upgrade the one lancer more that turns a fight that is near even. `tests/camp_bots.test.ts` shows the room a bot leaves at a camp on other handfuls than before, since a party of four archers and one lancer no longer clears a camp even by the plain arithmetic.
+
+**Bot matches.** Bots are not who reported this, and a ladder cannot say whether the lancer is right for people now. What it can say is what the change does to the things that were levelled between bots with the lancer as it was: the three armies a bot may favour, of which the riders' is mostly lancers, and the Stormriders, whose lancers cost less and whose bots mostly field that army. Those ladders are being played as this is written, each one twice on the same maps between Hard bots, by the game as it is and with `try=oldcav`, which puts the old numbers back (`scripts/trials.ts`; the lines are in `scripts/ladder-request.txt`, seeds 52000 to 53499): the three pairings of armies in 2v2s, the riders' army against the archers' in the default match, and the Stormriders against each other faction in duels and in the default match. The same three pairings are being played in Keepfall, where every army a bot fields is two fifths lancers from the Citadel Age (seeds 54000 to 55349). What they say is to be written here.

@@ -590,6 +590,7 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
   const worthOf = (u: Entity): number => soldierOf(state, u);
   let myWorth = 0;
   let foeWorth = 0; // every enemy army together
+  const sheltering: number[] = []; // buildings of this player with units inside
   for (const e of state.ents) {
     if (e.dead) continue;
     if (e.type === 'waystone') stones.push(e);
@@ -611,6 +612,7 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
       } else if (e.type !== 'waystone') {
         (bl[e.type] ??= []).push(e);
         if (!e.built) unbuilt++;
+        if (e.gar.length > 0) sheltering.push(e.id);
       }
     } else if (e.k === K_UNIT && areEnemies(state, pid, e.owner)) {
       const cls = UNITS[e.type].classes;
@@ -625,6 +627,9 @@ function think(state: GameState, p: Player, ai: AIState, lv: Level): void {
       }
     }
   }
+  // A bot shelters nobody (shelter.ts). Whoever a person left inside a building when a regent took the seat
+  // comes out and goes back to work; the regent counts them from its next decision on.
+  if (sheltering.length > 0) cmd({ t: 'eject', ids: sheltering });
   // ---- A lost game: give up (see Level.concede).
   // A regent never gives up: the seat is a person's, held only until they come back.
   if (lv.concede && !p.regent && state.tick >= CONCEDE_AFTER && ai.n % 10 === 0) {
