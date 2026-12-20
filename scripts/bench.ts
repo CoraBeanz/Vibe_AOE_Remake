@@ -35,7 +35,7 @@
 // are inflated, the worst tick most of all. "cpu" is the processor time the run itself used
 // (garbage collection included) and is the figure to compare between runs.
 import {
-  AGE_NAMES, AI_NAMES, createGame, defaultConfig, FACTION_KEYS, hashState, HEROES, K_BUILDING, K_UNIT, step, UNITS,
+  AGE_NAMES, AI_NAMES, BUILDINGS, createGame, defaultConfig, FACTION_KEYS, hashState, HEROES, K_BUILDING, K_UNIT, step, UNITS,
 } from '../src/sim';
 
 const positional: string[] = [];
@@ -102,12 +102,12 @@ for (let i = 0; i < ticks && state.winner === -1; i++) {
     for (const ev of state.events) {
       if (ev.t === 'age') console.log(`  ${min(state.tick)}m P${ev.owner} reached ${AGE_NAMES[ev.age]}`);
       else if (ev.t === 'defeat') console.log(`  ${min(state.tick)}m P${ev.player} defeated`);
-      else if (ev.t === 'spoils') console.log(`  ${min(state.tick)}m P${ev.player} razed a keep`);
+      else if (ev.t === 'raze') console.log(`  ${min(state.tick)}m P${ev.player} razed a ${ev.type} (${ev.razes} of ${ev.need})${ev.villagers ? `, ${ev.villagers} villagers` : ''}`);
       else if (ev.t === 'beast' && ev.what === 'slain') console.log(`  ${min(state.tick)}m team ${ev.team} slew the great beast`);
       else if (ev.t === 'camp' && ev.what === 'cleared') console.log(`  ${min(state.tick)}m ${ev.player >= 0 ? `P${ev.player}` : 'nobody'} has the hoard of the camp beside P${state.camps[ev.camp].home}`);
       else if (ev.t === 'hero' && ev.what === 'level') console.log(`  ${min(state.tick)}m P${ev.player}'s ${UNITS[state.players[ev.player].hero!.cls].name} reached level ${ev.level}`);
       else if (ev.t === 'hero' && ev.what === 'fell') console.log(`  ${min(state.tick)}m P${ev.player}'s ${UNITS[state.players[ev.player].hero!.cls].name} (level ${ev.level}) fell${ev.by >= 0 ? ` to P${ev.by}` : ''}`);
-      else if (keepfall && ev.t === 'built' && ev.type === 'keep') console.log(`  ${min(state.tick)}m P${ev.owner} finished raising a keep`);
+      else if (keepfall && ev.t === 'built' && ev.type !== 'wall' && ev.type !== 'palisade') console.log(`  ${min(state.tick)}m P${ev.owner} built a ${ev.type}`);
       else if (keepfall && ev.t === 'death' && ev.type === 'keep') console.log(`  ${min(state.tick)}m P${ev.owner} lost a keep`);
     }
   }
@@ -115,7 +115,11 @@ for (let i = 0; i < ticks && state.winner === -1; i++) {
     const line = state.players.map((p) => {
       let u = 0, b = 0, v = 0;
       for (const e of state.ents) if (e.owner === p.id) { if (e.k === K_UNIT) { u++; if (e.type === 'villager') v++; } else if (e.k === K_BUILDING) b++; }
-      if (keepfall) return `P${p.id}[${AI_NAMES[p.ai]} ${AGE_NAMES[p.age].split(' ')[0]} k${b} a${u} pop ${p.pop}/${p.popCap} kills ${p.score.kills}${p.defeated ? ' DEAD' : ''}]`;
+      if (keepfall) {
+        let k = 0, y = 0;
+        for (const e of state.ents) if (e.owner === p.id && e.k === K_BUILDING) { if (e.type === 'keep') k++; else if (BUILDINGS[e.type].trains) y++; }
+        return `P${p.id}[${AI_NAMES[p.ai]} ${AGE_NAMES[p.age].split(' ')[0]} k${k} y${y} v${v} a${u - v} pop ${p.pop} kills ${p.score.kills} razes ${state.kfRazes[p.id] ?? 0}${p.defeated ? ' DEAD' : ''}]`;
+      }
       return `P${p.id}[${AI_NAMES[p.ai]} ${AGE_NAMES[p.age].split(' ')[0]} v${v} a${u - v} b${b} res ${p.res.map((r) => Math.round(r)).join('/')}${p.defeated ? ' DEAD' : ''}]`;
     }).join(' ');
     console.log(`${String(state.tick / 1200).padStart(4)}m ents=${state.ents.length} ${line}`);

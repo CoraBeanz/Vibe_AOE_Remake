@@ -122,8 +122,8 @@ export function hashState(state: GameState): number {
   mix(state.wonBy);
   mix(state.concord ? state.concord.team : -1);
   mix(state.concord ? state.concord.since : 0);
-  // Keepfall: when each age was first reached. Mixed in that mode only, where alone it is kept.
-  if (state.config.mode === 'keepfall' && state.kfAges) for (let i = 0; i < state.kfAges.length; i++) mix(state.kfAges[i]);
+  // Keepfall: what each player has razed. Mixed in that mode only, where alone it is kept.
+  if (state.config.mode === 'keepfall' && state.kfRazes) for (let i = 0; i < state.kfRazes.length; i++) mix(state.kfRazes[i]);
   // The great beast: its clock, who has hurt it how much, who holds its boon. Mixed only in a match that has
   // one. (The beast itself is an entity like any other, further down.)
   const beast = state.beast;

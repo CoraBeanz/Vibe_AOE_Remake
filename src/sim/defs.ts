@@ -895,26 +895,58 @@ export const BASE_CARRY = 10;
 export const VET_KILLS = [3, 7, 14];
 
 // Keepfall, the mode without an economy (logic in keepfall.ts).
-/** Resource value a keep musters per second: a soldier takes its whole price divided by this, so equal value arrives at equal speed. */
-export const KEEPFALL_PACE = 14;
-/** Kills that take a player to the Banner, the Citadel and the Crown Age ... */
-export const KEEPFALL_AGE_KILLS = [20, 60, 130];
-/** ... the seconds after the first player of the match gets there at which everybody else follows ... */
-export const KEEPFALL_FOLLOW = 90;
-/** ... and the minute of the match at which everybody still behind is taken there anyway. */
-export const KEEPFALL_AGE_MINUTES = [5, 10, 15];
-/** Each waystone a player holds speeds the muster of all their keeps by this percentage. */
-export const KEEPFALL_WAYSTONE_PCT = 10;
-/** Stone paid to the player who razes a finished keep: the price of one keep (BUILDINGS.keep.cost). */
-export const KEEPFALL_SPOILS = 600;
-/** What a keep musters until its owner chooses. */
-export const KEEPFALL_FIRST = 'militia';
+/** What the keeps of one faction do in Keepfall, and what its player has to do for an age and for villagers. */
+export interface KeepfallMuster {
+  /** The one kind of soldier its keeps muster. Its drills come with the ages. */
+  unit: string;
+  /** Seconds a keep takes for one. */
+  every: number;
+  /** The keeps stop while the player has this many of that kind, and go on when one falls. */
+  cap: number;
+  /** Kills that take the player to the Citadel Age and to the Crown Age. */
+  kills: [number, number];
+  /** Enemy buildings the player has to raze for the first villagers. Every one after that brings more. */
+  razes: number;
+}
+/**
+ * Keepfall by faction. No faction's bonuses count in this mode (factionCounts()): what a faction decides
+ * there is the soldier its keeps turn out, and with it how the player fights. Equal value arrives at equal
+ * speed: a keep takes a soldier's whole price divided by 8.75 for one, and the cap is what 4,200 resources
+ * buy of the kind, so that a cheap soldier comes faster and in greater number than a dear one and the
+ * counters of the standard game decide the fights here too. The kills for an age and the razes for villagers
+ * are the dials to level the factions with: a kind that is poor at bringing buildings down (arrows, spears)
+ * needs one raze for its villagers where the others need two.
+ */
+export const KEEPFALL_MUSTER: Record<string, KeepfallMuster> = {
+  valemark: { unit: 'militia', every: 8, cap: 60, kills: [150, 350], razes: 2 },
+  thornwood: { unit: 'archer', every: 8, cap: 60, kills: [150, 350], razes: 1 },
+  solari: { unit: 'spearman', every: 6.5, cap: 76, kills: [150, 350], razes: 1 },
+  stormriders: { unit: 'scout', every: 9, cap: 52, kills: [150, 350], razes: 2 },
+};
+/** The muster of a player whose faction the table does not know (no such player comes out of normalizeConfig()). */
+export const KEEPFALL_PLAIN: KeepfallMuster = { unit: 'militia', every: 8, cap: 60, kills: [150, 350], razes: 2 };
+/** The age everybody starts a Keepfall match in: the Banner Age, so that two ages are left to fight for. */
+export const KEEPFALL_AGE = 1;
+/** Villagers that every raze brings once a player has razed enough for the first (KeepfallMuster.razes). */
+export const KEEPFALL_VILLAGERS = 2;
+/**
+ * What a villager may lay out in Keepfall: walls, gates and towers to mend and to widen the fort, and the
+ * buildings that train the soldiers a keep does not muster. Nothing of an economy, which the mode has not.
+ */
+export const KEEPFALL_BUILDS = ['palisade', 'wall', 'gate', 'tower', 'barracks', 'range', 'stable', 'siegeyard'];
+/** Watchtowers a player may have in Keepfall, the four of the fort included. */
+export const KEEPFALL_TOWERS = 12;
+/**
+ * What nobody trains in Keepfall: stones that burst among soldiers who arrive by the dozen and stand close
+ * would be the whole match. A keep falls to rams.
+ */
+export const KEEPFALL_BARRED = ['catapult', 'villager'];
 /**
  * Whether a faction's bonuses count in Keepfall. They do not. They are made for the standard game, most of
  * them for its economy, which Keepfall does not have, and the few that are for a fight decided the mode: the
  * sturdier infantry of one faction won it two duels in three (docs/BALANCE.md, "Keepfall's factions and
- * armies"). So in Keepfall every player's keeps muster the same soldiers at the same pace, whatever faction
- * the player chose.
+ * armies"). So in Keepfall a soldier is the same soldier whoever leads it. What a faction decides there is
+ * which soldier its keeps muster (KEEPFALL_MUSTER).
  */
 export const KEEPFALL_FACTIONS: boolean = false;
 

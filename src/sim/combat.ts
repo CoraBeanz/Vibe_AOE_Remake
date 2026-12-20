@@ -4,7 +4,7 @@ import { DT, K_BUILDING, K_UNIT, TICK_RATE, WILD } from './constants';
 import { BUILDINGS, Stats, UnitDef, UNITS } from './defs';
 import { dist, distToRect } from './dmath';
 import { auraDamage, heroDeath, heroShotType } from './heroes';
-import { keepRazed } from './keepfall';
+import { isKeepfall, keepfallRazed, keepsOf } from './keepfall';
 import { lineClear } from './path';
 import { wildFight, wildHit, wildSlain } from './wilds';
 import {
@@ -248,17 +248,17 @@ export function killEntity(state: GameState, t: Entity, byId: number): void {
   if (t.owner === WILD) wildSlain(state, t, byOwner);
   if (t.k === K_BUILDING) {
     setBuildingTiles(state, t, false);
-    // Keepfall: the stone of a razed keep goes to whoever razed it.
-    if (t.owner >= 0 && byOwner >= 0) keepRazed(state, t, byOwner);
+    // Keepfall: a raze counts for whoever did it, and brings them villagers.
+    if (t.owner >= 0 && byOwner >= 0) keepfallRazed(state, t, byOwner);
     if (t.owner >= 0) checkDefeat(state, t.owner);
   }
 }
 
-/** A player with no buildings left is out; the last team standing wins. */
+/** A player with no buildings left is out; the last team standing wins. In Keepfall it is the keeps that count. */
 export function checkDefeat(state: GameState, pid: number): void {
   const p = state.players[pid];
   if (p.defeated || state.winner !== -1) return;
-  if (countBuildings(state, pid) > 0) return;
+  if (isKeepfall(state) ? keepsOf(state, pid).length > 0 : countBuildings(state, pid) > 0) return;
   defeatPlayer(state, pid);
 }
 

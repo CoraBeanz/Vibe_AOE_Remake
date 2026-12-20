@@ -4,8 +4,10 @@ import { DT, GOLD, K_UNIT, RT_NONE, RT_TO_RES, TICK_RATE } from './constants';
 import { findTarget, fireProjectile, targetDist } from './combat';
 import { BUILDINGS, TechDef, TECHS, techTime, UNITS } from './defs';
 import { dist } from './dmath';
-import { isKeepfall, musterPace, musterTime } from './keepfall';
-import { CELL, Entity, GameState, maxHpOf, Player, refreshStats, spawnUnit, STANCE_AGGRESSIVE, statsOf, teamOf } from './state';
+import { isKeepfall, musterCount, musterFor, musterRoom } from './keepfall';
+import {
+  CELL, Entity, GameState, maxHpOf, Player, popRoom, refreshStats, spawnUnit, STANCE_AGGRESSIVE, statsOf, teamOf,
+} from './state';
 import { isMilitary, setOrder } from './units';
 
 export function updateBuilding(state: GameState, b: Entity): void {
@@ -23,19 +25,22 @@ function updateProduction(state: GameState, b: Entity): void {
   const p = state.players[b.owner];
   const ps = state.rt.stats[b.owner];
   if (item.u) {
-    // Keepfall: a keep musters for nothing, at a pace set by the soldier's price, and never stops.
+    // Keepfall: a keep musters for nothing, one soldier every so many seconds by its player's faction, and
+    // never stops; it waits while the player has the faction's cap of that kind.
     const muster = BUILDINGS[b.type].muster === true && isKeepfall(state);
-    const time = muster ? musterTime(state, b.owner, item.u) : ps.types[item.u].time;
-    if (item.p < time) item.p += muster ? DT * musterPace(state, b.owner) : DT;
+    const time = muster ? musterFor(state, b.owner).every : ps.types[item.u].time;
+    if (item.p < time) item.p += DT;
     if (item.p >= time) {
-      const cap = Math.min(p.popCap, state.config.popCap);
-      if (p.pop + UNITS[item.u].pop > cap) {
+      if (p.pop + UNITS[item.u].pop > popRoom(state, p) || (muster && !musterRoom(state, b.owner))) {
         b.stall = true;
         return;
       }
       b.stall = false;
       b.q.shift();
-      if (muster) b.q.push({ u: item.u, p: 0 });
+      if (muster) {
+        b.q.push({ u: item.u, p: 0 });
+        musterCount(state, b.owner);
+      }
       const u = spawnAtBuilding(state, b, item.u);
       p.score.trained++;
       state.events.push({ t: 'trained', id: u.id, owner: b.owner, type: item.u });

@@ -5,115 +5,129 @@
 // Like every bot code it acts only through commands (applyCommand), keeps its
 // memory in the plain AIState, and takes random numbers only from dmath.
 //
-// A Keepfall bot makes five kinds of decision, each in its own section below:
+// A bot's keeps muster by themselves and nobody chooses what, so a Keepfall
+// bot makes five kinds of decision, each in its own section below:
 //
 // - Giving up (from Medium up): a team that has had a third of the enemy's
 //   keeps or fewer for a minute and a half resigns, as a player would,
 //   unless a person on the team plays on.
-// - What its keeps muster. Soldiers cost nothing but time, so the mix is the
-//   whole strategy: a share of the army's value for every kind (by the bot's
-//   style and age, and from Hard up against what the enemy fields), rams from
-//   the Citadel Age, and a keep changes its kind only when a soldier has just
-//   stepped out, so no work is lost.
-// - Spoils: stone from a razed keep raises a keep of its own at once, beside
-//   its first keep on the side away from the enemy.
+// - What its villagers build and its buildings train. Villagers come with
+//   razes. They set a Siege Yard down first, once the bot's age allows one,
+//   then the buildings of the soldiers its army is shortest of, in the side
+//   yards of its fort. Those buildings train, for nothing, what the army
+//   wants by the bot's style and age and (from Hard up) against what the
+//   enemy fields, and the Siege Yard the rams.
 // - Defence: rams or a real force at one of its keeps bring the army home,
 //   and its melee soldiers go for the rams first. From Medium up it also goes
-//   to an ally's keep under attack (four armies at one keep bring it down
-//   without rams unless its team comes).
-// - The army. Before it has rams it fights in the field and for the
-//   waystones, and keeps out of reach of enemy keeps, which cannot be hurt
-//   without rams. With enough rams it sets out on the team's beat at the
-//   team's target, the soldiers walking just ahead of the rams so the two
-//   arrive together, and pulls back from a fight it is losing (levels that
-//   judge).
+//   to an ally's keep under attack.
+// - The wave. A bot sets out when its keeps have filled most of their cap, on
+//   the team's beat and at the team's target. Without rams it is a raid: the
+//   soldiers go for a gate or a tower of that fort, which is a raze, and so
+//   villagers. With rams it is a siege: the rams go for a keep, by way of a
+//   gate or a tower if the walls still bar the way, the soldiers walking
+//   just ahead so the two arrive together. A wave pulls back from a fight it
+//   is losing (levels that judge).
+// - The field. Between waves the army gathers before its gateway. From Hard
+//   up it goes for an enemy force in the open that its team outmatches,
+//   since kills bring the ages, and keeps out of the arrows of enemy forts.
 //
 // Nothing here assumes the bot has played since the first tick: a seat taken
 // over in the middle of a match (a regent) reads everything it needs from
 // the state on its first decision.
 
-import { DT, K_BUILDING, K_UNIT } from './constants';
+import { K_BUILDING, K_UNIT } from './constants';
 import type { AIState, Level } from './ai';
 import { findBuildSpot, FOCUS_WINDOW, LEVELS, TEAM_BEAT } from './ai';
-import { scoutDuty } from './ai_scout';
 import { soldierWorth, worthOf } from './ai_worth';
+import { canReach } from './combat';
 import { applyCommand } from './commands';
-import { BUILDINGS, UNITS } from './defs';
+import { BUILDINGS, KEEPFALL_BUILDS, UNITS } from './defs';
 import { dist } from './dmath';
-import { musterChoices, musterOf, musterPace, musterTime } from './keepfall';
-import { areEnemies, canAfford, ensureRegions, Entity, GameState, maxHpOf, nearestFreeTile, Player } from './state';
+import { FORT_R, fortPlan } from './fort';
+import { isRaze, keepfallBuilds, keepfallTrains, musterFor } from './keepfall';
+import { areEnemies, ensureRegions, Entity, GameState, maxHpOf, Player, popRoom, statsOf } from './state';
 
 /** An enemy soldier this close (tiles) to one of the bot's keeps is at its door. */
 const KF_DOOR = 16;
 /** An enemy ram this close to one of the bot's keeps, or an ally's, calls every defender at once. */
 const KF_RAM_ALARM = 24;
-/** Enemy army value at a keep that is a real attack, not an outrider passing (about four soldiers). */
+/** Enemy army value at a keep that is a real attack, not a rider passing (about four soldiers). */
 const KF_RAID = 300;
-/** Inside this distance of an enemy keep's centre its arrows reach (range, half its size and a step). */
-const KF_COVER = 10.5;
-/** From Hard up, an enemy force at the door worth this many times the team's soldiers there is waited out under the keep. */
+/** How far outside the walls of an enemy fort its arrows reach (a Watchtower's range and a step). */
+const KF_COVER = 8.5;
+/** From Hard up, an enemy force at the door worth this many times the team's soldiers there is waited out inside the walls. */
 const KF_HOLD = 1.3;
 /** Rams on their way stop while enemy soldiers are this close (tiles) and let their escort clear the way. */
 const KF_ESCORT = 9;
-/** ... if they are worth this much (a couple of soldiers: one outrider does not stop a siege). */
+/** ... if they are worth this much (a couple of soldiers: one rider does not stop a siege). */
 const KF_ESCORT_WORTH = 140;
 /** Rams a bot wants before it besieges a keep: alone, and as one of a team that brings its own. */
 const KF_RAMS_SOLO = 6;
 const KF_RAMS_TEAM = 4;
 /** The rams Easy brings: too few, which is its mistake. */
 const KF_RAMS_EASY = 2;
-/** A bot sets out with its rams once its population is this share of what its keeps house. */
+/** A bot sets out once it has this share of the soldiers its keeps muster at most. */
 const KF_LAUNCH_FILL = 0.6;
 /** After a wave pulls back, no new one sets out for this many ticks. */
 const KF_REGROUP = 600;
-/** Easy marches on the nearest keep from this tick (four minutes), rams or not. */
+/** Easy marches on the nearest fort from this tick (four minutes), whatever it has. */
 const KF_EASY_FIRST = 4800;
-/** How far (tiles) Medium walks for a waystone; from Hard up any waystone outside enemy cover will do. */
-const KF_MEDIUM_WS = 45;
-/** An ally counts as ready to besiege if it was at a decision this recent (ticks: longer than the slowest level's beat). */
+/** An ally counts as ready to set out if it was at a decision this recent (ticks: longer than the slowest level's beat). */
 const KF_READY = 130;
-/** From Hard up, a team whose army is worth less than this share of the enemy's fights only on its own side. */
+/** From Hard up, a team whose army is worth less than this share of the enemy's does not go looking for a fight. */
 const KF_FIELD = 0.8;
-/** An army that goes for a waystone gathers this far from its middle, on the side of the bot's home (a waystone is taken from within four tiles). */
-const KF_STAND = 2.2;
 /** Soldiers that leave the rally point together for the field (Easy waits for its first army size). */
 const KF_GROUP = 5;
-/** A keep held at the population cap changes its kind when that kind is this far above its share of the army. */
-const KF_OVER = 0.3;
 /** Weight of the answer to what the enemy fields, against the bot's own mix of 1 (counters only). */
 const KF_COUNTER = 1.5;
 /** A bot that gives up (Level.concede) does so when the enemy team has this many times its own team's keeps or more ... */
 const KF_LOST = 3;
 /** ... and has had for this long (ticks: a minute and a half) without a break. */
 const KF_LOST_TICKS = 1800;
+/** Buildings that train soldiers a bot has its villagers lay, the Siege Yard included: Easy, Medium, and from Hard up. */
+const KF_YARDS = [2, 4, 6];
+/** The share of the match's population cap a bot fills with what its buildings train: Easy, Medium, and from Hard up. */
+const KF_POP = [0.35, 0.6, 0.8];
+/** A building that trains soldiers has at most this many on order. */
+const KF_QUEUE = 2;
+/** How far along the side walls of its fort, from the middle of the fort toward its back, a bot looks for room first. */
+const KF_YARD_BACK = 3;
+/** A wave without rams orders its soldiers onto a building only while the enemy soldiers this near it are worth less than KF_ESCORT_WORTH. */
+const KF_RAZE_CLEAR = 9;
 
 /**
  * The share of army value a bot wants in each kind of soldier, by style (0
- * archers, 1 cavalry, 2 infantry) and age. Rams are counted apart (see the
- * muster section). Kinds the bot's age does not allow yet are skipped.
+ * archers, 1 cavalry, 2 infantry) and age. The soldiers its keeps muster
+ * count toward their share; what is short of it is what its buildings
+ * train, once villagers have laid them. Rams are counted apart. Kinds the
+ * bot's age does not allow yet are skipped. (Nobody is in the Hearth Age in
+ * Keepfall: the first row of each style is only there for the index.)
  *
  * Every army has riders in it: outriders in the Banner Age, and lancers for
- * two fifths of its value or more from the Citadel Age. The archers' army
- * and the infantry army used to have none and then few, and lost two team
- * games in three to the riders' army: the first keep to fall decides a
- * match, a keep falls to rams, and it is lancers that catch rams, so the
- * side with few of them lost its rams on the way and its keep to the rams
- * it could not stop (docs/BALANCE.md, "Keepfall's factions and armies").
- * A change here is measured with the armies named, at all three sizes:
- * `scripts/ladder.ts mode=keepfall teams=2v2 a=3 b=3 games=240 sa=infantry
- * sb=riders`, the other two pairings, and the same as duels and as 4v4s.
+ * two fifths of its value or more from the Citadel Age, because a keep falls
+ * to rams and it is lancers that catch rams (docs/BALANCE.md, "Keepfall's
+ * factions and armies").
  */
 export const KF_MIX: Record<string, number>[][] = [
   [{ militia: 1 }, { archer: 3, scout: 2, spearman: 1, skirmisher: 0.5 }, { archer: 3, knight: 4, spearman: 1, skirmisher: 0.5 }, { archer: 3, knight: 5, spearman: 1, skirmisher: 0.5 }],
   [{ militia: 1 }, { scout: 3, spearman: 1, archer: 1 }, { knight: 4, archer: 1, spearman: 1 }, { knight: 4, archer: 1.5, spearman: 1 }],
   [{ militia: 1 }, { militia: 2, scout: 2, spearman: 1, archer: 1 }, { militia: 3, archer: 1.5, knight: 4, spearman: 0.5 }, { militia: 3, archer: 2, knight: 5, spearman: 0.5 }],
 ];
-/** Easy's favourite soldier by style and age: it musters little else. */
+/** Easy's favourite soldier by style and age: its buildings train little else. */
 export const KF_FAVOURITE: string[][] = [
   ['militia', 'archer', 'archer', 'archer'],
   ['militia', 'scout', 'knight', 'knight'],
   ['militia', 'militia', 'militia', 'militia'],
 ];
+
+/** The building of Keepfall that trains `unit` ('' if none does). */
+export function yardFor(unit: string): string {
+  for (const b of KEEPFALL_BUILDS) {
+    const tr = BUILDINGS[b].trains;
+    if (tr && tr.indexOf(unit) >= 0) return b;
+  }
+  return '';
+}
 
 type KfMemory = NonNullable<AIState['kf']>;
 
@@ -123,22 +137,29 @@ export function thinkKeepfall(state: GameState, p: Player, ai: AIState, lv: Leve
   const { w, h } = state.map;
   const myTeam = rt.teams[pid];
   const cmd = (c: Parameters<typeof applyCommand>[2]) => applyCommand(state, pid, c);
-  const kf: KfMemory = ai.kf ?? (ai.kf = { tgt: 0, ws: 0, back: 0, px: -1, py: -1, rdy: -1 });
-  /** Easy: no team play, no judgement, no counters, and the mistakes of a beginner (see the field and siege sections). */
+  const kf: KfMemory = ai.kf ?? (ai.kf = { tgt: 0, back: 0, px: -1, py: -1, rdy: -1 });
+  /** Easy: no team play, no judgement, no counters, and the mistakes of a beginner (see the field and wave sections). */
   const naive = !lv.team && lv.judge <= 0;
   const judge = lv.judge > 0;
+  /** 0 Easy, 1 Medium, 2 from Hard up. */
+  const grade = naive ? 0 : judge ? 2 : 1;
+  const muster = musterFor(state, pid);
 
   // ---- Census: one pass over everything.
   const myKeeps: Entity[] = [];
-  const army: Entity[] = []; // soldiers, rams and the outrider excluded
+  const army: Entity[] = []; // soldiers (rams and villagers excluded)
   const rams: Entity[] = [];
+  const vils: Entity[] = [];
+  const yards: Entity[] = []; // the bot's buildings that train, finished or not
   const allyKeeps: Entity[] = [];
   const foeKeeps: Entity[] = [];
+  /** Enemy buildings that are a raze and no keep: gates, towers, whatever villagers have laid. */
+  const foeSoft: Entity[] = [];
+  /** Enemy stretches of plain wall. */
+  const foeWalls: Entity[] = [];
   const foeUnits: Entity[] = [];
-  const friends: Entity[] = []; // the soldiers of the team, the bot's own included (rams and outriders not)
-  const stones: Entity[] = [];
+  const friends: Entity[] = []; // the soldiers of the team, the bot's own included (rams not)
   const have: Record<string, number> = {}; // army value by kind
-  let scout: Entity | null = null;
   let myWorth = 0;
   // Enemy army value by class, for the counters: cavalry, archers, skirmishers, spears, other infantry.
   let fCav = 0;
@@ -149,21 +170,31 @@ export function thinkKeepfall(state: GameState, p: Player, ai: AIState, lv: Leve
   const foeBy: number[] = [];
   for (let i = 0; i < state.players.length; i++) foeBy.push(0);
   for (const e of state.ents) {
-    if (e.dead) continue;
+    if (e.dead || e.owner < 0) continue;
     if (e.k === K_BUILDING) {
-      if (e.type === 'waystone') stones.push(e);
-      else if (!BUILDINGS[e.type].muster || e.owner < 0) continue;
-      else if (e.owner === pid) myKeeps.push(e);
-      else if (rt.teams[e.owner] === myTeam) allyKeeps.push(e);
-      else foeKeeps.push(e);
+      const def = BUILDINGS[e.type];
+      const foe = areEnemies(state, pid, e.owner);
+      if (def.muster) {
+        if (!e.built) continue;
+        if (e.owner === pid) myKeeps.push(e);
+        else if (foe) foeKeeps.push(e);
+        else if (rt.teams[e.owner] === myTeam) allyKeeps.push(e);
+      } else if (e.owner === pid) {
+        if (def.trains) yards.push(e);
+      } else if (foe) {
+        if (isRaze(e)) foeSoft.push(e);
+        else if (def.wall && e.built) foeWalls.push(e);
+      }
       continue;
     }
-    if (e.k !== K_UNIT || e.owner < 0) continue;
+    if (e.k !== K_UNIT) continue;
     const def = UNITS[e.type];
-    if (def.canGather) continue;
-    if (rt.teams[e.owner] === myTeam && !def.onlyBuildings && e.id !== ai.scoutId) friends.push(e);
+    if (def.canGather) {
+      if (e.owner === pid) vils.push(e);
+      continue;
+    }
+    if (rt.teams[e.owner] === myTeam && !def.onlyBuildings) friends.push(e);
     if (e.owner === pid) {
-      if (e.id === ai.scoutId) { scout = e; continue; }
       const v = worthOf(state, e);
       have[e.type] = (have[e.type] ?? 0) + v;
       if (def.onlyBuildings) rams.push(e);
@@ -202,45 +233,47 @@ export function thinkKeepfall(state: GameState, p: Player, ai: AIState, lv: Leve
       return;
     }
   }
-  // Home is the oldest finished keep (ids grow, so the lowest), else the oldest keep rising.
-  let home = myKeeps[0];
-  for (const b of myKeeps) if ((b.built && !home.built) || (b.built === home.built && b.id < home.id)) home = b;
-  // The rally point: in front of home, toward the middle of the map, under the keep's arrows.
-  {
+  // Home is the middle of the bot's fort while a keep of its own stands there, else its oldest keep.
+  const start = state.map.starts[pid];
+  let inFort = false;
+  for (const b of myKeeps) if (Math.max(Math.abs(b.x - start.x), Math.abs(b.y - start.y)) < FORT_R) inFort = true;
+  const home = inFort ? { x: start.x, y: start.y } : { x: myKeeps[0].x, y: myKeeps[0].y };
+  /** The way the fort faces (fort.ts): toward the middle of the map, along an axis. */
+  const plan = fortPlan(start.x, start.y, w, h);
+  // The rally point: before the gateway of the fort, under its towers.
+  if (inFort) {
+    ai.rallyX = plan.rallyX;
+    ai.rallyY = plan.rallyY;
+  } else {
     const dx = w / 2 - home.x;
     const dy = h / 2 - home.y;
     const d = Math.sqrt(dx * dx + dy * dy) || 1;
     ai.rallyX = home.x + (dx / d) * 7;
     ai.rallyY = home.y + (dy / d) * 7;
   }
-  // Its keeps send their soldiers there, with the order a player gives a keep. A soldier steps out of a keep
-  // on the side of the place it is sent to; one that is sent nowhere steps out below the keep, which is on
-  // the enemy's side for a player in the north of the map and behind the keep for one in the south, and the
-  // one in the north then won two Keepfall duels in three (docs/BALANCE.md, "The outriders"). A regent leaves
-  // the rally points alone: they are the person's.
+  // Its keeps and the buildings that train send their soldiers there, with the order a player gives them. A
+  // regent leaves the rally points alone: they are the person's.
   if (!p.regent) {
     for (const b of myKeeps) {
       if (b.rx < 0 || dist(b.rx, b.ry, ai.rallyX, ai.rallyY) > 0.5) cmd({ t: 'rally', ids: [b.id], x: ai.rallyX, y: ai.rallyY });
     }
-  }
-  // The starting outrider runs for the waystones. A bot that takes a seat later uses the outrider it finds, if any.
-  if (!ai.scoutId && ai.n <= 2) {
-    for (let i = 0; i < army.length; i++) {
-      const u = army[i];
-      if (u.type !== 'scout') continue;
-      ai.scoutId = u.id;
-      scout = u;
-      army.splice(i, 1);
-      myWorth -= worthOf(state, u);
-      have.scout -= worthOf(state, u);
-      break;
+    for (const b of yards) {
+      if (b.built && (b.rx < 0 || dist(b.rx, b.ry, ai.rallyX, ai.rallyY) > 0.5)) cmd({ t: 'rally', ids: [b.id], x: ai.rallyX, y: ai.rallyY });
     }
   }
-  const choices = musterChoices(state, pid);
-  const can = (u: string) => choices.indexOf(u) >= 0;
-  /** Population the bot's keeps house now (the match's cap may be lower). */
-  const room = Math.min(p.popCap, state.config.popCap);
+  /** People the match has room for (the cap of a Keepfall match is the match's own). */
+  const room = popRoom(state, p);
   const full = p.pop >= room - 2;
+  /** The enemy forts that still shoot: the start of every enemy who has a keep. */
+  const foeForts: { x: number; y: number }[] = [];
+  {
+    const seen: boolean[] = [];
+    for (const b of foeKeeps) {
+      if (seen[b.owner]) continue;
+      seen[b.owner] = true;
+      foeForts.push(state.map.starts[b.owner]);
+    }
+  }
 
   // ---- Team: allies, and the enemy the team goes for (the "Common target" of think()).
   let teamSize = 0;
@@ -307,9 +340,10 @@ export function thinkKeepfall(state: GameState, p: Player, ai: AIState, lv: Leve
     }
   }
 
-  // ---- What the keeps muster.
+  // ---- What the villagers build and the buildings train.
   const ramsWanted = naive ? KF_RAMS_EASY : teamSize > 1 ? KF_RAMS_TEAM : KF_RAMS_SOLO;
   const age = Math.min(3, p.age);
+  const can = (u: string) => UNITS[u].age <= p.age && keepfallTrains(u);
   const mix: Record<string, number> = {};
   let mixSum = 0;
   if (naive) {
@@ -338,74 +372,92 @@ export function thinkKeepfall(state: GameState, p: Player, ai: AIState, lv: Leve
     }
   }
   {
-    // Keeps whose soldier has just stepped out (within the last decision) can change kind for nothing.
-    const fresh = (lv.think + 1) * DT * musterPace(state, pid);
-    const keeps = myKeeps.filter((b) => b.built && b.q.length > 0).sort((a, b) => a.id - b.id);
-    // Value the keeps already bring: everything alive, plus one of what every keep that stays is mustering.
-    const plan: Record<string, number> = {};
-    for (const k in have) plan[k] = have[k];
+    yards.sort((a, b) => a.id - b.id);
+    // What the army will be: everything alive, and what the buildings have on order.
+    const planned: Record<string, number> = {};
+    for (const k in have) if (k !== 'ram') planned[k] = have[k];
     let ramsPlan = rams.length;
-    const free: Entity[] = [];
-    const ramsShort = () => p.age >= 2 && ramsPlan < ramsWanted;
-    let haveAll = 0;
-    for (const k in have) if (k !== 'ram') haveAll += have[k];
-    /** How far kind `u` is above its share of the army (a whole army of one kind at the cap, after a new age). */
-    const over = (u: string) => (haveAll > 0 ? (have[u] ?? 0) / haveAll : 0) - (mixSum > 0 ? (mix[u] ?? 0) / mixSum : 0);
-    for (const b of keeps) {
-      const u = musterOf(b);
-      const item = b.q[0];
-      // At the population cap a keep that holds a finished soldier would lose it by changing; it does so only for a ram that is missing.
-      // So does a keep at the cap whose kind the army has far too much of: one soldier lost, and the next one is right.
-      const ok = (item.p <= fresh && !b.stall) || !can(u) || (b.stall && u !== 'ram' && (ramsShort() || over(u) > KF_OVER));
-      if (ok) free.push(b);
-      else if (u === 'ram') ramsPlan++;
-      else plan[u] = (plan[u] ?? 0) + soldierWorth(u);
-    }
-    let ramKeeps = 0;
-    const maxRamKeeps = Math.max(1, Math.ceil(keeps.length / 2));
-    for (const b of free) {
-      let pick = '';
-      if (ramsShort() && ramKeeps < maxRamKeeps) {
-        pick = 'ram';
-        ramsPlan++;
-        ramKeeps++;
-      } else {
-        // The kind furthest below its share of the army's value.
-        let total = 0;
-        for (const k in plan) if (k !== 'ram') total += plan[k];
-        let bestGap = -1e18;
-        for (const k of choices) {
-          const m = mix[k];
-          if (!m || k === 'ram') continue;
-          const gap = m / mixSum - (total > 0 ? (plan[k] ?? 0) / total : 0);
-          if (gap > bestGap) { bestGap = gap; pick = k; }
-        }
-        if (!pick) pick = 'militia';
-        plan[pick] = (plan[pick] ?? 0) + soldierWorth(pick);
+    let onOrder = 0; // people
+    const count: Record<string, number> = {};
+    for (const b of yards) {
+      count[b.type] = (count[b.type] ?? 0) + 1;
+      for (const item of b.q) {
+        if (!item.u) continue;
+        onOrder += UNITS[item.u].pop;
+        if (item.u === 'ram') ramsPlan++;
+        else planned[item.u] = (planned[item.u] ?? 0) + soldierWorth(item.u);
       }
-      if (musterOf(b) !== pick) cmd({ t: 'muster', ids: [b.id], unit: pick });
     }
-  }
-
-  // ---- Spoils: raise a keep at once, beside home on the side away from the enemy.
-  if (canAfford(p, rt.stats[pid].types.keep.cost)) {
-    let ex = 0;
-    let ey = 0;
-    for (const b of foeKeeps) { ex += b.x; ey += b.y; }
-    let dx = 0;
-    let dy = 1;
-    if (foeKeeps.length > 0) {
-      dx = home.x - ex / foeKeeps.length;
-      dy = home.y - ey / foeKeeps.length;
-      const d = Math.sqrt(dx * dx + dy * dy) || 1;
-      dx /= d;
-      dy /= d;
+    /** How far kind `k` is below its share of the army's value. */
+    const short = (k: string): number => {
+      let total = 0;
+      for (const q in planned) total += planned[q];
+      return (mix[k] ?? 0) / (mixSum || 1) - (total > 0 ? (planned[k] ?? 0) / total : 0);
+    };
+    // Villagers: finish what is begun, then lay the next building.
+    const hands: number[] = [];
+    for (const v of vils) if (!v.order && v.queue.length === 0) hands.push(v.id);
+    if (hands.length > 0) {
+      let site: Entity | null = null;
+      for (const b of yards) if (!b.built) { site = b; break; }
+      if (site) {
+        cmd({ t: 'assist', ids: hands, id: site.id });
+      } else if (yards.length < KF_YARDS[grade]) {
+        // A Siege Yard as soon as the age allows one: rams are what ends a match. Then the building of the
+        // kind the army is shortest of, a kind that has no building yet before a second one of any.
+        let type = '';
+        if (p.age >= BUILDINGS.siegeyard.age && !count.siegeyard) type = 'siegeyard';
+        else {
+          let best = -1e18;
+          for (const k in mix) {
+            const y = yardFor(k);
+            if (!y || BUILDINGS[y].age > p.age) continue;
+            const s = short(k) + (count[y] ? 0 : 1);
+            if (s > best) { best = s; type = y; }
+          }
+        }
+        if (type && keepfallBuilds(state, pid, type)) {
+          // In the side yards of the fort, a little toward its back, on either side in turn: nothing there
+          // stands in the way between the keeps and the gateway.
+          const side = yards.length % 2 === 0 ? 1 : -1;
+          const cx = home.x - plan.fx * KF_YARD_BACK + plan.fy * side * (FORT_R - 3.5);
+          const cy = home.y - plan.fy * KF_YARD_BACK + plan.fx * side * (FORT_R - 3.5);
+          const at = Math.floor(home.y) * w + Math.floor(home.x);
+          const reg = inFort && rt.block[at] === 0 ? ensureRegions(state)[at] : 0;
+          const spot = (reg > 0 ? findBuildSpot(state, type, cx, cy, 0, FORT_R * 2, 1, reg) : null)
+            ?? findBuildSpot(state, type, ai.rallyX, ai.rallyY, 0, 14, 1, 0);
+          if (spot) cmd({ t: 'build', ids: hands, type, tx: spot.tx, ty: spot.ty });
+        }
+      }
     }
-    const t = nearestFreeTile(state, Math.floor(home.x), Math.floor(home.y + home.size / 2 + 1), 6);
-    const reg = t >= 0 ? ensureRegions(state)[t] : 0;
-    const spot = findBuildSpot(state, 'keep', home.x + dx * 8, home.y + dy * 8, 0, 10, 1, reg)
-      ?? findBuildSpot(state, 'keep', home.x, home.y, 5, 16, 1, reg);
-    if (spot) cmd({ t: 'raise', tx: spot.tx, ty: spot.ty });
+    // The buildings: rams from the Siege Yard, and from the others the kind the army is shortest of.
+    const fill = Math.floor(room * KF_POP[grade]);
+    for (const b of yards) {
+      if (!b.built || b.q.length >= KF_QUEUE) continue;
+      const trains = BUILDINGS[b.type].trains ?? [];
+      if (trains.indexOf('ram') >= 0 && can('ram')) {
+        if (ramsPlan < ramsWanted && p.pop + onOrder + UNITS.ram.pop <= room) {
+          cmd({ t: 'train', ids: [b.id], unit: 'ram' });
+          ramsPlan++;
+          onOrder += UNITS.ram.pop;
+        }
+        continue;
+      }
+      // (Room is kept for the rams still to come.)
+      const keepFree = p.age >= UNITS.ram.age ? Math.max(0, ramsWanted - ramsPlan) * UNITS.ram.pop : 0;
+      if (p.pop + onOrder + 1 > Math.min(fill, room - keepFree)) continue;
+      let pick = '';
+      let best = -1e18;
+      for (const k of trains) {
+        if (!can(k) || !mix[k]) continue;
+        const s = short(k);
+        if (s > best) { best = s; pick = k; }
+      }
+      if (!pick) continue;
+      cmd({ t: 'train', ids: [b.id], unit: pick });
+      planned[pick] = (planned[pick] ?? 0) + soldierWorth(pick);
+      onOrder += UNITS[pick].pop;
+    }
   }
 
   // ---- Threats to the bot's keeps and its allies'.
@@ -441,35 +493,17 @@ export function thinkKeepfall(state: GameState, p: Player, ai: AIState, lv: Leve
   }
   const atDoor = door !== null && (alarmRams.length > 0 || doorFoe >= KF_RAID || naive);
 
-  // ---- Room for rams. A keep at the population cap holds a finished ram until somebody falls, and an army
-  // that nobody fights would wait for ever with no way to hurt a keep. So, as a player would, the bot disbands
-  // its cheapest soldiers to let the ram out (not Easy, which marches without rams and makes room that way).
-  if (!naive && !ai.attacking && !atDoor && p.age >= 2) {
-    let need = p.pop - room;
-    for (const b of myKeeps) if (b.built && b.stall && musterOf(b) === 'ram') need += UNITS.ram.pop;
-    if (need > 0) {
-      const spare = army.slice().sort((a, b) => worthOf(state, a) - worthOf(state, b) || a.id - b.id);
-      const gone: number[] = [];
-      for (let i = 0; i < spare.length && need > 0; i++) {
-        gone.push(spare[i].id);
-        need -= UNITS[spare[i].type].pop;
-      }
-      if (gone.length > 0) {
-        cmd({ t: 'delete', ids: gone });
-        return; // the army is counted again at the next decision
-      }
-    }
-  }
-
   // ---- Army helpers.
   const ids = (list: Entity[]) => list.map((u) => u.id);
   const idle = (u: Entity) => !u.order && u.queue.length === 0;
   const free = (u: Entity) => !u.order || (u.order.t === 'move' && !u.order.am);
   /** Not in a fight of its own: walking, or on its way somewhere with an attack-move. */
   const loose = (u: Entity) => !u.order || u.order.t === 'move';
-  /** Inside the arrows of an enemy keep. */
+  /** Inside the arrows of an enemy fort: within KF_COVER of the square of its walls, while a keep stands in it. */
   const covered = (x: number, y: number, pad = 0): boolean => {
-    for (const b of foeKeeps) if (b.built && dist(x, y, b.x, b.y) < KF_COVER + pad) return true;
+    for (const f of foeForts) {
+      if (Math.max(Math.abs(x - f.x), Math.abs(y - f.y)) < FORT_R + KF_COVER + pad) return true;
+    }
     return false;
   };
   /** Enemy army value (rams aside) within `r` of (x,y). */
@@ -537,7 +571,7 @@ export function thinkKeepfall(state: GameState, p: Player, ai: AIState, lv: Leve
     if (all.length > 0) cmd({ t: 'move', ids: ids(all), x: ai.rallyX, y: ai.rallyY });
   };
 
-  // The wave (on a siege) and the reserve (everything mustered since).
+  // The wave (out on a raid or a siege) and the reserve (everything that has come since).
   const wave: Entity[] = [];
   const waveRams: Entity[] = [];
   const reserve: Entity[] = [];
@@ -550,6 +584,30 @@ export function thinkKeepfall(state: GameState, p: Player, ai: AIState, lv: Leve
   }
   const homeArmy = ai.attacking ? reserve : army;
 
+  /**
+   * What a wave goes for at the fort of enemy `owner`: the building nearest to (x,y) that `probe`, one of the
+   * wave, can get at, of the best kind there is. With rams that is a keep; failing that, and for a wave
+   * without rams, a gate, a tower or whatever else is a raze; and with rams, when the walls bar the way to
+   * all of those, the wall itself. The building the wave is on already stays its target while none of a
+   * better kind can be got at.
+   */
+  const pickTarget = (probe: Entity, x: number, y: number, owner: number, withRams: boolean, cur: Entity | undefined): Entity | null => {
+    const def = UNITS[probe.type];
+    const stats = statsOf(state, probe);
+    const nearest = (list: Entity[]): Entity | null => {
+      let best: Entity | null = null;
+      let bd = 1e18;
+      for (const b of list) {
+        if (b.owner !== owner || !canReach(state, probe, def, stats, b)) continue;
+        if (cur && b.id === cur.id) return b;
+        const d = dist(b.x, b.y, x, y);
+        if (d < bd) { bd = d; best = b; }
+      }
+      return best;
+    };
+    return (withRams ? nearest(foeKeeps) : null) ?? nearest(foeSoft) ?? (withRams ? nearest(foeWalls) : null);
+  };
+
   // ---- Defence: the bot's own keeps first.
   if (door && atDoor) {
     // Easy defends only with what stands near home; the others bring everyone not on a siege.
@@ -558,10 +616,11 @@ export function thinkKeepfall(state: GameState, p: Player, ai: AIState, lv: Leve
     if (judge && alarmRams.length === 0 && doorFoe > (teamAround(door.x, door.y, KF_DOOR) + 1) * KF_HOLD) {
       // Outmatched at its own door, and no rams to stop: the soldiers wait under the keep's arrows, where the
       // enemy cannot stay, instead of going out one by one as they are mustered. They fight when the rams come.
-      let keep = home;
+      let keep = myKeeps[0];
       for (const b of myKeeps) if (dist(b.x, b.y, door.x, door.y) < dist(keep.x, keep.y, door.x, door.y)) keep = b;
-      const hx = keep.x + (ai.rallyX - home.x) * 0.45;
-      const hy = keep.y + (ai.rallyY - home.y) * 0.45;
+      // (Beside that keep, on the side of the middle of the fort: inside the walls.)
+      const hx = keep.x + (home.x - keep.x) * 0.6;
+      const hy = keep.y + (home.y - keep.y) * 0.6;
       const back: number[] = [];
       for (const u of def) if (loose(u) && dist(u.x, u.y, hx, hy) > 5) back.push(u.id);
       if (back.length > 0) cmd({ t: 'move', ids: back, x: hx, y: hy });
@@ -593,31 +652,27 @@ export function thinkKeepfall(state: GameState, p: Player, ai: AIState, lv: Leve
     }
   }
 
-  // ---- The siege wave.
+  // ---- The wave: a raid without rams, a siege with them.
   let besieging = false;
   if (ai.attacking) {
-    let tgt = kf.tgt ? rt.byId.get(kf.tgt) : undefined;
+    const all = wave.concat(waveRams);
     let wx = 0;
     let wy = 0;
-    const all = wave.concat(waveRams);
     for (const u of all) { wx += u.x; wy += u.y; }
     if (all.length > 0) { wx /= all.length; wy /= all.length; }
-    if (!tgt || tgt.dead || !areEnemies(state, pid, tgt.owner)) {
-      // The keep fell (or changed hands): on to the nearest enemy keep if the wave still has rams and one is near.
-      tgt = undefined;
-      kf.tgt = 0;
-      if (waveRams.length > 0 && all.length > 0) {
-        let bd = 45;
-        for (const b of foeKeeps) {
-          const d = dist(b.x, b.y, wx, wy) - (b.owner === focus ? 10 : 0);
-          if (d < bd) { bd = d; tgt = b; }
-        }
-        if (tgt) kf.tgt = tgt.id;
-      }
+    const cur = kf.tgt ? rt.byId.get(kf.tgt) : undefined;
+    const live = cur && !cur.dead && areEnemies(state, pid, cur.owner) ? cur : undefined;
+    let tgt: Entity | null = null;
+    if (all.length > 0) {
+      const probe = waveRams.length > 0 ? waveRams[0] : wave[0];
+      // The fort the wave is at, while there is something left to go for there; then the team's target.
+      if (live) tgt = pickTarget(probe, wx, wy, live.owner, waveRams.length > 0, live);
+      if (!tgt && focus >= 0) tgt = pickTarget(probe, wx, wy, focus, waveRams.length > 0, undefined);
     }
+    kf.tgt = tgt ? tgt.id : 0;
     const spent = wave.length < 3 && waveRams.length === 0;
-    if (!tgt || all.length === 0 || spent || (!naive && waveRams.length === 0 && reserveRams.length < 2)) {
-      // Nothing left to besiege with, or nothing to besiege.
+    if (!tgt || spent) {
+      // Nothing left to go for, or nothing left to go with.
       ai.wave++;
       standDown(true);
     } else if (judge && !full && foeAround(wx, wy, 13) > (teamAround(wx, wy, 13) + 1) * 1.4) {
@@ -626,7 +681,7 @@ export function thinkKeepfall(state: GameState, p: Player, ai: AIState, lv: Leve
       standDown(true);
     } else {
       besieging = true;
-      // Rams go for the keep; soldiers walk a few tiles ahead of the rams, and close in once the rams are near.
+      // Rams go for the building; soldiers walk a few tiles ahead of the rams, and close in once the rams are near.
       let rx = wx;
       let ry = wy;
       if (waveRams.length > 0) {
@@ -653,7 +708,20 @@ export function thinkKeepfall(state: GameState, p: Player, ai: AIState, lv: Leve
         if (blocked) { if (o) ramIds.push(r.id); } else if (!o || o.t !== 'attack' || o.id !== tgt.id) ramIds.push(r.id);
       }
       if (ramIds.length > 0) cmd(blocked ? { t: 'stop', ids: ramIds } : { t: 'attack', ids: ramIds, id: tgt.id });
-      if (dr > 10 && waveRams.length > 0) {
+      if (waveRams.length === 0) {
+        // A raid. Soldiers bring the building down themselves, and turn on whoever comes to stop them.
+        if (foeAround(wx, wy, KF_RAZE_CLEAR) >= KF_ESCORT_WORTH || dist(wx, wy, tgt.x, tgt.y) > 14) {
+          sendArmy(wave, tgt.x, tgt.y);
+        } else {
+          const go: number[] = [];
+          for (const u of wave) {
+            const o = u.order;
+            if (!o || o.t !== 'attack' || (o.auto && o.id !== tgt.id)) go.push(u.id);
+          }
+          if (go.length > 0) cmd({ t: 'attack', ids: go, id: tgt.id });
+          kf.px = -1;
+        }
+      } else if (dr > 10) {
         // The soldiers walk with the rams, a step ahead, so whatever comes at the rams meets them.
         if (blocker) sendArmy(wave, blocker.x, blocker.y);
         else sendArmy(wave, rx + ((tgt.x - rx) / dr) * 2, ry + ((tgt.y - ry) / dr) * 2);
@@ -665,44 +733,46 @@ export function thinkKeepfall(state: GameState, p: Player, ai: AIState, lv: Leve
         const join = reserve.concat(reserveRams);
         for (const u of join) ai.waveIds.push(u.id);
         cmd({ t: 'move', ids: ids(reserve), x: rx, y: ry, am: true });
-        if (reserveRams.length > 0) cmd({ t: 'attack', ids: ids(reserveRams), id: tgt.id });
+        if (reserveRams.length > 0) cmd({ t: 'move', ids: ids(reserveRams), x: rx, y: ry });
       } else if (!atDoor) {
         gather(reserve);
         gather(reserveRams);
       }
     }
   }
-  // A small force at the door is left to the keep and the soldiers already sent to it: it does not stop the
-  // army from setting out (or an enemy that throws soldiers at a keep could keep a bot at home for ever).
+  // A small force at the door is left to the fort and the soldiers already sent to it: it does not stop the
+  // army from setting out (or an enemy that throws soldiers at a fort could keep a bot at home for ever).
   const pinned = door !== null && atDoor && (alarmRams.length > 0 || doorFoe * 3 > myWorth);
   if (besieging || pinned) {
     // The reserve of a team player goes to an ally's keep under a real attack; otherwise it waits.
     if (besieging && lv.team && allyAt && allyFoe >= KF_RAID && !atDoor && reserve.length >= 4) killRams(reserve, allyRams, allyAt);
-    scoutDuty(state, p, ai, scout, stones, cmd);
     return;
   }
 
-  // ---- Not on a siege: set out on one, help an ally, or fight in the field and for the waystones.
+  // ---- Not out on a wave: set out on one, help an ally, or fight in the field.
   const onBeat = teamSize <= 1 || !lv.team || state.tick % TEAM_BEAT < lv.think;
-  let siegeReady: boolean;
+  /** A Siege Yard stands: the bot will have rams, and waits for them. */
+  let ramsComing = false;
+  for (const b of yards) if (b.built && (BUILDINGS[b.type].trains ?? []).indexOf('ram') >= 0 && p.age >= UNITS.ram.age) ramsComing = true;
+  let ready: boolean;
   if (naive) {
-    siegeReady = state.tick >= KF_EASY_FIRST && army.length >= lv.armyFirst + ai.wave * lv.armyGrow;
+    ready = state.tick >= KF_EASY_FIRST && army.length >= lv.armyFirst + ai.wave * lv.armyGrow;
   } else {
-    const filled = p.pop >= room * KF_LAUNCH_FILL || full;
-    // A full army cannot make room for more rams without losses, so it goes with the rams it has.
-    siegeReady = p.age >= 2 && filled && (rams.length >= ramsWanted || (full && rams.length >= 1)) && state.tick >= kf.back;
+    const filled = army.length >= muster.cap * KF_LAUNCH_FILL || full;
+    // (A full army cannot make room for more rams without losses, so it goes with the rams it has.)
+    ready = filled && (!ramsComing || rams.length >= ramsWanted || full) && state.tick >= kf.back;
   }
-  /** Could join an ally already on its way: an escort is worth sending even without rams of its own. */
-  const canJoin = !naive && lv.team && p.age >= 2 && army.length >= KF_GROUP && state.tick >= kf.back;
-  if (siegeReady) kf.rdy = state.tick;
-  let target = focus >= 0 ? nearKeep[focus] : null;
+  /** Could join an ally already on its way: an escort is worth sending even when the bot is not ready itself. */
+  const canJoin = !naive && lv.team && army.length >= KF_GROUP && state.tick >= kf.back;
+  if (ready) kf.rdy = state.tick;
+  let owner = focus;
   // A team sets out together: a bot that is ready waits on the beat until half the team's bots are ready too,
-  // and one already on its way is joined at its keep whatever the beat.
+  // and one already on its way is joined at its fort whatever the beat.
   let together = true;
   let joining = false;
-  if (lv.team && teamSize > 1 && (siegeReady || canJoin)) {
+  if (lv.team && teamSize > 1 && (ready || canJoin)) {
     let bots = 0;
-    let ready = 0;
+    let n = 0;
     for (const q of state.players) {
       if (q.defeated || rt.teams[q.id] !== myTeam || q.ai <= 0) continue;
       bots++;
@@ -711,19 +781,24 @@ export function thinkKeepfall(state: GameState, p: Player, ai: AIState, lv: Leve
       const a = q.aiState as AIState;
       if (q.id !== pid && a.attacking && m.tgt) {
         const t = rt.byId.get(m.tgt);
-        if (t && !t.dead && areEnemies(state, pid, t.owner)) { target = t; joining = true; break; }
+        if (t && !t.dead && areEnemies(state, pid, t.owner)) { owner = t.owner; joining = true; break; }
       }
-      if (m.rdy >= state.tick - KF_READY) ready++;
+      if (m.rdy >= state.tick - KF_READY) n++;
     }
-    together = joining || ready * 2 >= bots;
+    together = joining || n * 2 >= bots;
   }
-  if (joining) siegeReady = true;
+  if (joining) ready = true;
+  // What the wave would go for: seen from where the army gathers, by one of its own.
+  let target: Entity | null = null;
+  if (ready && owner >= 0 && (army.length > 0 || rams.length > 0)) {
+    target = pickTarget(rams.length > 0 ? rams[0] : army[0], ai.rallyX, ai.rallyY, owner, rams.length > 0, undefined);
+  }
   if (lv.team && allyAt && allyFoe >= KF_RAID && army.length >= 5) {
     // An ally's keep is under a real attack and ours is not: go and help.
     killRams(army, allyRams, allyAt);
     kf.px = -1;
     gather(rams);
-  } else if (siegeReady && together && (onBeat || joining) && target && (!judge || full || myWorth + 1 >= lv.judge * foeBy[target.owner] * 0.5)) {
+  } else if (ready && together && (onBeat || joining) && target && (!judge || full || myWorth + 1 >= lv.judge * foeBy[target.owner] * 0.5)) {
     // Set out: the whole army and its rams, at the team's target.
     ai.attacking = true;
     ai.atkTick = state.tick;
@@ -733,7 +808,7 @@ export function thinkKeepfall(state: GameState, p: Player, ai: AIState, lv: Leve
     kf.px = -1;
     if (rams.length > 0) cmd({ t: 'attack', ids: ids(rams), id: target.id });
     if (army.length > 0) {
-      // Easy marches straight at the keep; the others start toward the rams so they leave together.
+      // Easy marches straight at the fort; the others start toward the rams so they leave together.
       let rx = target.x;
       let ry = target.y;
       if (!naive && rams.length > 0) {
@@ -746,48 +821,15 @@ export function thinkKeepfall(state: GameState, p: Player, ai: AIState, lv: Leve
       sendArmy(army, rx, ry);
     }
   } else {
-    // In the field. The team leader picks the waystone (the others follow its pick, so a team fights as one):
-    // from Hard up the best one not yet the team's, outside enemy cover and not held by a stronger force;
-    // Medium the nearest free one not far from home. Easy leaves waystones to its outrider.
-    let goal: Entity | null = null;
-    const lead = lv.team && leader >= 0 && leader !== pid ? (state.players[leader].aiState as AIState | null)?.kf : undefined;
-    // From Hard up, a team whose whole army is clearly the smaller keeps to the waystones on its own side of the map.
+    // In the field. From Hard up: an enemy force in the open that the team outmatches (kills bring the ages),
+    // unless the team's whole army is clearly the smaller.
     let teamWorth = 0;
     let foeWorth = 0;
     for (const e of friends) teamWorth += worthOf(state, e);
     for (let i = 0; i < foeBy.length; i++) foeWorth += foeBy[i];
     const timid = judge && !full && teamWorth < foeWorth * KF_FIELD;
-    const usable = (s: Entity, foe: number): boolean => {
-      const ours = s.owner >= 0 && rt.teams[s.owner] === myTeam;
-      // A waystone of the team's that enemies are standing on is one to take back.
-      if ((ours && foe === 0) || covered(s.x, s.y, 2)) return false;
-      if (!judge && (dist(s.x, s.y, home.x, home.y) > KF_MEDIUM_WS || (s.owner >= 0 && !ours))) return false;
-      if (timid) {
-        let dOwn = dist(s.x, s.y, home.x, home.y);
-        for (const b of allyKeeps) dOwn = Math.min(dOwn, dist(s.x, s.y, b.x, b.y));
-        let dFoe = 1e18;
-        for (const b of foeKeeps) dFoe = Math.min(dFoe, dist(s.x, s.y, b.x, b.y));
-        if (dOwn + 10 > dFoe || foe > 0) return false;
-      }
-      return !judge || full || foe <= (myWorth + teamAround(s.x, s.y, 25)) * lv.judge;
-    };
-    if (!naive && lead && lead.ws) {
-      const s = rt.byId.get(lead.ws);
-      if (s && !s.dead && usable(s, judge ? foeAround(s.x, s.y, 12) : 0)) goal = s;
-    } else if (!naive) {
-      let bestS = 1e18;
-      for (const s of stones) {
-        const foe = judge ? foeAround(s.x, s.y, 12) : 0;
-        if (!usable(s, foe)) continue;
-        let sc = dist(s.x, s.y, teamX, teamY) + foe / 50;
-        if (s.id === kf.ws) sc -= 8; // stay with the waystone already chosen unless another is clearly better
-        if (sc < bestS) { bestS = sc; goal = s; }
-      }
-    }
-    kf.ws = goal ? goal.id : 0;
-    // From Hard up, with nothing to take: an enemy force in the open that the team outmatches (kills bring the ages).
     let prey: Entity | null = null;
-    if (!goal && judge && !timid) {
+    if (judge && !timid) {
       let bd = full ? 1e18 : 40; // a full army goes looking for a fight: its losses make room for rams
       for (const e of foeUnits) {
         if (UNITS[e.type].onlyBuildings) continue;
@@ -798,18 +840,10 @@ export function thinkKeepfall(state: GameState, p: Player, ai: AIState, lv: Leve
     }
     let gx = -1;
     let gy = -1;
-    if (goal) {
-      // Beside the waystone, on the side of the bot's home: the same place, turned round, for an army from
-      // either side. (It used to be a point south-east of the stone for everybody.)
-      const hx = home.x - goal.x;
-      const hy = home.y - goal.y;
-      const hd = Math.sqrt(hx * hx + hy * hy) || 1;
-      gx = goal.x + (hx / hd) * KF_STAND;
-      gy = goal.y + (hy / hd) * KF_STAND;
-    } else if (prey) { gx = prey.x; gy = prey.y; } else if (naive && state.tick >= KF_EASY_FIRST && target) {
-      // Easy's mistake: it walks at the nearest keep long before it has the rams to hurt it.
-      gx = target.x;
-      gy = target.y;
+    if (prey) { gx = prey.x; gy = prey.y; } else if (naive && state.tick >= KF_EASY_FIRST && focus >= 0 && nearKeep[focus]) {
+      // Easy's mistake: it walks at the nearest fort whatever it has, and whatever stands there.
+      gx = nearKeep[focus]!.x;
+      gy = nearKeep[focus]!.y;
     }
     // Soldiers leave the rally point in groups, never one by one into a fight; the group in the field gathers at the goal.
     const atHome: Entity[] = [];
@@ -823,7 +857,7 @@ export function thinkKeepfall(state: GameState, p: Player, ai: AIState, lv: Leve
     if (out.length > 0) { ox /= out.length; oy /= out.length; }
     const losing = (x: number, y: number) => foeAround(x, y, 13) > (teamAround(x, y, 13) + 1) * 1.4;
     if (judge && out.length > 0 && !full && (losing(ox, oy) || (gx >= 0 && losing(gx, gy)))) {
-      // The group in the field is losing: back under the keep's arrows.
+      // The group in the field is losing: back under the fort's arrows.
       const back: number[] = [];
       for (const u of out) if (free(u) || (u.order && u.order.t === 'move')) back.push(u.id);
       if (back.length > 0) cmd({ t: 'move', ids: back, x: ai.rallyX, y: ai.rallyY });
@@ -841,12 +875,11 @@ export function thinkKeepfall(state: GameState, p: Player, ai: AIState, lv: Leve
       if (go.length > 0) cmd({ t: 'move', ids: go, x: gx, y: gy, am: true });
     }
     gather(rams);
-    // Before a siege nobody stays under enemy arrows: soldiers that chased into a keep's reach come out (not Easy).
+    // Between waves nobody stays under enemy arrows: soldiers that chased into a fort's reach come out (not Easy).
     if (!naive) {
       const out: number[] = [];
       for (const u of army) if (covered(u.x, u.y)) out.push(u.id);
       if (out.length > 0) cmd({ t: 'move', ids: out, x: ai.rallyX, y: ai.rallyY });
     }
   }
-  scoutDuty(state, p, ai, scout, stones, cmd);
 }
