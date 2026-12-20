@@ -100,6 +100,15 @@ export const TRIALS: Record<string, Trial> = {
       UNITS.spearman.bonus = { cavalry: 14 };
     },
   },
+  oldplans: {
+    what: 'bots: the riders\' army and the infantry army as they were planned round the old lancer (riders: 4 lancers, 1 outrider, 1.5 archers and 0.4 catapults in the Citadel Age, 5, 2 and 0.6 in the Crown Age; infantry: 0.6 and 0.8 catapults)',
+    apply: () => {
+      COMPOSITION[1][2] = { knight: 4, scout: 1, archer: 1.5, catapult: 0.4 };
+      COMPOSITION[1][3] = { knight: 5, archer: 2, catapult: 0.6 };
+      COMPOSITION[2][2] = { militia: 3, spearman: 1.5, knight: 2, skirmisher: 0.5, catapult: 0.6 };
+      COMPOSITION[2][3] = { militia: 3.5, spearman: 1.5, knight: 2.5, skirmisher: 0.5, catapult: 0.8 };
+    },
+  },
   rarch: {
     what: 'bots, the riders\' army: fewer lancers and more archers behind them (Citadel 3 lancers to 2.5 archers, Crown 3.5 to 3.5; it was 4 to 1.5 and 5 to 2)',
     apply: () => {

@@ -267,18 +267,25 @@ export const GUARD_REACH = 22;
  * soldiers by count. This is the army a bot means to have, and from Medium up it is nearly the army it gets:
  * such a bot keeps aside the price of a kind it is short of and adds the buildings that kind comes from
  * (think(), "Military production" and "Buildings"). The three are: archers behind a line of spearmen;
- * lancers with archers behind them; swords and spearmen with lancers beside them. Between equal bots the
- * three are level within what a ladder can tell, and they were not (docs/BALANCE.md, "The armies"): a
- * change to one of them, or to the buildings below, is a change to that, so measure it
- * (`scripts/ladder.ts sa=infantry sb=archers`).
+ * lancers with archers and catapults behind them; swords and spearmen with lancers beside them and
+ * catapults behind. Between equal bots the three are level within what a ladder can tell, and they were not
+ * (docs/BALANCE.md, "The armies"): a change to one of them, or to the buildings below, is a change to that,
+ * so measure it (`scripts/ladder.ts sa=infantry sb=archers`).
+ *
+ * So is a change to a unit that an army is built on. The two armies with lancers in them were written round
+ * a lancer that rode through arrows, and when the lancer was brought down for people they fell behind the
+ * archers' army, the riders' by twenty games in a hundred. What they were short of was something that
+ * reaches a line of archers from further off, and both have about twice the catapults they had since, the
+ * riders' army with fewer lancers and more archers as well (docs/BALANCE.md, "The bots' armies, after the
+ * lancer").
  */
 export const COMPOSITION: Record<string, number>[][] = [
   // archers
   [{ militia: 1 }, { archer: 3, spearman: 1, skirmisher: 1 }, { archer: 4, spearman: 2, skirmisher: 1, knight: 0.5, catapult: 0.6 }, { archer: 4, spearman: 2, skirmisher: 1, knight: 0.7, catapult: 0.8 }],
   // cavalry
-  [{ militia: 1 }, { scout: 3, spearman: 1, archer: 1 }, { knight: 4, scout: 1, archer: 1.5, catapult: 0.4 }, { knight: 5, archer: 2, catapult: 0.6 }],
+  [{ militia: 1 }, { scout: 3, spearman: 1, archer: 1 }, { knight: 3, scout: 1, archer: 2.5, catapult: 1 }, { knight: 3.5, archer: 3.5, catapult: 1.3 }],
   // infantry
-  [{ militia: 1 }, { militia: 2.5, spearman: 1.5 }, { militia: 3, spearman: 1.5, knight: 2, skirmisher: 0.5, catapult: 0.6 }, { militia: 3.5, spearman: 1.5, knight: 2.5, skirmisher: 0.5, catapult: 0.8 }],
+  [{ militia: 1 }, { militia: 2.5, spearman: 1.5 }, { militia: 3, spearman: 1.5, knight: 2, skirmisher: 0.5, catapult: 1.2 }, { militia: 3.5, spearman: 1.5, knight: 2.5, skirmisher: 0.5, catapult: 1.5 }],
 ];
 
 /**
