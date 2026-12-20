@@ -10,7 +10,7 @@
 
 import {
   BEAST_TEAM, beastOf, BUILDINGS, Camp, CAMP_R, Command, createGame, defaultConfig, deserializeState, Entity, FOOD, GameState, GOLD, GUARD,
-  HERO_MAX_LEVEL, HERO_XP, HEROES, K_BUILDING, K_UNIT, LAIR_R, maxHpOf, PlayerCommand, rebuildBlock, refreshStats, serializeState,
+  HEROES, heroXpAt, K_BUILDING, K_UNIT, LAIR_R, maxHpOf, PlayerCommand, rebuildBlock, refreshStats, serializeState,
   spawnBuilding, spawnUnit, Stats, statsOf, step, T_GRASS, TECHS, TICK_RATE, UNITS,
 } from '../src/sim';
 import { kiteRanged } from '../src/sim/ai';
@@ -47,7 +47,7 @@ export interface Side {
    * `unit` is itself a class, the side is that hero alone and `count` is ignored (a player has one hero).
    */
   hero?: string;
-  /** The hero's level, 1 to HERO_MAX_LEVEL (default 1). It has just reached it: it is a level's worth of kills from the next. */
+  /** The hero's level, from 1 up (default 1). It has just reached it: it is a level's worth of kills from the next. */
   level?: number;
 }
 
@@ -156,8 +156,8 @@ function setUpPlayer(s: GameState, pid: number, side: Side): void {
   const cls = UNITS[side.unit] && UNITS[side.unit].hero ? side.unit : side.hero;
   if (cls) {
     if (!HEROES[cls]) throw new Error(`arena: unknown hero ${cls}`);
-    const level = Math.max(1, Math.min(HERO_MAX_LEVEL, Math.floor(side.level ?? 1)));
-    p.hero = { cls, id: 0, level, xp: HERO_XP[level - 1], due: 0, falls: 0 };
+    const level = Math.max(1, Math.floor(side.level ?? 1));
+    p.hero = { cls, id: 0, level, xp: heroXpAt(level), due: 0, falls: 0 };
     s.rt.heroic = true;
   } else p.hero = null;
   refreshStats(s, pid);

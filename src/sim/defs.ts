@@ -242,7 +242,7 @@ export const UNITS: Record<string, UnitDef> = {
     speed: 1.3,
     atk: 3,
     reload: 2.4,
-    bonus: { cavalry: 14 },
+    bonus: { cavalry: 16 },
     age: 1,
   }),
   archer: U({
@@ -309,13 +309,13 @@ export const UNITS: Record<string, UnitDef> = {
     classes: ['cavalry'],
     cost: [60, 0, 75, 0],
     time: 26,
-    hp: 115,
+    hp: 100,
     speed: 1.9,
     radius: 0.38,
     los: 5,
     atk: 10,
     reload: 1.8,
-    armor: [3, 2],
+    armor: [2, 1],
     age: 2,
   }),
   ram: U({
@@ -868,7 +868,7 @@ export const TECHS: Record<string, TechDef> = {
 
   // --- Stable ---
   lightcav: T({ key: 'lightcav', name: 'Light Cavalry', desc: 'Outriders +18 HP, +3 attack.', cost: [150, 0, 50, 0], time: 40, age: 2, effects: [{ unit: ['scout'], stat: 'hp', add: 18 }, { unit: ['scout'], stat: 'atk', add: 3 }, { unit: ['scout'], rename: 'Light Cavalry' }] }),
-  cavalier: T({ key: 'cavalier', name: 'Heavy Lances', desc: 'Lancers +25 HP, +4 attack.', cost: [300, 0, 300, 0], time: 60, age: 3, effects: [{ unit: ['knight'], stat: 'hp', add: 25 }, { unit: ['knight'], stat: 'atk', add: 4 }, { unit: ['knight'], rename: 'Heavy Lancer' }] }),
+  cavalier: T({ key: 'cavalier', name: 'Heavy Lances', desc: 'Lancers +20 HP, +2 attack.', cost: [300, 0, 300, 0], time: 60, age: 3, effects: [{ unit: ['knight'], stat: 'hp', add: 20 }, { unit: ['knight'], stat: 'atk', add: 2 }, { unit: ['knight'], rename: 'Heavy Lancer' }] }),
 
   // --- Forge ---
   forging: T({ key: 'forging', name: 'Forging', desc: 'Infantry and cavalry +1 attack.', cost: [150, 0, 0, 0], time: 35, age: 1, effects: [{ cls: MELEE, stat: 'atk', add: 1 }] }),
@@ -1278,11 +1278,24 @@ export const HEROES: Record<string, HeroDef> = {
 export const HERO_KEYS = Object.keys(HEROES);
 
 /**
- * The experience at which each level begins: HERO_XP[l - 1] for level l. A hero starts at level 1 with none
- * and cannot go past the last level.
+ * A hero's levels have no end, and every one takes more than the one before it: the second level takes
+ * HERO_XP_FIRST experience, and every level after it HERO_XP_STEP more than the level before it took (75, then
+ * 105, 135, 165 and so on). heroXpAt() adds them up. A hero learns its last skill at the sixth level; past
+ * that a level is health and attack (heroFold()), a longer wait when it falls and a bigger prize for whoever
+ * fells it (heroes.ts).
+ *
+ * (There were eight levels once, and each took a third more: 100, then 40 more each time. The owner asked,
+ * after playing with heroes, for levels that come a little faster and never stop: "Heroes that learn faster,
+ * and without end" in docs/BALANCE.md.)
  */
-export const HERO_XP = [0, 100, 240, 420, 640, 900, 1200, 1540];
-export const HERO_MAX_LEVEL = HERO_XP.length;
+export const HERO_XP_FIRST = 75;
+export const HERO_XP_STEP = 30;
+/** The experience at which `level` begins: none for the first, then 75, 180, 315, 480, 675, 900, 1155 and on without end. */
+export function heroXpAt(level: number): number {
+  const n = Math.max(0, Math.floor(level) - 1);
+  // (n * (n - 1) is even, so this is a whole number.)
+  return HERO_XP_FIRST * n + (HERO_XP_STEP * n * (n - 1)) / 2;
+}
 /** Every level after the first adds this share of the hero's first health and of its first attack (rounded). */
 export const HERO_HP_GROWTH = 0.18;
 export const HERO_ATK_GROWTH = 0.12;
@@ -1334,7 +1347,7 @@ export function heroFold(ps: PlayerStats, cls: string, level: number): void {
   const def = HEROES[cls];
   const s = ps.types[cls];
   if (!def || !s) return;
-  const up = Math.max(0, Math.min(HERO_MAX_LEVEL, level) - 1);
+  const up = Math.max(0, Math.floor(level) - 1);
   s.hp = Math.round(s.hp * (1 + HERO_HP_GROWTH * up));
   s.atk = Math.round(s.atk * (1 + HERO_ATK_GROWTH * up));
   s.cost = s.cost.map((c) => Math.round(c * (1 + HERO_WORTH_GROWTH * up)));
