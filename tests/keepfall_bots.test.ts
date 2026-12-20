@@ -9,8 +9,8 @@ import { KF_FAVOURITE, KF_MIX, yardFor } from '../src/sim/ai_keepfall';
 import { killEntity } from '../src/sim/combat';
 import { FORT_R, fortPlan } from '../src/sim/fort';
 import {
-  BUILDINGS, createGame, defaultConfig, deserializeState, Entity, GameState, hashState, K_BUILDING, K_UNIT, KEEPFALL_AGE, keepfallTrains, keepsOf,
-  MAP_TYPES, musterFor, serializeState, step, TICK_RATE, UNITS, WON_BY_CONQUEST,
+  applyCommand, BUILDINGS, createGame, defaultConfig, deserializeState, Entity, GameState, hashState, K_BUILDING, K_UNIT, KEEPFALL_AGE, keepfallTrains,
+  keepsOf, MAP_TYPES, musterFor, serializeState, spawnUnit, STANCE_HOLD, step, TICK_RATE, UNITS, WON_BY_CONQUEST,
 } from '../src/sim';
 
 const MINUTE = 60 * TICK_RATE;
@@ -71,6 +71,27 @@ describe('keepfall bots', () => {
     expect([...trained[lead]].filter((u) => u !== own && u !== 'ram').length).toBeGreaterThanOrEqual(2);
     // Nobody trains what the mode bars.
     for (const t of trained) for (const u of t) expect(keepfallTrains(u), u).toBe(true);
+    expect(s.rt.errors).toBe(0);
+  });
+
+  it('a Medium bot does not feed: its wave turns back from a host it cannot beat, with its soldiers alive', () => {
+    // (It used to fight on to the last soldier, as it does in the standard game, and in this mode every one of
+    // them is a kill toward the enemy's next age: a Medium bot lost every other duel to an Easy one that way.)
+    const s = game([2, 0], [0, 1], 9);
+    const f = plan(s, 1);
+    // A host of lancers holds the ground before the other fort's gateway, and that seat's own soldiers hold too,
+    // so that nobody comes out after the wave: what is left of it is what it kept by turning back.
+    const hold: number[] = keepsOf(s, 1).map((b) => b.id);
+    for (let i = 0; i < 40; i++) hold.push(spawnUnit(s, 'knight', 1, f.rallyX + (i % 8) - 3.5, f.rallyY + Math.floor(i / 8) - 2).id);
+    applyCommand(s, 1, { t: 'stance', ids: hold, s: STANCE_HOLD });
+    const ai = () => s.players[0].aiState as AIState | null;
+    expect(runUntil(s, 4 * MINUTE, () => ai()?.attacking === true)).toBe(true);
+    const wave = (ai() as AIState).waveIds.slice();
+    expect(wave.length).toBeGreaterThan(20);
+    expect(runUntil(s, 3 * MINUTE, () => ai()?.attacking === false)).toBe(true);
+    const alive = wave.filter((id) => s.rt.byId.has(id)).length;
+    expect(alive).toBeGreaterThanOrEqual(wave.length * 0.8);
+    expect(s.players[1].score.kills).toBeLessThan(wave.length * 0.2);
     expect(s.rt.errors).toBe(0);
   });
 

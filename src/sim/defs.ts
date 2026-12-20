@@ -96,7 +96,7 @@ export interface BuildingDef {
   gate?: boolean;
   /**
    * Musters soldiers by itself, for nothing, in a Keepfall match (keepfall.ts).
-   * It has no `trains` list: what it may muster is musterChoices().
+   * It has no `trains` list: what it musters is its player's faction's to say (KEEPFALL_MUSTER, musterFor()).
    */
   muster?: boolean;
   /**
@@ -722,10 +722,11 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     wall: true,
     gate: true,
   }),
-  // Keepfall only (keepfall.ts): never on a villager's build menu. Its armour is above the attack of
-  // every soldier with every upgrade, so each blow or arrow does the least damage there is: a full
-  // army needs minutes to bring a keep down and six rams need under one. A keep falls to rams, so
-  // nobody is out before the Citadel Age (tests/keepfall.test.ts holds this).
+  // Keepfall only (keepfall.ts): never on a villager's build menu, and nobody builds one: the four of a
+  // fort are all a player will have. Its armour is above the attack of every soldier with every upgrade
+  // (what soldiers gain against buildings in that mode leaves a keep out), so each blow or arrow does the
+  // least damage there is, and a keep falls to rams (tests/keepfall.test.ts holds this). `cost`, `time`
+  // and `pop` mean nothing there: nothing has a price and nothing houses anything.
   keep: B({
     key: 'keep',
     name: 'Keep',

@@ -55,7 +55,7 @@ const KF_RAM_ALARM = 24;
 const KF_RAID = 300;
 /** How far outside the walls of an enemy fort its arrows reach (a Watchtower's range and a step). */
 const KF_COVER = 8.5;
-/** From Hard up, an enemy force at the door worth this many times the team's soldiers there is waited out inside the walls. */
+/** From Medium up, an enemy force at the door worth this many times the team's soldiers there is waited out inside the walls. */
 const KF_HOLD = 1.3;
 /** Rams on their way stop while enemy soldiers are this close (tiles) and let their escort clear the way. */
 const KF_ESCORT = 9;
@@ -149,6 +149,12 @@ export function thinkKeepfall(state: GameState, p: Player, ai: AIState, lv: Leve
   /** Easy: no team play, no judgement, no counters, and the mistakes of a beginner (see the field and wave sections). */
   const naive = !lv.team && lv.judge <= 0;
   const judge = lv.judge > 0;
+  /**
+   * From Medium up a bot does not feed: its wave turns back from what it cannot beat, and its soldiers wait
+   * inside the walls for a force at its door that outmatches them. Kills are the enemy's ages in this mode, so
+   * it is the first thing a player learns, and a Medium bot without it lost every other duel to an Easy one.
+   */
+  const wary = !naive;
   /** 0 Easy, 1 Medium, 2 from Hard up. */
   const grade = naive ? 0 : judge ? 2 : 1;
   const muster = musterFor(state, pid);
@@ -641,7 +647,7 @@ export function thinkKeepfall(state: GameState, p: Player, ai: AIState, lv: Leve
     // Easy defends only with what stands near home; the others bring everyone not on a siege.
     const def: Entity[] = [];
     for (const u of homeArmy) if (!naive || dist(u.x, u.y, door.x, door.y) < 30) def.push(u);
-    if (judge && alarmRams.length === 0 && doorFoe > (teamAround(door.x, door.y, KF_DOOR) + 1) * KF_HOLD) {
+    if (wary && alarmRams.length === 0 && doorFoe > (teamAround(door.x, door.y, KF_DOOR) + 1) * KF_HOLD) {
       // Outmatched at its own door, and no rams to stop: the soldiers wait under the keep's arrows, where the
       // enemy cannot stay, instead of going out one by one as they are mustered. They fight when the rams come.
       let keep = myKeeps[0];
@@ -703,7 +709,7 @@ export function thinkKeepfall(state: GameState, p: Player, ai: AIState, lv: Leve
       // Nothing left to go for, or nothing left to go with.
       ai.wave++;
       standDown(true);
-    } else if (judge && !full && (foeAround(wx, wy, 13) > (teamAround(wx, wy, 13) + 1) * 1.4 || outrun(wave, tgt))) {
+    } else if (wary && !full && (foeAround(wx, wy, 13) > (teamAround(wx, wy, 13) + 1) * 1.4 || outrun(wave, tgt))) {
       // Outmatched where it stands, or strung out toward an enemy that the whole of it could not beat: pull
       // back and come again with more. (A wave that stayed fed the enemy its kills one soldier at a time.)
       ai.wave++;

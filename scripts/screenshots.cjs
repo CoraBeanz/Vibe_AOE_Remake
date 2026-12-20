@@ -263,8 +263,9 @@ const keepFight = (page) => page.evaluate(() => {
 
 /**
  * keepfall.jpg: a 4v4 of the battle mode, at the biggest fight over a keep.
- * The player's own keep stays selected, so the picture has the mode's top bar
- * and the muster card as well as the fight.
+ * A keep of the player's own stays selected, so the picture has the mode's
+ * top bar and the keep's panel (what it musters, how many the player has) as
+ * well as the fight.
  */
 async function sceneKeepfall(browser) {
   log('keepfall: a 4v4 of the battle mode on Highgrass Steppe');
