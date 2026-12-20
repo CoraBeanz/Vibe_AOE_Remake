@@ -1,8 +1,12 @@
 // Fog of war. Vision is derived on demand from the game state and is NOT
 // part of the hashed simulation: clients compute it for their own team to
 // decide what to draw; the sim itself never reads it.
+//
+// A team sees what its own units and buildings see, and, once one of its
+// players has researched Spies (spies.ts), what its enemies' do as well.
 
 import { K_BUILDING } from './constants';
+import { teamSpies } from './spies';
 import type { GameState } from './state';
 import { statsOf } from './state';
 
@@ -33,8 +37,12 @@ export class Vision {
     const exp = this.explored;
     vis.fill(0);
     const teams = state.rt.teams;
+    // With spies out, every player's units and buildings are eyes for this team. (Nobody's are not: the
+    // wilds, the waystones nobody holds.)
+    const spies = teamSpies(state, team);
     for (const e of state.ents) {
-      if (e.owner < 0 || teams[e.owner] !== team || e.dead) continue;
+      if (e.owner < 0 || e.dead) continue;
+      if (teams[e.owner] !== team && !spies) continue;
       let r = statsOf(state, e).los;
       if (e.k === K_BUILDING) {
         if (!e.built) r = 2;

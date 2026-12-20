@@ -135,7 +135,7 @@ export interface Effect {
   p?: string;
   add?: number;
   mul?: number;
-  /** Boolean feature switch, e.g. 'leadingShots'. */
+  /** Boolean feature switch, e.g. 'leadingShots', 'spies'. */
   flag?: string;
   /** Only active from this age on (faction bonuses). */
   minAge?: number;
@@ -154,6 +154,12 @@ export interface TechDef {
   effects: Effect[];
   /** Age this tech advances the player to (age-up techs only). */
   toAge?: number;
+  /**
+   * Added to `cost` for every villager the player's enemies have at the moment of the order (Spies only:
+   * `techPrice()` in spies.ts). A technology with this is priced by the state of the match, so whatever
+   * shows or charges its price asks `techPrice()`, and the queue remembers what was paid (`ProdItem.paid`).
+   */
+  perVillager?: number[];
 }
 
 export interface FactionDef {
@@ -503,7 +509,7 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     pop: 10,
     dropoff: [0, 1, 2, 3],
     trains: ['villager'],
-    techs: ['age2', 'age3', 'age4', 'homespun', 'handcarts', 'wagons'],
+    techs: ['age2', 'age3', 'age4', 'homespun', 'handcarts', 'wagons', 'spies'],
     atk: 5,
     range: 6.5,
     reload: 2,
@@ -802,6 +808,11 @@ export const TECHS: Record<string, TechDef> = {
   homespun: T({ key: 'homespun', name: 'Homespun', desc: 'Villagers +15 HP and +1/+1 armour.', cost: [0, 0, 50, 0], time: 18, effects: [{ unit: ['villager'], stat: 'hp', add: 15 }, { unit: ['villager'], stat: 'armorM', add: 1 }, { unit: ['villager'], stat: 'armorP', add: 1 }] }),
   handcarts: T({ key: 'handcarts', name: 'Handcarts', desc: 'Villagers move 10% faster and carry +4.', cost: [150, 50, 0, 0], time: 45, age: 1, effects: [{ unit: ['villager'], stat: 'speed', mul: 1.1 }, { p: 'carry', add: 4 }] }),
   wagons: T({ key: 'wagons', name: 'Wagons', desc: 'Villagers move another 10% faster and carry +6.', cost: [250, 150, 0, 0], time: 55, age: 2, requires: ['handcarts'], effects: [{ unit: ['villager'], stat: 'speed', mul: 1.1 }, { p: 'carry', add: 6 }] }),
+  // Spies: what ends a match that is won (spies.ts). The team sees whatever its enemies see, so the last house
+  // of a beaten player is found. The price is the brake: a floor, and so much for every villager the enemies
+  // have, which is little against a player who is beaten and more gold than a match yields against a side that
+  // is whole. Bots do not research it: they see the whole map as it is.
+  spies: T({ key: 'spies', name: 'Spies', desc: 'Your team sees whatever your enemies see, every unit and every building, for the rest of the match. Costs 200 gold and 40 more for every villager your enemies have: little to find the last house of a beaten enemy, a fortune against a thriving one. Your enemies are told.', cost: [0, 0, 200, 0], perVillager: [0, 0, 40, 0], time: 30, age: 1, effects: [{ flag: 'spies' }] }),
 
   // --- Lumberyard ---
   axes1: T({ key: 'axes1', name: 'Twin Axes', desc: 'Wood gathering +20%.', cost: [100, 50, 0, 0], time: 25, age: 1, effects: [{ p: 'gather1', mul: 1.2 }] }),

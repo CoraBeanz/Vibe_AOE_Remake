@@ -8,6 +8,7 @@ import { K_BUILDING, K_UNIT, MAX_QUEUE, RES_NAMES, RT_NONE, RT_TO_RES } from './
 import { followRally } from './buildings';
 import { killEntity, checkDefeat, defeatPlayer, canAttack, canWalkTo } from './combat';
 import { BUILDINGS, canShelter, MARKET_MAX_LOTS, techCost, TECHS, TRIBUTE_MAX, TRIBUTE_STEP, UNITS } from './defs';
+import { techPrice } from './spies';
 import { dist } from './dmath';
 import { raiseKeep, setMuster } from './keepfall';
 import { builtMarket, isTradable, trade, tribute } from './market';
@@ -689,14 +690,17 @@ export function applyCommand(state: GameState, pid: number, c: Command): void {
       if (p.techs[c.tech] || p.researching[c.tech] || t.age > p.age) return;
       if (t.requires) for (const r of t.requires) if (!p.techs[r]) return;
       if (b.q.length >= MAX_QUEUE) return;
-      const cost = techCost(t, rt.stats[pid].mods);
+      // (The price of a technology can follow the match: Spies, spies.ts.)
+      const cost = techPrice(state, pid, t);
       if (!canAfford(p, cost)) {
         state.events.push({ t: 'note', player: pid, msg: 'Not enough resources' });
         return;
       }
       pay(p, cost);
       p.researching[c.tech] = true;
-      b.q.push({ tech: c.tech, p: 0 });
+      // Such a price is remembered with the order, so that a cancel gives back what was paid.
+      if (t.perVillager) b.q.push({ tech: c.tech, p: 0, paid: cost });
+      else b.q.push({ tech: c.tech, p: 0 });
       return;
     }
     case 'cancel': {
@@ -712,7 +716,7 @@ export function applyCommand(state: GameState, pid: number, c: Command): void {
       if (idx === 0) b.stall = false;
       if (item.u) refund(p, rt.stats[pid].types[item.u].cost);
       else if (item.tech) {
-        refund(p, techCost(TECHS[item.tech], rt.stats[pid].mods));
+        refund(p, item.paid ?? techCost(TECHS[item.tech], rt.stats[pid].mods));
         delete p.researching[item.tech];
       }
       return;
@@ -791,7 +795,7 @@ export function applyCommand(state: GameState, pid: number, c: Command): void {
           // (A keep's muster was never paid for.)
           for (const item of BUILDINGS[e.type].muster ? [] : e.q) {
             if (item.u) refund(p, rt.stats[pid].types[item.u].cost);
-            else if (item.tech) refund(p, techCost(TECHS[item.tech], rt.stats[pid].mods));
+            else if (item.tech) refund(p, item.paid ?? techCost(TECHS[item.tech], rt.stats[pid].mods));
           }
         }
         killEntity(state, e, 0);

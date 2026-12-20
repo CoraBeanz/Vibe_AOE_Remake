@@ -3098,4 +3098,21 @@ Three things to read off it.
 **Left.** Bots that shelter their villagers, with the rule for when to ring and when to stop measured by `scripts/town.ts raid` and then by ladders for one side alone. Whether fifteen and one arrow each are right is a question for play between people, and the two dials are `shelter` on the hall and, for an arrow that should be worth more or less than the hall's own, `shelterVolley()` in `src/sim/buildings.ts`.
 
 - *What was changed.* `src/sim/shelter.ts` (new), the `garrison` and `eject` commands, `orderGarrison()` in `units.ts`, `shelterVolley()` in `buildings.ts`, `killEntity()` in `combat.ts` for a hall that falls, the hash, and on the client the buttons, the hall's panel and the number on its bar.
-- *Tests.* `tests/shelter.test.ts`, 27 cases in seven groups: who goes in, that nothing can harm whoever is inside, an arrow for each, out again, when the hall falls, the state, and bots.
+- *Tests.* `tests/shelter.test.ts`, 28 cases in eight groups: who goes in, that nothing can harm whoever is inside, an arrow for each, out again, when the hall falls, the state, what counts a player's villagers (the price of Spies), and bots.
+
+## Spies: the price
+
+Spies let a team see whatever its enemies see, for the rest of the match (`src/sim/spies.ts`; [GAME_DESIGN.md](GAME_DESIGN.md#spies)). They are there so that a match that is won can be ended, and the price is the only thing that keeps them out of a match that is not: `TECHS.spies` costs a floor in gold and so much more for every villager the buyer's enemies have at the moment of the order. Two things were measured to set the two numbers, both on 20 December 2026 with the game as it was after pull request 34. No ladder was played: bots do not buy spies, and a match between bots has the hash it had (three were replayed before and after, a duel, 25 minutes of the default 4v4 and a 2v2 with heroes, and a Keepfall 4v4).
+
+**What a beaten player has left.** A Hard bot against a weaker one, on the open map and the forest map with three seeds each, and a look at the weaker one at the moment its last Great Hall fell:
+
+| The beaten bot | Villagers left | Buildings left that keep it in the match | From the fall of the hall to the end |
+|---|---|---|---|
+| Easy, six games | 2 to 18 (2, 4, 4, 5, 8, 18) | 8 to 20 | 0.7 to 2.3 minutes |
+| Medium, four games of six (it won the other two) | 3 to 36 (3, 4, 13, 36) | 21 to 43 | 0.9 to 2.7 minutes |
+
+The buildings are houses, lumberyards, mining camps, granaries and farms, wherever the wood and the gold were. A bot ends such a match within three minutes, because it sees them. That time is what a person does not have, and those buildings are what spies are for. At 40 gold a villager over a floor of 200, finding an Easy bot's last buildings costs 280 to 920 gold and a Medium bot's 320 to 1,640.
+
+**What a side that is whole costs.** A Hard bot works up to 68 villagers and a Medium one to 42 (`LEVELS` in `src/sim/ai.ts`). So spies against one Hard bot at its full number cost 2,920 gold and against a side of four 11,080; against four Medium bots, 6,920. In 25 minutes of the default 4v4 (four Hard bots against four Medium ones) a Hard bot gathered 4,852 to 7,182 gold in all and a Medium one 5,982 to 6,956, and in a duel of 31 minutes two Hard bots gathered 8,074 and 11,983. So against a whole side of a team game the price is more than a player's gold of the whole match, and in a duel it is a quarter to a third of it, which is the price of the Crown Age three times over for a look at an enemy who can still answer what is seen.
+
+**What is not known.** All of this is bots, who neither buy spies nor hide. Whether a person buys them in a duel that is still open, and what that does to the duel, only play between people can say; the dial is `perVillager` in `TECHS.spies`, and the floor beside it is what a match that is truly over pays. The price also tells the buyer how many villagers the enemy has, on the button, before anything is paid.

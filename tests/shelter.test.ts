@@ -7,8 +7,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyCommand, BUILDINGS, canShelter, createGame, defaultConfig, deserializeState, Entity, GameState, hashState, heroOf,
-  K_BUILDING, K_UNIT, PlayerCommand, rebuildBlock, RT_TREE, serializeState, shelteredIds, shelterRoom, spawnBuilding,
-  spawnUnit, statsOf, step, TICK_RATE, UNITS, WOOD,
+  foeVillagers, K_BUILDING, K_UNIT, PlayerCommand, rebuildBlock, RT_TREE, serializeState, shelteredIds, shelterRoom,
+  spawnBuilding, spawnUnit, statsOf, step, TECHS, techPrice, TICK_RATE, UNITS, WOOD,
 } from '../src/sim';
 import { killEntity } from '../src/sim/combat';
 
@@ -616,6 +616,22 @@ describe('shelter: the state', () => {
     expect(hall.gar).toEqual([units[0]]);
     expect(units[1].order).toBeNull();
     expect(statsOf(s, hall).hp).toBeGreaterThan(0);
+  });
+});
+
+describe('shelter: what counts a player\'s villagers', () => {
+  it('villagers inside a hall are villagers still for the price of Spies', () => {
+    const { s, ax, ay } = patch();
+    const hall = hallAt(s, 0, ax, ay);
+    const vils = row(s, 'villager', 0, hall, 5);
+    const soldiers = row(s, 'militia', 0, hall, 2);
+    const before = foeVillagers(s, 1);
+    const price = techPrice(s, 1, TECHS.spies);
+    goIn(s, 0, hall, [...vils, ...soldiers]);
+    expect(hall.gar.length).toBe(7);
+    // (Nobody trains a villager in these few seconds: the seats are people's.)
+    expect(foeVillagers(s, 1)).toBe(before);
+    expect(techPrice(s, 1, TECHS.spies)).toEqual(price);
   });
 });
 
