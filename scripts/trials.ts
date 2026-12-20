@@ -128,6 +128,13 @@ export const TRIALS: Record<string, Trial> = {
       COMPOSITION[1][3] = { knight: 3.5, archer: 3.5, catapult: 1.3 };
     },
   },
+  rmore: {
+    what: 'bots, the riders\' army: as `rboth`, with half as many catapults again (Citadel 3 lancers, 2.5 archers and 1.5 catapults; Crown 3.5, 3.5 and 1.8)',
+    apply: () => {
+      COMPOSITION[1][2] = { knight: 3, scout: 1, archer: 2.5, catapult: 1.5 };
+      COMPOSITION[1][3] = { knight: 3.5, archer: 3.5, catapult: 1.8 };
+    },
+  },
   iskirm: {
     what: 'bots, the infantry army: skirmishers in place of half its lancers (Citadel 1 lancer and 1.5 skirmishers, Crown 1.25 and 1.75; it was 2 and 0.5, 2.5 and 0.5)',
     apply: () => {
