@@ -20,21 +20,27 @@
 # skirmishers (`iskirm`) and 110 of 229 with twice the catapults (`icat`), and against the riders' army as it
 # is 122 of 224 and 139 of 231. So catapults are what the two were short of against a line of archers.
 #
-# This round takes the two best together (`rboth,icat`), on the maps they were picked on where a ladder is
-# still missing, at the size of the default match, and on maps that nothing has been played on (56000 and
-# up); and one step further for the riders' army (`rmore`), to see whether the step is used up. The
-# Stormriders' duels with the two plans (seed 52900) are played on a developer's machine. Seeds free from
-# 57200.
+# Round three (run 50584863045) took the two best together (`rboth,icat`) and one step further for the
+# riders' army (`rmore`). In 2v2s the three are level again with `rboth,icat`: on the maps they were picked on
+# the archers' army beats the riders' in 128 of 234 and the infantry army beats it in 121 of 230, and on new
+# maps (56000 to 56839) it is 124 of 232, 120 of 230, and the infantry army 107 of 226 against the archers'.
+# With `rmore` the riders' army is past level against the archers' (120 of 221) and at it against the
+# infantry army (115 of 227). In the default match the riders' army is still behind with either: the archers'
+# army beats it in 49 of 79 on the maps of round one (64 of 83 as the game is, 49 of 81 with the old lancer)
+# and in 54 of 82 on new ones, the infantry army in 52 of 86, and the Stormriders win 29 of 82 (19 as the
+# game is, 34 of 80 with the old lancer). The infantry army against the archers' is 43 of 84 there.
+#
+# This round asks what is still missing at the size of the default match: the old lancer on the new maps of
+# round three, so that 54 of 82, 52 of 86 and 43 of 84 have something to stand beside; the Stormriders'
+# default match on a second set of maps, three ways; and `rmore` wherever round three played only `rboth`.
+# Seeds free from 57300.
 
-teams=2v2 a=3 b=3 games=240 seed=52300 sa=infantry sb=riders try=rboth,icat
-teams=4v4 a=3 b=3 games=96 seed=53400 sa=archers sb=riders try=rboth,icat
-teams=4v4 a=3 b=3 games=96 seed=53300 fa=stormriders fb=cycle try=rboth,icat
-teams=2v2 a=3 b=3 games=240 seed=52000 sa=archers sb=riders try=rmore
-teams=4v4 a=3 b=3 games=96 seed=53400 sa=archers sb=riders try=rmore
-teams=2v2 a=3 b=3 games=240 seed=52300 sa=infantry sb=riders try=rmore,icat
-teams=2v2 a=3 b=3 games=240 seed=56000 sa=archers sb=riders try=rboth,icat
-teams=2v2 a=3 b=3 games=240 seed=56300 sa=infantry sb=riders try=rboth,icat
-teams=2v2 a=3 b=3 games=240 seed=56600 sa=infantry sb=archers try=rboth,icat
-teams=4v4 a=3 b=3 games=96 seed=56900 sa=infantry sb=riders try=rboth,icat
-teams=4v4 a=3 b=3 games=96 seed=57000 sa=infantry sb=archers try=rboth,icat
-teams=4v4 a=3 b=3 games=96 seed=57100 sa=archers sb=riders try=rboth,icat
+teams=4v4 a=3 b=3 games=96 seed=57100 sa=archers sb=riders try=oldcav
+teams=4v4 a=3 b=3 games=96 seed=56900 sa=infantry sb=riders try=oldcav
+teams=4v4 a=3 b=3 games=96 seed=57000 sa=infantry sb=archers try=oldcav
+teams=4v4 a=3 b=3 games=96 seed=53300 fa=stormriders fb=cycle try=rmore,icat
+teams=4v4 a=3 b=3 games=96 seed=57200 fa=stormriders fb=cycle try=rboth,icat
+teams=4v4 a=3 b=3 games=96 seed=57200 fa=stormriders fb=cycle try=oldcav
+teams=4v4 a=3 b=3 games=96 seed=57200 fa=stormriders fb=cycle try=rmore,icat
+teams=4v4 a=3 b=3 games=96 seed=56900 sa=infantry sb=riders try=rmore,icat
+teams=4v4 a=3 b=3 games=96 seed=57100 sa=archers sb=riders try=rmore
