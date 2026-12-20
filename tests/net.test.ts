@@ -179,6 +179,11 @@ describe('protocol validation', () => {
     for (const s of [0, 1, 2]) {
       expect(validateCommand({ t: 'stance', ids: [7, 8], s, junk: 1 })).toEqual({ t: 'stance', ids: [7, 8], s });
     }
+    // Shelter: units into a building, and out of it again (everybody, or the one named).
+    expect(validateCommand({ t: 'garrison', ids: [7, 8], id: 4, q: true, junk: 1 })).toEqual({ t: 'garrison', ids: [7, 8], id: 4, q: true });
+    expect(validateCommand({ t: 'garrison', ids: [7], id: 4, q: 1 })).toEqual({ t: 'garrison', ids: [7], id: 4 });
+    expect(validateCommand({ t: 'eject', ids: [4], junk: 1 })).toEqual({ t: 'eject', ids: [4] });
+    expect(validateCommand({ t: 'eject', ids: [4, 5], unit: 9 })).toEqual({ t: 'eject', ids: [4, 5], unit: 9 });
   });
 
   it('rejects malformed and hostile commands', () => {
@@ -224,6 +229,24 @@ describe('protocol validation', () => {
       { t: 'stance', ids: [1], s: null },
       { t: 'stance', ids: [1], s: [1] },
       { t: 'stance', ids: ['1'], s: 1 },
+      { t: 'garrison' },
+      { t: 'garrison', ids: [1] },
+      { t: 'garrison', id: 4 },
+      { t: 'garrison', ids: [], id: 4 },
+      { t: 'garrison', ids: [1], id: 0 },
+      { t: 'garrison', ids: [1], id: 1.5 },
+      { t: 'garrison', ids: [1], id: '4' },
+      { t: 'garrison', ids: [1], id: NaN },
+      { t: 'garrison', ids: ['1'], id: 4 },
+      { t: 'garrison', ids: new Array(401).fill(1), id: 4 },
+      { t: 'eject' },
+      { t: 'eject', ids: [] },
+      { t: 'eject', ids: 4 },
+      { t: 'eject', ids: [4], unit: 0 },
+      { t: 'eject', ids: [4], unit: -1 },
+      { t: 'eject', ids: [4], unit: 1.5 },
+      { t: 'eject', ids: [4], unit: '9' },
+      { t: 'eject', ids: [4], unit: null },
       { t: '__proto__' },
       { t: 'constructor' },
       { t: 'toString' },

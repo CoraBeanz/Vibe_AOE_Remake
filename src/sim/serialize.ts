@@ -89,6 +89,8 @@ export function deserializeState(json: string): GameState {
   // A snapshot from before there were heroes: nobody has one.
   if (typeof state.config.heroes !== 'boolean') state.config.heroes = false;
   for (const p of state.players) if (p.hero === undefined) p.hero = null;
+  // A snapshot from before units could shelter in a building: nobody is inside anything.
+  for (const e of state.ents) if (!Array.isArray(e.gar)) e.gar = [];
   initRuntime(state);
   return state;
 }

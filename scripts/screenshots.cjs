@@ -17,6 +17,7 @@
 // Scenes: battle (banner.jpg, battle.jpg, siege.jpg, town.jpg), maps (map-<type>.jpg),
 //         screens (skirmish.jpg, lobby.jpg; the lobby needs the game server),
 //         keepfall (keepfall.jpg), beast (lair.jpg, beast.jpg, hunt.jpg), camps (camp.jpg, clearing.jpg),
+//         shelter (shelter.jpg),
 //         heroes (heroes.jpg, hero-setup.jpg, hero-camp.jpg, hero-battle.jpg), units (units.jpg),
 //         sides (colours-own.jpg, colours-sides.jpg: one fight in the players' own colours and by side).
 // Environment: BASE (default http://localhost:5173), OUT (default docs/images),
@@ -422,6 +423,75 @@ async function sceneCamps(browser) {
 }
 
 /**
+ * shelter.jpg: a raid on the player's town, met from inside the Great Hall. Bots do not shelter their people, so
+ * this is the one picture for which the script plays the player's part. A bot plays the seat until enemy
+ * soldiers come at the player's Great Hall; then the script takes the seat back, selects the hall and presses Z
+ * (Sound the alarm), as a player would, and takes the picture once villagers are inside and the arrows fly.
+ */
+async function sceneShelter(browser) {
+  log('shelter: a raid on the player\'s Great Hall in a 2v2 on Highgrass Steppe');
+  const page = await openGame(browser, `teams=2v2&level=3&seed=${SEED}&map=steppe`);
+  // On in steps of five seconds until a raid is at the hall: a handful of soldiers, and villagers to call in.
+  let raid = null;
+  for (let i = 0; i < 720 && !raid; i++) {
+    await ff(page, 100);
+    raid = await page.evaluate(() => {
+      const st = window.__hm.session.state;
+      if (st.winner !== -1 || st.players[0].defeated) return { over: true };
+      const myTeam = st.players[0].team;
+      const units = st.ents.filter((e) => !e.dead && e.k === 0 && e.owner >= 0);
+      for (const h of st.ents) {
+        if (h.dead || h.k !== 1 || h.owner !== 0 || h.type !== 'hall' || !h.built) continue;
+        const within = (e, r) => (e.x - h.x) * (e.x - h.x) + (e.y - h.y) * (e.y - h.y) < r * r;
+        const foes = units.filter((e) => st.players[e.owner].team !== myTeam && e.type !== 'villager' && within(e, 8));
+        const vils = units.filter((e) => e.owner === 0 && e.type === 'villager' && within(e, 16)).length;
+        if (foes.length < 4 || foes.length > 16 || vils < 8) continue;
+        // (The middle of the raiders, so that the picture can hold them and the hall.)
+        const fx = foes.reduce((a, e) => a + e.x, 0) / foes.length;
+        const fy = foes.reduce((a, e) => a + e.y, 0) / foes.length;
+        return { id: h.id, x: h.x, y: h.y, fx, fy, foes: foes.length, vils };
+      }
+      return null;
+    });
+  }
+  if (!raid || raid.over) {
+    log('  no picture: nobody raided the player\'s Great Hall within the hour.');
+    await page.context().close();
+    return;
+  }
+  log(`  minute ${(await minute(page)).toFixed(1)}: ${raid.foes} raiders at the hall, ${raid.vils} villagers near it`);
+  // The player's part: the seat is a person's again, the hall is selected, and Z sounds the alarm.
+  await page.evaluate((id) => {
+    const s = window.__hm.session;
+    s.state.players[0].ai = 0;
+    s.select([s.state.rt.byId.get(id)]);
+  }, raid.id);
+  await hud(page, true);
+  await look(page, raid.x * 0.6 + raid.fx * 0.4, raid.y * 0.6 + raid.fy * 0.4 + 1, 25);
+  await page.keyboard.press('KeyZ');
+  // The picture: as many inside as are going to be, and a volley in the air.
+  let seen = { inside: 0, arrows: 0 };
+  for (let i = 0; i < 60; i++) {
+    await sleep(250);
+    seen = await page.evaluate((id) => {
+      const st = window.__hm.session.state;
+      const h = st.rt.byId.get(id);
+      if (!h || h.dead) return { inside: -1, arrows: 0 };
+      const coming = st.ents.filter((e) => !e.dead && e.owner === 0 && e.order && e.order.t === 'garrison').length;
+      return { inside: h.gar.length, coming, arrows: st.projs.filter((p) => p.srcId === id).length };
+    }, raid.id);
+    if (seen.inside < 0 || (seen.inside >= 5 && seen.coming === 0 && seen.arrows >= 5)) break;
+  }
+  if (seen.inside >= 5) {
+    log(`  ${seen.inside} inside, ${seen.arrows} arrows in the air`);
+    await snap(page, 'shelter');
+  } else {
+    log('  no picture: the hall fell, or too few villagers reached it.');
+  }
+  await page.context().close();
+}
+
+/**
  * heroes.jpg, hero-setup.jpg, hero-camp.jpg and hero-battle.jpg: the optional heroes.
  * The first is the figure lab again: a militiaman, for the size, beside the four heroes. The second is the
  * skirmish setup with Heroes ticked. The other two are of one 4v4 with heroes, from the player's own seat with
@@ -600,7 +670,7 @@ async function sceneSides(browser) {
 }
 
 const SCENES = {
-  battle: sceneBattle, maps: sceneMaps, screens: sceneScreens, keepfall: sceneKeepfall, beast: sceneBeast, camps: sceneCamps, heroes: sceneHeroes, units: sceneUnits,
+  battle: sceneBattle, maps: sceneMaps, screens: sceneScreens, keepfall: sceneKeepfall, beast: sceneBeast, camps: sceneCamps, shelter: sceneShelter, heroes: sceneHeroes, units: sceneUnits,
   sides: sceneSides,
 };
 

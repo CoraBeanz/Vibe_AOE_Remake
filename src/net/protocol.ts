@@ -25,7 +25,7 @@ import type { Command } from '../sim';
 import { isTradable, MARKET_MAX_LOTS, TRIBUTE_MAX, TRIBUTE_STEP } from '../sim';
 
 /** Bump when a message changes shape. Clients with another version are told to refresh. */
-export const PROTOCOL_VERSION = 9;
+export const PROTOCOL_VERSION = 10;
 
 export const MAX_SEATS = 8;
 export const MAX_SPECTATORS = 8;
@@ -302,6 +302,25 @@ export function validateCommand(v: unknown): Command | null {
     case 'delete': {
       const ids = idList(v.ids);
       return ids ? { t: v.t, ids } : null;
+    }
+    case 'garrison': {
+      // Units into one of the sender's buildings (the simulation checks whose they are and whether there is room).
+      const ids = idList(v.ids);
+      if (!ids || !isInt(v.id, 1, MAX_ID)) return null;
+      const c: Command = { t: 'garrison', ids, id: v.id };
+      if (v.q === true) c.q = true;
+      return c;
+    }
+    case 'eject': {
+      // Everybody out of the listed buildings, or the one unit named.
+      const ids = idList(v.ids);
+      if (!ids) return null;
+      const c: Command = { t: 'eject', ids };
+      if (v.unit !== undefined) {
+        if (!isInt(v.unit, 1, MAX_ID)) return null;
+        c.unit = v.unit;
+      }
+      return c;
     }
     case 'muster': {
       // Keepfall: what the sender's keeps muster (the simulation checks the mode, the keeps and the age).

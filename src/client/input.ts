@@ -2,6 +2,7 @@
 // GameSession (select, order, place, hotkeys) and drives the camera.
 //
 // Mouse:  left = select / confirm, right = context order / cancel,
+//         Ctrl + right = the attack-move in one go (amove.ts),
 //         middle-drag = pan, wheel = zoom, drag = box select,
 //         pushed to a side of the window = scroll that way (edge.ts).
 // Keys:   see HOTKEYS in menu.ts (the How to play screen lists them all).
@@ -39,6 +40,8 @@ export class Input {
   /** False until the pointer has been seen, and when nobody knows where it has gone. */
   private winKnown = false;
   private cursor = '';
+  /** Ctrl (or Cmd) is down, as the last event of the mouse or the keyboard had it: a right click is turned round (amove.ts). */
+  private ctrl = false;
   /** Pointer that is dragging out a wall line, or -1. */
   private wall = -1;
   /** What the wall line costs, beside the pointer. */
@@ -111,6 +114,7 @@ export class Input {
     const p = this.local(e);
     this.mouseX = p.x;
     this.mouseY = p.y;
+    this.ctrl = e.ctrlKey || e.metaKey;
     if (s.hud.menuOpen) return;
     if (e.button === 1) {
       e.preventDefault(); // no browser auto-scroll
@@ -130,8 +134,9 @@ export class Input {
         return;
       }
       if (s.localPlayer < 0) return;
-      const pick = s.renderer.pick(p.x, p.y, s.state, s.canSee);
-      if (pick) s.contextCommand(pick, e.shiftKey);
+      // An order looks past the player's own people: a click on a tree is for the tree, whoever stands behind it.
+      const pick = s.renderer.pick(p.x, p.y, s.state, s.orderSees);
+      if (pick) s.contextCommand(pick, e.shiftKey, e.ctrlKey || e.metaKey);
       return;
     }
     if (e.button !== 0) return;
@@ -183,6 +188,7 @@ export class Input {
     const p = this.local(e);
     this.mouseX = p.x;
     this.mouseY = p.y;
+    this.ctrl = e.ctrlKey || e.metaKey;
     const d = this.drag;
     if (d && d.id === e.pointerId) {
       if (!d.active && Math.hypot(p.x - d.x, p.y - d.y) > DRAG_PX) d.active = true;
@@ -313,6 +319,7 @@ export class Input {
 
   private onBlur = () => {
     this.held.clear();
+    this.ctrl = false;
     this.s.hud.showPlayers(false);
     this.winKnown = false;
     this.drag = null;
@@ -333,6 +340,7 @@ export class Input {
 
   private onKeyUp = (e: KeyboardEvent) => {
     this.held.delete(e.code);
+    this.ctrl = e.ctrlKey || e.metaKey;
     if (e.code === 'Tab') this.s.hud.showPlayers(false);
     if ((e.code === 'AltLeft' || e.code === 'AltRight') && !this.s.hud.typing && !this.typingInto(e.target)) e.preventDefault();
   };
@@ -341,6 +349,7 @@ export class Input {
     const s = this.s;
     const hud = s.hud;
     const code = e.code;
+    this.ctrl = e.ctrlKey || e.metaKey;
     if (hud.typing) return;
     if (hud.menuOpen) {
       if (code === 'Escape' || code === 'F10') {
@@ -510,7 +519,8 @@ export class Input {
       this.tipY = this.mouseY;
       this.tip.style.transform = `translate(${this.mouseX + 16}px, ${this.mouseY + 18}px)`;
     }
-    const cursor = s.placing ? 'cell' : s.targeting ? 'crosshair' : this.pan ? 'grabbing' : '';
+    // The crosshair is the pointer of an attack-move: one that is armed, or the one a right click would give now.
+    const cursor = s.placing ? 'cell' : s.targeting || s.rightClickFights(this.ctrl) ? 'crosshair' : this.pan ? 'grabbing' : '';
     if (cursor !== this.cursor) {
       this.cursor = cursor;
       this.view.style.cursor = cursor;

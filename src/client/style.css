@@ -206,6 +206,7 @@
 .players-age { text-align: right; color: var(--gold-2); font-weight: 700; }
 /* In a match with heroes: every player's hero, its level, or the time until it is back. */
 .players-row.with-hero { grid-template-columns: 18px 1fr auto 142px 34px; }
+.players-spies { float: right; letter-spacing: 0.04em; color: #e7c86a; }
 .players-hero { display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
 .players-hero .ic { width: 26px; height: 26px; flex: none; border-radius: 5px; }
 .players-hero b { margin-left: auto; }
@@ -416,6 +417,9 @@
   background: #1c222e; border: 1px solid var(--line);
 }
 .q-item:hover { border-color: var(--bad); }
+/* The units sheltering in a building: a click sends one out, it cancels nothing. */
+.q-items.shelter .q-item { width: 26px; height: 26px; }
+.q-item.in:hover { border-color: var(--gold); }
 .q-item .ic { width: 100%; height: 100%; }
 
 .sel-multi { display: flex; flex-direction: column; gap: 6px; }

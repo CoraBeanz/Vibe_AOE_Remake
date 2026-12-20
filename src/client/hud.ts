@@ -9,10 +9,12 @@ import {
 } from '../sim';
 import { buyCost, FOOD, MARKET_LOT, sellGain, STONE, TRIBUTE_FEE_PCT, TRIBUTE_STEP, WOOD } from '../sim';
 import { concordLeft, countHoldings, playerScore, TICK_RATE, timeLeft, WON_BY_CONCORD, WON_BY_TIME } from '../sim';
+import { teamSpies } from '../sim';
 import { isKeepfall, KEEPFALL_FOLLOW, KEEPFALL_WAYSTONE_PCT, keepfallProgress, makesSoldiers, musterOf, musterPace, musterTime } from '../sim';
 import { BEAST, BEAST_ASLEEP, BEAST_AWAKE, beastBounty, BEAST_GONE, beastHealth, BEAST_NONE, BEAST_ROUSED, beastLeader, beastOf, beastPhase, BOON_NAME, WILD } from '../sim';
 import { Camp, CAMP_GUARDS, CAMP_PRIZE, CAMP_RETURN, campGuards, campLeader, campOf, GUARD, hasCamps } from '../sim';
 import { hasHeroes, HERO_XP, HERO_XP_GUARD, heroBeastXp, HEROES, heroNext, heroOf } from '../sim';
+import { shelterRoom } from '../sim';
 import type { CmdButton, GameResult } from './cmd';
 import { SLOT_KEYS, STANCE_NAMES } from './cmd';
 import { clock, cssColor, el, esc, GLYPH, setClass, setText } from './dom';
@@ -318,7 +320,10 @@ export class Hud {
     for (const t of teams) {
       // To a player every other team is the enemy, and with two teams that is all there is to say.
       const label = !playing ? `Team ${t + 1}` : t === myTeam ? 'Your team' : teams.length === 2 ? 'Enemies' : `Team ${t + 1}, enemies`;
-      html += `<div class="players-team${playing ? (t === myTeam ? ' ally' : ' enemy') : ''}">${label}</div>`;
+      // A team whose spies are out says so here, for everybody: nobody has to remember the warning.
+      const spies = teamSpies(state, t)
+        ? `<span class="players-spies" title="${t === myTeam ? 'Your team sees whatever its enemies see.' : 'This team sees whatever its enemies see.'}">spies out</span>` : '';
+      html += `<div class="players-team${playing ? (t === myTeam ? ' ally' : ' enemy') : ''}">${label}${spies}</div>`;
       for (const p of state.players) {
         if (p.team !== t) continue;
         // Skirmish bots already carry their level in the name.
@@ -816,6 +821,29 @@ export class Hud {
       + `<div class="q-prog${b.stall ? ' stall' : ''}"><i style="width:${pct}%"></i></div><div class="q-items">${items}</div></div>`;
   }
 
+  /**
+   * Who shelters in a building. Anybody who sees the building sees how many are inside, as the arrows tell
+   * them anyway; its owner also sees who, and sends one out with a click.
+   */
+  private shelterHtml(b: Entity, mine: boolean): string {
+    const room = shelterRoom(b);
+    if (room <= 0) return '';
+    const n = b.gar.length;
+    if (n === 0) {
+      return mine ? `<div class="sel-task muted">Shelter for ${room}: right-click it with villagers or foot soldiers, or sound the alarm</div>` : '';
+    }
+    let html = `<div class="sel-task">Sheltering ${n} of ${room}: ${n} more arrow${n === 1 ? '' : 's'} in every volley</div>`;
+    if (mine) {
+      const stats = this.s.state.rt.stats[b.owner];
+      let items = '';
+      for (const u of b.gar) {
+        items += `<button type="button" class="q-item in" data-gb="${b.id}" data-gu="${u.id}" title="${esc(stats.types[u.type].name)} (click to send out)"><span class="ic ic-${u.type}"></span></button>`;
+      }
+      html += `<div class="q-items shelter">${items}</div>`;
+    }
+    return html;
+  }
+
   /** Keepfall: what a keep of the local player musters, how far the next one is, and why it waits if it does. */
   private musterHtml(b: Entity): string {
     const u = musterOf(b);
@@ -906,6 +934,7 @@ export class Hud {
         if (mine && e.stance !== STANCE_AGGRESSIVE && makesSoldiers(e.type)) {
           body += `<div class="sel-task">New soldiers: ${STANCE_NAMES[e.stance] ?? ''}</div>`;
         }
+        body += this.shelterHtml(e, mine);
       }
     }
     return `<div class="sel-single"><div class="sel-portrait"><span class="ic ic-${e.type}${this.pc(e.owner)}"></span></div><div class="sel-info">`
@@ -979,6 +1008,11 @@ export class Hud {
     if (q) {
       s.cancelQueue(Number(q.dataset.qb), Number(q.dataset.qi));
       s.audio.play('click', 0.3);
+      return;
+    }
+    const inside = t.closest<HTMLElement>('[data-gb]');
+    if (inside) {
+      s.sendOut([Number(inside.dataset.gb)], Number(inside.dataset.gu));
       return;
     }
     const tile = t.closest<HTMLElement>('[data-id]');
@@ -1131,7 +1165,8 @@ export class Hud {
   }
 
   private updateTooltip(): void {
-    const b = this.hoverSlot >= 0 ? this.card.find((x) => x.slot === this.hoverSlot) : undefined;
+    // The button under the pointer, or else the one whose order is armed and waits for a click on the map.
+    const b = (this.hoverSlot >= 0 ? this.card.find((x) => x.slot === this.hoverSlot) : undefined) ?? this.card.find((x) => x.armed);
     if (!b) {
       if (!this.tooltip.hidden) { this.tooltip.hidden = true; this.tipSig = ''; }
       return;

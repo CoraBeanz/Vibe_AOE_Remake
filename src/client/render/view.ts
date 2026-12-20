@@ -119,7 +119,9 @@ export interface WorldView {
 
   /**
    * What is under a point of the screen (pixels): the nearest unit first, then buildings and resources, then
-   * bare ground. `canSee` leaves out what the fog hides.
+   * bare ground. `canSee` leaves out what the fog hides, and can leave out more: a right click passes one that
+   * looks past the player's own people (`orderSees()` in ../orders.ts). A resource on ground that was never
+   * seen is not found: the view draws that ground black.
    */
   pick(sx: number, sy: number, state: GameState, canSee: (e: Entity) => boolean): PickResult | null;
   /** Where a point of the screen (pixels) meets the ground, or null if it looks at the sky. */
@@ -132,6 +134,13 @@ export interface WorldView {
   viewCorners(): ({ x: number; y: number } | null)[];
   /** A ring on the ground that fades: where an order went, where an ally signalled. */
   addMarker(x: number, z: number, color: number, life?: number): void;
+  /**
+   * A box round a thing an order was given on, which closes in on it, stands for a moment (`life` seconds) and
+   * goes: the resource of a tile that villagers were sent to. A ring on the ground would lie under the thing.
+   */
+  boxTile(tile: number, color: number, life?: number): void;
+  /** The same round a unit or a building, by its id. It goes where a unit goes, and ends when its thing does. */
+  boxEntity(id: number, color: number, life?: number): void;
 
   /** Draw calls and triangles of the last frame: the figures to compare before and after a change to a view. */
   stats(): { calls: number; triangles: number };

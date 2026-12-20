@@ -226,7 +226,8 @@ describe('keepfall: ages', () => {
     expect(events.filter((e) => e.t === 'age')).toEqual([{ t: 'age', owner: 0, age: 1 }]);
     for (const key in TECHS) {
       const t = TECHS[key];
-      const due = t.toAge !== undefined ? t.toAge <= 1 : (t.age ?? 0) <= 1;
+      // (Spies are bought for what the enemy has left, and no age brings them: tests/spies.test.ts.)
+      const due = t.perVillager ? false : t.toAge !== undefined ? t.toAge <= 1 : (t.age ?? 0) <= 1;
       expect(!!s.players[0].techs[key], key).toBe(due);
     }
     expect(s.players[1].techs.age2).toBeFalsy();

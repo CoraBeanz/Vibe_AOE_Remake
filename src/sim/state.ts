@@ -143,6 +143,11 @@ export type Order =
   | { t: 'farm'; id: number }
   | { t: 'build'; id: number }
   /**
+   * Walk to the building `id`, one of the unit's own player's, and shelter inside it (shelter.ts). While the
+   * unit is inside this is still its order, and what it left to come here waits in its queue.
+   */
+  | { t: 'garrison'; id: number }
+  /**
    * Patrol: attack-move along a route and back, until another order replaces
    * this one. (x,y) is the point the unit is walking to and (bx,by) the one it
    * came from; bx < 0 until the order has begun. `pts` is the route as x,y
@@ -172,6 +177,11 @@ export interface ProdItem {
   tech?: string;
   /** Progress in seconds. */
   p: number;
+  /**
+   * What was paid for it, on a technology whose price follows the match (`TechDef.perVillager`: Spies). A
+   * cancel gives back exactly this, whatever the price has become since. Absent on everything else.
+   */
+  paid?: number[];
 }
 
 /**
@@ -256,6 +266,12 @@ export interface Entity {
    */
   gx: number;
   gy: number;
+  /**
+   * A villager's last work: the gather or farm order it had when that order ended or was taken from it.
+   * It goes back to it when what it was called away for is done (backToWork() in units.ts). Kept only for
+   * a villager whose player is a person, and null otherwise: a bot hands out work itself.
+   */
+  job: Extract<Order, { t: 'gather' | 'farm' }> | null;
 
   // ---- building ----
   tx: number;
@@ -276,6 +292,12 @@ export interface Entity {
   /** Rally resource tile (-1 none) and rally target entity (0 none). */
   rTile: number;
   rId: number;
+  /**
+   * The stockpile resource of the rally tile when the rally point was set there, -1 for none. The tile
+   * forgets what it held once it is used up; with this a villager that steps out still knows what it was
+   * sent for, and takes the next tile of the kind (spawnAtBuilding()).
+   */
+  rRes: number;
   /** Builders working this tick / previous tick. */
   nb: number;
   nbp: number;
@@ -288,6 +310,13 @@ export interface Entity {
   /** Waystone capture level 0..100 and the player capturing. */
   cap: number;
   capBy: number;
+  /**
+   * The units sheltering inside (a building with `shelter` in its BuildingDef; shelter.ts), in the order they
+   * went in. A unit in here is off the map: it is in neither `state.ents` nor `rt.byId`, its `dead` is true so
+   * that whatever still holds it in the tick it went in leaves it alone, and it keeps its id, its health and
+   * its player's population room for when it comes out. Empty on everything else.
+   */
+  gar: Entity[];
 }
 
 export interface Projectile {
@@ -803,9 +832,11 @@ function blankEntity(id: number, k: number, type: string, owner: number, x: numb
     dx: 0, dy: 1, order: null, queue: [], path: null, pi: 0, pw: false, pwT: 0, goalT: -1, cd: 0, wind: 0,
     carry: 0, carryT: 0, gacc: 0, ph: 0, drop: 0, act: 0, kills: 0, rank: 0, stuck: 0, fail: 0, scan: 0, ox: 0, oy: 0,
     stance: 0, gx: -1, gy: -1,
+    job: null,
+    rRes: -1,
     tx: 0, ty: 0, size: 0, built: false, solid: false, bp: 0, q: [], rx: -1, ry: -1, rTile: -1, rId: 0, nb: 0, nbp: 0,
     wk: 0,
-    stall: false, tgt: 0, cap: 0, capBy: -1,
+    stall: false, tgt: 0, cap: 0, capBy: -1, gar: [],
   };
 }
 
