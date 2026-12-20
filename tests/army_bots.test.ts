@@ -181,10 +181,99 @@ describe('the armies: the plan leads', () => {
     // 0.44 of what that army trains and lancers 0.08 to 0.24, as they were before farmers stopped carrying
     // their food (0.27 to 0.44 and 0.10 to 0.22), and in this one they are 0.32 and 0.24 now, where they
     // were 0.44 and 0.11. So the lines stand outside what fifteen duels showed, and the fault itself is asked.
+    // (Since the infantry army across the field has twice the catapults, the plan it was given when the
+    // lancer was brought down, the same fifteen duels give 0.27 to 0.45 and 0.09 to 0.24, and never fewer
+    // than six archers for five lancers: in this game 24 and 20, which is why the last line asks for a
+    // tenth more archers than lancers, where it asked for a quarter more.)
     expect(built(1, 'range')).toBeGreaterThan(built(1, 'stable'));
     expect(share(1, 'archer')).toBeGreaterThan(0.25);
     expect(share(1, 'knight')).toBeLessThan(0.27);
-    expect(share(1, 'archer')).toBeGreaterThan(share(1, 'knight') * 1.25);
+    expect(share(1, 'archer')).toBeGreaterThan(share(1, 'knight') * 1.1);
+  });
+});
+
+// The two armies with lancers in them were planned round a lancer that rode through arrows. When the lancer
+// was brought down for people (docs/BALANCE.md, "The lancer, after test play") they fell behind the archers'
+// army between bots: a side of the riders' army lost 70 2v2s in a hundred to it, where it had lost 49, and
+// four Stormriders won 23 games of the default match in a hundred. What brought them back was catapults, and
+// in the riders' army fewer lancers with more archers behind them (docs/BALANCE.md, "The bots' armies, after
+// the lancer"). Whether the three armies are level is a ladder's to say and no test's; what is held here is
+// what was decided, so that a plan is not written back to what it was without those ladders.
+describe('the armies: after the lancer was brought down', () => {
+  const price = (u: string) => UNITS[u].cost[0] + UNITS[u].cost[1] + UNITS[u].cost[2] + UNITS[u].cost[3];
+  /** The part of an army's plan that `pick` names: of its heads, or with `worth` of what it costs. */
+  const part = (style: number, age: number, pick: (u: string) => boolean, worth = false) => {
+    let all = 0;
+    let some = 0;
+    const shares = COMPOSITION[style][age];
+    for (const u in shares) {
+      const n = shares[u] * (worth ? price(u) : 1);
+      all += n;
+      if (pick(u)) some += n;
+    }
+    return some / all;
+  };
+  const cls = (c: string) => (u: string) => UNITS[u].classes.indexOf(c) >= 0;
+
+  it('the two armies with lancers bring catapults for a line of archers: more than one soldier in eight, where the archers\' army has fewer than one in ten', () => {
+    for (const age of [2, 3]) {
+      for (const style of [1, 2]) {
+        expect(part(style, age, (u) => u === 'catapult'), `${STYLES[style]}, age ${age}`).toBeGreaterThan(1 / 8);
+        // And still an army of soldiers: its engines are under a fifth of its heads.
+        expect(part(style, age, (u) => u === 'catapult'), `${STYLES[style]}, age ${age}`).toBeLessThan(1 / 5);
+      }
+      expect(part(0, age, (u) => u === 'catapult'), `archers, age ${age}`).toBeLessThan(1 / 10);
+    }
+  });
+
+  it('the riders\' army is still the riders\': no kind has more heads than its lancers, its riders are two fifths or more of what it costs, and more than its archers or its engines', () => {
+    for (const age of [2, 3]) {
+      const shares = COMPOSITION[1][age];
+      for (const u in shares) expect(shares.knight, `age ${age}: ${u}`).toBeGreaterThanOrEqual(shares[u]);
+      const riders = part(1, age, cls('cavalry'), true);
+      expect(riders, `age ${age}`).toBeGreaterThanOrEqual(0.4);
+      expect(riders, `age ${age}`).toBeGreaterThan(part(1, age, cls('archer'), true));
+      expect(riders, `age ${age}`).toBeGreaterThan(part(1, age, cls('siege'), true));
+      // It is the army with the most lancers of the three, by heads.
+      for (const other of [0, 2]) expect(part(1, age, (u) => u === 'knight')).toBeGreaterThan(part(other, age, (u) => u === 'knight'));
+      // And archers stand behind the lancers: a third of its heads or more are archers and engines.
+      expect(part(1, age, (u) => u === 'archer' || u === 'catapult'), `age ${age}`).toBeGreaterThan(1 / 3);
+    }
+  });
+
+  it('a Hard bot of the riders\' army fields that plan: lancers first, archers behind them, and catapults before the Crown Age is old', () => {
+    const cfg = defaultConfig();
+    cfg.seed = 8;
+    cfg.mapType = 'steppe';
+    cfg.wilds = true;
+    cfg.camps = true;
+    cfg.players = [0, 1].map((i) => ({ name: `P${i + 1}`, team: i, color: i, faction: 'solari', ai: 3 }));
+    const s: GameState = createGame(cfg);
+    const trained: Record<string, number> = {};
+    for (let tick = 0; tick < 24 * MINUTE && s.winner === -1; tick++) {
+      step(s, []);
+      // A bot draws its army in its first decision; this one's is the riders', the other's the archers'.
+      if (s.tick === 1) {
+        (s.players[0].aiState as AIState).style = 1;
+        (s.players[1].aiState as AIState).style = 0;
+      }
+      for (const ev of s.events) {
+        if (ev.t === 'trained' && ev.owner === 0 && ev.type !== 'villager') trained[ev.type] = (trained[ev.type] ?? 0) + 1;
+      }
+    }
+    expect(s.rt.errors).toBe(0);
+    expect(s.winner).toBe(-1);
+    expect(s.players[0].age).toBeGreaterThanOrEqual(2);
+    // In this game: 26 lancers, 18 archers and 4 catapults by the 24th minute. With the plan as it was written
+    // round the old lancer it was 39, 15 and 2 (and in the duels of seeds 7 and 9: 19, 16 and 3 where it was
+    // 25, 9 and none; 22, 15 and 3 where it was 26, 9 and 1). A catapult costs more than two lancers and a
+    // bot has two siege yards at most to build them in, so the engines come to their share late in a match,
+    // and a match between Hard bots lasts three quarters of an hour.
+    const lancers = trained.knight ?? 0;
+    const archers = trained.archer ?? 0;
+    for (const u in trained) expect(lancers, u).toBeGreaterThanOrEqual(trained[u]);
+    expect(archers).toBeGreaterThan(lancers / 2);
+    expect(trained.catapult ?? 0).toBeGreaterThanOrEqual(3);
   });
 });
 

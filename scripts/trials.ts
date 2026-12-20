@@ -70,7 +70,7 @@
 //       apply: () => { for (const e of FACTIONS.thornwood.effects) if (e.p === 'gather1') e.mul = 1.1501; },
 //     },
 import { TECHS, UNITS } from '../src/sim';
-import { TRY } from '../src/sim/ai';
+import { COMPOSITION, TRY } from '../src/sim/ai';
 
 export interface Trial {
   /** One line: what is changed. */
@@ -80,10 +80,13 @@ export interface Trial {
 }
 
 /**
- * What is being asked now: the lancer after a report from a real game that heavy cavalry is far too strong
- * and that spears and archers do too little to it (docs/BALANCE.md, "The lancer, after test play"). The
- * change is in src/sim/defs.ts; the trial puts the old numbers back, to play the game as it was on the
- * maps of the game as it is.
+ * What stands here: the two ways back from what test play changed on 20 December 2026, for a fight or a
+ * ladder beside the game as it is. `oldcav` is the lancer as it was (docs/BALANCE.md, "The lancer, after test
+ * play"), and `oldplans` the riders' army and the infantry army of the bots as they were planned round that
+ * lancer (docs/BALANCE.md, "The bots' armies, after the lancer"). `try=oldcav,oldplans` is the game of before
+ * both. The plans that were tried on the way (more archers, swords, more catapults, skirmishers, and half of
+ * the infantry army's step in catapults) are answered and gone from here; that section has their shares and
+ * what each won.
  */
 export const TRIALS: Record<string, Trial> = {
   oldcav: {
@@ -96,6 +99,15 @@ export const TRIALS: Record<string, Trial> = {
         if (e.stat === 'atk') e.add = 4;
       }
       UNITS.spearman.bonus = { cavalry: 14 };
+    },
+  },
+  oldplans: {
+    what: 'bots: the riders\' army and the infantry army as they were planned round the old lancer (riders: 4 lancers, 1 outrider, 1.5 archers and 0.4 catapults in the Citadel Age, 5, 2 and 0.6 in the Crown Age; infantry: 0.6 and 0.8 catapults)',
+    apply: () => {
+      COMPOSITION[1][2] = { knight: 4, scout: 1, archer: 1.5, catapult: 0.4 };
+      COMPOSITION[1][3] = { knight: 5, archer: 2, catapult: 0.6 };
+      COMPOSITION[2][2] = { militia: 3, spearman: 1.5, knight: 2, skirmisher: 0.5, catapult: 0.6 };
+      COMPOSITION[2][3] = { militia: 3.5, spearman: 1.5, knight: 2.5, skirmisher: 0.5, catapult: 0.8 };
     },
   },
 };

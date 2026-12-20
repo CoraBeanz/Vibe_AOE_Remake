@@ -25,7 +25,7 @@ All tools are deterministic: the same command line gives the same result.
 | `scripts/arena.ts camp` | An army sent at a guarded camp from outside its ring: is the camp cleared, how long does it take, what does it cost; the two tricks (`micro=edge`, `micro=bait`); and guards with other numbers, to try a change before making it (`hp=`, `atk=`, `speed=` and so on) | `npx tsx scripts/arena.ts camp militia:8` |
 | `scripts/arena.ts armies` | Two armies of several kinds at equal cost, each drawn up as an army walks: who wins, what is left, and which kind did the killing, by what the dead cost. An army is a list (`militia:12,archer:8`) or one of the bots' three plans at a price (`infantry@4800`), and `counters=1` lets each plan answer the other as a Hard bot does. A quick look at a plan, and a brittle guide: see [The armies](#the-armies) | `npx tsx scripts/arena.ts armies infantry@4800 archers@4800 age=2 techs=all counters=1` |
 | `scripts/ladder.ts` | Many bot games, summarised: win rates by level, faction and map, game length, age-up times, villager counts, army mix; and every fight at the great beast's lair, with a summary for the first fall, the second and so on (`beastpay=0`, `boon` or `res` plays the same games with a kill that pays nothing or half, to measure what the reward does); and every clearing of a guarded camp: when, by whom, at what price (`camppay=0` plays the same games with camps that pay nothing, `camps=0` without camps); and with `heroes=1` the heroes: the levels they ended at, how often they fell, when the levels came, with a class list for each side (`ha=`, `hb=`) and five experiments that change one thing for one side only (`herocare=A`, `herohunt=A`, `heroxp=A`, `herofor=A`, `wb=2`); `swap=0` leaves side A in the first seats in every game, which is how to ask what a seat is worth, and every summary says how often the side to the east of the other won and the side to the south; `order=B` lets side B's bots decide before side A's, which says what the order of deciding is worth; `sa=infantry sb=archers` gives every bot of a side the army it favours (`archers`, `riders`, `infantry`), which is otherwise the one thing a bot match throws dice for; every game lists what each side trained, what its living soldiers cost per player at minutes 12, 16, 20 and 24 and the minute it lost its first player, and the summary says what each side's dead soldiers cost and which kinds killed them; `try=name,name` plays the ladder with trial changes from `scripts/trials.ts` switched on, and `try=name.A` gives a trial in the bots' code to side A alone (the arena takes `try=` too) | `npx tsx scripts/ladder.ts a=3 b=2 games=60` |
-| `scripts/trials.ts` | Not a tool to run: the list of changes that are being tried, by name. A change to the game's tables (`UNITS`, `TECHS`, `FACTIONS`, the bots' army tables) or a switch in the bots' code, measured with `try=` before it goes into the game or is dropped. Empty when nothing is being asked | `npx tsx scripts/ladder.ts teams=2v2 sa=infantry sb=archers try=<name>` |
+| `scripts/trials.ts` | Not a tool to run: the list of changes that are being tried, by name. A change to the game's tables (`UNITS`, `TECHS`, `FACTIONS`, the bots' army tables) or a switch in the bots' code, measured with `try=` before it goes into the game or is dropped. A trial that is answered is taken out; what stays is the way back from a change that a report from a real game brought (`oldcav`, the lancer as it was, and `oldplans`, the bots' armies as they were planned round it) | `npx tsx scripts/ladder.ts teams=2v2 sa=infantry sb=archers try=<name>` |
 | `scripts/town.ts` | A bot's town and what comes to it, without a match: a rider that rides round the town (how far the bot's soldiers went after it, how many of them at once, whether the bot still set out on its attack) and raiders that walk in (how long they lasted, what the bot lost). `guard=0` plays either against the bot that does not guard its town ([The guard of a bot's town](#the-guard-of-a-bots-town)) | `npx tsx scripts/town.ts rider level=2,3,4 seed=11,23,31 radius=10,14` |
 | `scripts/bench.ts` | One bot game with a timeline, for looking closely | `npx tsx scripts/bench.ts 8 60 marchwood 11 3,3,3,3,3,3,3,3 teams=4v4` |
 
@@ -1417,7 +1417,7 @@ So the three armies were one army: nearly half archers whatever the plan said, w
 
 - *The plan leads,* from Medium up (`Level.thrift`). `orderSoldiers()` keeps aside the price of a kind the army is short of when a building is free for it and the money is not there, so that the cheaper kinds no longer eat what it is waiting for. `buildingFor()` adds one more building of the kind that trains what the army is most short of, when all that train it are busy and food and wood are left over: up to `Level.prod` of a kind, and two siege yards (`YARDS`).
 - *The buildings* an army starts from are a table, `PRODUCTION`, and every army has all three kinds from the Citadel Age: the range and the barracks first for archers, the stable and the range for riders, the barracks and the stable for infantry.
-- *The plans* (`COMPOSITION`). Infantry: swords and spearmen with a quarter lancers from the Citadel Age, and a few skirmishers. Archers: archers behind a line of spearmen, with skirmishers and one lancer in sixteen. Riders: as it was.
+- *The plans* (`COMPOSITION`). Infantry: swords and spearmen with a quarter lancers from the Citadel Age, and a few skirmishers. Archers: archers behind a line of spearmen, with skirmishers and one lancer in sixteen. Riders: as it was. (*Since:* the riders' army and the infantry army were planned again when the lancer was brought down, with fewer lancers in the first and more catapults in both: [The bots' armies, after the lancer](#the-bots-armies-after-the-lancer).)
 - *The answers* (`ANSWERS`, `answersTo()`): a share of what the enemy's armies cost, not of heads; nothing up to a first share, all of it from a second, in proportion between; and skirmishers are not counted as archers.
 - *Gold to spare* goes into the soldiers of the bot's own army that cost little food (`GOLD_RICH`): archers for the archers' army, lancers before archers for the infantry.
 
@@ -3388,4 +3388,180 @@ Three things to read off it.
 
 **Tests.** `tests/balance.test.ts`, the group "the lancer, after test play", five cases of which four fail with the lancer as it was: fifteen spearmen beat ten lancers at all four stages; spears with archers behind them beat lancers of the same price at all four; a pikeman with the Citadel Age's upgrades beats a lancer with them one against one; a lancer falls to 25 arrows or fewer at every stage, thirty archers bring down ten lancers in the Citadel Age, and lancers still ride down archers at equal cost; and a lancer still beats every other soldier one against one. Beside them, "lancers ride down archers and swords" became two: they ride down archers, and swords that have no upgrades; and swords with every upgrade stand up to them and are not run over either (between -60 and +10). `tests/factions.test.ts` says of the Stormriders' cheaper lancer what is true now: by a little more than anybody's against archers and against swords without upgrades, and against swords with every upgrade the one lancer more that turns a fight that is near even. `tests/camp_bots.test.ts` shows the room a bot leaves at a camp on other handfuls than before, since a party of four archers and one lancer no longer clears a camp even by the plain arithmetic.
 
-**Bot matches.** Bots are not who reported this, and a ladder cannot say whether the lancer is right for people now. What it can say is what the change does to the things that were levelled between bots with the lancer as it was: the three armies a bot may favour, of which the riders' is mostly lancers, and the Stormriders, whose lancers cost less and whose bots mostly field that army. Those ladders are being played as this is written, each one twice on the same maps between Hard bots, by the game as it is and with `try=oldcav`, which puts the old numbers back (`scripts/trials.ts`; the lines are in `scripts/ladder-request.txt`, seeds 52000 to 53499): the three pairings of armies in 2v2s, the riders' army against the archers' in the default match, and the Stormriders against each other faction in duels and in the default match. The same three pairings are being played in Keepfall, where every army a bot fields is two fifths lancers from the Citadel Age (seeds 54000 to 55349). What they say is to be written here.
+**Bot matches.** Bots are not who reported this, and a ladder cannot say whether the lancer is right for people now. What it can say is what the change does to the things that were levelled between bots with the lancer as it was: the three armies a bot may favour, of which the riders' is mostly lancers, and the Stormriders, whose lancers cost less and whose bots mostly field that army. It did a good deal. Between Hard bots a side of the riders' army lost 70 2v2s in a hundred to a side of the archers' army where it had lost 49, the infantry army fell with its lancers, and four Stormriders won 23 games of the default match in a hundred where they had won 43; Keepfall, where every army is two fifths lancers on both sides, did not move. So the bots' two armies with lancers in them were planned again, and that, with every ladder, is the next section: [The bots' armies, after the lancer](#the-bots-armies-after-the-lancer).
+
+## The bots' armies, after the lancer
+
+20 December 2026, pull request 44, the round after [The lancer, after test play](#the-lancer-after-test-play): 18,992 bot matches, 13,376 of them in seven rounds on GitHub and the rest on a developer's machine, with no error inside the simulation in any. The lancer was brought down for people, on a report from a real game. This section is what that did between bots, where three armies and four factions had been levelled round the lancer as it was, and what was changed for the bots so that they are level again. No unit's number is changed here, and nothing a person's own soldiers do.
+
+**In short.** With the new lancer the two armies that have lancers in them fell, the riders' furthest: between Hard bots a whole side of it lost 70 2v2s in a hundred to a side of the archers' army and 60 to a side of the infantry army, where all three had been level, it lost 77 games of the default match in a hundred to the archers' army, and four Stormriders, whose bots mostly field it, won 23 games of the default match in a hundred against four of another faction. Keepfall did not move at all. What the two armies were short of, with a lancer that no longer rides through a line of archers, is catapults: the riders' army has fewer lancers, more archers and more than twice the catapults now, and the infantry army twice the catapults (`COMPOSITION` in `src/sim/ai.ts`). With that the three armies are level again in 2v2s, on the maps the plans were picked on and on new ones (55 and 53 games in a hundred for the archers' army against the riders', 53 and 52 for the infantry army against the riders', 48 and 47 for the infantry army against the archers'), and the Stormriders win 45 duels in a hundred against the other three, where they won 46 with the old lancer on the same maps and 38 without the new plans. At the size of the default match the riders' army is most of the way back and not all of it: a side of the archers' army beats it in 64 games of a hundred over two sets of maps, where it won 57 with the old lancer and 77 with the old plans, a side of the infantry army in 60, and four Stormriders win 40 games of the default match in a hundred against four of another faction, where they won 45 with the old lancer and 23 with the old plans. A further step of catapults did not close that, and it is left open below. The infantry army is level with the archers' army there again (56 games in a hundred over two sets of maps, where it had fallen to 43), which half of its step in catapults did not do. Between Medium bots, which a new skirmish has, the lancer and the new plans changed little; between Brutal bots the riders' army came back by less than between Hard ones and is still behind in 2v2s.
+
+**What the lancer did between bots** (round one: GitHub run 50578851864, seeds 52000 to 53499, 2,544 matches). Six ladders between Hard bots, each played twice on the same maps: by the game with the new lancer and with `try=oldcav`, which puts the old numbers back (`scripts/trials.ts`). The side named first, and its games in a hundred of those that were decided:
+
+| Hard bots, the same maps both times | The old lancer | The new lancer |
+|---|---|---|
+| 2v2: the archers' army against the riders' | 114 of 232 (49) | 161 of 229 (70) |
+| 2v2: the infantry army against the riders' | 116 of 235 (49) | 142 of 235 (60) |
+| 2v2: the infantry army against the archers' | 116 of 228 (51) | 91 of 227 (40) |
+| The default match (4v4): the archers' army against the riders' | 49 of 81 (60) | 64 of 83 (77) |
+| Duels: the Stormriders against each other faction | 165 of 359 (46) | 136 of 360 (38) |
+| The default match: four Stormriders against four of another faction | 34 of 80 (43) | 19 of 82 (23) |
+
+- **The riders' army fell against both others, and on every kind of map.** Against the archers' army it used to win the open map two games in three (54 of 80 on the steppe) and lose the forest; with the new lancer it lost all three (30 of 79 on the steppe, 20 of 76 on Gloamwood, 18 of 74 on Marchwood). The armies were as large as before at every minute that was counted and a match as long (44 minutes): what changed is what a lancer is worth in the fight. Of the soldiers the archers' side lost, lancers killed 44 parts in a hundred before and 36 after, and the riders' side lost 67,800 resources' worth of soldiers a game where it had lost 63,400.
+- **The infantry army fell too, by its lancers.** A quarter of that army is lancers from the Citadel Age. Against the archers' army it went from level to 40 games in a hundred.
+- **The Stormriders fell with the army their bots field,** against the League and Thornwood in duels (from 53 and 45 duels in a hundred to 36 and 38; against Valemark it stood at 40 both times) and by twenty games in a hundred in the default match. Their bonuses are all the riders': faster cavalry, cheaper outriders and lancers, faster stables.
+- **The arena did not see it coming.** `scripts/arena.ts armies`, which sets two planned armies against each other at equal cost on a cleared field, had the archers' army ahead of the riders' before the change as well as after. A fight of two planned armies says which kinds do the killing; how the three armies stand to each other is a question for matches, as it was for stepping back ([The armies between Brutal bots](#the-armies-between-brutal-bots)).
+
+**Keepfall did not move** (seeds 54000 to 55349, 3,456 matches on a developer's machine: the three pairings as duels, 2v2s and 4v4s, each twice). Every army a Keepfall bot fields is two fifths lancers from the Citadel Age, on both sides of every match, so a weaker lancer is weaker for both. The side named first, old lancer and then new:
+
+| Keepfall, Hard bots | Duels | 2v2s | 4v4s |
+|---|---|---|---|
+| Infantry against riders | 116, then 130 of 240 | 102 of 240, then 101 of 240 | 39, then 43 of 96 |
+| Infantry against archers | 114, then 110 of 240 | 117 of 240, then 107 of 239 | 41 of 96, then 43 of 95 |
+| Archers against riders | 136, then 137 of 240 | 112 of 240, then 124 of 239 | 45 of 93, then 48 of 95 |
+
+No cell moved by more than two plays of one ladder do (the most is 14 duels of 240). What that mode's armies leave open is what it left open before ([Keepfall's factions and armies](#keepfalls-factions-and-armies)).
+
+**What the two armies were short of** (round two: run 50582144402, 2,880 matches on the maps of round one). The plans of the two armies were written round the old lancer, so other plans were tried, each a trial that writes into `COMPOSITION` and each against the armies it lost to. For the riders' army, how many 2v2s in a hundred it lost:
+
+| The riders' army | To the archers' army | To the infantry army |
+|---|---|---|
+| As it was (4 lancers to 1.5 archers and 0.4 catapults in the Citadel Age) | 161 of 229 (70) | 142 of 235 (60) |
+| More archers and fewer lancers (`rarch`: 3 to 2.5) | 142 of 224 (63) | 131 of 235 (56) |
+| Swords beside the lancers (`rsword`) | 166 of 227 (73) | 126 of 232 (54) |
+| More catapults (`rcat`: 1 part, and 1.3 in the Crown Age) | 138 of 228 (61) | 124 of 233 (53) |
+| More archers and more catapults (`rboth`) | 128 of 234 (55) | 109 of 234 (47) |
+| The same with half as many catapults again (`rmore`, round three) | 101 of 221 (46) | 112 of 227 (49) |
+
+And for the infantry army, how many it won:
+
+| The infantry army | Against the archers' army | Against the riders' army as it was |
+|---|---|---|
+| As it was (0.6 catapults in the Citadel Age, 0.8 in the Crown Age) | 91 of 227 (40) | 142 of 235 (60) |
+| Skirmishers for half its lancers (`iskirm`) | 91 of 226 (40) | 122 of 224 (54) |
+| Twice the catapults (`icat`) | 110 of 229 (48) | 139 of 231 (60) |
+
+- **Catapults are what answers a line of archers now.** The old lancer rode through arrows (39 to bring one down) and did the killing itself. The new one falls to 25, so what reaches a line of archers has to come from further off: a stone that lands on a close line. More catapults were worth nine games in a hundred to the riders' army and eight to the infantry army, and they cost the infantry army nothing against riders.
+- **More archers behind the lancers are worth nearly as much,** seven games in a hundred, and the two add up: 15 games in a hundred together against the archers' army, 13 against the infantry army.
+- **Swords and skirmishers are not it.** Swords beside the lancers helped against the infantry army and not against archers, which is where the army stood worst; skirmishers, the unit the game teaches against archers, changed nothing for the infantry army against the archers' (91 of 226, where it was 91 of 227).
+
+**The two together** (round three: run 50584863045, 2,016 matches, and 2,160 duels on a developer's machine). The riders' army with more archers and more catapults and the infantry army with twice the catapults, in one game (`try=rboth,icat`): on the maps the plans were picked on wherever a ladder was still missing, on maps that nothing had been played on, at the size of the default match, and for the Stormriders. The side named first:
+
+| Hard bots, 2v2s | The old lancer | The new lancer, the old plans | The new plans, the same maps | The new plans, new maps |
+|---|---|---|---|---|
+| The archers' army against the riders' | 114 of 232 (49) | 161 of 229 (70) | 128 of 234 (55) | 124 of 232 (53) |
+| The infantry army against the riders' | 116 of 235 (49) | 142 of 235 (60) | 121 of 230 (53) | 120 of 230 (52) |
+| The infantry army against the archers' | 116 of 228 (51) | 91 of 227 (40) | 110 of 229 (48) | 107 of 226 (47) |
+
+In 2v2s the three are level again within what a ladder of 240 games can tell, and on maps that had no part in the choice as on the others. They are where the record had them before the lancer was touched, too: 55, 50 and 45 ([The armies](#the-armies), "Hard is level"), inside the 40 to 60 that was aimed for then. The map decides less between the archers' army and the riders' than it did: the riders' army used to win two games in three on the steppe and lose two in three on Gloamwood, and it wins 53 in a hundred on the steppe now and loses 62 on Gloamwood (on the maps of round one; 55 and 65 on the new ones).
+
+**The default match** (round three, and round four: run 50587720549, 864 matches). A ladder is 96 games on 48 maps, which is good to about five games in a hundred, so the pairing that fell furthest was played on two sets, and the old lancer was played on every set the new plans were:
+
+| Hard bots, 4v4s | The old lancer | The new lancer, the old plans | The new plans |
+|---|---|---|---|
+| The archers' army against the riders', the maps of round one (seed 53400) | 49 of 81 (60) | 64 of 83 (77) | 49 of 79 (62) |
+| The same on new maps (57100) | 46 of 85 (54) | not played | 54 of 82 (66) |
+| The infantry army against the riders' (56900) | 39 of 84 (46) | not played | 52 of 86 (60) |
+| The infantry army against the archers' (57000) | 46 of 82 (56) | 38 of 83 (46) | 43 of 84 (51) |
+| The same on new maps (58900, round seven) | not played | 32 of 80 (40) | 50 of 83 (60) |
+| Four Stormriders against four of another faction, the maps of round one (53300) | 34 of 80 (43) | 19 of 82 (23) | 29 of 82 (35) |
+| The same on new maps (57200) | 40 of 85 (47) | not played | 35 of 77 (45) |
+
+- **Most of the way back.** Against the archers' army the riders' army lost 77 games in a hundred with the old plans and loses 64 over the two sets with the new ones (103 of 161), where it lost 57 with the old lancer (95 of 166), which is the figure on record as well ([The factions, with the armies level](#the-factions-with-the-armies-level)). Four Stormriders won 23 in a hundred and win 40 over the two sets (64 of 159), where they won 45 (74 of 165).
+- **And not all of it.** In the default match the riders' army is behind both others now, by about six games in ten each: it used to be level with the infantry army there (46 in a hundred for the infantry army on these maps, 55 on record). The infantry army and the archers' are level again: 56 games in a hundred for the infantry army over the two sets (93 of 167), where it won 43 with the old plans (70 of 163) and 56 with the old lancer on the first of them.
+- **A further step of catapults does not close it.** With half as many catapults again in the riders' army (`rmore`) the archers' army won 49 of 79 and 45 of 81 (59 in a hundred over the two sets), the infantry army 52 of 83 (63), and four Stormriders 31 of 79 and 36 of 79 (42). None of that can be told from the first step by ladders of this size, the pairing with the infantry army is no better for it, and in 2v2s the further step puts the riders' army past level (it wins 54 in a hundred against the archers'). So the first step stands, and what the riders' army still lacks in a large fight is not catapults.
+
+**The Stormriders and the four factions in duels.** One Stormrider against each other faction in turn on the maps of round one, and every faction against every other on the maps of the record (`fa=cycle fb=cycle seed=23500`, 180 duels a faction), each played three ways:
+
+| Hard bots, duels | The old lancer | The new lancer, the old plans | The new plans |
+|---|---|---|---|
+| The Stormriders against each other faction (seed 52900) | 165 of 359 (46) | 136 of 360 (38) | 163 of 360 (45) |
+| Every faction against every other (23500): the Solari League | 49 | 47 | 52 |
+| The Stormriders | 41 | 37 | 43 |
+| Thornwood | 59 | 64 | 56 |
+| Valemark | 52 | 52 | 50 |
+
+In duels the Stormriders are where they were, and the four stand closer together than before the lancer was touched: between 43 and 56 in a hundred, where it was 41 to 59 on these maps and 37 to 64 in between. (The record has 52, 52, 50 and 46 for this set of maps. That was the game of 9 December; farmers that carry nothing and the guard of a bot's town have changed every match since, and "the old lancer" here is the game of 19 December.) With the further step the Stormriders won 177 of 359 duels on seed 52900 and stood at 44 in a hundred on seed 23500: it is worth a little in duels and nothing that shows in the default match.
+
+**The other two levels** (round five: run 50591436198, 2,144 matches). The plans were picked between Hard bots. Medium is the level a new skirmish and a new room have, and a Medium bot fields its shares and no answers; a Brutal bot answers as a Hard one does. Both were played with the plans as they are and as they were (`try=oldplans`), on maps that nothing had been played on. The side named first:
+
+| Medium bots | On record, the old lancer | The new lancer, the old plans | The new plans |
+|---|---|---|---|
+| 2v2: the archers' army against the riders' (seed 57300) | 58 of 125 (46) | 98 of 235 (42) | 106 of 237 (45) |
+| 2v2: the infantry army against the riders' (57600) | 66 of 126 (52) | 116 of 239 (49) | 122 of 237 (51) |
+| 2v2: the infantry army against the archers' (57900) | 55 of 128 (43) | 107 of 236 (45) | 147 of 239 (62) |
+| The default match: the archers' army against the riders' (58200) | 75 of 188 (40) | 40 of 95 (42) | 40 of 92 (43) |
+| The default match: the infantry army against the archers' (58800, round six) | not played | 42 of 93 (45) | 46 of 92 (50) |
+
+| Brutal bots, 2v2s | On record, the old lancer | The new lancer, the old plans | The new plans |
+|---|---|---|---|
+| The archers' army against the riders' (58300) | 180 of 324 (56) | 88 of 114 (77) | 72 of 105 (69) |
+| The infantry army against the riders' (58500) | 141 of 353 (40) | not played | 57 of 117 (49) |
+| The infantry army against the archers' (58700) | 155 of 349 (44) | not played | 47 of 118 (40) |
+
+- **The lancer hardly touched Medium.** With the old plans the three pairings stand in 2v2s where the record has them (42, 49 and 45 for 46, 52 and 43), and in the default match a side of Medium bots' riders still beats a side of their archers in six games of ten, which was open before the lancer ([ROADMAP.md](ROADMAP.md), item 13, "Left" 6). What brought the riders' army down between Hard bots was a line of archers with the spearmen a Hard bot adds against riders in front of it; a Medium bot adds none. That is a reading and was not asked.
+- **The riders' new plan changes nothing there** that these ladders can tell: 45 for 42 in 2v2s, 43 for 42 in the default match.
+- **Twice the catapults is much for a Medium bot's infantry in 2v2s:** it wins 62 games in a hundred against the archers' army, where it won 45, with catapults doing 26 parts in a hundred of the killing where they did 21. In the default match the two are level with it (50, where it was 45). What was asked about that is in the next part, and on new maps it did not come back.
+- **Between Brutal bots the riders' army fell as between Hard ones and came back by less.** A side of the archers' army beat it in 77 2v2s of a hundred with the old plans and beats it in 69 with the new ones, where the record has 56. The infantry army stands at 49 against the riders' and 40 against the archers', where the record has 40 and 44. About one Brutal 2v2 in ten has no winner within the hour, as before (58 of 512 here).
+
+**Half a step for the infantry army** (round six: run 50593298666, 2,048 matches; round seven: run 50595583967, 880). Because twice the catapults looked like too much between Medium bots, half of that step was tried (`ihalf`: 0.9 parts of catapults in the Citadel Age and 1.15 in the Crown Age, where the old plan has 0.6 and 0.8 and the game 1.2 and 1.5), at all three levels and beside the whole step and none of it on the same maps. Won by the infantry army:
+
+| The infantry army | None of the step (the old plan) | Half of it | The whole step, which is in the game |
+|---|---|---|---|
+| Hard, 2v2s against the archers' army, the maps of round one (52600) | 91 of 227 (40) | 101 of 227 (44) | 110 of 229 (48) |
+| The same on the new maps of round three (56600) | not played | 107 of 224 (48) | 107 of 226 (47) |
+| Hard, 2v2s against the riders' army as it is now (52300) | 109 of 234 (47) | 101 of 229 (44) | 121 of 230 (53) |
+| The same on new maps (56300) | not played | 111 of 227 (49) | 120 of 230 (52) |
+| Hard, the default match against the riders' army (56900) | not played | 52 of 85 (61) | 52 of 86 (60) |
+| Hard, the default match against the archers' army (57000) | 38 of 83 (46) | 31 of 84 (37) | 43 of 84 (51) |
+| The same on new maps (58900) | 32 of 80 (40) | 34 of 78 (44) | 50 of 83 (60) |
+| Medium, 2v2s against the archers' army (57900) | 107 of 236 (45) | 125 of 239 (52) | 147 of 239 (62) |
+| The same on new maps (59200) | not played | not played | 124 of 234 (53) |
+| Medium, 2v2s against the riders' army (57600) | 116 of 239 (49) | 123 of 235 (52) | 122 of 237 (51) |
+| Medium, the default match against the archers' army (58800) | 42 of 93 (45) | 49 of 92 (53) | 46 of 92 (50) |
+| Brutal, 2v2s against the archers' army (58700) | not played | 37 of 116 (32) | 47 of 118 (40) |
+| The same on new maps (59000) | not played | 41 of 107 (38) | 44 of 115 (38) |
+
+- **The whole step stands.** In the default match between Hard bots it is what brings the infantry army level with the archers': 56 games in a hundred over the two sets of maps (93 of 167), where half of it gives 40 (65 of 162), which is no more than none of it gives (43; 70 of 163). Between Brutal bots half is no better than the whole (35 in a hundred over two sets, 78 of 223, for 39, 91 of 233). And in 2v2s between Hard bots the two cannot be told apart against the archers' army (46 and 48 in a hundred over two sets) and half is a little under against the riders' (46 for 52).
+- **Medium's 62 was one draw's.** The same ladder on new maps gave 53 (124 of 234), which is 57 over both sets (271 of 473) and inside what was aimed for; half the step gave 52 on the first set, and in the default match between Medium bots the whole step is at 50 and half at 53. So twice the catapults is a little much for a Medium bot's infantry in 2v2s, if it is anything, and right at the size of the default match.
+- **How it was decided.** A rule was set before round six was read: half goes in if the infantry army keeps 43 games in a hundred against the archers' in Hard 2v2s on both sets and comes to 57 or less in Medium ones. Round six met it, and in the same round the infantry army fell with half a step in the two places the rule had not named, the default match between Hard bots (37) and Brutal 2v2s (32). So nothing was built in on round six, and round seven asked those two again on maps that nothing had been played on, with a rule that named them: half goes in only at 43 or more in the Hard default match over both sets and 38 or more between Brutal bots. It came to 40 and 35.
+- **One ladder's figure is one draw.** On the maps of seed 57000 the infantry army won 46 games of the default match in a hundred with none of the step, 37 with half and 51 with all of it, which is no order at all; on new maps it was 40, 44 and 60. Each of those is 96 games on 48 maps. The two sets together say what neither does.
+
+**What is in the game now** (`COMPOSITION` in `src/sim/ai.ts`; the shares are of an army's soldiers by number, and a Hard or a Brutal bot adds its answers to them):
+
+| | Citadel Age | Crown Age |
+|---|---|---|
+| The riders' army, as it was | 4 lancers, 1 outrider, 1.5 archers, 0.4 catapults | 5 lancers, 2 archers, 0.6 catapults |
+| The riders' army now | 3 lancers, 1 outrider, 2.5 archers, 1 catapult | 3.5 lancers, 3.5 archers, 1.3 catapults |
+| The infantry army, as it was | 3 swords, 1.5 spearmen, 2 lancers, 0.5 skirmishers, 0.6 catapults | 3.5 swords, 1.5 spearmen, 2.5 lancers, 0.5 skirmishers, 0.8 catapults |
+| The infantry army now | the same with 1.2 catapults | the same with 1.5 catapults |
+| Tried and not taken: the riders' army with half as many catapults again (`rmore`) | 1.5 catapults | 1.8 catapults |
+| Tried and not taken: the infantry army with half its step (`ihalf`) | 0.9 catapults | 1.15 catapults |
+
+The archers' army is what it was, and so are both armies in the first two ages, the answers (`ANSWERS`), the buildings (`PRODUCTION`) and every army of Keepfall (`KF_MIX`). The riders' army is still the one with the most lancers, two fifths of its soldiers, where the infantry army has a quarter, and its riders are half of what it costs in the Citadel Age and more than two fifths in the Crown Age, and the only one whose first building is the stable. `tests/army_bots.test.ts` holds what was decided here: the two armies with lancers have more than one soldier in eight in catapults from the Citadel Age, and the archers' army fewer than one in ten; no kind in the riders' army has more heads than its lancers, its riders are two fifths or more of its price and more than its archers or its engines, and it has more lancers than either other army; and a Hard bot of that army has trained lancers before all else, more than half as many archers, and three catapults by the 24th minute of a duel. All three fail with the plans as they were. The older case that plays the infantry army against the archers' asks the archers' army for a tenth more archers than lancers now, where it asked for a quarter more: with twice the catapults across the field that army trained 24 and 20 in that game, and never fewer than six to five in fifteen such duels. `try=oldplans` plays the plans as they were (`scripts/trials.ts`), and the built-in plans replay the trial they were picked as, game for game and hash for hash.
+
+**What is another match.** Every match in which a bot fields the riders' army or the infantry army in the Citadel Age, which is nearly every match with bots in it. The two reference games, each played twice with the same hash and no error inside the simulation:
+
+| Game | Ended on, with the new lancer and the old plans | Ends on now |
+|---|---|---|
+| `npx tsx scripts/bench.ts 4 30 steppe 7 3,3,2,2 teams=2v2` | 596725513 | 1291855969 |
+| `npx tsx scripts/bench.ts 8 30 gloamwood 11 3,3,3,3,2,2,2,2 teams=4v4` | 2205073979 | 3305942748 |
+
+A match whose bots all field the archers' army is the match it was (two of the first eight duels of the ladder on seed 23500 end on the hash they had), and so is every Keepfall match, whose bots have a table of their own (`KF_MIX`).
+
+**What it does not say, and what is left.**
+
+- *The riders' army in the default match.* It loses about six games in ten to each of the other two between Hard bots now, and four Stormriders win 40 games in a hundred, where they won 45. It is the open map that it lost. Against the archers' army it stands in the forest where it stood with the old lancer (it loses 68 games of the default match in a hundred on Gloamwood and 63 on Marchwood over the two sets, where it lost 66 and 66), and on the steppe it wins 39 in a hundred (21 of 54), where it won 60 (34 of 57). The old lancer won the open map by riding a line of archers down, the more so the larger the armies ([The map and the army a bot picks](#the-map-and-the-army-a-bot-picks)); the new plans win the steppe back in 2v2s (53 and 55 in a hundred for the riders' army) and not at this size. Not asked: the answers (`ANSWERS`: a Hard bot adds three parts of spearmen against an army of riders, and a spearman brings a lancer down in six blows now where it took nine), a side of several armies beside a whole side of one, and the Stormriders' own bonuses, which are all the riders' and are numbers for people too. And it may be left as it is: a lancer that is weaker in a large fight in the open is what the report asked for ([ROADMAP.md](ROADMAP.md), item 13, "Left" 9).
+- *The four factions in team games.* Only the Stormriders' own ladders and one set of duels between all four were played. Where Thornwood, Valemark and the League stand in 2v2s and in the default match with the lancer as it is has not been asked, and Valemark's bots mostly field the infantry army, which has a new plan as well.
+- *Medium bots.* What was open there before the lancer is open still: in the default match a whole side of their riders beats a whole side of their archers in six games of ten (52 of 92 now). And the infantry army against the archers' in 2v2s stands at 57 in a hundred over two sets with twice the catapults, with one set at 62. The Stormriders and the other factions were not played between Medium bots with the lancer as it is.
+- *Brutal bots.* A side of the archers' army beats a side of the riders' in 69 2v2s of a hundred there, where the record has 56, so between Brutal bots the riders' army is behind in 2v2s as well as in the default match, which was not played at that level. The infantry army wins 39 in a hundred against the archers' over two sets, where the record has 44. Why the new plans bring back less there than between Hard bots was not asked.
+- *Keepfall.* Its figures here are of the mode as it stood at pull request 41. The mode was being changed the same night (a keep's volley, and more is planned), and its armies are that work's to measure.
+- *People.* Nobody has played against the new plans. A bot of the riders' army has three or four catapults by the 24th minute of a duel where it had one or two, and a stone spares its own side, which is a rule the owner may want otherwise ([ROADMAP.md](ROADMAP.md#decisions-waiting-for-the-owner), "The bots' armies").
+
+**Rules that came out of it.**
+
+- *A change to a unit that an army is built on is a change to the bots' armies and to a faction.* Play the three pairings of armies and the faction that fields the unit beside the old numbers on the same maps (a trial that puts them back, as `oldcav` did) before the change is merged or in the hour after, and say in the pull request what they said. The lancer's change was merged at the owner's word before its ladders were in, which was right for a report from a real game; the bots were three hours behind it.
+- *What a planned army is short of shows in "soldiers lost, in what they cost".* The share of the killing that lancers did fell from 44 parts in a hundred to 36, and nothing took it up until catapults did (23 with the new plan).
+- *An army's plan is tried against every army it meets, on the maps of the ladder it lost.* Each of the six plans cost two ladders of 240 2v2s and could be read beside a figure that was already there; the two that were taken were then played together, since a plan for one army changes the fights of the other.
+- *A rule that is set before a round is read names every ladder of the round.* The first rule for half a step named two of twelve, and the ten it left out were what spoke against the step. And a figure that decides something is played on a second set of maps before it does: Medium's 62 was 53 there, and the Hard default match's 37 stood beside 46 for no step at all.
+- *The request file on `main` is played again by every branch that merges `main` in.* It held round one's twelve ladders after pull request 41, and two other branches played them again that night. A pull request leaves the file with no line to play.

@@ -4,24 +4,14 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# Asked at present: the lancer after test play (docs/BALANCE.md, "The lancer, after test play"). The owner
-# reported from a real game that heavy cavalry is far too strong and that pikemen and archers do too little
-# to it. The lancer has 100 health and 2/1 armour now (it had 115 and 3/2), Heavy Lances give +20 health and
-# +2 attack (+25 and +4), and a spearman has +16 against cavalry (+14). Each ladder is played twice on the
-# same maps between Hard bots: by the game as it is now, and with `try=oldcav`, which puts the old numbers
-# back. The three armies of the bots against each other in 2v2s, the riders' army against the archers' in
-# the default match, and the Stormriders, whose lancers cost less and whose bots mostly field the riders'
-# army, in duels and in the default match. Seeds 52000 to 53499; free from 54000.
-
-teams=2v2 a=3 b=3 games=240 seed=52000 sa=archers sb=riders
-teams=2v2 a=3 b=3 games=240 seed=52000 sa=archers sb=riders try=oldcav
-teams=2v2 a=3 b=3 games=240 seed=52300 sa=infantry sb=riders
-teams=2v2 a=3 b=3 games=240 seed=52300 sa=infantry sb=riders try=oldcav
-teams=2v2 a=3 b=3 games=240 seed=52600 sa=infantry sb=archers
-teams=2v2 a=3 b=3 games=240 seed=52600 sa=infantry sb=archers try=oldcav
-teams=1v1 a=3 b=3 games=360 seed=52900 fa=stormriders fb=cycle
-teams=1v1 a=3 b=3 games=360 seed=52900 fa=stormriders fb=cycle try=oldcav
-teams=4v4 a=3 b=3 games=96 seed=53300 fa=stormriders fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=53300 fa=stormriders fb=cycle try=oldcav
-teams=4v4 a=3 b=3 games=96 seed=53400 sa=archers sb=riders
-teams=4v4 a=3 b=3 games=96 seed=53400 sa=archers sb=riders try=oldcav
+# Nothing is asked at present: no line below is a ladder, and a push of this file plays nothing.
+#
+# Last asked: the bots' armies after the lancer was brought down (docs/BALANCE.md, "The bots' armies, after
+# the lancer"; pull request 44). 18,992 matches, 13,376 of them in seven rounds here (GitHub runs 50578851864,
+# 50582144402, 50584863045, 50587720549, 50591436198, 50593298666 and 50595583967) and the rest on a
+# developer's machine, on seeds 52000 to 59319. The plans they led to are in the game: the riders' army with fewer
+# lancers, more archers and more catapults, and the infantry army with twice the catapults (`COMPOSITION` in
+# src/sim/ai.ts; `try=oldplans` puts the old ones back, `try=oldcav` the old lancer). Seeds free from 59400.
+#
+# Leave this file without a ladder when a pull request is merged: what stands here on main is played again by
+# every branch that merges main in.
