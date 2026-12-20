@@ -3098,7 +3098,7 @@ Three things to read off it.
 **Left.** Bots that shelter their villagers, with the rule for when to ring and when to stop measured by `scripts/town.ts raid` and then by ladders for one side alone. Whether fifteen and one arrow each are right is a question for play between people, and the two dials are `shelter` on the hall and, for an arrow that should be worth more or less than the hall's own, `shelterVolley()` in `src/sim/buildings.ts`.
 
 - *What was changed.* `src/sim/shelter.ts` (new), the `garrison` and `eject` commands, `orderGarrison()` in `units.ts`, `shelterVolley()` in `buildings.ts`, `killEntity()` in `combat.ts` for a hall that falls, the hash, and on the client the buttons, the hall's panel and the number on its bar.
-- *Tests.* `tests/shelter.test.ts`, 28 cases in eight groups: who goes in, that nothing can harm whoever is inside, an arrow for each, out again, when the hall falls, the state, what counts a player's villagers (the price of Spies), and bots.
+- *Tests.* `tests/shelter.test.ts`, 29 cases in eight groups: who goes in, that nothing can harm whoever is inside, an arrow for each, out again, when the hall falls, the state, what counts a player's villagers (the price of Spies), and bots.
 
 ## Spies: the price
 

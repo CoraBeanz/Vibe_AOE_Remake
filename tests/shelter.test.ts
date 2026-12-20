@@ -384,6 +384,33 @@ describe('shelter: out again', () => {
     expect(s.rt.errors).toBe(0);
   });
 
+  it("a person's villager that had been walked off its work goes back to it all the same, and a bot's waits for its bot", () => {
+    for (const ai of [0, 3]) {
+      const { s, ax, ay } = patch();
+      const hall = hallAt(s, 0, ax, ay);
+      const w = s.map.w;
+      const tree = (ay + 6) * w + ax - 6;
+      s.map.resT[tree] = RT_TREE;
+      s.map.resA[tree] = 300;
+      rebuildBlock(s);
+      const v = spawnUnit(s, 'villager', 0, ax - 5, ay + 5);
+      step(s, [cmd(0, { t: 'gather', ids: [v.id], tile: tree })]);
+      run(s, 6 * SECOND);
+      // Walked to the hall's door by hand: when the bell rings it is on no work, so none waits in its queue.
+      step(s, [cmd(0, { t: 'move', ids: [v.id], x: hall.x, y: hall.y + 4 })]);
+      run(s, 8 * SECOND);
+      goIn(s, 0, hall, [v]);
+      expect(hall.gar).toEqual([v]);
+      expect(v.queue).toEqual([]);
+      // (The seat is a bot's only from here on, so that the bot does not send the villager out itself.)
+      s.players[0].ai = ai;
+      applyCommand(s, 0, { t: 'eject', ids: [hall.id] });
+      if (ai === 0) expect(v.order).toMatchObject({ t: 'gather', res: WOOD });
+      else expect(v.order).toBeNull();
+      expect(s.rt.errors).toBe(0);
+    }
+  });
+
   it('a villager that finds the hall full when it gets there goes straight back to its work', () => {
     const { s, ax, ay } = patch();
     const hall = hallAt(s, 0, ax, ay);

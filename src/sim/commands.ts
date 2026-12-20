@@ -17,7 +17,7 @@ import {
   spawnBuilding, STANCE_AGGRESSIVE, STANCE_DEFENSIVE, STANCE_HOLD, viewTeam,
 } from './state';
 import { leaveShelter, shelterRoom } from './shelter';
-import { findResourceNear, isMilitary, isWalkBack, setOrder } from './units';
+import { backToWork, findResourceNear, isMilitary, isWalkBack, setOrder } from './units';
 
 export type Command =
   /** Move (am = attack-move). q = append to the unit's order queue (shift-click). */
@@ -581,6 +581,8 @@ export function applyCommand(state: GameState, pid: number, c: Command): void {
         u.queue.length = 0;
         setOrder(state, u, null);
         u.gx = -1;
+        // A villager told to stop has no work to go back to (backToWork() in units.ts).
+        u.job = null;
       }
       return;
     }
@@ -618,8 +620,12 @@ export function applyCommand(state: GameState, pid: number, c: Command): void {
         if (out.length === 0 && (only === 0 || b.gar.some((u) => u.id === only))) {
           state.events.push({ t: 'note', player: pid, msg: 'No room to come out: everything around is built up' });
         }
-        // A villager with no work to go back to does what a new villager does: the rally point decides.
-        if (b.rx >= 0) for (const u of out) if (u.queue.length === 0 && UNITS[u.type].canGather) followRally(state, b, u);
+        // A villager with nothing waiting for it goes back to the work it did last, if it is a person's and has
+        // any (backToWork() in units.ts); one with none does what a new villager does: the rally point decides.
+        for (const u of out) {
+          if (u.queue.length > 0 || !UNITS[u.type].canGather || backToWork(state, u)) continue;
+          if (b.rx >= 0) followRally(state, b, u);
+        }
       }
       return;
     }
@@ -737,6 +743,9 @@ export function applyCommand(state: GameState, pid: number, c: Command): void {
         b.ry = Math.min(h - 0.3, Math.max(0.3, c.y));
         b.rTile = num(c.tile) && c.tile >= 0 && c.tile < w * h ? Math.floor(c.tile) : -1;
         b.rId = target;
+        // What the tile holds now is what villagers are sent for, also when it has been used up (spawnAtBuilding()).
+        const held = b.rTile >= 0 ? state.map.resT[b.rTile] : RT_NONE;
+        b.rRes = held !== RT_NONE ? RT_TO_RES[held] : -1;
       }
       return;
     }

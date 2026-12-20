@@ -6,7 +6,7 @@ import { BUILDINGS, SHELTER_ARROW_GAP, TechDef, TECHS, techTime, UNITS } from '.
 import { dist } from './dmath';
 import { isKeepfall, musterPace, musterTime } from './keepfall';
 import { CELL, Entity, GameState, maxHpOf, Player, refreshStats, spawnUnit, STANCE_AGGRESSIVE, statsOf, teamOf } from './state';
-import { isMilitary, setOrder } from './units';
+import { findResourceNear, isMilitary, seekWork, setOrder } from './units';
 
 export function updateBuilding(state: GameState, b: Entity): void {
   b.nbp = b.nb;
@@ -48,6 +48,23 @@ function updateProduction(state: GameState, b: Entity): void {
       completeTech(state, p, t);
     }
   }
+}
+
+/**
+ * A villager steps out at a rally point whose tree, bush or ore is used up. It was sent for the kind, not
+ * to the spot. With more of the kind within ten tiles the flag moves on to the nearest of it and the
+ * villager goes with it; with none there a person's villager looks as one whose work has run out does
+ * (seekWork() in units.ts). False when it has found nothing: it walks to the point then, as it always did.
+ */
+function nextOfKind(state: GameState, b: Entity, u: Entity): boolean {
+  const nt = findResourceNear(state, b.rTile, b.rRes, 10, u);
+  if (nt < 0) return seekWork(state, u, b.rRes, -1, false);
+  const w = state.map.w;
+  b.rTile = nt;
+  b.rx = (nt % w) + 0.5;
+  b.ry = Math.floor(nt / w) + 0.5;
+  setOrder(state, u, { t: 'gather', tile: nt, res: b.rRes });
+  return true;
 }
 
 /**
@@ -94,6 +111,8 @@ export function followRally(state: GameState, b: Entity, u: Entity): void {
   const def = UNITS[u.type];
   if (def.canGather && b.rTile >= 0 && state.map.resT[b.rTile] !== RT_NONE) {
     setOrder(state, u, { t: 'gather', tile: b.rTile, res: RT_TO_RES[state.map.resT[b.rTile]] });
+  } else if (def.canGather && b.rTile >= 0 && b.rRes >= 0 && nextOfKind(state, b, u)) {
+    // (The tree the flag stood on is felled, and the villager has gone for the next one.)
   } else if (def.canGather && b.rId) {
     const t = state.rt.byId.get(b.rId);
     if (t && !t.dead && t.owner === b.owner && t.type === 'farm') setOrder(state, u, { t: 'farm', id: t.id });
