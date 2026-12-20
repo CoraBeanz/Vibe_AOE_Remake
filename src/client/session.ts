@@ -8,6 +8,7 @@ import {
 } from '../sim';
 import { buyCost, GOLD, MARKET_LOT, MARKET_MAX_LOTS, RES_NAMES, sellGain, STONE, TRIBUTE_FEE_PCT, WOOD } from '../sim';
 import type { Driver } from '../net/driver';
+import { fights, walkOrder } from './amove';
 import { Audio, getAudio } from './audio';
 import type { CmdButton, GameResult } from './cmd';
 import { Hud } from './hud';
@@ -20,6 +21,7 @@ import { isKeepfall, keepfallAgeDue, makesSoldiers, musterChoices, musterOf, mus
 import { BEAST, beastBounty, beastLeader, isAsleep } from '../sim';
 import { CAMP_PRIZE, CAMP_RETURN, GUARD, hasCamps } from '../sim';
 import { hasHeroes, heroBeastXp, HEROES, heroOf, heroWait } from '../sim';
+import { foeVillagers, SPIES, techPrice } from '../sim';
 import { clock } from './dom';
 import { onSettings, QUALITY, settings } from './settings';
 
@@ -50,6 +52,17 @@ const ORDER_RALLY = 0x66c8ff;
 export interface SessionOptions {
   onExit: () => void;
 }
+
+/** A unit that fights on its own, and that an attack-move means something to: everything armed except villagers. */
+function soldier(type: string): boolean {
+  const def = UNITS[type];
+  return def.atk > 0 && !def.canGather;
+}
+
+/** What the Attack-move button says of itself: by what a plain right click does (settings.attackMove), and once it is armed. */
+const AMOVE_DESC = 'Left-click a spot: the units go there and fight every enemy they meet on the way. Quicker: hold Ctrl and right-click the spot. Settings can make every right click of your soldiers do this.';
+const AMOVE_DESC_ON = 'Left-click a spot: the units go there and fight every enemy they meet on the way. Your right click does the same (see Settings): hold Ctrl with it for a plain walk that fights nothing.';
+const AMOVE_ARMED = 'Now left-click where they should go, on the map or the minimap: they fight every enemy they meet on the way. Shift+click adds further points. Right click or Esc calls it off.';
 
 /** The stance buttons of the command card: bottom row, keys Z X C. */
 const STANCE_BUTTONS: { s: number; slot: number; icon: string; title: string; desc: string }[] = [
@@ -344,6 +357,28 @@ export class GameSession {
     }
   }
 
+  /**
+   * A player's spies are out (spies.ts). Everybody is told: the team that sees more from now on, and the
+   * players who are seen, who must not have to guess it.
+   */
+  private spiesOut(owner: number, state: GameState): void {
+    const me = this.localPlayer;
+    const who = state.players[owner];
+    if (me < 0) {
+      this.hud.alert(`${who.name} has sent out spies: ${this.teamLabel(who.team)} sees whatever its enemies see.`, 'info');
+    } else if (who.team === this.team) {
+      this.hud.alert(owner === me ? 'Your spies are out: your team sees whatever your enemies see.'
+        : `${who.name}'s spies are out: your team sees whatever your enemies see.`, 'good');
+      this.audio.play('done', 0.5);
+      // (The fog follows by itself: it is worked out afresh every few ticks.)
+    } else {
+      const alone = this.state.players.filter((q) => q.team === who.team).length === 1;
+      this.hud.alert(alone ? `${who.name} has spies among your people and sees whatever you see, for the rest of the match.`
+        : `${who.name} has spies among your people: ${this.teamLabel(who.team)} sees whatever you see, for the rest of the match.`, 'bad');
+      this.audio.play('alarm', 0.5);
+    }
+  }
+
   private resultFor(winner: number): GameResult {
     if (winner === -2) return 'draw';
     if (this.localPlayer < 0) return 'over';
@@ -391,7 +426,9 @@ export class GameSession {
         }
         break;
       case 'tech':
-        if (ev.owner === me) {
+        if (ev.key === SPIES) {
+          this.spiesOut(ev.owner, state);
+        } else if (ev.owner === me) {
           this.hud.alert(`Research complete: ${TECHS[ev.key].name}`, 'good');
           this.audio.play('done', 0.4);
         }
@@ -1192,13 +1229,31 @@ export class GameSession {
     this.renderer.camera.clamp();
   }
 
-  /** Right click: the context-sensitive "do the obvious thing" command. */
-  contextCommand(pick: PickResult, shift: boolean): void {
+  /**
+   * Would a right click send the selected soldiers on an attack-move? The setting says, and Ctrl (`ctrl`) held
+   * with the click turns it round (amove.ts). Never without a soldier in the selection: villagers only walk.
+   */
+  rightClickFights(ctrl: boolean): boolean {
+    if (this.localPlayer < 0 || !fights(settings.attackMove, ctrl)) return false;
+    const byId = this.state.rt.byId;
+    for (const id of this.selection) {
+      const e = byId.get(id);
+      if (e && !e.dead && e.k === K_UNIT && e.owner === this.localPlayer && soldier(e.type)) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Right click: the context-sensitive "do the obvious thing" command. With `ctrl`, or with the setting that
+   * makes it the rule, soldiers that are sent to a place fight what they meet on the way: an attack-move.
+   */
+  contextCommand(pick: PickResult, shift: boolean, ctrl = false): void {
     const state = this.state;
     const me = this.localPlayer;
     const units = this.ownUnits();
     if (units.length > 0) {
       const ids = units.map((u) => u.id);
+      const fight = this.rightClickFights(ctrl);
       const vilIds = units.filter((u) => UNITS[u.type].canGather).map((u) => u.id);
       const e = pick.entity;
       // An order on a thing boxes the thing for a moment: a ring on the ground would lie under a tree or a hall,
@@ -1219,14 +1274,14 @@ export class GameSession {
           this.send({ t: 'assist', ids: vilIds, id: e.id, q: shift });
           this.renderer.boxEntity(e.id, ORDER_WORK);
           this.audio.play('order', 0.3);
-          this.moveRest(ids, vilIds, pick, shift);
+          this.moveRest(ids, vilIds, pick, shift, fight);
           return;
         }
         if (e.type === 'farm') {
           this.send({ t: 'farm', ids: vilIds, id: e.id, q: shift });
           this.renderer.boxEntity(e.id, ORDER_WORK);
           this.audio.play('order', 0.3);
-          this.moveRest(ids, vilIds, pick, shift);
+          this.moveRest(ids, vilIds, pick, shift, fight);
           return;
         }
       }
@@ -1234,11 +1289,11 @@ export class GameSession {
         this.send({ t: 'gather', ids: vilIds, tile: pick.tile, q: shift });
         this.renderer.boxTile(pick.tile, ORDER_WORK);
         this.audio.play('order', 0.3);
-        this.moveRest(ids, vilIds, pick, shift);
+        this.moveRest(ids, vilIds, pick, shift, fight);
         return;
       }
-      this.send({ t: 'move', ids, x: pick.x, y: pick.y, q: shift });
-      this.renderer.addMarker(pick.x, pick.y, ORDER_MOVE);
+      this.send(walkOrder(ids, pick.x, pick.y, fight, shift));
+      this.renderer.addMarker(pick.x, pick.y, fight ? ORDER_ATTACK : ORDER_MOVE);
       this.audio.play('order', 0.3);
       return;
     }
@@ -1257,12 +1312,12 @@ export class GameSession {
     }
   }
 
-  /** Non-villagers in a mixed selection just walk to the clicked spot. */
-  private moveRest(all: number[], vil: number[], pick: PickResult, shift: boolean): void {
+  /** Non-villagers in a mixed selection just walk to the clicked spot (on an attack-move, when the click was one). */
+  private moveRest(all: number[], vil: number[], pick: PickResult, shift: boolean, fight = false): void {
     if (vil.length === all.length) return;
     const set = new Set(vil);
     const rest = all.filter((id) => !set.has(id));
-    if (rest.length) this.send({ t: 'move', ids: rest, x: pick.x, y: pick.y, q: shift });
+    if (rest.length) this.send(walkOrder(rest, pick.x, pick.y, fight, shift));
   }
 
   stopSelected(): void {
@@ -1272,7 +1327,7 @@ export class GameSession {
 
   /** The player's selected units that have a stance: everything armed except villagers. */
   private stanceUnits(): Entity[] {
-    return this.ownUnits().filter((u) => !UNITS[u.type].canGather && UNITS[u.type].atk > 0);
+    return this.ownUnits().filter((u) => soldier(u.type));
   }
 
   /** The stance (STANCE_*) every military unit in the selection shares, or -1: none selected, or they differ. */
@@ -1338,16 +1393,18 @@ export class GameSession {
         out.push({ slot: 1, icon: 'buildMil', title: 'Build: Military', desc: 'Barracks, archery yards, stables, towers and more.', enabled: true, action: () => { this.menu = 'mil'; } });
       }
       if (hasMil) {
+        const marching = this.targeting === 'attackMove';
         out.push({
-          slot: 5, icon: 'attackMove', title: 'Attack-move', desc: 'Left-click a spot: the units go there and fight every enemy they meet on the way.', enabled: true,
-          active: this.targeting === 'attackMove',
+          slot: 5, icon: 'attackMove', title: 'Attack-move',
+          desc: marching ? AMOVE_ARMED : settings.attackMove ? AMOVE_DESC_ON : AMOVE_DESC,
+          enabled: true, active: marching, armed: marching,
           action: () => { this.targeting = 'attackMove'; this.placing = null; },
         });
         out.push({
           slot: 7, icon: 'patrol', title: 'Patrol',
           desc: 'Left-click a spot: the units go to and fro between here and there, fighting what they meet, until you give them another order. Hold Shift and click on for a route of more points: they walk it out and back. A Shift+click where the route began makes it a round.',
           enabled: true,
-          active: this.targeting === 'patrol',
+          active: this.targeting === 'patrol', armed: this.targeting === 'patrol',
           action: () => { this.targeting = 'patrol'; this.placing = null; },
         });
         // The stance in force is the lit button; none is lit when the selected units differ.
@@ -1399,7 +1456,8 @@ export class GameSession {
         // (The stance buttons of a building that makes soldiers keep their slots, whatever it researches.)
         if (yard && slot === STANCE_BUTTONS[0].slot) slot = STANCE_BUTTONS[STANCE_BUTTONS.length - 1].slot + 1;
         if (slot > 14) break;
-        const cost = techCost(t, stats.mods);
+        // (A price that follows the match, Spies: so much for every villager the enemies have right now.)
+        const cost = t.perVillager ? techPrice(state, p.id, t, this.foeCount(p.id)) : techCost(t, stats.mods);
         const busy = p.researching[key];
         const why = busy ? 'Already being researched' : need(t.age) ?? afford(cost);
         out.push({
@@ -1415,6 +1473,16 @@ export class GameSession {
     }
     return out;
   }
+
+  /** The villagers the local player's enemies have, counted once a tick at most (the price of Spies goes by it). */
+  private foeCount(pid: number): number {
+    if (this.foes.tick !== this.state.tick) {
+      this.foes.tick = this.state.tick;
+      this.foes.n = foeVillagers(this.state, pid);
+    }
+    return this.foes.n;
+  }
+  private foes = { tick: -1, n: 0 };
 
   /**
    * The stance buttons of buildings that make soldiers: the stance their new soldiers step out with. The lit

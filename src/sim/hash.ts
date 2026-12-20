@@ -228,6 +228,9 @@ export function hashState(state: GameState): number {
       else mix(0);
       mix(e.queue.length);
       for (let i = 0; i < e.queue.length; i++) mixOrder(e.queue[i]);
+      // The work a villager goes back to. Kept only for a person's villager, and mixed only where there is
+      // one, so that a match between bots hashes as it always did.
+      if (e.job) { mix(0x10b5eed); mixOrder(e.job); }
     } else {
       // Building.
       mix(e.tx);
@@ -246,6 +249,8 @@ export function hashState(state: GameState): number {
       mixF(e.ry);
       mix(e.rTile);
       mix(e.rId);
+      // What a rally point on a resource was set for: only a person sets one, and it is mixed only where set.
+      if (e.rRes >= 0) { mix(0x4a11e5); mix(e.rRes); }
       mix(e.stall ? 1 : 0);
       // The stance a building holds for the soldiers it trains. Mixed only where one is set, so that a match
       // in which nobody sets one hashes as it always did.
@@ -256,6 +261,9 @@ export function hashState(state: GameState): number {
         mix(it.u ? strHash(it.u) : 0);
         mix(it.tech ? strHash(it.tech) : 0);
         mixF(it.p);
+        // What was paid for a technology priced by the match (Spies). Mixed only where there is one, so that
+        // a match without such an order hashes as it always did.
+        if (it.paid) { mix(0x5b1e5); for (let r = 0; r < it.paid.length; r++) mix(it.paid[r]); }
       }
     }
   }

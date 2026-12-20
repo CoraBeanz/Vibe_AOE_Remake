@@ -108,7 +108,7 @@ export class Minimap {
       if (s.placing || s.targeting) {
         s.cancelModes();
         s.hud.update();
-      } else if (s.localPlayer >= 0) s.contextCommand({ kind: 'ground', x: p.x, y: p.y }, e.shiftKey);
+      } else if (s.localPlayer >= 0) s.contextCommand({ kind: 'ground', x: p.x, y: p.y }, e.shiftKey, e.ctrlKey || e.metaKey);
       return;
     }
     if (e.button !== 0) return;
