@@ -12,7 +12,7 @@ import { fellOdds, fellSecs, fellsHeroes, noFell } from '../src/sim/ai_fell';
 import { heroOut } from '../src/sim/ai_heroes';
 import { killEntity } from '../src/sim/combat';
 import {
-  applyCommand, blockedAt, createGame, defaultConfig, deserializeState, Entity, GameState, hashState, HERO_XP, heroOf, K_UNIT, maxHpOf,
+  applyCommand, blockedAt, createGame, defaultConfig, deserializeState, Entity, GameState, hashState, heroOf, heroXpAt, K_UNIT, maxHpOf,
   rebuildBlock, refreshStats, RT_NONE, serializeState, spawnUnit, STANCE_HOLD, step, T_GRASS, TICK_RATE,
 } from '../src/sim';
 
@@ -108,7 +108,7 @@ function put(e: Entity, x: number, y: number): void {
 function raise(s: GameState, pid: number, level: number): Entity {
   const h = s.players[pid].hero!;
   h.level = level;
-  h.xp = HERO_XP[level - 1];
+  h.xp = heroXpAt(level);
   refreshStats(s, pid);
   const e = heroOf(s, pid)!;
   e.hp = maxHpOf(s, e);

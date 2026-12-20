@@ -501,7 +501,7 @@ async function sceneShelter(browser) {
 async function sceneHeroes(browser) {
   log('heroes: the four classes, the setup screen, and a 4v4 with heroes on Highgrass Steppe');
   let page = await newPage(browser);
-  await page.goto(`${BASE}/?lab=figures&parade=5&unit=militia,oathblade,bulwark,farshot,wayseer&clip=idle&u=0.15&px=300&yaw=0.5&tilt=0.8`);
+  await page.goto(`${BASE}/?lab=figures&parade=5&unit=militia,oathblade,bulwark,farshot,wayseer&clip=idle&u=0.15&px=300&yaw=0.5&tilt=0.8&lift=0.9`);
   await page.waitForFunction(() => window.__lab, null, { timeout: 120000 });
   await sleep(SETTLE);
   const file = path.join(OUT, 'heroes.jpg');
@@ -545,7 +545,9 @@ async function sceneHeroes(browser) {
   if (fight && !fight.over) {
     log(`  the hero (level ${fight.level}) at its camp at minute ${(await minute(page)).toFixed(1)}`);
     await hud(page, true);
-    await look(page, fight.x, fight.y + 1.6, 16);
+    // (A little further off than the camps' own picture, and the view a little south of the middle: the hero's plate
+    // stands over its head, and the top bar would cover it.)
+    await look(page, fight.x, fight.y + 0.4, 19);
     await snap(page, 'hero-camp');
   } else {
     log('  no picture of the hero at its camp: the bot in the player\'s seat did not go for it with its hero within half an hour.');
@@ -578,7 +580,7 @@ async function sceneHeroes(browser) {
     log(`  minute ${f.minute.toFixed(1)}: the hero (level ${f.level}) in a fight of ${f.friends} against ${f.enemies}`);
     await page.evaluate((id) => { const s = window.__hm.session; const e = s.state.rt.byId.get(id); if (e && !e.dead) s.select([e]); }, f.id);
     await hud(page, true);
-    await look(page, f.x, f.y + 1.5, 24);
+    await look(page, f.x, f.y + 0.3, 24);
     await snap(page, 'hero-battle');
   }
   if (top === 0) log('  no picture of the hero in a battle: it stood in no fight of eight a side within 36 minutes.');

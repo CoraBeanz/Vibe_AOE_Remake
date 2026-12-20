@@ -126,9 +126,9 @@ export interface HeroState {
   cls: string;
   /** The entity id of the hero while it lives; 0 while it has fallen and is not back yet. */
   id: number;
-  /** 1 to HERO_MAX_LEVEL. */
+  /** From 1 up, without end. */
   level: number;
-  /** Experience gained so far (HERO_XP has the levels). */
+  /** Experience gained so far (heroXpAt() in defs.ts has the levels). */
   xp: number;
   /** While it is fallen: the tick from which it comes back at its player's Great Hall. Else 0. */
   due: number;

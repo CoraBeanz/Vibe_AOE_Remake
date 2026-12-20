@@ -10,9 +10,9 @@ import { describe, expect, it } from 'vitest';
 import {
   applyCommand, AURA_MEND, AURA_MIGHT, AURA_WARD, BEAST, CLEAVE_SHARE, computePlayerStats, createGame, defaultConfig,
   deserializeState, ensureRegions, Entity, FACTIONS, GameState, GUARD, hasHeroes, hashState, HERO_ATK_GROWTH, HERO_BEHIND,
-  HERO_HP_GROWTH, HERO_KEYS, HERO_MAX_LEVEL, HERO_MEND, HERO_REST, HERO_WAIT, HERO_WAIT_LEVEL, HERO_XP, HERO_XP_BEAST,
-  HERO_XP_GUARD, HERO_XP_HERO, HERO_XP_HERO_LEVEL, HERO_XP_RANGE, heroAuras, heroFold, heroForSeat, heroHas, heroNext, heroOf,
-  heroPlace, HEROES, heroSkills, heroBeastXp, heroSplash, heroWait, heroXp, K_BUILDING, K_UNIT, MAP_TYPES, maxHpOf, musterOfFaction,
+  HERO_HP_GROWTH, HERO_KEYS, HERO_MEND, HERO_REST, HERO_WAIT, HERO_WAIT_LEVEL, HERO_XP_BEAST, HERO_XP_FIRST,
+  HERO_XP_GUARD, HERO_XP_HERO, HERO_XP_HERO_LEVEL, HERO_XP_PER, HERO_XP_RANGE, HERO_XP_STEP, heroAuras, heroFold, heroForSeat, heroHas, heroNext, heroOf,
+  heroPlace, HEROES, heroSkills, heroBeastXp, heroSplash, heroWait, heroXp, heroXpAt, K_BUILDING, K_UNIT, MAP_TYPES, maxHpOf, musterOfFaction,
   nearestFreeTile, normalizeConfig, PlayerCommand, rebuildBlock, refreshStats, RT_NONE, serializeState, SimEvent, spawnBuilding,
   spawnUnit, Stats, statsOf, step, T_GRASS, TECHS, TICK_RATE, UNBOWED_SHARE, UNITS,
 } from '../src/sim';
@@ -20,6 +20,8 @@ import { applyDamage } from '../src/sim/combat';
 
 const FAC = Object.keys(FACTIONS);
 const CLASSES = ['oathblade', 'bulwark', 'farshot', 'wayseer'];
+/** A level far past the eighth, which was the last one once: a hero's levels have no end. */
+const FAR = 20;
 
 interface Opts {
   teams?: number[];
@@ -69,7 +71,7 @@ function hurt(s: GameState, by: Entity, target: Entity, amount: number): void {
 function raise(s: GameState, pid: number, level: number): Entity {
   const h = state(s, pid);
   h.level = level;
-  h.xp = HERO_XP[level - 1];
+  h.xp = heroXpAt(level);
   refreshStats(s, pid);
   const e = hero(s, pid);
   e.hp = maxHpOf(s, e);
@@ -235,7 +237,7 @@ describe('the classes', () => {
       const u = UNITS[k];
       let lastHp = 0;
       let lastAtk = 0;
-      for (let level = 1; level <= HERO_MAX_LEVEL; level++) {
+      for (let level = 1; level <= FAR; level++) {
         const ps = computePlayerStats('valemark', 0, {});
         heroFold(ps, k, level);
         const st = ps.types[k];
@@ -246,26 +248,34 @@ describe('the classes', () => {
         lastHp = st.hp;
         lastAtk = st.atk;
       }
-      // A hero of the first level is the unit as UNITS has it, and one past the last level is one of the last.
+      // A hero of the first level is the unit as UNITS has it, and there is no level at which the growing stops:
+      // the eighth was the last one once, and a hero five levels past it has five levels' more health and attack.
       const first = computePlayerStats('valemark', 0, {});
       heroFold(first, k, 1);
       expect(first.types[k]).toEqual(computePlayerStats('valemark', 0, {}).types[k]);
-      const top = computePlayerStats('valemark', 0, {});
-      heroFold(top, k, HERO_MAX_LEVEL);
+      const eighth = computePlayerStats('valemark', 0, {});
+      heroFold(eighth, k, 8);
       const over = computePlayerStats('valemark', 0, {});
-      heroFold(over, k, HERO_MAX_LEVEL + 5);
-      expect(over.types[k].hp).toBe(top.types[k].hp);
+      heroFold(over, k, 13);
+      expect(over.types[k].hp).toBe(Math.round(u.hp * (1 + HERO_HP_GROWTH * 12)));
+      expect(over.types[k].hp).toBeGreaterThan(eighth.types[k].hp);
+      expect(over.types[k].atk).toBeGreaterThan(eighth.types[k].atk);
     }
   });
 
-  it('need more experience for every level, and the last level is the end', () => {
-    expect(HERO_XP[0]).toBe(0);
-    for (let l = 1; l < HERO_XP.length; l++) {
-      expect(HERO_XP[l]).toBeGreaterThan(HERO_XP[l - 1]);
-      if (l > 1) expect(HERO_XP[l] - HERO_XP[l - 1]).toBeGreaterThan(HERO_XP[l - 1] - HERO_XP[l - 2]);
-      expect(heroNext(l)).toBe(HERO_XP[l]);
+  it('need more experience for every level, and there is no last level', () => {
+    expect(heroXpAt(1)).toBe(0);
+    expect(heroXpAt(2)).toBe(HERO_XP_FIRST);
+    // The first eight, as the screens and the documents say them.
+    expect([1, 2, 3, 4, 5, 6, 7, 8].map(heroXpAt)).toEqual([0, 75, 180, 315, 480, 675, 900, 1155]);
+    // Every level takes HERO_XP_STEP more than the one before it took, the fortieth as the third: whole numbers all the way.
+    for (let l = 2; l <= 40; l++) {
+      const took = heroXpAt(l) - heroXpAt(l - 1);
+      expect(Number.isInteger(heroXpAt(l)), `level ${l}`).toBe(true);
+      expect(took, `level ${l}`).toBe(HERO_XP_FIRST + HERO_XP_STEP * (l - 2));
+      expect(heroNext(l - 1)).toBe(heroXpAt(l));
+      expect(heroNext(l)).toBeGreaterThan(heroXpAt(l));
     }
-    expect(heroNext(HERO_MAX_LEVEL)).toBe(0);
   });
 });
 
@@ -450,16 +460,27 @@ describe('experience', () => {
     const s = match(CLASSES, { wilds: true, camps: true });
     const [x, y] = field(s);
     const worth = (type: string) => heroXp(s, spawnUnit(s, type, 1, x, y));
-    expect(worth('villager')).toBe(5);
+    // A soldier is worth a tenth of its price, and a villager far less of its own: an army teaches a hero more
+    // than the people in the fields do. (A villager was worth 5 once, beside a swordsman's 7.)
+    expect(worth('villager')).toBe(2);
     expect(worth('militia')).toBe(7);
     expect(worth('archer')).toBe(7);
     expect(worth('knight')).toBe(14);
     expect(worth('catapult')).toBe(29);
+    expect(HERO_XP_PER.worker).toBeGreaterThan(HERO_XP_PER.soldier);
+    let workers = 0;
     for (const k in UNITS) {
       const u = UNITS[k];
       if (u.wild || u.hero) continue;
-      expect(worth(k), k).toBe(Math.max(1, Math.round((u.cost[0] + u.cost[1] + u.cost[2]) / 10)));
+      // Whoever gathers or builds is no soldier; everything else that is trained is, the siege engines too.
+      const worker = u.canGather === true || u.canBuild === true;
+      if (worker) workers++;
+      const price = u.cost[0] + u.cost[1] + u.cost[2];
+      expect(worth(k), k).toBe(Math.max(1, Math.round(price / (worker ? HERO_XP_PER.worker : HERO_XP_PER.soldier))));
+      // No soldier is worth as little as a villager, whatever it cost.
+      if (!worker) expect(worth(k), k).toBeGreaterThan(worth('villager'));
     }
+    expect(workers).toBe(1);
     expect(heroXp(s, s.ents.find((e) => e.type === GUARD)!)).toBe(HERO_XP_GUARD);
     // The great beast is not shared out like the rest: it has an amount of its own for every hero, which grows as its reward does.
     expect(heroXp(s, s.ents.find((e) => e.type === BEAST)!)).toBe(0);
@@ -524,12 +545,12 @@ describe('experience', () => {
     move(b, x + HERO_XP_RANGE + 6, y);
     hurt(s, ally, spawnUnit(s, 'knight', 3, x + 1, y + 1), 999);
     expect([state(s, 0).xp, state(s, 1).xp]).toEqual([28, 14]);
-    // Something worth less than a point each still gives each a point.
+    // A villager is worth 2, and shared that is a point each.
     move(b, x + 2, y);
     const cheap = spawnUnit(s, 'villager', 2, x + 1, y + 1);
-    expect(heroXp(s, cheap)).toBe(5);
+    expect(heroXp(s, cheap)).toBe(2);
     hurt(s, a, cheap, 999);
-    expect([state(s, 0).xp, state(s, 1).xp]).toEqual([30, 16]);
+    expect([state(s, 0).xp, state(s, 1).xp]).toEqual([29, 15]);
     // The enemy's heroes had none of it.
     expect([state(s, 2).xp, state(s, 3).xp]).toEqual([0, 0]);
   });
@@ -601,12 +622,12 @@ describe('experience', () => {
       // (Rams: worth 26 each, and they hit nobody.)
       for (let i = 0; i < n; i++) hurt(s, e, spawnUnit(s, 'ram', 1, x + 2, y), 99999);
     };
-    feed(3);
-    expect(state(s).xp).toBe(78);
+    feed(2);
+    expect(state(s).xp).toBe(52);
     expect(state(s).level).toBe(1);
     expect(heroEvents(s).length).toBe(0);
     feed(1);
-    expect(state(s).xp).toBe(104);
+    expect(state(s).xp).toBe(78);
     expect(state(s).level).toBe(2);
     expect(heroEvents(s)).toEqual([{ t: 'hero', what: 'level', player: 0, level: 2, by: -1 }]);
     const hp2 = Math.round(u.hp * (1 + HERO_HP_GROWTH));
@@ -615,38 +636,66 @@ describe('experience', () => {
     // It has what the level added and no more: it is as wounded as it was.
     expect(e.hp).toBe(100 + hp2 - u.hp);
     // No rank from its kills: a hero has its levels.
-    expect(e.kills).toBe(4);
+    expect(e.kills).toBe(3);
     expect(e.rank).toBe(0);
-    // Two levels at once.
+    // One point short of the fourth level is the third, however it got there.
     s.events.length = 0;
-    state(s).xp = HERO_XP[3] - 1 - 26;
+    state(s).xp = heroXpAt(4) - 1 - 26;
     feed(1);
     expect(state(s).level).toBe(3);
-    state(s).xp = HERO_XP[2];
+    state(s).xp = heroXpAt(3);
     state(s).level = 2;
     refreshStats(s, 0);
     s.events.length = 0;
     hurt(s, e, move(hero(s, 1), x + 2, y), 99999);
-    // (An enemy hero of the first level: 75. From 240 that is 315: still the third level.)
-    expect(state(s).xp).toBe(HERO_XP[2] + HERO_XP_HERO + HERO_XP_HERO_LEVEL);
+    // (An enemy hero of the first level: 75. From 180 that is 255: still the third level.)
+    expect(state(s).xp).toBe(heroXpAt(3) + HERO_XP_HERO + HERO_XP_HERO_LEVEL);
     expect(state(s).level).toBe(3);
+    // Two levels at once: enough for the fifth, from the third.
+    s.events.length = 0;
+    state(s).xp = heroXpAt(5) - 20;
+    feed(1);
+    expect(state(s).level).toBe(5);
+    expect(heroEvents(s).map((ev) => ev.level)).toEqual([4, 5]);
   });
 
-  it('ends at the last level', () => {
+  it('goes on past the eighth level, which was the last one once: there is no end', () => {
     const s = match();
     const [x, y] = field(s);
     const e = move(hero(s, 0), x, y);
-    state(s).xp = HERO_XP[HERO_MAX_LEVEL - 1] - 5;
-    state(s).level = HERO_MAX_LEVEL - 1;
+    const u = UNITS.oathblade;
+    state(s).xp = heroXpAt(8) - 5;
+    state(s).level = 7;
     refreshStats(s, 0);
-    hurt(s, e, spawnUnit(s, 'ram', 1, x + 2, y), 99999);
-    expect(state(s).level).toBe(HERO_MAX_LEVEL);
-    expect(state(s).xp).toBe(HERO_XP[HERO_MAX_LEVEL - 1]);
-    const hp = maxHpOf(s, e);
-    for (let i = 0; i < 5; i++) hurt(s, e, spawnUnit(s, 'ram', 1, x + 2, y), 99999);
-    expect(state(s).level).toBe(HERO_MAX_LEVEL);
-    expect(state(s).xp).toBe(HERO_XP[HERO_MAX_LEVEL - 1]);
-    expect(maxHpOf(s, e)).toBe(hp);
+    const feed = () => hurt(s, e, spawnUnit(s, 'ram', 1, x + 2, y), 99999);
+    feed();
+    expect(state(s).level).toBe(8);
+    // Nothing is thrown away at the eighth: what it gains is kept and counts toward the ninth.
+    expect(state(s).xp).toBe(heroXpAt(8) - 5 + 26);
+    expect(heroNext(8)).toBe(heroXpAt(9));
+    const hp8 = maxHpOf(s, e);
+    while (state(s).xp < heroXpAt(9)) feed();
+    expect(state(s).level).toBe(9);
+    expect(maxHpOf(s, e)).toBe(Math.round(u.hp * (1 + HERO_HP_GROWTH * 8)));
+    expect(maxHpOf(s, e)).toBeGreaterThan(hp8);
+    expect(statsOf(s, e).atk).toBe(Math.round(u.atk * (1 + HERO_ATK_GROWTH * 8)));
+    // A long way further, in one go: every level on the way is told, one event each, and it has the numbers of where it is.
+    s.events.length = 0;
+    state(s).xp = heroXpAt(FAR) - 1;
+    feed();
+    expect(state(s).level).toBe(FAR);
+    expect(heroEvents(s).map((ev) => ev.level)).toEqual(Array.from({ length: FAR - 9 }, (_, i) => i + 10));
+    expect(maxHpOf(s, e)).toBe(Math.round(u.hp * (1 + HERO_HP_GROWTH * (FAR - 1))));
+    // It still has the three skills of its class and no more, the wait for its return still grows with its level,
+    // and it is worth more to whoever fells it.
+    expect(heroSkills('oathblade', FAR).length).toBe(3);
+    expect(heroWait(FAR)).toBe(HERO_WAIT + (FAR - 1) * HERO_WAIT_LEVEL);
+    expect(heroXp(s, e)).toBe(HERO_XP_HERO + FAR * HERO_XP_HERO_LEVEL);
+    // And it is the same hero after a snapshot.
+    const t = deserializeState(serializeState(s));
+    expect(t.players[0].hero).toEqual(s.players[0].hero);
+    expect(hashState(t)).toBe(hashState(s));
+    expect(maxHpOf(t, hero(t, 0))).toBe(maxHpOf(s, e));
     expect(s.rt.errors).toBe(0);
   });
 });
@@ -659,7 +708,8 @@ describe('the skills', () => {
       expect(heroSkills(k, 3).length).toBe(1);
       expect(heroSkills(k, 4).length).toBe(2);
       expect(heroSkills(k, 6).length).toBe(3);
-      expect(heroSkills(k, HERO_MAX_LEVEL).length).toBe(3);
+      expect(heroSkills(k, 8).length).toBe(3);
+      expect(heroSkills(k, FAR).length).toBe(3);
     }
     expect(heroHas('oathblade', 1, 'cleave')).toBe(false);
     expect(heroHas('oathblade', 2, 'cleave')).toBe(true);
@@ -801,7 +851,7 @@ describe('the skills', () => {
     const u = UNITS.bulwark;
     expect([statsOf(s, raise(s, 0, 1)).armorM, statsOf(s, hero(s, 0)).armorP]).toEqual([u.armor[0], u.armor[1]]);
     expect([statsOf(s, raise(s, 0, 2)).armorM, statsOf(s, hero(s, 0)).armorP]).toEqual([u.armor[0] + 1, u.armor[1] + 2]);
-    expect([statsOf(s, raise(s, 0, HERO_MAX_LEVEL)).armorM, statsOf(s, hero(s, 0)).armorP]).toEqual([u.armor[0] + 1, u.armor[1] + 2]);
+    expect([statsOf(s, raise(s, 0, FAR)).armorM, statsOf(s, hero(s, 0)).armorP]).toEqual([u.armor[0] + 1, u.armor[1] + 2]);
   });
 
   it('Farshot, Keen Eye and Quick Draw: it sees and shoots further, then faster', () => {
@@ -937,7 +987,7 @@ describe('a hero out of a fight', () => {
 describe('a hero that falls', () => {
   it('is gone for a time that grows with its level, and whoever felled it has the experience', () => {
     expect(heroWait(1)).toBe(HERO_WAIT);
-    for (let l = 2; l <= HERO_MAX_LEVEL; l++) expect(heroWait(l)).toBe(HERO_WAIT + (l - 1) * HERO_WAIT_LEVEL);
+    for (let l = 2; l <= FAR; l++) expect(heroWait(l)).toBe(HERO_WAIT + (l - 1) * HERO_WAIT_LEVEL);
     expect(HERO_WAIT).toBeGreaterThanOrEqual(120);
     const s = match();
     const [x, y] = field(s);
@@ -950,7 +1000,7 @@ describe('a hero that falls', () => {
     expect(h.id).toBe(0);
     expect(h.falls).toBe(1);
     expect(h.due).toBe(s.tick + heroWait(3) * TICK_RATE);
-    expect([h.level, h.xp]).toEqual([3, HERO_XP[2]]);
+    expect([h.level, h.xp]).toEqual([3, heroXpAt(3)]);
     expect(heroOf(s, 0)).toBeUndefined();
     expect(heroEvents(s)).toContainEqual({ t: 'hero', what: 'fell', player: 0, level: 3, by: 1 });
     expect(state(s, 1).xp).toBe(HERO_XP_HERO + 3 * HERO_XP_HERO_LEVEL);
@@ -964,7 +1014,7 @@ describe('a hero that falls', () => {
     const [x, y] = field(s);
     const mine = move(raise(s, 0, 2), x, y);
     const foe = spawnUnit(s, 'ram', 1, x + 14, y);
-    state(s).xp = HERO_XP[1] + 33;
+    state(s).xp = heroXpAt(2) + 33;
     step(s, []);
     hurt(s, foe, mine, 99999);
     const due = state(s).due;
@@ -976,7 +1026,7 @@ describe('a hero that falls', () => {
     expect(heroEvents(s)).toEqual([{ t: 'hero', what: 'back', player: 0, level: 2, by: -1 }]);
     const h = state(s);
     expect(h.id).toBeGreaterThan(0);
-    expect([h.level, h.xp, h.due, h.falls]).toEqual([2, HERO_XP[1] + 33, 0, 1]);
+    expect([h.level, h.xp, h.due, h.falls]).toEqual([2, heroXpAt(2) + 33, 0, 1]);
     const e = hero(s, 0);
     expect(e.id).not.toBe(mine.id);
     expect(e.type).toBe('oathblade');

@@ -273,7 +273,7 @@ describe('figures: every unit has one', () => {
     expect(perFrame * c.walk.count).toBeCloseTo(fig.stride, 1);
   });
 
-  it('a hero is a soldier a size bigger, in its owner\'s colour, who walks without sliding and lies down when it falls', () => {
+  it('a hero is a soldier half as tall again, in its owner\'s colour, who walks without sliding and lies down when it falls', () => {
     const heroes = Object.keys(UNITS).filter((k) => UNITS[k].hero);
     expect(heroes.length).toBe(4);
     const man = figures.militia;
@@ -281,10 +281,12 @@ describe('figures: every unit has one', () => {
     for (const key of heroes) {
       const fig = figures[key];
       // The same skeleton as a soldier's, grown: every pivot is that much further out, and the figure that much taller.
+      // About half as tall again, so that a hero stands out of a press of soldiers (it was a fifth taller once, and
+      // was lost in one), and no more, so that it is still a person beside them.
       const k = fig.rig.pivot[fig.rig.bone('head') * 3 + 1] / man.rig.pivot[head * 3 + 1];
-      expect(k, key).toBeGreaterThan(1.1);
-      expect(k, key).toBeLessThan(1.35);
-      expect(fig.height, key).toBeGreaterThan(man.height * 1.1);
+      expect(k, key).toBeGreaterThan(1.4);
+      expect(k, key).toBeLessThan(1.7);
+      expect(fig.height, key).toBeGreaterThan(man.height * 1.4);
       // Its cloak and its crest are its owner's: there is a part of it that takes the team colour.
       const parts = posedParts(fig, frameOf(clipOf(fig, 'idle'), 0));
       expect(parts.some((p) => p.tint && p.geo.getAttribute('position').count > 0), key).toBe(true);
