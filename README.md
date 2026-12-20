@@ -145,7 +145,7 @@ For a fight without an economy, choose **Keepfall** under Mode in the skirmish s
 
 - **Economy:** villagers gather food, wood, gold and stone and carry them to drop-off buildings; houses raise the population limit; farms never run out, and a farmer carries nothing: what its field grows is in the stockpile at once, wherever the farm lies. A villager you call away to build, to repair or to fight goes back to the work it was doing, one whose trees or ore run out moves on to more of the same beside one of your drop-offs, and a rally point on a tree moves on when the tree is felled. With nothing of its kind left it stops, and the idle-villager button counts it.
 - **Four ages:** Hearth, Banner, Citadel and Crown, each unlocking buildings, units and upgrades.
-- **Combat with micro:** every attack has a wind-up and a reload, arrows and stones are real projectiles that can be dodged, and units earn ranks for kills. Stances, patrol routes with as many as twelve points (or closed to a round), attack-move and control groups are all there, and a barracks can be told which stance its new soldiers step out with.
+- **Combat with micro:** every attack has a wind-up and a reload, arrows and stones are real projectiles that can be dodged, and units earn ranks for kills. Stances, patrol routes with as many as twelve points (or closed to a round), an attack-move in one click (Ctrl+right click, or every right click of your soldiers if you turn that on in Settings) and control groups are all there, and a barracks can be told which stance its new soldiers step out with.
 - **Four factions** on one shared, readable unit roster, each with three small bonuses: Valemark (sturdier infantry, cheaper farms), the Thornwood Clans (wood, and archers that train sooner and reach further), the Solari League (gold, cheaper technologies, faster ages) and the Stormriders (faster cavalry, cheaper riders, villagers that are quick on their feet). The bonuses are for the standard game; in Keepfall a faction is a name and a banner.
 - **Walls and gates:** palisades from the first age, stone walls and gates from the second. Drag to lay a line; your team walks through your gates and enemies do not; armies break in where a wall is in their way.
 - **Waystones:** standing stones that give gold and vision to whoever holds them. One stands at the middle of the map and one between every two neighbouring starts, so every player has one that is as near to them as everybody else's is.
@@ -198,7 +198,8 @@ Left click selects, right click gives the order that fits what is under the poin
 | Right click | Move, attack, gather, build, repair or set a rally point |
 | Shift+right click | Queue the order after the current one |
 | Q W E R T / A S D F G / Z X C V B | The command card buttons, laid out like the keyboard |
-| A, then left click | Attack-move |
+| Ctrl+right click | Attack-move in one go: the soldiers go there and fight everything on the way. Settings can make every right click of your soldiers do this; Ctrl+right click is then the plain walk |
+| A, then left click | Attack-move from the command card (Shift+click adds further points) |
 | S | Stop |
 | D, then left click | Patrol: to and fro between here and there, fighting what comes near, until the next order |
 | D, then Shift+clicks | A patrol route of more points, walked out and back; a Shift+click where the route began makes it a round. The routes of the selected soldiers are drawn on the ground |
