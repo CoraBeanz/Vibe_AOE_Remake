@@ -1,5 +1,6 @@
 // The minimap: terrain and resources (cached), fog, units and buildings in
-// their owner's colour, the camera's view box and alert pings. Left click or
+// the colour the screen draws their owner in (the owner's own, or the colour
+// of a side: GameSession.tintCss), the camera's view box and alert pings. Left click or
 // drag moves the camera; right click orders the selection there.
 
 import {
@@ -250,14 +251,15 @@ export class Minimap {
     const team = s.team;
     const teams = state.rt.teams;
     const players = state.players;
-    const colors = this.colors;
+    // What the map is painted in: every player's own colour, or the colour of their side.
+    const tint = s.tintCss;
     const neutral = '#e8e2d0';
     const minB = Math.round(3 * dpr);
     for (const e of state.ents) {
       if (e.k !== K_BUILDING || e.dead) continue;
       const mine = e.owner >= 0 && teams[e.owner] === team;
       if (!mine && !buildingVisible(vision, e.tx, e.ty, e.size)) continue;
-      ctx.fillStyle = e.owner >= 0 ? colors[players[e.owner].color] : neutral;
+      ctx.fillStyle = e.owner >= 0 ? tint[e.owner] : neutral;
       if (e.type === 'waystone') {
         // Waystones are objectives: a diamond with a dark rim, in the holder's colour.
         const r = Math.max(4 * dpr, 1.9 * sc);
@@ -280,7 +282,7 @@ export class Minimap {
     }
     for (const g of s.ghosts.values()) {
       if (buildingVisible(vision, g.tx, g.ty, g.size)) continue; // drawn live above
-      ctx.fillStyle = g.owner >= 0 ? colors[players[g.owner].color] : neutral;
+      ctx.fillStyle = g.owner >= 0 ? tint[g.owner] : neutral;
       ctx.globalAlpha = 0.7;
       const size = Math.max(minB, g.size * sc);
       ctx.fillRect(g.x * sc - size / 2, g.y * sc - size / 2, size, size);
@@ -294,7 +296,7 @@ export class Minimap {
         const mine = e.owner >= 0 && teams[e.owner] === team;
         if (mine !== (pass === 0)) continue;
         if (!mine && !vision.isVisible(e.x, e.y)) continue;
-        ctx.fillStyle = e.owner >= 0 ? colors[players[e.owner].color] : neutral;
+        ctx.fillStyle = e.owner >= 0 ? tint[e.owner] : neutral;
         ctx.fillRect(Math.round(e.x * sc - dot / 2), Math.round(e.y * sc - dot / 2), dot, dot);
       }
     }
@@ -334,7 +336,7 @@ export class Minimap {
       ctx.lineWidth = Math.max(3, 3 * dpr);
       ctx.strokeStyle = 'rgba(0,0,0,0.8)';
       ctx.stroke();
-      ctx.fillStyle = colors[p.color];
+      ctx.fillStyle = tint[p.id];
       ctx.fill();
       ctx.lineWidth = Math.max(1, dpr);
       ctx.strokeStyle = '#fff3c4';

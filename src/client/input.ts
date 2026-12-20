@@ -434,6 +434,11 @@ export class Input {
         e.preventDefault();
         hud.showPlayers(true); // held: who is who
         return;
+      case 'KeyO':
+        // Whose side everybody is on: the map by side, or every player in their own colour again.
+        e.preventDefault();
+        s.toggleSideColors();
+        return;
       case 'KeyH':
       case 'Home':
         e.preventDefault();
