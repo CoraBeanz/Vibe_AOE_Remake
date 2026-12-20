@@ -112,7 +112,7 @@ import type { AIState } from '../src/sim/ai';
 import { noFell } from '../src/sim/ai_fell';
 import { noCare } from '../src/sim/ai_heroes';
 import {
-  AGE_NAMES, AI_NAMES, beastBounty, CAMP_PRIZE, CAMP_R, createGame, defaultConfig, FACTION_KEYS, FOOD, GOLD, hashState, HERO_KEYS, HERO_MAX_LEVEL, heroOf,
+  AGE_NAMES, AI_NAMES, beastBounty, CAMP_PRIZE, CAMP_R, createGame, defaultConfig, FACTION_KEYS, FOOD, GOLD, hashState, HERO_KEYS, heroOf,
   HEROES, K_UNIT, MAP_TYPES, maxHpOf, refreshStats, step, teamScores, UNITS, WILD, WON_BY_CONCORD, WON_BY_TIME,
 } from '../src/sim';
 
@@ -153,6 +153,11 @@ const classList = (k: string): string[] => {
   return list;
 };
 const heroPicks = heroesOn ? classList('heroes') : [];
+/**
+ * The level that was the last one once. A hero's levels have no end now, and the summary still says when the
+ * eighth came, so that a ladder can be read beside the ones on record (docs/BALANCE.md).
+ */
+const EIGHTH = 8;
 /** ha= and hb=: the classes of side A's players and of side B's, where the two sides are not to lead the same ones. */
 const heroPicksOf: Record<string, string[]> = { A: classList('ha'), B: classList('hb') };
 if (!heroesOn && (heroPicksOf.A.length > 0 || heroPicksOf.B.length > 0)) throw new Error('ha= and hb= need heroes=1');
@@ -539,7 +544,7 @@ function play(g: number): GameResult {
             if (e) e.hp = Math.max(1, Math.min(maxHpOf(s, e), e.hp - (had - maxHpOf(s, e))));
           } else {
             heroes.ups.push({ cls: s.players[ev.player].hero!.cls, level: ev.level, at: s.tick / 1200 });
-            if (ev.level >= HERO_MAX_LEVEL && heroes.top === null) heroes.top = s.tick / 1200;
+            if (ev.level >= EIGHTH && heroes.top === null) heroes.top = s.tick / 1200;
           }
         }
         continue;
@@ -904,7 +909,7 @@ if (withHeroes.length) {
   const tops = hs.map((h) => h.top).filter((x): x is number => x !== null);
   const falls = hs.map((h) => h.falls.A + h.falls.B);
   const firsts = hs.map((h) => h.firstFall).filter((x): x is { side: string; at: number } => !!x);
-  console.log(`   heroes: a hero ended at level ${mean(all).toFixed(1)} on average${told.length ? ` (the winners' ${mean(won).toFixed(1)}, the losers' ${mean(beaten).toFixed(1)})` : ''}; a hero had the last level in ${tops.length} of ${hs.length} games${tops.length ? `, the first at minute ${mean(tops).toFixed(1)} on average (earliest ${Math.min(...tops).toFixed(1)})` : ''}`);
+  console.log(`   heroes: a hero ended at level ${mean(all).toFixed(1)} on average${told.length ? ` (the winners' ${mean(won).toFixed(1)}, the losers' ${mean(beaten).toFixed(1)})` : ''}; the highest level of a game was ${mean(hs.map((h) => Math.max(...h.levels.A, ...h.levels.B))).toFixed(1)} on average (${Math.max(...all)} at most); a hero had level ${EIGHTH} in ${tops.length} of ${hs.length} games${tops.length ? `, the first at minute ${mean(tops).toFixed(1)} on average (earliest ${Math.min(...tops).toFixed(1)})` : ''}`);
   console.log(`   a game saw ${mean(falls).toFixed(1)} heroes fall (${(mean(falls) / Math.max(1, all.length / hs.length)).toFixed(1)} times a hero)${told.length ? `; the winners' fell ${mean(told.map((r) => r.heroes!.falls[r.winner])).toFixed(1)} times a game, the losers' ${mean(told.map((r) => r.heroes!.falls[other(r.winner)])).toFixed(1)}` : ''}${firsts.length ? `; the first fall at minute ${mean(firsts.map((f) => f.at)).toFixed(1)} on average (earliest ${Math.min(...firsts.map((f) => f.at)).toFixed(1)})` : ''}`);
   const byClass: Record<string, { n: number; level: number }> = {};
   for (const h of hs) {
@@ -923,9 +928,9 @@ if (withHeroes.length) {
     const learners = hs.flatMap((h) => ['A', 'B'].filter((k) => learns(k)).flatMap((k) => h.classes[k]));
     // The minute by which half of `n` heroes had it: the middle one of them all, counting a hero that never had it as later than any.
     const half = (at: number[], n: number) => (at.length * 2 > n ? at.slice().sort((x, y) => x - y)[Math.floor(n / 2)].toFixed(1) : '-');
-    const lv = Array.from({ length: HERO_MAX_LEVEL - 1 }, (_, i) => i + 2);
+    const lv = Array.from({ length: Math.max(EIGHTH, ...ups.map((u) => u.level)) - 1 }, (_, i) => i + 2);
     console.log(`   levels (of ${learners.length} heroes, how many had it, and the minute by which half of them did): ${lv.map((l) => { const at = ups.filter((u) => u.level === l).map((u) => u.at); return `${l}: ${at.length}, ${half(at, learners.length)}`; }).join('; ')}`);
-    console.log(`   the same by class, for the levels with a skill and the last: ${Object.keys(byClass).sort().map((c) => { const n = learners.filter((x) => x === c).length; return `${UNITS[c].name} ${[2, 4, 6, HERO_MAX_LEVEL].map((l) => half(ups.filter((u) => u.cls === c && u.level === l).map((u) => u.at), n)).join(' / ')} (${ups.filter((u) => u.cls === c && u.level === HERO_MAX_LEVEL).length} of ${n} had the last)`; }).join(', ')}`);
+    console.log(`   the same by class, for the levels with a skill and the eighth: ${Object.keys(byClass).sort().map((c) => { const n = learners.filter((x) => x === c).length; return `${UNITS[c].name} ${[2, 4, 6, EIGHTH].map((l) => half(ups.filter((u) => u.cls === c && u.level === l).map((u) => u.at), n)).join(' / ')} (${ups.filter((u) => u.cls === c && u.level === EIGHTH).length} of ${n} had the eighth)`; }).join(', ')}`);
   }
   if (heroXp === '0') console.log('   heroxp=0: in these games heroes learned nothing and stayed at their first level, and the bots led them as before');
   else if (heroXp !== '1') console.log(`   heroxp=${heroXp}: in these games only the heroes of side ${heroXp} learned: the others stayed at their first level, and the bots led them as before`);

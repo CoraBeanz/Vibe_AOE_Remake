@@ -11,7 +11,7 @@ import { campOdds, clearsCamps, SPARE } from '../src/sim/ai_camps';
 import { applyDamage, killEntity } from '../src/sim/combat';
 import {
   Camp, CAMP_GUARDS, CAMP_PRIZE, CAMP_R, campGuards, createGame, defaultConfig, deserializeState, Entity, FOOD, GameState, GOLD, GUARD,
-  hashState, HERO_KEYS, HERO_MAX_LEVEL, HERO_XP_GUARD, heroOf, inCamp, K_UNIT, MAP_TYPES, maxHpOf, PlayerCommand, refreshStats, serializeState,
+  hashState, HERO_KEYS, HERO_XP_GUARD, heroOf, inCamp, K_UNIT, MAP_TYPES, maxHpOf, PlayerCommand, refreshStats, serializeState,
   SimEvent, spawnUnit, Stats, statsOf, step, TECHS, TICK_RATE, UNITS,
 } from '../src/sim';
 import { BeastArmy, campFight } from '../scripts/arena-lib';
@@ -560,7 +560,7 @@ describe('the bots\' arithmetic for a camp', () => {
     let careful = 0;
     let cleared = 0;
     for (const cls of HERO_KEYS) {
-      for (const level of [1, 2, 4, HERO_MAX_LEVEL]) {
+      for (const level of [1, 2, 4, 8, 12]) {
         for (const militia of [0, 2, 4, 6]) {
           const name = `${cls} of level ${level} with ${militia} militia`;
           const units: Record<string, number> = { [cls]: 1 };
