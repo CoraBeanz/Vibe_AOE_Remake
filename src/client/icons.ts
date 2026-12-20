@@ -291,10 +291,29 @@ function drawSymbols(): void {
     c.beginPath(); c.moveTo(58, 54); c.lineTo(58, 36); c.lineTo(26, 36); c.stroke();
     c.beginPath(); c.moveTo(38, 24); c.lineTo(24, 36); c.lineTo(38, 48); c.stroke();
   }));
+  // Spies (a technology with a symbol of its own, see OWN_SYMBOL): a hooded head, two eyes in its shadow.
+  cache.set('spies', symbol('#3b3554', (c) => {
+    c.fillStyle = '#59627a';
+    c.beginPath(); c.moveTo(12, 70); c.quadraticCurveTo(14, 26, 40, 10); c.quadraticCurveTo(66, 26, 68, 70); c.closePath(); c.fill();
+    c.fillStyle = '#2b3140';
+    c.beginPath(); c.moveTo(18, 70); c.quadraticCurveTo(19, 30, 40, 17); c.quadraticCurveTo(61, 30, 62, 70); c.closePath(); c.fill();
+    c.fillStyle = '#0d1017';
+    c.beginPath(); c.ellipse(40, 46, 15, 18, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#f0d27a';
+    c.beginPath(); c.ellipse(33.5, 43, 4.2, 2.4, 0.2, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.ellipse(46.5, 43, 4.2, 2.4, -0.2, 0, Math.PI * 2); c.fill();
+  }));
 }
+
+/**
+ * Technologies that improve nothing one could show and have a symbol of their own instead, drawn under their
+ * key in drawSymbols(). Like every symbol it looks the same in every player's colours.
+ */
+const OWN_SYMBOL = new Set(['spies']);
 
 /** What a tech's icon should show: the unit/building it improves. */
 function techBase(key: string): string {
+  if (OWN_SYMBOL.has(key)) return key;
   const t = TECHS[key];
   if (t.toAge !== undefined) return 'hall';
   for (const e of t.effects) {
