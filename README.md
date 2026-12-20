@@ -11,7 +11,7 @@ armies with real counters and micro, and 4v4 team games with friends and bots.
 
 [![CI](https://github.com/CoraBeanz/Vibe_AOE_Remake/actions/workflows/ci.yml/badge.svg)](https://github.com/CoraBeanz/Vibe_AOE_Remake/actions/workflows/ci.yml)
 
-<img src="docs/images/banner.jpg" alt="The armies of two teams meet outside a town in a 4v4: archers, spearmen, riders and battering rams" width="100%">
+<img src="docs/images/banner.jpg" alt="A 4v4 on the open steppe: the player's blue army stands at the edge of a teal ally's town against the orange and red armies of two enemies, a battering ram among them" width="100%">
 
 <sub>A 4v4, half an hour in. Every picture of a match on this page was taken from a real match played by the game's own bots.</sub>
 
@@ -67,9 +67,24 @@ Every unit is a figure with joints, and so is the great beast. Soldiers walk wit
 
 Teammates start side by side, and every player gets the same starting resources.
 
+### Friend and foe
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/colours-own.jpg" alt="Minute 37 of a 4v4 with every player in their own colour: the player's blue soldiers and those of three allies, in teal, green and purple, meet the orange and grey soldiers of two enemies beside a Waystone that flies orange. The bar under the top bar says that the great beast's boon is with your team, and the minimap shows every town in a colour of its own"></td>
+    <td width="50%"><img src="docs/images/colours-sides.jpg" alt="The same moment painted by side: the player's soldiers are still blue, every ally's are teal, and every enemy's soldier, the enemy's house and the banner on the Waystone are red. On the minimap the player's town is blue, the allies' towns are teal and the enemy's land is red, and the three dots on its corner are lit"></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>Every player in their own colour.</b> A new match deals the colours by side: your team starts in the cool ones (blue, teal, green, purple) and the other team in the warm ones (red, orange, yellow, grey), so nobody's ally is red. A colour you pick yourself is yours to keep.</td>
+    <td valign="top"><b>The same moment, by side.</b> Press O, or the three dots on the corner of the minimap, and the map and the minimap are painted in three colours: you blue, your allies teal, every enemy red. The game remembers it for the next match.</td>
+  </tr>
+</table>
+
+Hold Tab for the players under "Your team" and "Enemies", and for as long as you hold it the map shows the other painting. Select anything, and its panel says whose it is and whether that is an ally or an enemy.
+
 ### Shelter in the Great Hall
 
-<p align="center"><img src="docs/images/shelter.jpg" alt="Minute twenty-three of a 2v2: enemy soldiers fight the player's at the edge of a blue town, and arrows fly at them from the Great Hall. The hall is selected. A disc at the end of its bar says 15, its panel says Sheltering 15 of 15: 15 more arrows in every volley above a row of fifteen villagers, and its command card has Sound the alarm on Z and All clear on X" width="100%"></p>
+<p align="center"><img src="docs/images/shelter.jpg" alt="Minute twenty-three of a 2v2: an enemy's soldiers, in orange, fight the player's at the edge of a blue town, and arrows fly at them from the Great Hall. The hall is selected. A disc at the end of its bar says 15, its panel says Sheltering 15 of 15: 15 more arrows in every volley above a row of fifteen villagers, and its command card has Sound the alarm on Z and All clear on X" width="100%"></p>
 
 When raiders come, ring the bell. Select your Great Hall and press Z, and the villagers nearby drop their work and run inside, as many as fifteen; soldiers on foot go in too, with a right-click on the hall. Nothing can harm them in there, and each one inside adds an arrow to every volley, so a full hall shoots sixteen arrows where an empty one shoots one. Six raiding swords last a minute and a half under an empty hall and ten seconds under a full one. Press X when it is over, and every villager walks back to the tree, the ore or the field it left.
 
@@ -80,7 +95,7 @@ It is a trade and not a wall. Villagers inside gather nothing, so a raid that ma
 <table>
   <tr>
     <td width="50%"><img src="docs/images/lair.jpg" alt="The Cairnback, a great horned beast with standing stones on its back, asleep inside a ring of standing stones beside the Waystone at the middle of the map"></td>
-    <td width="50%"><img src="docs/images/beast.jpg" alt="The Cairnback awake and selected in its ring of stones. Its panel says to fight it from inside the ring and what the team that hurts it most is paid; the top bar says Awake, and the minimap marks the lair at the middle of the map"></td>
+    <td width="50%"><img src="docs/images/beast.jpg" alt="The Cairnback awake and selected in its ring of stones. Its panel says to fight it from inside the ring and what the team that hurts it most is paid; the top bar says Awake, and the minimap marks the lair at the middle of the map, between one team's towns in red, orange, yellow and grey and the other's in blue, teal, green and purple"></td>
   </tr>
   <tr>
     <td valign="top"><b>It sleeps at the middle of every map.</b> The Cairnback lies in a ring of standing stones round the central Waystone and wakes twelve minutes in. The top bar counts down to it for everyone.</td>
@@ -92,7 +107,7 @@ The team that did most of the damage is paid, whoever strikes the last blow: foo
 
 Nothing about it is hidden or left to chance. Where it lies, when it wakes, how strong it is and what it pays are fixed, the top bar says them, and every player is told when a team goes for it, so taking it is a plan, and so is striking the town of the team that went. A match can be set up without it.
 
-<p align="center"><img src="docs/images/hunt.jpg" alt="Twenty minutes into a 4v4: the soldiers of four allied bots, in teal, purple, orange and grey, crowd round the Cairnback inside its ring of standing stones. A bar under the top bar shows the beast's health and that all the damage so far is their team's" width="100%"></p>
+<p align="center"><img src="docs/images/hunt.jpg" alt="Fifteen minutes into a 4v4: the soldiers of the enemy team's bots, in orange, yellow and grey, pour into the ring of standing stones where the Cairnback stands. A bar under the top bar shows the beast's health and that all the damage so far is the enemy team's. On the minimap one team's towns are in the warm colours and the other's in the cool ones" width="100%"></p>
 
 Bots go for it too, as a team, and only when the sum says they can: they add up what their armies deal and how long their soldiers stand, gather beside the ring, go in together, and walk away from a fight that is lost. Easy bots never go. Hard and Brutal bots go only when the enemy could not take the kill from them, and they come when an enemy team tries it with too few soldiers. Allied bots tell you when they gather.
 
@@ -156,6 +171,7 @@ For a fight without an economy, choose **Keepfall** under Mode in the skirmish s
 - **Combat with micro:** every attack has a wind-up and a reload, arrows and stones are real projectiles that can be dodged, and units earn ranks for kills. Stances, patrol routes with as many as twelve points (or closed to a round), an attack-move in one click (Ctrl+right click, or every right click of your soldiers if you turn that on in Settings) and control groups are all there, and a barracks can be told which stance its new soldiers step out with.
 - **Four factions** on one shared, readable unit roster, each with three small bonuses: Valemark (sturdier infantry, cheaper farms), the Thornwood Clans (wood, and archers that train sooner and reach further), the Solari League (gold, cheaper technologies, faster ages) and the Stormriders (faster cavalry, cheaper riders, villagers that are quick on their feet). The bonuses are for the standard game; in Keepfall a faction is a name and a banner.
 - **Walls and gates:** palisades from the first age, stone walls and gates from the second. Drag to lay a line; your team walks through your gates and enemies do not; armies break in where a wall is in their way.
+- **Sides you can read:** a match deals your team the cool colours and the other team the warm ones, one key paints the whole map by side (you blue, allies teal, enemies red), and the players list and every selection panel say ally or enemy in words.
 - **Shelter in the Great Hall:** a hall takes fifteen of your villagers and soldiers on foot inside, where nothing can harm them, and each one inside adds an arrow to its volley. Sound the alarm and the villagers nearby run in; give the all clear and each goes back to the work it left.
 - **Waystones:** standing stones that give gold and vision to whoever holds them. One stands at the middle of the map and one between every two neighbouring starts, so every player has one that is as near to them as everybody else's is.
 - **The great beast:** the Cairnback, asleep in its lair at the middle of the map until minute twelve. The team that slays it is paid in food and gold, and its soldiers mend between battles until the beast is back, tougher and worth more. It is as big as the teams of the match. Its state is on every player's screen, and a match can be set up without it.
@@ -226,7 +242,8 @@ Left click selects, right click gives the order that fits what is under the poin
 | Click the beast's chip in the top bar | Look at the great beast's lair (right click the beast to attack it, once it is awake) |
 | Click the camp's chip in the top bar | Look at the guarded camp beside your base (right click a guard to attack it) |
 | ` (the key left of 1), or click the hero's chip in the top bar | In a match with heroes: select your hero; again to look at it |
-| Tab (hold) | Show the players: teams, colours, factions and ages, and in a match with heroes everybody's hero with its level |
+| O, or the three dots on the corner of the minimap | Paint the map and the minimap by side: you blue, your allies teal, every enemy red. Again for every player's own colour. The game remembers which you chose |
+| Tab (hold) | Show the players: your team and your enemies, colours, factions and ages, and in a match with heroes everybody's hero with its level. While it is held the map is painted the other way, by side or in the players' own colours |
 | Arrow keys, the mouse pushed to a side of the screen, middle-drag, mouse wheel | Move and zoom the camera. In a browser window the view keeps moving while the pointer is past the edge it left over; on a full screen the pointer stops at the edge. Settings turns the mouse's part off |
 | Alt+Enter, or the button beside the menu button | Full screen and back, so that the mouse stays on the game. In Chrome and Edge, Esc stays the game's key there and holding it leaves the full screen; in other browsers Esc leaves it (the browser's own full screen, F11, keeps Esc for the game in all of them) |
 | Delete | Destroy the selected unit or building |

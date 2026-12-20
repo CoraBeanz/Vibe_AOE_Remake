@@ -1,5 +1,6 @@
 // Player preferences that outlive a game: sound volume, graphics quality,
-// camera scrolling and what a right click tells soldiers. Stored in localStorage; every screen reads the same object.
+// camera scrolling, what a right click tells soldiers and whether the map is painted by side. Stored in localStorage;
+// every screen reads the same object.
 
 export type Quality = 'low' | 'medium' | 'high';
 
@@ -16,6 +17,8 @@ export interface Settings {
    * other way round (src/client/amove.ts).
    */
   attackMove: boolean;
+  /** Paint the map and the minimap by side (you, your allies, the enemy) instead of every player in their own colour. */
+  sideColors: boolean;
 }
 
 /** What each quality level means for the renderer. */
@@ -47,7 +50,7 @@ export const QUALITY_NAMES: Record<Quality, string> = { low: 'Low', medium: 'Med
 
 const KEY = 'hm.settings';
 
-const DEFAULTS: Settings = { volume: 0.6, quality: 'medium', edgeScroll: true, scrollSpeed: 1, attackMove: false };
+const DEFAULTS: Settings = { volume: 0.6, quality: 'medium', edgeScroll: true, scrollSpeed: 1, attackMove: false, sideColors: false };
 
 function store(): Storage | null {
   try {
@@ -68,6 +71,7 @@ function load(): Settings {
       if (typeof j.edgeScroll === 'boolean') out.edgeScroll = j.edgeScroll;
       if (typeof j.scrollSpeed === 'number' && j.scrollSpeed >= 0.5 && j.scrollSpeed <= 2) out.scrollSpeed = j.scrollSpeed;
       if (typeof j.attackMove === 'boolean') out.attackMove = j.attackMove;
+      if (typeof j.sideColors === 'boolean') out.sideColors = j.sideColors;
     }
   } catch {
     // corrupt value: fall back to defaults

@@ -18,7 +18,8 @@
 //         screens (skirmish.jpg, lobby.jpg; the lobby needs the game server),
 //         keepfall (keepfall.jpg), beast (lair.jpg, beast.jpg, hunt.jpg), camps (camp.jpg, clearing.jpg),
 //         shelter (shelter.jpg),
-//         heroes (heroes.jpg, hero-setup.jpg, hero-camp.jpg, hero-battle.jpg), units (units.jpg).
+//         heroes (heroes.jpg, hero-setup.jpg, hero-camp.jpg, hero-battle.jpg), units (units.jpg),
+//         sides (colours-own.jpg, colours-sides.jpg: one fight in the players' own colours and by side).
 // Environment: BASE (default http://localhost:5173), OUT (default docs/images),
 //              SCALE (device pixels per CSS pixel, default 1.5: 1920 x 1080 pictures), SEED (default 7).
 //
@@ -601,7 +602,79 @@ async function sceneUnits(browser) {
   await page.context().close();
 }
 
-const SCENES = { battle: sceneBattle, maps: sceneMaps, screens: sceneScreens, keepfall: sceneKeepfall, beast: sceneBeast, camps: sceneCamps, shelter: sceneShelter, heroes: sceneHeroes, units: sceneUnits };
+/**
+ * colours-own.jpg and colours-sides.jpg: one moment of a 4v4 painted both ways, every player in their own colour
+ * and by side. The moment is the biggest fight the player's own soldiers, their allies' and the enemy's are all in.
+ */
+async function sceneSides(browser) {
+  log('sides: one fight of a 4v4 in the players\' own colours and by side');
+  const page = await openGame(browser, `teams=4v4&level=3&seed=${SEED}&map=steppe`, Math.min(SCALE, 1));
+  const paint = async (bySide) => {
+    await page.evaluate((on) => window.__hm.session.setSideColors(on), bySide);
+    await hud(page, true); // the line that says what was switched is an alert, and those stay out of the pictures
+    await sleep(800);
+  };
+  await ff(page, 10 * 1200);
+  let top = 0;
+  for (let i = 0; i < 300; i++) {
+    await ff(page, 200);
+    const f = await page.evaluate(() => {
+      const st = window.__hm.session.state;
+      if (st.winner !== -1) return { over: true };
+      const myTeam = st.players[0].team;
+      const soldiers = st.ents.filter((e) => !e.dead && e.k === 0 && e.owner >= 0 && e.type !== 'villager');
+      let best = null;
+      for (const a of soldiers) {
+        if (a.owner !== 0) continue;
+        let mine = 0;
+        let allies = 0;
+        let enemies = 0;
+        for (const o of soldiers) {
+          const dx = o.x - a.x;
+          const dy = o.y - a.y;
+          if (dx * dx + dy * dy >= 64) continue;
+          if (o.owner === 0) mine++;
+          else if (st.players[o.owner].team === myTeam) allies++;
+          else enemies++;
+        }
+        const size = Math.min(mine, allies, enemies);
+        if (size >= 6 && (!best || size > best.size)) best = { x: a.x, y: a.y, mine, allies, enemies, size };
+      }
+      // A fight in an enemy's town counts double: there the picture has the enemies' buildings in it as well.
+      if (best) {
+        let town = 0;
+        for (const b of st.ents) {
+          if (b.dead || b.k !== 1 || b.owner < 0 || st.players[b.owner].team === myTeam) continue;
+          const dx = b.x - best.x;
+          const dy = b.y - best.y;
+          if (dx * dx + dy * dy < 100) town++;
+        }
+        best.town = town;
+        if (town >= 4) best.size *= 2;
+      }
+      return { minute: st.tick / 1200, best };
+    });
+    if (f.over || f.minute > 45) break;
+    if (!f.best || f.best.size < top * 1.25) continue;
+    top = f.best.size;
+    log(`  minute ${f.minute.toFixed(1)}: ${f.best.mine} of the player's soldiers and ${f.best.allies} of their allies' against ${f.best.enemies}, ${f.best.town} enemy buildings near`);
+    // The clock stands still for the pair, so that both pictures are the same moment. (A pause would write so on the screen.)
+    const speed = await page.evaluate(() => { const d = window.__hm.driver; const was = d.speed; d.speed = 0; return was; });
+    await paint(false);
+    await look(page, f.best.x, f.best.y, 32);
+    await snap(page, 'colours-own');
+    await paint(true);
+    await snap(page, 'colours-sides');
+    await paint(false);
+    await page.evaluate((was) => { window.__hm.driver.speed = was; }, speed);
+  }
+  await page.context().close();
+}
+
+const SCENES = {
+  battle: sceneBattle, maps: sceneMaps, screens: sceneScreens, keepfall: sceneKeepfall, beast: sceneBeast, camps: sceneCamps, shelter: sceneShelter, heroes: sceneHeroes, units: sceneUnits,
+  sides: sceneSides,
+};
 
 (async () => {
   const names = process.argv.slice(2);
