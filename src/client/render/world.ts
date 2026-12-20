@@ -169,8 +169,6 @@ interface Bar {
 const BEACON_HIGH = 5;
 const BEACON_WIDE = 1.3;
 const BEACON_POOL = 1.9;
-/** The players' colours as the 2D overlay wants them. */
-const PLAYER_CSS = PLAYER_COLORS.map((c) => `#${c.toString(16).padStart(6, '0')}`);
 
 interface Scratch {
   pos: Float32Array; col: Uint8ClampedArray; wind: Float32Array; n: number;
@@ -397,6 +395,11 @@ export class WorldRenderer implements WorldView {
   private col = new THREE.Color();
   private raycaster = new THREE.Raycaster();
   private state: GameState;
+  /** The colour every player is drawn in, by player id: the last frame's `FrameInput.tints`. */
+  private tints: number[] = [];
+  /** The same colours as the 2D overlay wants them, made again only when a player's colour changes (`tintCss()`). */
+  private cssOf: number[] = [];
+  private cssText: string[] = [];
   /** Ground rectangle the camera can see this frame (with a margin); nothing outside it is drawn. */
   private cullMinX = -Infinity;
   private cullMaxX = Infinity;
@@ -1102,7 +1105,7 @@ export class WorldRenderer implements WorldView {
       switch (ev.t) {
         case 'death': {
           if (this.dying.length >= MAX_DYING || !vision.isVisible(ev.x, ev.y)) break;
-          const color = ev.owner >= 0 ? PLAYER_COLORS[state.players[ev.owner].color] : 0xdddddd;
+          const color = this.tintOf(ev.owner);
           const r = this.rs.get(ev.id);
           this.dying.push({ k: ev.k, type: ev.type, color, x: ev.x, z: ev.y, angle: r ? r.angle : 0, t: 0, from: r ? r.frame : -1 });
           if (ev.k === K_BUILDING) {
@@ -1306,6 +1309,7 @@ export class WorldRenderer implements WorldView {
   frame(f: FrameInput): void {
     const { state, alpha, dt, time, vision, team, selection } = f;
     this.state = state;
+    this.tints = f.tints;
     this.fAlpha = alpha;
     this.fTeam = team;
     this.fVision = vision;
@@ -1401,7 +1405,7 @@ export class WorldRenderer implements WorldView {
         const z = e.py + (e.y - e.py) * alpha;
         if (x < minX || x > maxX || z < minZ || z > maxZ) continue;
         if (!mine && !vision.isVisible(x, z)) continue;
-        const color = e.owner >= 0 ? PLAYER_COLORS[players[e.owner].color] : 0xdddddd;
+        const color = this.tintOf(e.owner);
         this.drawUnit(e, x, z, color, alpha, dt);
         const model = this.models.units[e.type];
         if (!model) continue;
@@ -1435,7 +1439,7 @@ export class WorldRenderer implements WorldView {
             x, y: model.height * UNIT_SCALE + (hero ? 0.3 : 0.15), z, frac: e.hp / maxHp,
             w: hero ? 46 : wild ? Math.round(Math.max(32, Math.min(64, UNITS[e.type].radius * 56))) : 26,
             kind: wild ? 2 : mine ? 0 : 1, rank: e.rank, level: hero ? players[e.owner].hero?.level ?? 0 : 0,
-            tint: hero ? PLAYER_CSS[players[e.owner].color] : '', own: hero && e.owner === f.localPlayer, inside: 0,
+            tint: hero ? this.tintCss(e.owner) : '', own: hero && e.owner === f.localPlayer, inside: 0,
           });
         }
       } else {
@@ -1462,7 +1466,7 @@ export class WorldRenderer implements WorldView {
             this.m1.setPosition(e.rx, 0.07, e.ry);
             this.markerPool.add(this.m1, 0x66c8ff);
             this.m1.makeTranslation(e.rx, 0, e.ry);
-            this.rallyPool.add(this.m1, PLAYER_COLORS[players[e.owner].color]);
+            this.rallyPool.add(this.m1, this.tintOf(e.owner));
           }
         }
         // A building with units sheltering in it always shows its bar, with their number at its tail: anybody
@@ -1481,7 +1485,7 @@ export class WorldRenderer implements WorldView {
       if (g.x + g.size < minX || g.x - g.size > maxX || g.y + g.size < minZ || g.y - g.size > maxZ) continue;
       const live = state.rt.byId.get(g.id);
       if (live && !live.dead && buildingVisible(vision, g.tx, g.ty, g.size)) continue;
-      const color = g.owner >= 0 ? PLAYER_COLORS[players[g.owner].color] : 0xdddddd;
+      const color = this.tintOf(g.owner);
       if (this.wear[g.ty * mapW + g.tx] !== 255) this.wearUnder(g.tx, g.ty, g.size);
       this.drawBuilding(g.type, g.x, g.y, color, g.built, g.frac, g.size);
       if (blobs && !BUILDINGS[g.type]?.walkable) this.blobSq(g.x + 0.1 * g.size, g.y - 0.08 * g.size, g.size * 0.78);
@@ -1554,16 +1558,38 @@ export class WorldRenderer implements WorldView {
   private buildingColor(e: Entity): number {
     const players = this.state.players;
     if (e.type === 'waystone') {
-      if (e.owner >= 0) return PLAYER_COLORS[players[e.owner].color];
+      if (e.owner >= 0) return this.tintOf(e.owner);
       if (e.capBy >= 0 && e.cap > 0 && players[e.capBy]) {
         // Being claimed: the crystal fills with the claimant's colour.
         const neutral = this.col.setHex(0xe8e2d0);
-        const c = this.col2.setHex(PLAYER_COLORS[players[e.capBy].color]);
+        const c = this.col2.setHex(this.tintOf(e.capBy));
         return neutral.lerp(c, Math.min(1, e.cap / 100)).getHex();
       }
       return 0xe8e2d0;
     }
-    return e.owner >= 0 ? PLAYER_COLORS[players[e.owner].color] : 0xdddddd;
+    return this.tintOf(e.owner);
+  }
+
+  /**
+   * The colour a player's things are drawn in: what the screen said for this frame (`FrameInput.tints`), which is
+   * the player's own colour or the colour of a side. What belongs to nobody is a pale grey.
+   */
+  private tintOf(owner: number): number {
+    if (owner < 0) return 0xdddddd;
+    const t = this.tints[owner];
+    if (t !== undefined) return t;
+    const p = this.state.players[owner];
+    return p ? PLAYER_COLORS[p.color] : 0xdddddd;
+  }
+
+  /** `tintOf()` as a CSS colour, for what the 2D overlay draws of a player (the disc of a hero's level). */
+  private tintCss(owner: number): string {
+    const t = this.tintOf(owner);
+    if (this.cssOf[owner] !== t) {
+      this.cssOf[owner] = t;
+      this.cssText[owner] = `#${t.toString(16).padStart(6, '0')}`;
+    }
+    return this.cssText[owner];
   }
 
   private ring(x: number, z: number, r: number, color: number): void {

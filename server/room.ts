@@ -5,7 +5,7 @@
 // commands run on which tick. See src/net/protocol.ts for the messages.
 
 import {
-  AI_NAMES, createGame, FACTION_KEYS, hashState, heroForSeat, MAP_TYPES, serializeState, step,
+  AI_NAMES, createGame, dealColors, FACTION_KEYS, hashState, heroForSeat, MAP_TYPES, serializeState, step,
 } from '../src/sim';
 import type { GameConfig, GameState, PlayerCommand, PlayerSetup } from '../src/sim';
 import {
@@ -127,6 +127,8 @@ interface Seat {
   member: Member | null;
   team: number;
   color: number;
+  /** Somebody chose this seat's colour, so it stays when the colours are dealt again (`Room.dealColors()`). Told to nobody. */
+  picked: boolean;
   faction: string;
   /** The class of the seat's hero (a HEROES key): what it plays if the room's settings ask for heroes. */
   hero: string;
@@ -189,9 +191,24 @@ export class Room {
     // Default layout: two teams of four, the shape of a ranked team game.
     for (let i = 0; i < MAX_SEATS; i++) {
       this.seats.push({
-        kind: 'open', member: null, team: i < MAX_SEATS / 2 ? 1 : 2, color: i, faction: RANDOM, hero: heroForSeat(i), level: 2, ready: false,
+        kind: 'open', member: null, team: i < MAX_SEATS / 2 ? 1 : 2, color: -1, picked: false, faction: RANDOM, hero: heroForSeat(i), level: 2, ready: false,
       });
     }
+    this.dealColors();
+  }
+
+  /**
+   * Give every seat whose colour nobody picked a colour of its side: the cool ones for the team with the lowest
+   * number, the warm ones for the other, so that the sides are told apart on the map before anybody has picked a
+   * colour, and still are after the teams were shuffled. A seat that already has a colour of its side keeps it.
+   * Called when the room is made and whenever a seat changes sides.
+   */
+  private dealColors(): void {
+    const teams = this.seats.map((s) => s.team);
+    const colors = dealColors(teams, { have: this.seats.map((s) => s.color), picked: this.seats.map((s) => s.picked), cool: Math.min(...teams) });
+    this.seats.forEach((s, i) => {
+      s.color = colors[i];
+    });
   }
 
   // -------------------------------------------------------------------------
@@ -488,6 +505,11 @@ export class Room {
       s.kind = 'open';
       s.member = null;
       s.ready = false;
+      if (s.picked) {
+        // The colour was its player's choice, and the player has gone: the seat takes a colour of its side again.
+        s.picked = false;
+        if (this.phase === 'lobby') this.dealColors();
+      }
     }
     m.seat = -1;
   }
@@ -622,13 +644,20 @@ export class Room {
             return;
           }
           if (m.seat >= 0) {
-            // Carry the faction and the hero's class over to the new seat.
+            // Carry the faction and the hero's class over to the new seat, and a colour that was picked.
             const prev = this.seats[m.seat];
             s.faction = prev.faction;
             s.hero = prev.hero;
+            if (prev.picked) {
+              const c = s.color;
+              s.color = prev.color;
+              prev.color = c;
+              s.picked = true;
+            }
             this.vacate(m);
           }
           this.occupy(m, msg.seat);
+          this.dealColors();
         }
         break;
       }
@@ -647,6 +676,7 @@ export class Room {
         }
         if (msg.k === 'team') {
           s.team = msg.v as number;
+          this.dealColors();
         } else if (msg.k === 'faction') {
           s.faction = msg.v as string;
         } else if (msg.k === 'hero') {
@@ -659,7 +689,10 @@ export class Room {
           s.level = msg.v as number;
         } else {
           const c = msg.v as number;
-          if (s.color === c) return;
+          if (s.color === c) {
+            s.picked = true; // asked for the colour the seat was dealt: it is a pick all the same
+            return;
+          }
           const other = this.seats.find((x) => x.color === c);
           if (other) {
             if (other.kind === 'human' && other.member !== m && !isHost) {
@@ -667,8 +700,10 @@ export class Room {
               return;
             }
             other.color = s.color;
+            other.picked = false;
           }
           s.color = c;
+          s.picked = true;
         }
         if (mine && !isHost) s.ready = false;
         break;
@@ -717,6 +752,7 @@ export class Room {
         occ.forEach((s, i) => {
           s.team = i < half ? 1 : 2;
         });
+        this.dealColors();
         this.unreadyAll();
         break;
       }

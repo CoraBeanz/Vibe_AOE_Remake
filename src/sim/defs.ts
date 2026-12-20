@@ -78,6 +78,12 @@ export interface BuildingDef {
   range?: number;
   reload?: number;
   projSpeed?: number;
+  /**
+   * Arrows in a volley of its defensive fire (1 if not given). The first leaves as a building's one arrow
+   * always did and the others after it, VOLLEY_GAP ticks apart, each at another enemy in reach while there
+   * are that many (updateDefense() in buildings.ts). Any building that shoots can have one.
+   */
+  volley?: number;
   /** Units can walk over it (farms). */
   walkable?: boolean;
   /** Villager build-menu tab: 0 economy, 1 military. -1 = not buildable by players. */
@@ -106,6 +112,9 @@ export interface BuildingDef {
    */
   shelter?: number;
 }
+
+/** The arrows of a building's volley (BuildingDef.volley) leave one after another, this many ticks apart. */
+export const VOLLEY_GAP = 2;
 
 /**
  * Who can shelter in a building: villagers and soldiers on foot. Riders and engines do not fit through the
@@ -725,11 +734,14 @@ export const BUILDINGS: Record<string, BuildingDef> = {
   // Keepfall only (keepfall.ts): never on a villager's build menu. Its armour is above the attack of
   // every soldier with every upgrade, so each blow or arrow does the least damage there is: a full
   // army needs minutes to bring a keep down and six rams need under one. A keep falls to rams, so
-  // nobody is out before the Citadel Age (tests/keepfall.test.ts holds this).
+  // nobody is out before the Citadel Age (tests/keepfall.test.ts holds this). It shoots a volley
+  // (`volley`), five arrows where it shot one, which is what makes it a place nobody stands under: its
+  // strength is in how many arrows there are and not in the arrow, which armour still stops as it did
+  // (docs/BALANCE.md, "The keep's volley"; tests/keep_fire.test.ts).
   keep: B({
     key: 'keep',
     name: 'Keep',
-    desc: 'Musters soldiers by itself and houses them. Lose your last one and you are out; raze an enemy keep and its stone raises one of your own.',
+    desc: 'Musters soldiers by itself and houses them, and shoots a volley of arrows at whatever comes near. Lose your last one and you are out; raze an enemy keep and its stone raises one of your own.',
     size: 4,
     cost: [0, 0, 0, 600],
     time: 90,
@@ -741,6 +753,7 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     range: 7,
     reload: 1.2,
     projSpeed: 10,
+    volley: 5,
     menu: -1,
     age: 0,
     muster: true,

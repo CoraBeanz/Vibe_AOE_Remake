@@ -405,7 +405,8 @@ describe('keepfall: spoils, raising a keep, and losing the last one', () => {
     // Player 2's only keep, finished: the stone of a keep goes to the razer, and player 2 is out.
     const keep = keeps(s, 1)[0];
     keep.hp = 1;
-    const b = spawnUnit(s, 'militia', 0, keep.x - 3.2, keep.y);
+    // (A ram strikes the last blow: a soldier at the wall would not live through the keep's volley to strike it.)
+    const b = spawnUnit(s, 'ram', 0, keep.x - 3.2, keep.y);
     events = run(s, 1, 0, [{ t: 'attack', ids: [b.id], id: keep.id }]);
     for (let i = 0; i < 400 && !keep.dead; i++) events = events.concat(run(s, 1));
     expect(keep.dead).toBe(true);
@@ -451,7 +452,7 @@ describe('keepfall: spoils, raising a keep, and losing the last one', () => {
     expect(units(s, 1).length).toBeGreaterThan(5);
     const keep = keeps(s, 1)[0];
     keep.hp = 1;
-    const a = spawnUnit(s, 'militia', 0, keep.x - 3.2, keep.y);
+    const a = spawnUnit(s, 'ram', 0, keep.x - 3.2, keep.y);
     run(s, 1, 0, [{ t: 'attack', ids: [a.id], id: keep.id }]);
     for (let i = 0; i < 400 && !keep.dead; i++) run(s, 1);
     expect(keep.dead).toBe(true);

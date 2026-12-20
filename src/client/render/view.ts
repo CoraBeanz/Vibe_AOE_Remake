@@ -54,6 +54,11 @@ export interface FrameInput {
   wall: WallPreview | null;
   /** Local player's colour slot, for the placement ghost. */
   color: number;
+  /**
+   * The colour every player is drawn in this frame (0xRRGGBB), by player id. The screen decides it: each player's
+   * own colour, or one colour for each side. A view draws nothing of a player's in any other colour.
+   */
+  tints: number[];
   /** Centre of a resource tile being inspected (drawn with a ring), or null. */
   mark: { x: number; z: number } | null;
 }
