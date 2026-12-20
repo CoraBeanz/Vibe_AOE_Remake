@@ -16,6 +16,8 @@
 //   quality=low         compile the shaders as the Low setting does (no easing between clips)
 //   lite=1              the lighter meshes, as drawn from far off and on the Low setting
 //   px=300              height of a cell in pixels
+//   lift=0.9            the height above the ground that the middle of the picture is at (default 0.45, which
+//                       suits a soldier; a hero is half as tall again)
 //   gap=1.8             more room between the figures (the engines are wider than a cell)
 //
 // `window.__lab` holds { figures, set(params) } for scripts.
@@ -44,6 +46,7 @@ export function figureLab(root: HTMLElement, q: URLSearchParams): void {
   const units = named.length > 0 ? named : Object.keys(figures);
   const yaw = num('yaw', 0.55);
   const tilt = num('tilt', 0.8);
+  const lift = Math.max(0, Math.min(3, num('lift', 0.45)));
   const frozen = num('u', -1);
   const sheet = Math.max(0, Math.min(24, Math.round(num('sheet', 0))));
   const color = PLAYER_COLORS[Math.max(0, Math.min(PLAYER_COLORS.length - 1, Math.round(num('color', 0))))];
@@ -172,8 +175,8 @@ export function figureLab(root: HTMLElement, q: URLSearchParams): void {
   const halfW = span / 2 + 0.2;
   const halfH = halfW * (height / width);
   const cam = new THREE.OrthographicCamera(-halfW, halfW, halfH, -halfH, 0.1, 200);
-  const look = new THREE.Vector3(cx, 0.45, cz);
-  cam.position.set(cx, 0.45 + Math.sin(tilt) * 60, cz + Math.cos(tilt) * 60);
+  const look = new THREE.Vector3(cx, lift, cz);
+  cam.position.set(cx, lift + Math.sin(tilt) * 60, cz + Math.cos(tilt) * 60);
   cam.lookAt(look);
 
   const m = new THREE.Matrix4();

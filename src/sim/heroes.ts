@@ -10,18 +10,19 @@
 //   - A hero is a unit like any other: it takes the orders every soldier takes, it has a stance, it counts
 //     for nothing in the population, and anybody can see it and fight it.
 //   - It gains experience when a unit or building of its team kills an enemy unit, or a guard of a camp,
-//     within HERO_XP_RANGE tiles of it: a share of what that unit costs (HERO_XP_PER), fixed amounts for a
-//     guard and for an enemy hero (heroXp()). Heroes of one team that are in range share it equally.
-//     Buildings give none.
+//     within HERO_XP_RANGE tiles of it: a share of what that unit costs (HERO_XP_PER), a larger share for a
+//     soldier than for a villager, and fixed amounts for a guard and for an enemy hero (heroXp()). Heroes of
+//     one team that are in range share it equally. Buildings give none.
 //   - The great beast is a team's prize, and its experience goes the way of its reward: to the team that did
 //     most of the damage, not to the one that struck last (heroBeast(), called by beastSlain() in wilds.ts).
 //     Every hero of that team within HERO_XP_RANGE of where it fell gains the same fixed amount, more for a
 //     beast that has fallen before (heroBeastXp()). It is not shared, so a team gains most by bringing all
 //     its heroes, and nobody gains anything by keeping the others away.
-//   - Experience makes levels (HERO_XP), up to HERO_MAX_LEVEL. Every level adds a fixed share of its first
-//     health and attack (heroFold() in defs.ts), and at three fixed levels it learns the next skill of its
-//     class. A skill is steady: a change to its own numbers, a rule that holds for every blow, or an aura
-//     for the units of its team around it. Auras of one kind do not add up.
+//   - Experience makes levels (heroXpAt() in defs.ts), and the levels have no end: each takes more than the
+//     one before. Every level adds a fixed share of its first health and attack (heroFold() in defs.ts), and
+//     at three fixed levels it learns the next skill of its class. A skill is steady: a change to its own
+//     numbers, a rule that holds for every blow, or an aura for the units of its team around it. Auras of
+//     one kind do not add up.
 //   - Out of a fight it mends by itself (HERO_MEND, once its last cry of "under attack" is HERO_REST old).
 //   - When it falls it is gone for heroWait(level) seconds, longer with every level, and then comes back
 //     behind its player's oldest Great Hall with the level and the experience it had. While the player has
@@ -39,8 +40,8 @@
 import { FOOD, GOLD, K_BUILDING, K_UNIT, TICK_RATE, WILD, WOOD } from './constants';
 import { applyDamage, canAttack } from './combat';
 import {
-  AtkType, AuraKind, CLEAVE_R, CLEAVE_SHARE, HERO_KEYS, HERO_MAX_LEVEL, HERO_XP, heroAuras, heroHas, HEROES, heroSplash,
-  Stats, UNBOWED_SHARE, UNITS,
+  AtkType, AuraKind, CLEAVE_R, CLEAVE_SHARE, HERO_KEYS, heroAuras, heroHas, HEROES, heroSplash, heroXpAt, Stats,
+  UNBOWED_SHARE, UNITS,
 } from './defs';
 import {
   AURA_MEND, AURA_MIGHT, AURA_WARD, blockedAt, CELL, ensureRegions, Entity, GameConfig, GameState, HeroState, maxHpOf,
@@ -50,8 +51,15 @@ import { BOUNTY_GROWTH, GUARD, onWildGround } from './wilds';
 
 /** A hero gains experience from what dies within this many tiles of it. */
 export const HERO_XP_RANGE = 10;
-/** An enemy unit is worth one point of experience for every so much food, wood and gold of its price ... */
-export const HERO_XP_PER = 10;
+/**
+ * An enemy unit is worth one point of experience for every so much food, wood and gold of its price: a soldier
+ * (whatever is trained to fight, a siege engine too) for every `soldier` of it, and a unit that gathers or
+ * builds, a villager, for every `worker` of it. So an army teaches a hero more than the people in the fields
+ * do: a swordsman is worth seven points and a villager two, where both were worth a tenth of their price once
+ * (seven and five) and a raid on the fields taught nearly what a battle did. The owner asked for that after
+ * playing with heroes ("Heroes that learn faster, and without end" in docs/BALANCE.md) ...
+ */
+export const HERO_XP_PER = { soldier: 10, worker: 25 };
 /** ... a guard of a camp this much ... */
 export const HERO_XP_GUARD = 40;
 /** ... and an enemy hero this much, and HERO_XP_HERO_LEVEL more for every level it has. */
@@ -91,9 +99,9 @@ export function heroWait(level: number): number {
   return HERO_WAIT + HERO_WAIT_LEVEL * (Math.max(1, level) - 1);
 }
 
-/** The experience a hero has to have for the level after `level` (0 at the last level). */
+/** The experience a hero has to have for the level after `level`. There always is one. */
 export function heroNext(level: number): number {
-  return level >= 1 && level < HERO_MAX_LEVEL ? HERO_XP[level] : 0;
+  return heroXpAt(Math.max(1, level) + 1);
 }
 
 /** The living hero of player `pid`, if they have one. */
@@ -120,7 +128,8 @@ export function heroXp(state: GameState, t: Entity): number {
   }
   if (t.type === GUARD) return HERO_XP_GUARD;
   if (def.wild) return 0;
-  return Math.max(1, Math.round((def.cost[FOOD] + def.cost[WOOD] + def.cost[GOLD]) / HERO_XP_PER));
+  const per = def.canGather === true || def.canBuild === true ? HERO_XP_PER.worker : HERO_XP_PER.soldier;
+  return Math.max(1, Math.round((def.cost[FOOD] + def.cost[WOOD] + def.cost[GOLD]) / per));
 }
 
 /**
@@ -194,9 +203,8 @@ export function placeHeroes(state: GameState): void {
 
 /** Add `n` experience to the hero of `p`, and take it up as many levels as that makes. */
 function gain(state: GameState, p: Player, h: HeroState, n: number): void {
-  if (h.level >= HERO_MAX_LEVEL) return;
   h.xp += n;
-  while (h.level < HERO_MAX_LEVEL && h.xp >= HERO_XP[h.level]) {
+  while (h.xp >= heroXpAt(h.level + 1)) {
     const e = h.id !== 0 ? state.rt.byId.get(h.id) : undefined;
     const before = e && !e.dead ? maxHpOf(state, e) : 0;
     h.level++;
@@ -205,8 +213,6 @@ function gain(state: GameState, p: Player, h: HeroState, n: number): void {
     if (e && !e.dead) e.hp += maxHpOf(state, e) - before;
     state.events.push({ t: 'hero', what: 'level', player: p.id, level: h.level, by: -1 });
   }
-  // (Nothing is kept past the last level: the bar on the screens is full and stays full.)
-  if (h.level >= HERO_MAX_LEVEL) h.xp = HERO_XP[HERO_MAX_LEVEL - 1];
 }
 
 /**

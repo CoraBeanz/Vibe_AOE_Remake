@@ -898,7 +898,7 @@ function layDown(p: Pose, bone: string, dir: V3, k: number): void {
 function oathblade(): Figure {
   const STEEL = 0xaab1bc;
   return soldier({
-    size: 1.2,
+    size: 1.5,
     height: 1.12,
     look: { hair: null, chest: STEEL, sleeves: 0x9aa1ad, fore: 0x7d8491, legs: 0x5a5650, boots: 0x3a3d45, belt: 0x4a3524 },
     gear: (m, man) => {
@@ -958,7 +958,7 @@ function oathblade(): Figure {
 function bulwark(): Figure {
   const PLATE = 0x8d949f;
   return soldier({
-    size: 1.27,
+    size: 1.58,
     height: 1.08,
     look: { hair: null, chest: PLATE, sleeves: PLATE, fore: 0x6f7682, legs: 0x666c76, boots: 0x45484f, belt: 0x4a3524 },
     gear: (m, man) => {
@@ -1037,7 +1037,7 @@ function farshot(): Figure {
   const FELT = 0x4a3a28;
   const YEW = 0xc9a66b;
   return soldier({
-    size: 1.16,
+    size: 1.45,
     height: 1.12,
     look: { hair: 0x6b4a2a, hat: true, chest: 0x4f5a3a, legs: 0x4a4436, fore: C.leather, boots: 0x33261a },
     gear: (m, man) => {
@@ -1075,7 +1075,7 @@ function wayseer(): Figure {
   /** How far behind the fist the foot of the staff is. */
   const FOOT = 0.3;
   return soldier({
-    size: 1.16,
+    size: 1.45,
     height: 1.16,
     look: { hair: null, skirt: false, legs: 0x4a4038, boots: 0x3a2a1c, belt: C.goldDark },
     gear: (m, man) => {
