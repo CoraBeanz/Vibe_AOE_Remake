@@ -39,7 +39,23 @@ const TRAVEL_GOING = 0;
 const TRAVEL_DONE = 1;
 const TRAVEL_FAIL = 2;
 
+/**
+ * Does this villager look for its next work by itself? A person's does: when a building is finished it
+ * goes back to what it did before, and when its work runs out it looks for more of the kind (backToWork(),
+ * seekWork()). A bot's does not. A bot hands out work at every decision, by what its stockpile is short of
+ * (ai.ts, "Idle villagers -> work"), and a villager that had gone back to its old place by itself would be
+ * busy there when the bot counts who is free. So a match between bots is the match it was, tick for tick.
+ */
+function findsWork(state: GameState, e: Entity): boolean {
+  return e.owner >= 0 && state.players[e.owner].ai === 0;
+}
+
 export function setOrder(state: GameState, e: Entity, o: Order | null): void {
+  // The work a villager is called away from, or that ends under it, is the work it goes back to.
+  const was = e.order;
+  if (was && (was.t === 'gather' || was.t === 'farm')) {
+    e.job = !findsWork(state, e) ? null : was.t === 'gather' ? { t: 'gather', tile: was.tile, res: was.res } : { t: 'farm', id: was.id };
+  }
   e.order = o;
   e.path = null;
   e.pw = false;
@@ -204,6 +220,8 @@ function endAttack(state: GameState, e: Entity, o: Extract<Order, { t: 'attack' 
     }
   }
   finishOrder(state, e);
+  // A villager that was sent to fight goes back to its work, as one that was sent to build does.
+  backToWork(state, e);
 }
 
 function idle(state: GameState, e: Entity, def: UnitDef, stats: Stats): void {
@@ -599,10 +617,10 @@ function orderGather(state: GameState, e: Entity, o: Extract<Order, { t: 'gather
   if (kind === RT_NONE || RT_TO_RES[kind] !== o.res) {
     const nt = findResourceNear(state, o.tile, o.res, 10, e);
     if (nt < 0) {
-      // Nothing left here: bring home what we carry, then stop.
-      if (e.carry > 0) {
-        if (doReturn(state, e, stats)) finishOrder(state, e);
-      } else finishOrder(state, e);
+      // Nothing left here: bring home what we carry, then stop. (A person's villager looks further first.)
+      if (e.carry > 0 && !doReturn(state, e, stats)) return;
+      finishOrder(state, e);
+      seekWork(state, e, o.res, -1, false);
       return;
     }
     o.tile = nt;
@@ -640,9 +658,12 @@ function orderFarm(state: GameState, e: Entity, o: Extract<Order, { t: 'farm' }>
   const rt = state.rt;
   const f = rt.byId.get(o.id);
   if (!f || f.dead || f.type !== 'farm' || f.owner !== e.owner || e.fail > 12) {
-    if (e.carry > 0 && e.carryT === FOOD && e.fail <= 12) {
-      if (doReturn(state, e, stats)) finishOrder(state, e);
-    } else finishOrder(state, e);
+    // (Out of reach is another matter than gone: a villager that cannot get to its field stops, and is seen.)
+    const gone = e.fail <= 12;
+    if (gone && e.carry > 0 && e.carryT === FOOD && !doReturn(state, e, stats)) return;
+    finishOrder(state, e);
+    // The field is gone. A person's villager takes another one, or goes to the bushes.
+    if (gone) seekWork(state, e, FOOD, -1, true);
     return;
   }
   if (!f.built) { setOrder(state, e, { t: 'build', id: f.id }); return; }
@@ -651,8 +672,7 @@ function orderFarm(state: GameState, e: Entity, o: Extract<Order, { t: 'farm' }>
     return;
   }
   if (f.wk !== e.id) {
-    const wkr = f.wk ? rt.byId.get(f.wk) : undefined;
-    if (wkr && !wkr.dead && wkr.order && wkr.order.t === 'farm' && wkr.order.id === f.id) {
+    if (farmTaken(state, f, e)) {
       // Farm is taken: look for a free one nearby.
       const alt = findFreeFarm(state, e, f.x, f.y, 12);
       if (alt) { o.id = alt.id; alt.wk = e.id; e.path = null; } else finishOrder(state, e);
@@ -703,16 +723,19 @@ function orderFarm(state: GameState, e: Entity, o: Extract<Order, { t: 'farm' }>
   }
 }
 
+/** Is somebody other than `e` at work on farm `f`? */
+function farmTaken(state: GameState, f: Entity, e: Entity): boolean {
+  if (!f.wk || f.wk === e.id) return false;
+  const wkr = state.rt.byId.get(f.wk);
+  return !!wkr && !wkr.dead && !!wkr.order && wkr.order.t === 'farm' && wkr.order.id === f.id;
+}
+
 export function findFreeFarm(state: GameState, e: Entity, x: number, y: number, maxD: number): Entity | null {
-  const rt = state.rt;
   let best: Entity | null = null;
   let bestD = maxD;
   for (const f of state.ents) {
     if (f.type !== 'farm' || f.owner !== e.owner || f.dead || !f.built) continue;
-    if (f.wk && f.wk !== e.id) {
-      const wkr = rt.byId.get(f.wk);
-      if (wkr && !wkr.dead && wkr.order && wkr.order.t === 'farm' && wkr.order.id === f.id) continue;
-    }
+    if (farmTaken(state, f, e)) continue;
     const d = dist(x, y, f.x, f.y);
     if (d < bestD) { bestD = d; best = f; }
   }
@@ -722,7 +745,14 @@ export function findFreeFarm(state: GameState, e: Entity, x: number, y: number, 
 function orderBuild(state: GameState, e: Entity, o: Extract<Order, { t: 'build' }>, stats: Stats): void {
   const rt = state.rt;
   const b = rt.byId.get(o.id);
-  if (!b || b.dead || b.k !== K_BUILDING || b.owner !== e.owner || e.fail > 12) { finishOrder(state, e); return; }
+  if (!b || b.dead || b.k !== K_BUILDING || b.owner !== e.owner || e.fail > 12) {
+    const gone = e.fail <= 12;
+    finishOrder(state, e);
+    // The site is gone (taken back, or razed), which is not the same as out of reach: a person's villager
+    // goes on with what else there is to do.
+    if (gone && findsWork(state, e) && e.queue.length === 0) siteOrWork(state, e);
+    return;
+  }
   const maxHp = maxHpOf(state, b);
   if (b.built && b.hp >= maxHp) {
     finishOrder(state, e);
@@ -786,46 +816,143 @@ function nextWallSite(state: GameState, owner: number, b: Entity): Entity | null
   return best;
 }
 
-/** What a villager does by itself after finishing a building. */
+/**
+ * What a villager does by itself after finishing a building: the next segment of a wall, the field it has
+ * laid out, the trees or the ore beside its new drop site, another building that is going up close by. A
+ * person's villager that finds none of those goes back to the work it was called away from.
+ */
 function autoTaskAfterBuild(state: GameState, e: Entity, b: Entity): void {
   if (e.queue.length > 0) return;
+  const mine = findsWork(state, e);
   if (BUILDINGS[b.type].wall) {
     // A wall is built a segment at a time: on to the nearest one of the player's that is still unfinished.
     const next = nextWallSite(state, e.owner, b);
-    if (next) setOrder(state, e, { t: 'build', id: next.id });
-    return;
-  }
-  const w = state.map.w;
-  const origin = Math.floor(b.y) * w + Math.floor(b.x);
-  if (b.type === 'farm') {
-    setOrder(state, e, { t: 'farm', id: b.id });
-    return;
-  }
-  const drop = BUILDINGS[b.type].dropoff;
-  if (drop && b.type !== 'hall') {
-    let best = -1;
-    let bestD = 1e18;
-    let bestRes = 0;
-    for (const res of drop) {
-      const tile = findResourceNear(state, origin, res, 7, e);
-      if (tile < 0) continue;
-      const d = dist(b.x, b.y, (tile % w) + 0.5, Math.floor(tile / w) + 0.5);
-      if (d < bestD) { bestD = d; best = tile; bestRes = res; }
-    }
-    if (best >= 0) {
-      setOrder(state, e, { t: 'gather', tile: best, res: bestRes });
+    if (next) { setOrder(state, e, { t: 'build', id: next.id }); return; }
+    if (!mine) return;
+  } else if (b.type === 'farm') {
+    // Of two that built one field, one works it. (Between bots both set out for it, as they always did, and
+    // the bot finds the other one something to do.)
+    if (!mine || !farmTaken(state, b, e)) {
+      if (mine) b.wk = e.id;
+      setOrder(state, e, { t: 'farm', id: b.id });
       return;
     }
+  } else {
+    const w = state.map.w;
+    const origin = Math.floor(b.y) * w + Math.floor(b.x);
+    const drop = BUILDINGS[b.type].dropoff;
+    if (drop && b.type !== 'hall') {
+      let best = -1;
+      let bestD = 1e18;
+      let bestRes = 0;
+      for (const res of drop) {
+        const tile = findResourceNear(state, origin, res, 7, e);
+        if (tile < 0) continue;
+        const d = dist(b.x, b.y, (tile % w) + 0.5, Math.floor(tile / w) + 0.5);
+        if (d < bestD) { bestD = d; best = tile; bestRes = res; }
+      }
+      if (best >= 0) {
+        setOrder(state, e, { t: 'gather', tile: best, res: bestRes });
+        return;
+      }
+    }
   }
-  // Otherwise help with another unfinished building close by.
+  siteOrWork(state, e);
+}
+
+/** How far (tiles) a villager that has finished a building looks for another one to help with. */
+const SITE_NEAR = 12;
+
+/** Help with another unfinished building close by; a person's villager with none in sight goes back to its work. */
+function siteOrWork(state: GameState, e: Entity): void {
   let other: Entity | null = null;
-  let od = 12;
+  let od = SITE_NEAR;
   for (const c of state.ents) {
     if (c.k !== K_BUILDING || c.owner !== e.owner || c.dead || c.built) continue;
     const d = dist(e.x, e.y, c.x, c.y);
     if (d < od) { od = d; other = c; }
   }
   if (other) setOrder(state, e, { t: 'build', id: other.id });
+  else backToWork(state, e);
+}
+
+/** A villager that looks for work by itself takes a resource only this near (tiles) one of its player's drop sites for it. */
+const WORK_BY_DROP = 8;
+/** How far (tiles) such a villager goes for it: to a drop site with work beside it, or to a free field. */
+const WORK_WALK = 40;
+/** A resource of the kind this near (tiles, per axis) the place it worked at is still the same place. */
+const SAME_PLACE = 10;
+
+/**
+ * Back to the work the villager did last (Entity.job): the same resource where it gathered it, or its field.
+ * Only for a person's villager with nothing queued; a bot tasks its own (findsWork()). True when it has an
+ * order now. This is what a villager does when the thing it was called away for is done, so call it from
+ * wherever such a thing ends.
+ */
+export function backToWork(state: GameState, e: Entity): boolean {
+  const j = e.job;
+  if (!j || !findsWork(state, e) || e.queue.length > 0) return false;
+  if (j.t === 'gather') return seekWork(state, e, j.res, j.tile, false);
+  const f = state.rt.byId.get(j.id);
+  if (f && !f.dead && f.type === 'farm' && f.owner === e.owner && f.built) {
+    // Its own field, or one beside it if somebody has taken that meanwhile.
+    const free = farmTaken(state, f, e) ? findFreeFarm(state, e, f.x, f.y, SITE_NEAR) : f;
+    if (free) {
+      free.wk = e.id;
+      setOrder(state, e, { t: 'farm', id: free.id });
+      return true;
+    }
+  }
+  return seekWork(state, e, FOOD, -1, true);
+}
+
+/**
+ * More work of the kind for a villager whose work has ended by itself: the resource `res` round the tile
+ * `near` where it worked (-1: that has been looked at), then beside one of its player's drop sites, the
+ * nearest first; and for food a free field as well, which a farmer takes before the bushes and anybody
+ * else after them. Nothing else: a villager does not change what it gathers, and it does not go for a
+ * resource that lies far from every drop site, where it would look busy and bring in next to nothing.
+ * It stops instead, and the idle villager button counts it. Only for a person's villager (findsWork()).
+ * True when it has an order now.
+ */
+export function seekWork(state: GameState, e: Entity, res: number, near: number, farmer: boolean): boolean {
+  if (!findsWork(state, e) || e.queue.length > 0) return false;
+  if (farmer && takeFarm(state, e)) return true;
+  let tile = near >= 0 ? findResourceNear(state, near, res, SAME_PLACE, e) : -1;
+  if (tile < 0) tile = workByDropSite(state, e, res);
+  if (tile >= 0) {
+    setOrder(state, e, { t: 'gather', tile, res });
+    return true;
+  }
+  return res === FOOD && !farmer && takeFarm(state, e);
+}
+
+/** The free field of the villager's player nearest to it, taken at once (of two that look in one tick, the second finds it taken). */
+function takeFarm(state: GameState, e: Entity): boolean {
+  const f = findFreeFarm(state, e, e.x, e.y, WORK_WALK);
+  if (!f) return false;
+  f.wk = e.id;
+  setOrder(state, e, { t: 'farm', id: f.id });
+  return true;
+}
+
+/** A tile of `res` beside a drop site of the villager's player that takes it, the nearest site first; -1 for none. */
+function workByDropSite(state: GameState, e: Entity, res: number): number {
+  const sites: { b: Entity; d: number }[] = [];
+  for (const b of state.ents) {
+    if (b.k !== K_BUILDING || b.owner !== e.owner || b.dead || !b.built) continue;
+    const drop = BUILDINGS[b.type].dropoff;
+    if (!drop || drop.indexOf(res) < 0) continue;
+    const d = distToRect(e.x, e.y, b.tx, b.ty, b.tx + b.size, b.ty + b.size);
+    if (d <= WORK_WALK) sites.push({ b, d });
+  }
+  sites.sort((p, q) => p.d - q.d || p.b.id - q.b.id);
+  const w = state.map.w;
+  for (const { b } of sites) {
+    const tile = findResourceNear(state, Math.floor(b.y) * w + Math.floor(b.x), res, WORK_BY_DROP, e);
+    if (tile >= 0) return tile;
+  }
+  return -1;
 }
 
 export { RT_BERRY, RT_GOLD, RT_STONE, RT_TREE, PATH_OK, K_UNIT };
