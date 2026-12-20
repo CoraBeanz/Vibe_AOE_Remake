@@ -134,7 +134,8 @@ export class Input {
         return;
       }
       if (s.localPlayer < 0) return;
-      const pick = s.renderer.pick(p.x, p.y, s.state, s.canSee);
+      // An order looks past the player's own people: a click on a tree is for the tree, whoever stands behind it.
+      const pick = s.renderer.pick(p.x, p.y, s.state, s.orderSees);
       if (pick) s.contextCommand(pick, e.shiftKey, e.ctrlKey || e.metaKey);
       return;
     }

@@ -749,6 +749,7 @@ export function howToContent(): HTMLElement {
     'Economy first',
     'Villagers gather food, wood, gold and stone and carry them to a drop-off building: the Great Hall takes everything, the Lumberyard wood, the Miner\'s Camp gold and stone, the Granary the food of berry bushes. Build drop-offs next to the resource and walking time disappears.',
     'Keep the Great Hall training villagers the whole game and never sit on idle ones: the idle-villager button in the top bar (or the "." key) finds them. Houses raise your population limit. Farms are an endless food source for one villager each, and a farmer carries nothing: what its field grows goes straight to your stockpile, wherever the farm lies.',
+    'Send villagers to work with a right click on a tree, a mine, a berry bush, a farm or a building site. A yellow box closes round what you clicked, so you can see the order was taken; a green ring on the ground means they are only walking there.',
   );
   section(
     basics,
