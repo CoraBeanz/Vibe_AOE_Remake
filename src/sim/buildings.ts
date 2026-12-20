@@ -1,8 +1,8 @@
 // Building behaviour: production queues, research, defensive fire, waystones.
 
 import { DT, GOLD, K_UNIT, RT_NONE, RT_TO_RES, TICK_RATE } from './constants';
-import { findTarget, fireProjectile, targetDist } from './combat';
-import { BUILDINGS, SHELTER_ARROW_GAP, TechDef, TECHS, techTime, UNITS } from './defs';
+import { canAttack, findTarget, fireProjectile, targetDist } from './combat';
+import { BUILDINGS, SHELTER_ARROW_GAP, TechDef, TECHS, techTime, UNITS, VOLLEY_GAP } from './defs';
 import { dist } from './dmath';
 import { isKeepfall, musterCount, musterFor, musterRoom } from './keepfall';
 import {
@@ -148,47 +148,89 @@ export function completeTech(state: GameState, p: Player, t: TechDef): void {
 function updateDefense(state: GameState, b: Entity): void {
   if (b.cd > 0) b.cd--;
   const stats = statsOf(state, b);
+  const reach = stats.range + b.size / 2;
   let t = b.tgt ? state.rt.byId.get(b.tgt) : undefined;
-  if (t && (t.dead || targetDist(b, t) > stats.range + b.size / 2)) t = undefined;
+  if (t && (t.dead || targetDist(b, t) > reach)) t = undefined;
   if (!t && (state.tick + b.id) % 5 === 0) {
-    t = findTarget(state, b, stats.range + b.size / 2, true) ?? undefined;
+    t = findTarget(state, b, reach, true) ?? undefined;
   }
   b.tgt = t ? t.id : 0;
+  const def = BUILDINGS[b.type];
+  const n = def.volley ?? 1;
   if (t && b.cd <= 0) {
-    const def = BUILDINGS[b.type];
-    fireProjectile(state, b, b.x, b.y, t, def.projSpeed ?? 10, 0, 0, stats.range + b.size / 2);
+    // (A building with a volley picks for every arrow of it, the first one too: volleyTarget().)
+    const first = n > 1 ? volleyTarget(state, b, 0, reach, stats.atk) ?? t : t;
+    fireProjectile(state, b, b.x, b.y, first, def.projSpeed ?? 10, 0, 0, reach);
     b.cd = Math.round(stats.reload * TICK_RATE);
-  } else if (b.gar.length > 0 && b.cd > 0) {
-    shelterVolley(state, b, t);
+  } else if (b.cd > 0 && (n > 1 || b.gar.length > 0)) {
+    restOfVolley(state, b, t, n);
   }
 }
 
 /**
- * The arrows of the units sheltering in `b`: one from each of them after every arrow of the building's own,
- * leaving one after another (SHELTER_ARROW_GAP ticks apart, or closer if the building reloads too fast for
- * that), each the building's own arrow in everything. They go for what the building is shooting at, and for
- * the next enemy in range when that one is down. Nothing is kept for it: which arrow of the volley is due
- * this tick is read off the building's reload.
+ * The arrows that follow a building's first one, leaving one after another: the rest of its own volley
+ * (BuildingDef.volley; VOLLEY_GAP ticks apart), each at another enemy in reach (volleyTarget()), and then one
+ * from each of the units sheltering in it (SHELTER_ARROW_GAP ticks apart), which go for what the building is
+ * shooting at, and for the next enemy in range when that one is down. All of them leave closer together if
+ * the building reloads too fast for the gap, and each is the building's own arrow in everything. Nothing is
+ * kept for it: which arrow is due this tick is read off the building's reload.
  */
-function shelterVolley(state: GameState, b: Entity, t: Entity | undefined): void {
+function restOfVolley(state: GameState, b: Entity, t: Entity | undefined, n: number): void {
   const stats = statsOf(state, b);
   const reload = Math.round(stats.reload * TICK_RATE);
-  const n = b.gar.length;
-  const gap = Math.max(1, Math.min(SHELTER_ARROW_GAP, Math.floor((reload - 1) / n)));
-  const since = reload - b.cd; // ticks since the building's own arrow left
+  const more = n - 1 + b.gar.length; // the arrows after the first: the volley's own, then the shelterers'
+  const gap = Math.max(1, Math.min(n > 1 ? VOLLEY_GAP : SHELTER_ARROW_GAP, Math.floor((reload - 1) / more)));
+  const since = reload - b.cd; // ticks since the first arrow left
   if (since <= 0 || since % gap !== 0) return;
-  const k = since / gap; // the arrow that is due: 1 is the first unit's
-  if (k > n) return;
+  const k = since / gap; // the arrow that is due: 1 is the second of them all
+  if (k > more) return;
   const reach = stats.range + b.size / 2;
-  if (!t) {
-    t = findTarget(state, b, reach, true) ?? undefined;
-    if (!t) return;
-    b.tgt = t.id;
+  let tk: Entity | undefined;
+  if (k < n) {
+    tk = volleyTarget(state, b, k, reach, stats.atk) ?? undefined;
+  } else {
+    tk = t ?? findTarget(state, b, reach, true) ?? undefined;
+    if (tk && !t) b.tgt = tk.id;
   }
+  if (!tk) return;
   // (They do not all leave from one point: an arrow slit for each, round the middle of the building.)
   const ox = ((k * 7) % 5 - 2) * 0.22 * (b.size / 4);
   const oy = ((k * 3) % 5 - 2) * 0.22 * (b.size / 4);
-  fireProjectile(state, b, b.x + ox, b.y + oy, t, BUILDINGS[b.type].projSpeed ?? 10, 0, 0, reach);
+  fireProjectile(state, b, b.x + ox, b.y + oy, tk, BUILDINGS[b.type].projSpeed ?? 10, 0, 0, reach);
+}
+
+/**
+ * What arrow `k` of a volley of building `b` goes for (0 is the first): the enemies within `reach`, the
+ * nearest first, an arrow for each while there are that many and round again while there are fewer, so
+ * that a volley thins a whole front and wastes little on one soldier. What an arrow cannot hurt (a ram:
+ * its hide is above the arrow, and it takes the least damage there is) is shot at only when nothing
+ * else is in reach. Null when nothing is.
+ */
+function volleyTarget(state: GameState, b: Entity, k: number, reach: number, atk: number): Entity | null {
+  const rt = state.rt;
+  const r = reach + 3;
+  const cx0 = Math.max(0, Math.floor((b.x - r) / CELL));
+  const cy0 = Math.max(0, Math.floor((b.y - r) / CELL));
+  const cx1 = Math.min(rt.cw - 1, Math.floor((b.x + r) / CELL));
+  const cy1 = Math.min(rt.ch - 1, Math.floor((b.y + r) / CELL));
+  const soft: { e: Entity; d: number }[] = [];
+  const hard: { e: Entity; d: number }[] = [];
+  for (let cy = cy0; cy <= cy1; cy++) {
+    for (let cx = cx0; cx <= cx1; cx++) {
+      const cell = rt.cells[cy * rt.cw + cx];
+      for (let i = 0; i < cell.length; i++) {
+        const t = cell[i];
+        if (t.k !== K_UNIT || !canAttack(state, b, t)) continue;
+        const d = targetDist(b, t);
+        if (d > reach) continue;
+        (statsOf(state, t).armorP + 1 < atk ? soft : hard).push({ e: t, d });
+      }
+    }
+  }
+  const list = soft.length > 0 ? soft : hard;
+  if (list.length === 0) return null;
+  list.sort((x, y) => x.d - y.d || x.e.id - y.e.id);
+  return list[k % list.length].e;
 }
 
 /** A waystone is taken, and kept from being taken, by the units that stand within this many tiles of its middle. */

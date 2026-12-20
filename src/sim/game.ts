@@ -1,6 +1,6 @@
 // Game creation: turns a GameConfig into the initial GameState.
 
-import { MAX_PLAYERS } from './constants';
+import { MAX_PLAYERS, PLAYER_COLORS, SIDE_COLORS } from './constants';
 import { FACTION_KEYS, HEROES } from './defs';
 import { heroForSeat, placeHeroes } from './heroes';
 import { isKeepfall, keepfallStart, MODES } from './keepfall';
@@ -17,6 +17,79 @@ export const START_RES = [
   [1000, 1000, 600, 500],
 ];
 export const START_VILLAGERS = 5;
+
+/** What `dealColors()` may be told about the seats. */
+export interface ColorDeal {
+  /** The colour slot each seat has now; -1 or nothing for none. */
+  have?: readonly number[];
+  /** Seats whose colour somebody picked: they keep it, whatever side it is the colour of. */
+  picked?: readonly boolean[];
+  /** The team that takes the cool colours. Left out: the team of the first seat. */
+  cool?: number;
+}
+
+/**
+ * The colour slot of every seat of a match, from the seats' teams: what the menus and the server's rooms deal
+ * where nobody has picked. With two teams each seat takes a colour of its side (`SIDE_COLORS`: the cool ones for
+ * one team, the warm ones for the other), so that the sides are told apart at a glance and nobody's ally is red;
+ * a side with more seats than colours takes what is left. With one team, or more than two, every colour is as
+ * good as another and the seats take them in the order of the list.
+ *
+ * A seat keeps the colour it has when somebody picked it, and also when it already is one of its side's: dealing
+ * again after a seat changed sides changes the colours of the seats that have to change and of no others. No
+ * colour is dealt twice while there are as many colours as seats.
+ */
+export function dealColors(teams: readonly number[], deal: ColorDeal = {}): number[] {
+  const n = teams.length;
+  const total = PLAYER_COLORS.length;
+  const cool = deal.cool !== undefined ? deal.cool : teams[0];
+  // Two teams exactly, or there are no sides.
+  let other = cool;
+  let sided = false;
+  let plain = false;
+  let seen = false;
+  for (let i = 0; i < n; i++) {
+    const t = teams[i];
+    if (t === cool) seen = true;
+    else if (!sided) { other = t; sided = true; } else if (t !== other) plain = true;
+  }
+  sided = sided && seen && !plain;
+  const used: boolean[] = [];
+  for (let c = 0; c < total; c++) used.push(false);
+  const out: number[] = [];
+  for (let i = 0; i < n; i++) out.push(-1);
+  const fits = (i: number, c: number) => !sided || SIDE_COLORS[teams[i] === cool ? 0 : 1].indexOf(c) >= 0;
+  // First what was picked, then what already fits its side, in the order of the seats.
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < n; i++) {
+      const c = deal.have ? deal.have[i] : -1;
+      if (out[i] >= 0 || c === undefined || c < 0 || c >= total || c !== Math.floor(c) || used[c]) continue;
+      if (pass === 0 ? !(deal.picked && deal.picked[i]) : !fits(i, c)) continue;
+      out[i] = c;
+      used[c] = true;
+    }
+  }
+  // Then the rest: the first free colour of the seat's side, and when every seat has had that chance, the first
+  // free colour of the list for whoever is still without.
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < n; i++) {
+      if (out[i] >= 0) continue;
+      let c = -1;
+      if (pass === 0) {
+        if (!sided) continue;
+        const side = SIDE_COLORS[teams[i] === cool ? 0 : 1];
+        for (let k = 0; k < side.length && c < 0; k++) if (!used[side[k]]) c = side[k];
+        if (c < 0) continue;
+      } else {
+        for (let k = 0; k < total && c < 0; k++) if (!used[k]) c = k;
+        if (c < 0) c = i % total; // more seats than colours: nothing is left to keep apart
+      }
+      out[i] = c;
+      used[c] = true;
+    }
+  }
+  return out;
+}
 
 export function defaultConfig(): GameConfig {
   return {

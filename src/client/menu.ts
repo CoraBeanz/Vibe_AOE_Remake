@@ -9,13 +9,14 @@ import {
 import { BUILDINGS, factionCounts, KEEPFALL_BUILDS, KEEPFALL_TOWERS, KEEPFALL_VILLAGERS, musterOfFaction, MARKET_LOT, MARKET_MAX_LOTS, MODE_KEYS, MODES, TRIBUTE_FEE_PCT, UNITS } from '../sim';
 import { BEAST, beastBounty, beastHealth, BEAST_RETURN, BEAST_WAKE, MEND_SHARE } from '../sim';
 import { CAMP_GUARDS, CAMP_PRIZE, CAMP_RETURN, GUARD } from '../sim';
-import { ALARM_RANGE } from '../sim';
+import { ALARM_RANGE, dealColors } from '../sim';
 import { HERO_KEYS, HERO_WAIT_LEVEL, HERO_XP_FIRST, HERO_XP_STEP, HEROES, heroForSeat, heroWait } from '../sim';
 import { HERO_ATK_GROWTH, HERO_HP_GROWTH, HERO_MEND, HERO_REST, HERO_XP_GUARD, HERO_XP_HERO, HERO_XP_HERO_LEVEL, HERO_XP_PER, HERO_XP_RANGE, heroBeastXp } from '../sim';
 import { GOLD, TECHS } from '../sim';
 import { cssColor, el } from './dom';
 import { canFullscreen, fullscreenLabel, onFullscreenChange, toggleFullscreen } from './fullscreen';
 import { loadJson, onSettings, Quality, QUALITY_NAMES, saveJson, settings, updateSettings } from './settings';
+import { SIDE_WORDS, untouchedColors } from './sides';
 import { getAudio } from './audio';
 
 // ---------------------------------------------------------------------------
@@ -126,21 +127,11 @@ export function presetSeats(preset: Preset, level = 2, count = 4, old?: SeatSetu
       hero: i === 0 && prev && HEROES[prev.hero] ? prev.hero : seatHero(i, perTeam),
     });
   }
-  // Keep the colours people already picked where they are still unique.
-  if (old) {
-    const used = new Set<number>();
-    for (let i = 0; i < n; i++) {
-      const c = old[i]?.color;
-      if (c !== undefined && c >= 0 && c < PLAYER_COLORS.length && !used.has(c)) { seats[i].color = c; used.add(c); } else seats[i].color = -1;
-    }
-    for (const s of seats) {
-      if (s.color >= 0) continue;
-      let c = 0;
-      while (used.has(c)) c++;
-      s.color = c;
-      used.add(c);
-    }
-  }
+  // The colours of a new match say whose side a seat is on: the cool ones for your team, the warm ones for the other.
+  // Colours that people already picked stay where they are still unique; colours that nobody picked are dealt anew.
+  const picked = old !== undefined && !untouchedColors(old.map((s) => s.team), old.map((s) => s.color));
+  const colors = dealColors(seats.map((s) => s.team), picked ? { have: seats.map((_, i) => old[i]?.color ?? -1), picked: seats.map(() => true) } : {});
+  seats.forEach((s, i) => { s.color = colors[i]; });
   return seats;
 }
 
@@ -190,7 +181,12 @@ export function loadSetup(): SkirmishSetup {
         hero: typeof s.hero === 'string' && HEROES[s.hero] ? s.hero : heroForSeat(i),
       });
     });
-    if (seats.length >= 2) out.seats = seats;
+    if (seats.length >= 2) {
+      // A setup saved before the sides had colours of their own, with colours nobody picked: deal them as a new match does.
+      const teams = seats.map((x) => x.team);
+      if (untouchedColors(teams, seats.map((x) => x.color))) dealColors(teams).forEach((c, i) => { seats[i].color = c; });
+      out.seats = seats;
+    }
   }
   if (typeof j.map === 'string' && (j.map === 'random' || MAP_TYPES[j.map])) out.map = j.map;
   if (typeof j.mapSize === 'number' && MAP_SIZES.some((m) => m[0] === j.mapSize)) out.mapSize = j.mapSize;
@@ -629,6 +625,13 @@ export function settingsForm(): HTMLElement {
   box.appendChild(field('Graphics quality', q));
   box.appendChild(el('div', 'muted hint', 'Low is best for older laptops. High adds real shadows and sharper edges. Changes to smoothing apply to the next game.'));
 
+  const sides = el('input');
+  sides.type = 'checkbox';
+  sides.checked = settings.sideColors;
+  sides.addEventListener('change', () => updateSettings({ sideColors: sides.checked }));
+  box.appendChild(el('label', 'check', [sides, el('span', null, `Paint the map by side: you ${SIDE_WORDS[0]}, your allies ${SIDE_WORDS[1]}, your enemies ${SIDE_WORDS[2]}`)]));
+  box.appendChild(el('div', 'muted hint', "Otherwise every player is in their own colour. In a match, O or the button on the minimap's corner switches between the two, and holding Tab shows the other one for a moment."));
+
   const am = el('input');
   am.type = 'checkbox';
   am.checked = settings.attackMove;
@@ -707,7 +710,8 @@ const HOTKEYS: [string, string][] = [
   ["Click the beast's chip in the top bar", "Look at the great beast's lair (right click the beast to attack it, once it is awake)"],
   ["Click your camp's chip in the top bar", 'Look at the guarded camp beside your base (right click a guard to send your soldiers at it)'],
   ["` (the key left of 1), or a click on your hero's chip", 'In a match with heroes: select your hero (again to look at it)'],
-  ['Tab (hold)', 'Show the players: teams, colours, factions and ages'],
+  ['O, or the dots on the corner of the minimap', `Paint the map and the minimap by side: you ${SIDE_WORDS[0]}, your allies ${SIDE_WORDS[1]}, your enemies ${SIDE_WORDS[2]} (again for every player's own colour)`],
+  ['Tab (hold)', 'Show the players: your team and your enemies, colours, factions and ages. While it is held the map is painted the other way: by side, or in the players\' own colours'],
   ['Alt + click, or N', 'Signal the spot under the pointer (on the map or the minimap) to your allies'],
   ['Arrow keys, the mouse at a screen edge, middle-drag', 'Move the camera'],
   ['Alt+Enter, or the button beside the menu button', 'Full screen and back: there the mouse stops at the edge of the screen'],
@@ -869,7 +873,7 @@ export function howToContent(): HTMLElement {
   section(
     kf,
     'How it ends',
-    `A keep shrugs off swords and arrows: ${UNITS.ram.name.toLowerCase()}s bring one down in good time. A player with no keep left is out, and everything they had goes with them. The last team with a keep wins.`,
+    `A keep shoots a volley of ${BUILDINGS.keep.volley ?? 1} arrows at the enemies in its reach, each at another one, so soldiers do not last under it, and it shrugs off swords and arrows: ${UNITS.ram.name.toLowerCase()}s bring one down in good time, and arrows cannot hurt a ram. A player with no keep left is out, and everything they had goes with them. The last team with a keep wins.`,
   );
   if (!factionCounts('keepfall')) {
     section(

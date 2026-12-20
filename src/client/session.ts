@@ -23,8 +23,9 @@ import { CAMP_PRIZE, CAMP_RETURN, GUARD, hasCamps } from '../sim';
 import { hasHeroes, heroBeastXp, HEROES, heroOf, heroWait } from '../sim';
 import { ALARM_RANGE, canShelter, shelteredIds, shelterRoom } from '../sim';
 import { foeVillagers, SPIES, techPrice } from '../sim';
-import { clock } from './dom';
-import { onSettings, QUALITY, settings } from './settings';
+import { clock, cssColor } from './dom';
+import { onSettings, QUALITY, settings, updateSettings } from './settings';
+import { hasSides, paintPlayers, Relation, relationOf, SIDE_WORDS } from './sides';
 
 export type { CmdButton, GameResult } from './cmd';
 export { SLOT_KEYS } from './cmd';
@@ -132,6 +133,18 @@ export class GameSession {
   wallText = '';
   /** How the match ended for this screen; null while playing. */
   result: GameResult | null = null;
+  /**
+   * The colour every player is drawn in on the map and the minimap, by player id: their own, or the colour of their
+   * side (`bySide`). `slots` are places in `PLAYER_COLORS`, `tints` the colours themselves and `tintCss` the same
+   * as CSS. Everything that shows a player's things as they are on the map reads these.
+   */
+  readonly slots: number[] = [];
+  readonly tints: number[] = [];
+  readonly tintCss: string[] = [];
+  /** The list of players is held open (Tab): while it is, the map shows the other colouring. */
+  peek = false;
+  /** Somebody in this match has an ally, so there are sides to paint the map by. Not so in a duel or a free-for-all. */
+  readonly teamed: boolean;
   /** Spectators: the player whose economy the top bar shows. */
   private watching = 0;
   private stopped = false;
@@ -162,9 +175,11 @@ export class GameSession {
     const state = driver.state;
     this.renderer = createWorldView(view, state, QUALITY[settings.quality]);
     this.vision = new Vision(state.map.w, state.map.h);
+    this.teamed = hasSides(state.players);
+    this.paint();
     this.frameIn = {
       state, alpha: 0, dt: 0, time: 0, localPlayer: driver.localPlayer, team: -1, vision: this.vision,
-      selection: this.selection, ghosts: this.ghosts, placing: null, wall: null, color: 0, mark: null,
+      selection: this.selection, ghosts: this.ghosts, placing: null, wall: null, color: 0, tints: this.tints, mark: null,
     };
     this.audio = getAudio();
     this.hud = new Hud(root, this);
@@ -200,11 +215,65 @@ export class GameSession {
     return p ? p.team : -1;
   }
 
-  /** What this screen calls a team: "Your team" for the viewer's own, a lone player by name, otherwise "Team N". */
-  teamLabel(team: number): string {
-    if (this.localPlayer >= 0 && team === this.team) return 'Your team';
+  /**
+   * Is the map painted by side right now (you, your allies, the enemy) and not every player in their own colour?
+   * It is the setting, turned round for as long as Tab holds the list of players open.
+   */
+  get bySide(): boolean {
+    return this.teamed && settings.sideColors !== this.peek;
+  }
+
+  /** What a player is to whoever sits at this screen: 'you', 'ally', 'enemy', or '' to a spectator. */
+  relation(pid: number): Relation {
+    return relationOf(this.state.players, this.localPlayer, pid);
+  }
+
+  /** Work out the colour every player is drawn in. Once a frame: eight players, and nothing is allocated. */
+  private paint(): void {
+    const slots = paintPlayers(this.slots, this.state.players, this.localPlayer, this.bySide);
+    const tints = this.tints;
+    for (let i = 0; i < slots.length; i++) {
+      const c = PLAYER_COLORS[slots[i]];
+      if (tints[i] === c) continue;
+      tints[i] = c;
+      this.tintCss[i] = cssColor(c);
+    }
+    tints.length = slots.length;
+  }
+
+  /** Paint the map by side, or every player in their own colour again. It is a setting: the next match starts the same way. */
+  setSideColors(on: boolean): void {
+    if (on === settings.sideColors) return;
+    // Pressed while Tab shows the other colouring: that colouring is the one asked for, so it stays as it is shown.
+    this.peek = false;
+    updateSettings({ sideColors: on });
+    this.audio.play('click', 0.3);
+    this.hud.alert(
+      !on ? 'Every player is in their own colour again.'
+        : this.localPlayer >= 0 ? `Colours by side: you are ${SIDE_WORDS[0]}, your allies ${SIDE_WORDS[1]}, your enemies ${SIDE_WORDS[2]}.` : 'Colours by team.',
+      'info',
+    );
+    this.hud.update();
+  }
+
+  toggleSideColors(): void {
+    // Where nobody has an ally everybody else is the enemy, and one colour for them all would only hide who is who.
+    if (!this.teamed) this.hud.alert('This match has no teams, so every player keeps their own colour.', 'info');
+    else this.setSideColors(!settings.sideColors);
+  }
+
+  /**
+   * What this screen calls a team: "Your team" for the viewer's own, a lone player by name, "The enemy team" for the
+   * other one of two to somebody who plays, otherwise "Team N". `mid` is for the middle of a sentence.
+   */
+  teamLabel(team: number, mid = false): string {
+    const playing = this.localPlayer >= 0;
+    if (playing && team === this.team) return mid ? 'your team' : 'Your team';
     const members = this.state.players.filter((p) => p.team === team);
-    return members.length === 1 ? members[0].name : `Team ${team + 1}`;
+    if (members.length === 1) return members[0].name;
+    // With two teams the other one needs no number: it is the enemy.
+    if (playing && this.state.players.every((p) => p.team === team || p.team === this.team)) return mid ? 'the enemy team' : 'The enemy team';
+    return `Team ${team + 1}`;
   }
 
   private onResize = () => {
@@ -214,7 +283,8 @@ export class GameSession {
   start(): void {
     // First evening with friends: nobody has read the manual.
     if (!this.driver.local && this.driver.chat) {
-      this.hud.alert(this.localPlayer >= 0 ? 'Enter: chat  ·  Shift+Enter: allies only  ·  Alt+click: signal allies  ·  hold Tab: players' : 'Enter: chat  ·  hold Tab: players', 'info');
+      const sides = this.teamed ? '  ·  O: colours by side' : '';
+      this.hud.alert(this.localPlayer >= 0 ? `Enter: chat  ·  Shift+Enter: allies only  ·  Alt+click: signal allies  ·  hold Tab: players${sides}` : `Enter: chat  ·  hold Tab: players${sides}`, 'info');
     }
     // Asked for, but the map had no room: say so once, when the match is first shown.
     const state = this.state;
@@ -273,6 +343,7 @@ export class GameSession {
     fi.time = this.time;
     fi.localPlayer = this.localPlayer;
     fi.team = this.team;
+    this.paint();
     fi.wall = this.placing && this.placeTile && this.lineType(this.placing) ? this.wallView : null;
     if (this.placing && this.placeTile && !fi.wall) {
       const pv = this.placeView;
@@ -518,7 +589,7 @@ export class GameSession {
           }
           const lead = beastLeader(state);
           this.hud.alert(lead >= 0 && lead !== ev.team
-            ? `${allies} ${ours ? 'are' : 'is'} marching on the lair, where ${this.teamLabel(lead)} is fighting the ${name}.`
+            ? `${allies} ${ours ? 'are' : 'is'} marching on the lair, where ${this.teamLabel(lead, true)} is fighting the ${name}.`
             : `${allies} ${ours ? 'are' : 'is'} gathering at the lair to go for the ${name}.`, ours ? 'good' : 'info');
         } else if (ev.what === 'wake') {
           this.hud.alert(`The ${name} is awake in its lair at the middle of the map.`, 'info');
