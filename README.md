@@ -84,7 +84,7 @@ Hold Tab for the players under "Your team" and "Enemies", and for as long as you
 
 ### Shelter in the Great Hall
 
-<p align="center"><img src="docs/images/shelter.jpg" alt="Minute twenty-three of a 2v2: enemy soldiers fight the player's at the edge of a blue town, and arrows fly at them from the Great Hall. The hall is selected. A disc at the end of its bar says 15, its panel says Sheltering 15 of 15: 15 more arrows in every volley above a row of fifteen villagers, and its command card has Sound the alarm on Z and All clear on X" width="100%"></p>
+<p align="center"><img src="docs/images/shelter.jpg" alt="Minute twenty-three of a 2v2: an enemy's soldiers, in orange, fight the player's at the edge of a blue town, and arrows fly at them from the Great Hall. The hall is selected. A disc at the end of its bar says 15, its panel says Sheltering 15 of 15: 15 more arrows in every volley above a row of fifteen villagers, and its command card has Sound the alarm on Z and All clear on X" width="100%"></p>
 
 When raiders come, ring the bell. Select your Great Hall and press Z, and the villagers nearby drop their work and run inside, as many as fifteen; soldiers on foot go in too, with a right-click on the hall. Nothing can harm them in there, and each one inside adds an arrow to every volley, so a full hall shoots sixteen arrows where an empty one shoots one. Six raiding swords last a minute and a half under an empty hall and ten seconds under a full one. Press X when it is over, and every villager walks back to the tree, the ore or the field it left.
 
@@ -95,7 +95,7 @@ It is a trade and not a wall. Villagers inside gather nothing, so a raid that ma
 <table>
   <tr>
     <td width="50%"><img src="docs/images/lair.jpg" alt="The Cairnback, a great horned beast with standing stones on its back, asleep inside a ring of standing stones beside the Waystone at the middle of the map"></td>
-    <td width="50%"><img src="docs/images/beast.jpg" alt="The Cairnback awake and selected in its ring of stones. Its panel says to fight it from inside the ring and what the team that hurts it most is paid; the top bar says Awake, and the minimap marks the lair at the middle of the map"></td>
+    <td width="50%"><img src="docs/images/beast.jpg" alt="The Cairnback awake and selected in its ring of stones. Its panel says to fight it from inside the ring and what the team that hurts it most is paid; the top bar says Awake, and the minimap marks the lair at the middle of the map, between one team's towns in red, orange, yellow and grey and the other's in blue, teal, green and purple"></td>
   </tr>
   <tr>
     <td valign="top"><b>It sleeps at the middle of every map.</b> The Cairnback lies in a ring of standing stones round the central Waystone and wakes twelve minutes in. The top bar counts down to it for everyone.</td>
@@ -107,7 +107,7 @@ The team that did most of the damage is paid, whoever strikes the last blow: foo
 
 Nothing about it is hidden or left to chance. Where it lies, when it wakes, how strong it is and what it pays are fixed, the top bar says them, and every player is told when a team goes for it, so taking it is a plan, and so is striking the town of the team that went. A match can be set up without it.
 
-<p align="center"><img src="docs/images/hunt.jpg" alt="Twenty minutes into a 4v4: the soldiers of four allied bots, in teal, purple, orange and grey, crowd round the Cairnback inside its ring of standing stones. A bar under the top bar shows the beast's health and that all the damage so far is their team's" width="100%"></p>
+<p align="center"><img src="docs/images/hunt.jpg" alt="Fifteen minutes into a 4v4: the soldiers of the enemy team's bots, in orange, yellow and grey, pour into the ring of standing stones where the Cairnback stands. A bar under the top bar shows the beast's health and that all the damage so far is the enemy team's. On the minimap one team's towns are in the warm colours and the other's in the cool ones" width="100%"></p>
 
 Bots go for it too, as a team, and only when the sum says they can: they add up what their armies deal and how long their soldiers stand, gather beside the ring, go in together, and walk away from a fight that is lost. Easy bots never go. Hard and Brutal bots go only when the enemy could not take the kill from them, and they come when an enemy team tries it with too few soldiers. Allied bots tell you when they gather.
 
