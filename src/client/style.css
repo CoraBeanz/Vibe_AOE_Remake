@@ -399,6 +399,9 @@
   background: #1c222e; border: 1px solid var(--line);
 }
 .q-item:hover { border-color: var(--bad); }
+/* The units sheltering in a building: a click sends one out, it cancels nothing. */
+.q-items.shelter .q-item { width: 26px; height: 26px; }
+.q-item.in:hover { border-color: var(--gold); }
 .q-item .ic { width: 100%; height: 100%; }
 
 .sel-multi { display: flex; flex-direction: column; gap: 6px; }

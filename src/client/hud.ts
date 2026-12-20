@@ -13,6 +13,7 @@ import { isKeepfall, KEEPFALL_FOLLOW, KEEPFALL_WAYSTONE_PCT, keepfallProgress, m
 import { BEAST, BEAST_ASLEEP, BEAST_AWAKE, beastBounty, BEAST_GONE, beastHealth, BEAST_NONE, BEAST_ROUSED, beastLeader, beastOf, beastPhase, BOON_NAME, WILD } from '../sim';
 import { Camp, CAMP_GUARDS, CAMP_PRIZE, CAMP_RETURN, campGuards, campLeader, campOf, GUARD, hasCamps } from '../sim';
 import { hasHeroes, HERO_XP, HERO_XP_GUARD, heroBeastXp, HEROES, heroNext, heroOf } from '../sim';
+import { shelterRoom } from '../sim';
 import type { CmdButton, GameResult } from './cmd';
 import { SLOT_KEYS, STANCE_NAMES } from './cmd';
 import { clock, cssColor, el, esc, GLYPH, setClass, setText } from './dom';
@@ -769,6 +770,29 @@ export class Hud {
       + `<div class="q-prog${b.stall ? ' stall' : ''}"><i style="width:${pct}%"></i></div><div class="q-items">${items}</div></div>`;
   }
 
+  /**
+   * Who shelters in a building. Anybody who sees the building sees how many are inside, as the arrows tell
+   * them anyway; its owner also sees who, and sends one out with a click.
+   */
+  private shelterHtml(b: Entity, mine: boolean): string {
+    const room = shelterRoom(b);
+    if (room <= 0) return '';
+    const n = b.gar.length;
+    if (n === 0) {
+      return mine ? `<div class="sel-task muted">Shelter for ${room}: right-click it with villagers or foot soldiers, or sound the alarm</div>` : '';
+    }
+    let html = `<div class="sel-task">Sheltering ${n} of ${room}: ${n} more arrow${n === 1 ? '' : 's'} in every volley</div>`;
+    if (mine) {
+      const stats = this.s.state.rt.stats[b.owner];
+      let items = '';
+      for (const u of b.gar) {
+        items += `<button type="button" class="q-item in" data-gb="${b.id}" data-gu="${u.id}" title="${esc(stats.types[u.type].name)} (click to send out)"><span class="ic ic-${u.type}"></span></button>`;
+      }
+      html += `<div class="q-items shelter">${items}</div>`;
+    }
+    return html;
+  }
+
   /** Keepfall: what a keep of the local player musters, how far the next one is, and why it waits if it does. */
   private musterHtml(b: Entity): string {
     const u = musterOf(b);
@@ -859,6 +883,7 @@ export class Hud {
         if (mine && e.stance !== STANCE_AGGRESSIVE && makesSoldiers(e.type)) {
           body += `<div class="sel-task">New soldiers: ${STANCE_NAMES[e.stance] ?? ''}</div>`;
         }
+        body += this.shelterHtml(e, mine);
       }
     }
     return `<div class="sel-single"><div class="sel-portrait"><span class="ic ic-${e.type}${this.pc(e.owner)}"></span></div><div class="sel-info">`
@@ -932,6 +957,11 @@ export class Hud {
     if (q) {
       s.cancelQueue(Number(q.dataset.qb), Number(q.dataset.qi));
       s.audio.play('click', 0.3);
+      return;
+    }
+    const inside = t.closest<HTMLElement>('[data-gb]');
+    if (inside) {
+      s.sendOut([Number(inside.dataset.gb)], Number(inside.dataset.gu));
       return;
     }
     const tile = t.closest<HTMLElement>('[data-id]');
