@@ -622,6 +622,13 @@ export function settingsForm(): HTMLElement {
   box.appendChild(field('Graphics quality', q));
   box.appendChild(el('div', 'muted hint', 'Low is best for older laptops. High adds real shadows and sharper edges. Changes to smoothing apply to the next game.'));
 
+  const am = el('input');
+  am.type = 'checkbox';
+  am.checked = settings.attackMove;
+  am.addEventListener('change', () => updateSettings({ attackMove: am.checked }));
+  box.appendChild(el('label', 'check', [am, el('span', null, 'Soldiers sent with a right click fight on the way (attack-move)')]));
+  box.appendChild(el('div', 'muted hint', 'Off, a right click only walks your soldiers there, and Ctrl+right click sends them on an attack-move: they fight every enemy they meet. On, it is the other way round: Ctrl+right click is the plain walk, for pulling soldiers out of a fight. The pointer is a crosshair when a right click will be an attack-move.'));
+
   const edge = el('input');
   edge.type = 'checkbox';
   edge.checked = settings.edgeScroll;
@@ -672,7 +679,8 @@ const HOTKEYS: [string, string][] = [
   ['Right click', 'Move, attack, gather, build, repair or set a rally point'],
   ['Shift+right click', 'Queue the order after the current one'],
   ['Q W E R T / A S D F G / Z X C V B', 'The command card buttons, laid out like the keyboard'],
-  ['A, then left click', 'Attack-move: fight everything on the way'],
+  ['Ctrl+right click', 'Attack-move in one go: the soldiers go there and fight everything on the way. Settings can make every right click of your soldiers do this; Ctrl+right click is then the plain walk'],
+  ['A, then left click', 'Attack-move from the command card (Shift+click adds further points)'],
   ['S', 'Stop'],
   ['D, then left click', 'Patrol: to and fro between here and there, fighting what comes near, until the next order'],
   ['D, then Shift+clicks', 'A patrol route of more points, walked out and back; a Shift+click where the route began makes it a round. The routes of the selected soldiers are drawn on the ground'],

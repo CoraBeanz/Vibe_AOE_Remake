@@ -1,5 +1,5 @@
-// Player preferences that outlive a game: sound volume, graphics quality and
-// camera scrolling. Stored in localStorage; every screen reads the same object.
+// Player preferences that outlive a game: sound volume, graphics quality,
+// camera scrolling and what a right click tells soldiers. Stored in localStorage; every screen reads the same object.
 
 export type Quality = 'low' | 'medium' | 'high';
 
@@ -11,6 +11,11 @@ export interface Settings {
   edgeScroll: boolean;
   /** Camera pan speed multiplier, 0.5..2. */
   scrollSpeed: number;
+  /**
+   * A plain right click sends soldiers on an attack-move, and Ctrl+right click is the plain walk. Off, it is the
+   * other way round (src/client/amove.ts).
+   */
+  attackMove: boolean;
 }
 
 /** What each quality level means for the renderer. */
@@ -42,7 +47,7 @@ export const QUALITY_NAMES: Record<Quality, string> = { low: 'Low', medium: 'Med
 
 const KEY = 'hm.settings';
 
-const DEFAULTS: Settings = { volume: 0.6, quality: 'medium', edgeScroll: true, scrollSpeed: 1 };
+const DEFAULTS: Settings = { volume: 0.6, quality: 'medium', edgeScroll: true, scrollSpeed: 1, attackMove: false };
 
 function store(): Storage | null {
   try {
@@ -62,6 +67,7 @@ function load(): Settings {
       if (j.quality === 'low' || j.quality === 'medium' || j.quality === 'high') out.quality = j.quality;
       if (typeof j.edgeScroll === 'boolean') out.edgeScroll = j.edgeScroll;
       if (typeof j.scrollSpeed === 'number' && j.scrollSpeed >= 0.5 && j.scrollSpeed <= 2) out.scrollSpeed = j.scrollSpeed;
+      if (typeof j.attackMove === 'boolean') out.attackMove = j.attackMove;
     }
   } catch {
     // corrupt value: fall back to defaults
