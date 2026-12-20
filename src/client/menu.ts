@@ -9,6 +9,7 @@ import {
 import { BUILDINGS, factionCounts, KEEPFALL_FOLLOW, MARKET_LOT, MARKET_MAX_LOTS, MODE_KEYS, MODES, TRIBUTE_FEE_PCT, UNITS } from '../sim';
 import { BEAST, beastBounty, beastHealth, BEAST_RETURN, BEAST_WAKE, MEND_SHARE } from '../sim';
 import { CAMP_GUARDS, CAMP_PRIZE, CAMP_RETURN, GUARD } from '../sim';
+import { ALARM_RANGE } from '../sim';
 import { HERO_KEYS, HERO_WAIT_LEVEL, HERO_XP_FIRST, HERO_XP_STEP, HEROES, heroForSeat, heroWait } from '../sim';
 import { HERO_ATK_GROWTH, HERO_HP_GROWTH, HERO_MEND, HERO_REST, HERO_XP_GUARD, HERO_XP_HERO, HERO_XP_HERO_LEVEL, HERO_XP_PER, HERO_XP_RANGE, heroBeastXp } from '../sim';
 import { GOLD, TECHS } from '../sim';
@@ -687,6 +688,8 @@ const HOTKEYS: [string, string][] = [
   ['D, then Shift+clicks', 'A patrol route of more points, walked out and back; a Shift+click where the route began makes it a round. The routes of the selected soldiers are drawn on the ground'],
   ['Z / X / C', 'Stance of the selected soldiers: aggressive (chase what they see) / defensive (a short way, then back to their post) / hold position (never leave the spot)'],
   ['Z / X / C, at a building that makes soldiers', 'The stance its new soldiers step out with (in Keepfall, at a keep)'],
+  ['Right click on your Great Hall, or G', 'Take shelter: the selected villagers and soldiers on foot go inside, where nothing can harm them and each adds an arrow to the hall\'s volley (G: into the nearest hall with room)'],
+  ['Z / X, at a Great Hall', 'Sound the alarm: the villagers nearby run inside / All clear: everybody comes out, and villagers go back to their work'],
   ['Palisade or Stone Wall chosen, then drag', 'Lay a line of segments from where you press to where you let go; the pointer shows how many and what they cost (Shift keeps the piece in hand, right click cancels)'],
   ['Gate chosen, then click', 'Place a gate in a gap, or on a finished wall segment of yours to replace it'],
   ['Q W E / A S D / Z, at a Market', 'Sell food, wood or stone for gold / buy them with gold (Shift: five lots) / open the tribute panel'],
@@ -770,6 +773,13 @@ export function howToContent(): HTMLElement {
       el('li', null, 'Units that score kills earn ranks: each rank adds attack and health.'),
     ]),
     'Soldiers run after every enemy they see, which is how armies get lured under towers. A stance stops that: Defensive lets them follow an enemy a short way and then walk back to their post, Hold position keeps them on the spot, hitting only what comes within reach. Patrol sends them to and fro between two points; hold Shift and click on, and they walk a route of as many as twelve points out and back, or round and round if the last Shift+click is where the route began. The same three stance buttons on a Barracks, an Archery Yard, a Stable or a Siege Yard set the stance its new soldiers step out with, so that reinforcements wait at the rally point instead of running after the first enemy they see. An order from you always comes first.',
+  );
+  section(
+    basics,
+    'Shelter in the Great Hall',
+    `A ${BUILDINGS.hall.name} takes ${BUILDINGS.hall.shelter} of your villagers and soldiers on foot inside. Right-click it with them selected, or press G (Take shelter) to send them to the nearest hall with room. Nothing can harm a unit that is inside, and each one inside adds an arrow to every volley of the hall, so a full hall shoots ${(BUILDINGS.hall.shelter ?? 0) + 1} arrows where an empty one shoots one. Riders and siege engines stay outside, and so does a hero.`,
+    `When raiders come, select the hall and press Z (Sound the alarm): the villagers within ${ALARM_RANGE} tiles drop their work and run in, the nearest first. Press X (All clear) and everybody comes out, and each villager goes back to the work it left. A click on one of the units in the hall's panel sends out only that one. The price is the work they are not doing, and a hall is no fortress: a full one sees off a raid, but rams or a real army still bring it down, and when it falls whoever was inside is out in the open. The number at the end of a hall's bar says how many are inside, yours or an enemy's.`,
+    'A villager sent at a damaged hall with a right-click mends it instead, as always: G and the alarm send it inside whatever state the hall is in. Bots do not shelter their people.',
   );
   section(
     basics,

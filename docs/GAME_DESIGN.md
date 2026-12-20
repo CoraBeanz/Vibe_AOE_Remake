@@ -123,6 +123,26 @@ Why: on open ground the only defence used to be soldiers and towers, so the open
 
 Bots do not build walls yet. They break through them like anyone else.
 
+## Shelter in the Great Hall
+
+A Great Hall takes its owner's people inside (`shelter` in its `BuildingDef`: how many). A unit that is inside is off the map: nothing can hit it, target it or see it, it takes no part in a fight of its own, and it keeps its health, its place in the population and whatever it was. Each unit inside adds one arrow to every volley of the hall, an arrow of the hall's own and not of the unit's, so an empty hall shoots one arrow at a time and a full one a volley.
+
+**Who goes in.** Villagers and soldiers on foot: swords, spears, archers and skirmishers (`canShelter()` in `src/sim/defs.ts`). Riders and siege engines stay outside, and so does a hero. Only the owner's units go in, and only into a hall that is finished. A villager that walks in with a load the hall takes hands it over at the door.
+
+**Going in.** A right-click on the hall with units selected sends them in, and G (Take shelter) sends the selected units to the nearest hall of theirs that has room. A villager that is right-clicked on a damaged hall mends it, as it always did, and G sends it inside all the same. At the hall itself, Z sounds the alarm: the owner's villagers within `ALARM_RANGE` of it drop what they are doing and run in, the nearest first, as many as there is room for. A unit that arrives at a hall that has filled up meanwhile stays outside, and a villager among them goes back to the work it left.
+
+**Coming out.** X at the hall is the all clear: everybody comes out onto the free ground round it, each on the side it went in from. A villager that was called off gathering, a field or a building site goes back to exactly that, with whatever it had been told to do after it. A villager that was on no work when it was called goes back to the work it did last, as a villager does after a building it was sent to ([Resources and drop-offs](#resources-and-drop-offs)), and one that has done none follows the hall's rally point, as a new villager does. Soldiers stand where they come out, on the stance they had. A click on one of the units in the hall's panel sends out that one alone. Where everything round a hall is built up and there is no ground to step onto, they stay inside and the player is told.
+
+**When the hall falls,** or its owner pulls it down, everybody inside comes out alive round where it stood, with the health they went in with. If it was the player's last building they are lost with everything else the player had.
+
+**What everyone sees.** The number of units inside stands at the end of the hall's bar for anyone who can see the hall, and its panel says how many more arrows that is. A raider can count before riding in.
+
+Why: a raid on villagers used to have one answer, soldiers who were already there. A player who was away with the army lost villagers for as long as the raid went on, and the only thing to do with them was to walk them about. Shelter is the defender's own answer and it is a trade, not a free pass: every villager inside is a villager that gathers nothing, so a raider who makes a town ring its bell has taken something without a kill, and can ride on to a camp the hall's arrows do not reach. The arrows are what makes it more than hiding: a few swords under a full hall are gone in seconds, which is what a raid of a handful should fear. And it is no fortress. Rams take no notice of arrows and a real army brings a full hall down nearly as fast as an empty one ([BALANCE.md](BALANCE.md#shelter-in-the-great-hall)), and then whoever was inside is out in the open among it. Riders stay out so that a hall is not a stable for a counter-raid, and heroes so that a hero cannot be put away for good. It is the hall alone for now: towers would make every corner of a town a shelter, and that is a larger step than was asked for.
+
+Bots do not shelter their people, so against bots this is a player's tool alone. A bot that takes over a seat as regent sends out whoever its player had inside and plays on as bots do; the player can ring the bell again when they are back.
+
+(`src/sim/shelter.ts`: `shelterRoom()`, `enterShelter()`, `leaveShelter()`; the commands `garrison` and `eject` in `src/sim/commands.ts`; `orderGarrison()` in `src/sim/units.ts`; `shelterVolley()` and `SHELTER_ARROW_GAP` in `src/sim/buildings.ts`; on the client `takeShelter()`, `soundAlarm()` and `sendOut()` in `src/client/session.ts`. Not in Keepfall, where there is no Great Hall.)
+
 ## Factions
 
 Four factions share the roster. Each has three lines of bonuses (`FACTIONS` in `src/sim/defs.ts`; the figures are there, and `tests/factions.test.ts` holds each line against the numbers it speaks of):
@@ -357,7 +377,7 @@ What bots do not do yet: they are not limited by fog of war (they read the whole
 | Reconnecting, pausing, spectating and bots in empty seats are built in. | Long team games among friends should not be lost to one dropped connection or one missing player. |
 | Simultaneous elimination is a draw. | The result is decided once per tick, by teams, so no side wins by update order. |
 
-Things that are missing rather than decided against (sheltering villagers in buildings, hunting, water units, faction-unique units, a cost for repairs) are listed in the roadmap.
+Things that are missing rather than decided against (shelter in towers, hunting, water units, faction-unique units, a cost for repairs) are listed in the roadmap.
 
 ## What the design avoids
 

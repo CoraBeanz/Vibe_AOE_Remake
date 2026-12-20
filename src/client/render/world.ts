@@ -161,6 +161,8 @@ interface Bar {
   tint: string;
   /** The local player's own hero: its plate is the one with the pointer over it. */
   own: boolean;
+  /** How many units shelter in a building, written at the tail of its bar (0 for everything else). */
+  inside: number;
 }
 
 /** A hero's beacon: how high the shaft of light stands over it, and how wide it and the pool of light at its feet are (world units). */
@@ -1433,7 +1435,7 @@ export class WorldRenderer implements WorldView {
             x, y: model.height * UNIT_SCALE + (hero ? 0.3 : 0.15), z, frac: e.hp / maxHp,
             w: hero ? 46 : wild ? Math.round(Math.max(32, Math.min(64, UNITS[e.type].radius * 56))) : 26,
             kind: wild ? 2 : mine ? 0 : 1, rank: e.rank, level: hero ? players[e.owner].hero?.level ?? 0 : 0,
-            tint: hero ? PLAYER_CSS[players[e.owner].color] : '', own: hero && e.owner === f.localPlayer,
+            tint: hero ? PLAYER_CSS[players[e.owner].color] : '', own: hero && e.owner === f.localPlayer, inside: 0,
           });
         }
       } else {
@@ -1463,10 +1465,13 @@ export class WorldRenderer implements WorldView {
             this.rallyPool.add(this.m1, PLAYER_COLORS[players[e.owner].color]);
           }
         }
-        if (!inv && (selected || e.hp < maxHp)) {
+        // A building with units sheltering in it always shows its bar, with their number at its tail: anybody
+        // who sees the building sees how many arrows a volley of it has.
+        const inside = e.gar.length;
+        if (!inv && (selected || e.hp < maxHp || inside > 0)) {
           this.bars.push({
             x: e.x, y: this.models.buildings[e.type].height + 0.3, z: e.y, frac: e.hp / maxHp,
-            w: 20 + e.size * 12, kind: !e.built ? 2 : mine ? 0 : 1, rank: 0, level: 0, tint: '', own: false,
+            w: 20 + e.size * 12, kind: !e.built ? 2 : mine ? 0 : 1, rank: 0, level: 0, tint: '', own: false, inside,
           });
         }
       }
@@ -2050,6 +2055,24 @@ export class WorldRenderer implements WorldView {
             ctx.arc(sx - w / 2 + 3 + r * 7 * scale, sy - 5 * scale, 2.4 * scale, 0, Math.PI * 2);
             ctx.fill();
           }
+        }
+        if (b.inside > 0) {
+          // The units sheltering in a building: their number in a dark disc with a pale rim, at the tail of its bar.
+          const r = 8 * scale;
+          const cx = sx + w / 2 + r + 1;
+          const cy = sy + h / 2;
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(12,14,20,0.94)';
+          ctx.fill();
+          ctx.lineWidth = Math.max(1, 1.3 * scale);
+          ctx.strokeStyle = '#9fd8ff';
+          ctx.stroke();
+          ctx.fillStyle = '#e6f4ff';
+          ctx.font = `700 ${Math.round(10.5 * scale)}px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(String(b.inside), cx, cy + 0.5);
         }
       }
     }

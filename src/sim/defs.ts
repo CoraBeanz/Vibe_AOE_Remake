@@ -99,7 +99,29 @@ export interface BuildingDef {
    * It has no `trains` list: what it may muster is musterChoices().
    */
   muster?: boolean;
+  /**
+   * How many of its owner's units can shelter inside it (the `garrison` command; shelter.ts). They are off
+   * the map while they are in there, so nothing can harm them, and each of them adds an arrow to every volley
+   * of a building that shoots.
+   */
+  shelter?: number;
 }
+
+/**
+ * Who can shelter in a building: villagers and soldiers on foot. Riders and engines do not fit through the
+ * door, a hero does not hide (whoever has it at their mercy is owed the experience), and the creatures of the
+ * wilds are nobody's to send anywhere.
+ */
+export function canShelter(def: UnitDef): boolean {
+  if (def.hero || def.wild) return false;
+  return def.classes.indexOf('cavalry') < 0 && def.classes.indexOf('siege') < 0;
+}
+
+/** The arrows that the units sheltering in a building add to its volley leave one after another, this many ticks apart. */
+export const SHELTER_ARROW_GAP = 2;
+
+/** Sound the alarm at a Great Hall: the villagers within this many tiles of it come in, the nearest first (the client picks them). */
+export const ALARM_RANGE = 16;
 
 /** A stat or player-level modifier granted by a tech or a faction. */
 export interface Effect {
@@ -477,7 +499,7 @@ export const BUILDINGS: Record<string, BuildingDef> = {
   hall: B({
     key: 'hall',
     name: 'Great Hall',
-    desc: 'Heart of your settlement. Trains villagers, advances ages, accepts all resources and shoots at raiders.',
+    desc: 'Heart of your settlement. Trains villagers, advances ages, accepts all resources and shoots at raiders. Villagers and soldiers on foot can shelter inside: nothing can harm them there, and each adds an arrow to its volley.',
     size: 4,
     cost: [0, 300, 0, 120],
     time: 110,
@@ -492,6 +514,7 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     range: 6.5,
     reload: 2,
     projSpeed: 10,
+    shelter: 15,
     menu: 0,
     age: 0,
   }),

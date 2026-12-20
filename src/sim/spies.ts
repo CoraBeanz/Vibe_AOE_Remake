@@ -31,6 +31,8 @@ export function foeVillagers(state: GameState, pid: number): number {
   for (const e of state.ents) {
     if (e.dead || e.owner < 0 || teams[e.owner] === team) continue;
     if (UNITS[e.type]?.canGather) n++;
+    // (Villagers that shelter in a building are off the map and villagers all the same: shelter.ts.)
+    for (const u of e.gar) if (UNITS[u.type]?.canGather) n++;
   }
   return n;
 }
