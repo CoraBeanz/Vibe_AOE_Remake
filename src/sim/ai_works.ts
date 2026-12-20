@@ -9,7 +9,7 @@
 // ones open to it, that the bot's soldiers get most out of: the value of the
 // soldiers it makes better (worthOf()), so that an army of archers has its
 // arrows before its barding. What makes no soldier better (stone for the
-// keep, arrows from its walls) is taken in the order of the building's list.
+// keep) is taken in the order of the building's list.
 // One technology at a time and none queued behind it: the next choice is made
 // when the building is free, by the army the bot has then.
 //

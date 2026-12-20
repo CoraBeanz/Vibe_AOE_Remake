@@ -180,22 +180,22 @@ describe('keepfall upgrades: an age opens them, the player researches them', () 
     const s = game();
     const forge = work(s, 0, 'forge');
     const hall = work(s, 0, 'guildhall');
-    // The Hearth Age: nothing at the Forge yet, the first two at the Guildhall.
+    // The Hearth Age: nothing at the Forge yet, the first step of stone at the Guildhall.
     expect(openResearch(s, forge)).toEqual([]);
-    expect(openResearch(s, hall)).toEqual(['stonework', 'arrowloops']);
+    expect(openResearch(s, hall)).toEqual(['stonework']);
     toAge(s, 0, 1);
     expect(openResearch(s, forge)).toEqual(['forging', 'scalemail', 'barding', 'fletching', 'paddedarmor']);
     toAge(s, 0, 2);
     // A second step waits for the first, whatever the age.
     expect(openResearch(s, forge)).toEqual(['forging', 'scalemail', 'barding', 'fletching', 'paddedarmor', 'leadingshots']);
-    expect(openResearch(s, hall)).toEqual(['stonework', 'arrowloops']);
+    expect(openResearch(s, hall)).toEqual(['stonework']);
     s.players[0].techs.stonework = true;
     s.players[0].techs.forging = true;
-    expect(openResearch(s, hall)).toEqual(['arrowloops', 'buttresses']);
+    expect(openResearch(s, hall)).toEqual(['buttresses']);
     expect(openResearch(s, forge)).toContain('ironcasting');
     expect(openResearch(s, forge)).not.toContain('forging');
     toAge(s, 0, 3);
-    expect(openResearch(s, hall)).toEqual(['arrowloops', 'buttresses', 'pitcharrows', 'siegecraft']);
+    expect(openResearch(s, hall)).toEqual(['buttresses', 'siegecraft']);
     // Everything of both lists can be had by the last age, each after its earlier steps.
     const p = s.players[0];
     for (let round = 0; round < 6; round++) {
@@ -254,9 +254,10 @@ describe('keepfall upgrades: an age opens them, the player researches them', () 
     expect(tried(hall, 'stonework')).toBe(base + 1);
     expect(tried(hall, 'stonework')).toBe(base + 1); // not twice
     // Somebody else's work takes no order.
-    run(s, 1, 1, [{ t: 'research', id: hall.id, tech: 'arrowloops' }]);
+    expect(openResearch(s, work(s, 1, 'guildhall'))).toContain('stonework'); // open to them, at their own
+    run(s, 1, 1, [{ t: 'research', id: hall.id, tech: 'stonework' }]);
     expect(hall.q.length).toBe(1);
-    expect(s.players[1].researching.arrowloops).toBeFalsy();
+    expect(s.players[1].researching.stonework).toBeFalsy();
     expect(s.rt.errors).toBe(0);
   });
 
@@ -306,14 +307,14 @@ describe('keepfall upgrades: an age opens them, the player researches them', () 
     toAge(s, 0, 1);
     run(s, 200, 0, [
       { t: 'research', id: work(s, 0, 'forge').id, tech: 'scalemail' },
-      { t: 'research', id: work(s, 0, 'guildhall').id, tech: 'arrowloops' },
+      { t: 'research', id: work(s, 0, 'guildhall').id, tech: 'stonework' },
     ]);
     const t = deserializeState(serializeState(s));
     expect(hashState(t)).toBe(hashState(s));
     run(s, 900);
     run(t, 900);
     expect(s.players[0].techs.scalemail).toBe(true);
-    expect(t.players[0].techs.arrowloops).toBe(true);
+    expect(t.players[0].techs.stonework).toBe(true);
     expect(hashState(t)).toBe(hashState(s));
     expect(s.rt.errors).toBe(0);
     expect(t.rt.errors).toBe(0);
@@ -380,7 +381,7 @@ describe('keepfall upgrades: what they do', () => {
     }
   });
 
-  it('the Guildhall: stone for the buildings, arrows for the keep, siege', () => {
+  it('the Guildhall: stone for the buildings, and siege', () => {
     // Stonework and Buttresses: a tenth more hit points and +1/+1 armour each, for every building.
     const stone = stats('stonework');
     const butt = stats('stonework', 'buttresses');
@@ -392,16 +393,6 @@ describe('keepfall upgrades: what they do', () => {
       expect(butt[type].armorM - none[type].armorM, type).toBe(2);
     }
     expect(stone.militia).toEqual(none.militia);
-    // Arrow Loops and Hoardings: +2 attack each for what shoots from a wall, and for no soldier.
-    expect(stats('arrowloops').keep.atk - none.keep.atk).toBe(2);
-    expect(stats('arrowloops', 'hoardings').keep.atk - none.keep.atk).toBe(4);
-    expect(stats('arrowloops', 'hoardings').archer).toEqual(none.archer);
-    // Pitch Arrows: +1 attack for archers and for the keep.
-    const pitch = stats('pitcharrows');
-    expect(pitch.keep.atk - none.keep.atk).toBe(1);
-    expect(pitch.archer.atk - none.archer.atk).toBe(1);
-    expect(pitch.skirmisher.atk - none.skirmisher.atk).toBe(1);
-    expect(pitch.militia).toEqual(none.militia);
     // Siegecraft: a fifth more against buildings for rams and catapults, and a tile of range for the catapult.
     const siege = stats('siegecraft');
     expect(none.ram.bonus.building).toBeGreaterThan(0);
@@ -409,6 +400,19 @@ describe('keepfall upgrades: what they do', () => {
     expect(siege.catapult.bonus.building).toBeCloseTo(none.catapult.bonus.building * 1.2, 6);
     expect(siege.catapult.range - none.catapult.range).toBe(1);
     expect(siege.ram.range).toBe(none.ram.range);
+  });
+
+  it('no technology of this mode alone makes a keep shoot harder, further or faster', () => {
+    // A keep's strength is the number of arrows in its volley, so that armour still counts under one
+    // (tests/keep_fire.test.ts). Its arrow is the standard game's: 10, and the two steps of the Forge's line.
+    const all = stats(...Object.keys(TECHS).filter((k) => TECHS[k].keepfall));
+    for (const stat of ['atk', 'range', 'reload'] as const) expect(all.keep[stat], stat).toBe(none.keep[stat]);
+    for (const key in TECHS) {
+      if (!TECHS[key].keepfall) continue;
+      const got = stats(key).keep;
+      expect([got.atk, got.range, got.reload], key).toEqual([none.keep.atk, none.keep.range, none.keep.reload]);
+    }
+    expect(stats('fletching', 'bodkin').keep.atk - none.keep.atk).toBe(2);
   });
 
   it('the Forge: one step more for every line', () => {
@@ -422,7 +426,7 @@ describe('keepfall upgrades: what they do', () => {
     expect(c.militia).toEqual(none.militia);
     const w = stats('warbows');
     expect([w.archer.atk - none.archer.atk, w.archer.range - none.archer.range]).toEqual([1, 1]);
-    expect([w.keep.atk - none.keep.atk, w.keep.range - none.keep.range]).toEqual([1, 1]);
+    expect(w.keep).toEqual(none.keep);
     const g = stats('gambesons');
     expect([g.archer.armorM - none.archer.armorM, g.archer.armorP - none.archer.armorP]).toEqual([1, 1]);
     const b = stats('gambesons', 'brigandines');
@@ -445,7 +449,7 @@ describe('keepfall upgrades: what they do', () => {
     expect(s.rt.errors).toBe(0);
   });
 
-  it('a keep with all the stone and arrows of the Guildhall still falls to rams', () => {
+  it('a keep with all the stone of the Guildhall still falls to rams', () => {
     const s = game();
     toAge(s, 0, 2);
     toAge(s, 1, 2);
@@ -539,7 +543,8 @@ describe('keepfall upgrades: the works cannot be hurt, and keep nobody in the ga
     expect(works.length).toBe(2);
     run(s, 1, 1, [{ t: 'research', id: works[1].id, tech: 'stonework' }]);
     keep.hp = 1;
-    const a = spawnUnit(s, 'militia', 0, keep.x - 3.2, keep.y);
+    // A ram for the last blow: a lone sword at a keep's door dies under its volley.
+    const a = spawnUnit(s, 'ram', 0, keep.x - 3.2, keep.y);
     run(s, 1, 0, [{ t: 'attack', ids: [a.id], id: keep.id }]);
     for (let i = 0; i < 400 && !keep.dead; i++) run(s, 1);
     run(s, 2);
@@ -590,7 +595,6 @@ describe('keepfall upgrades: bots', () => {
     }
     expect(p.techs.fletching).toBe(true);
     expect(p.techs.stonework).toBe(true);
-    expect(p.techs.arrowloops).toBe(true);
     expect(had(s, 0, 'forge').length).toBeGreaterThanOrEqual(3);
     expect(s.rt.errors).toBe(0);
   });
@@ -610,13 +614,12 @@ describe('keepfall upgrades: bots', () => {
     s.rt.anyDead = true;
     run(s, 1);
     clear();
-    p.techs.stonework = true;
     const keep = own(s, 0, 'keep')[0];
     // Nobody to make better: the first on each list.
     for (const e of s.ents) if (e.owner === 0 && e.k === K_UNIT && !e.dead) { e.dead = true; e.hp = 0; }
     worksDuty(s, p, ai, LEVELS[3]!);
     expect(forge.q.map((it) => it.tech)).toEqual(['forging']);
-    expect(hall.q.map((it) => it.tech)).toEqual(['arrowloops']);
+    expect(hall.q.map((it) => it.tech)).toEqual(['stonework']);
     clear();
     // Outriders alone: Forging makes them better and so does Barding, and Forging is the earlier on the list.
     const riders: Entity[] = [];
@@ -649,7 +652,7 @@ describe('keepfall upgrades: bots', () => {
     }
     expect(had(easy, 0, 'guildhall')).toEqual([]);
     expect(had(easy, 0, 'forge').length).toBeGreaterThanOrEqual(1);
-    expect(had(medium, 0, 'guildhall').length).toBeGreaterThanOrEqual(2);
+    expect(had(medium, 0, 'guildhall')).toEqual(['stonework']); // the second step of stone waits for the Citadel Age
     expect(had(medium, 0, 'forge').length).toBeGreaterThan(had(easy, 0, 'forge').length);
   });
 

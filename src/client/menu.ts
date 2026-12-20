@@ -853,7 +853,7 @@ export function howToContent(): HTMLElement {
   section(
     kf,
     'Upgrades are yours to research',
-    `Behind your first keep stand a ${BUILDINGS.forge.name} and a ${BUILDINGS.guildhall.name}. Select one and choose an upgrade on its command card: weapons and armour at the ${BUILDINGS.forge.name}, stone for your keeps, arrows from their walls and siegecraft at the ${BUILDINGS.guildhall.name}. Nothing has a price here. An upgrade costs its time and nothing else, each building works on one at a time, and you can queue the next ones behind it, so what you decide is the order: what your army needs first.`,
+    `Behind your first keep stand a ${BUILDINGS.forge.name} and a ${BUILDINGS.guildhall.name}. Select one and choose an upgrade on its command card: weapons and armour at the ${BUILDINGS.forge.name}, stone for your keeps and siegecraft at the ${BUILDINGS.guildhall.name}. Nothing has a price here. An upgrade costs its time and nothing else, each building works on one at a time, and you can queue the next ones behind it, so what you decide is the order: what your army needs first.`,
     `An upgrade needs its age, and ages come from kills, so whoever fights better has the next ones sooner. The button with the forge on it in the top bar counts the upgrades that wait for your order, and lights up while a building stands idle with one: click it or press ${WORKS_KEY} to select that building wherever you are looking. Nobody can attack these two buildings, and they are gone only when their player is out.`,
   );
   if (!factionCounts('keepfall')) {
@@ -871,7 +871,8 @@ export function howToContent(): HTMLElement {
   section(
     kf,
     'Rams, spoils and new keeps',
-    'A keep shrugs off swords and arrows: only rams bring one down in good time. Raze an enemy keep and you are paid its stone, the price of a keep of your own. The stone in the top bar lights up: click it (or select a keep and press Raise a Keep), then click where the new keep should stand. It builds itself and musters what your first keep musters.',
+    `A keep shoots a volley of ${BUILDINGS.keep.volley ?? 1} arrows at the enemies in its reach, each at another one, so soldiers do not last under it. It shrugs off swords and arrows: only rams bring one down in good time, and arrows cannot hurt a ram, so win the field first and then walk the rams in.`,
+    'Raze an enemy keep and you are paid its stone, the price of a keep of your own. The stone in the top bar lights up: click it (or select a keep and press Raise a Keep), then click where the new keep should stand. It builds itself and musters what your first keep musters.',
     'A player with no keep left is out, however big their army. The last team with a keep wins.',
   );
 

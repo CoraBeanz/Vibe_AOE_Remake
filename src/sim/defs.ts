@@ -78,6 +78,12 @@ export interface BuildingDef {
   range?: number;
   reload?: number;
   projSpeed?: number;
+  /**
+   * Arrows in a volley of its defensive fire (1 if not given). The first leaves as a building's one arrow
+   * always did and the others after it, VOLLEY_GAP ticks apart, each at another enemy in reach while there
+   * are that many (updateDefense() in buildings.ts). Any building that shoots can have one.
+   */
+  volley?: number;
   /** Units can walk over it (farms). */
   walkable?: boolean;
   /** Villager build-menu tab: 0 economy, 1 military. -1 = not buildable by players. */
@@ -106,6 +112,9 @@ export interface BuildingDef {
    */
   shelter?: number;
 }
+
+/** The arrows of a building's volley (BuildingDef.volley) leave one after another, this many ticks apart. */
+export const VOLLEY_GAP = 2;
 
 /**
  * Who can shelter in a building: villagers and soldiers on foot. Riders and engines do not fit through the
@@ -737,11 +746,14 @@ export const BUILDINGS: Record<string, BuildingDef> = {
   // Keepfall only (keepfall.ts): never on a villager's build menu. Its armour is above the attack of
   // every soldier with every upgrade, so each blow or arrow does the least damage there is: a full
   // army needs minutes to bring a keep down and six rams need under one. A keep falls to rams, so
-  // nobody is out before the Citadel Age (tests/keepfall.test.ts holds this).
+  // nobody is out before the Citadel Age (tests/keepfall.test.ts holds this). It shoots a volley
+  // (`volley`), five arrows where it shot one, which is what makes it a place nobody stands under: its
+  // strength is in how many arrows there are and not in the arrow, which armour still stops as it did
+  // (docs/BALANCE.md, "The keep's volley"; tests/keep_fire.test.ts).
   keep: B({
     key: 'keep',
     name: 'Keep',
-    desc: 'Musters soldiers by itself and houses them. Lose your last one and you are out; raze an enemy keep and its stone raises one of your own.',
+    desc: 'Musters soldiers by itself and houses them, and shoots a volley of arrows at whatever comes near. Lose your last one and you are out; raze an enemy keep and its stone raises one of your own.',
     size: 4,
     cost: [0, 0, 0, 600],
     time: 90,
@@ -753,21 +765,23 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     range: 7,
     reload: 1.2,
     projSpeed: 10,
+    volley: 5,
     menu: -1,
     age: 0,
     muster: true,
   }),
   // Keepfall only, like the keep: it stands at every start beside the Forge (placeWorks() in
-  // keepfall_works.ts) and nobody builds one. It is the place of the upgrades that are not a smith's: stone,
-  // arrows from the walls, siege.
+  // keepfall_works.ts) and nobody builds one. It is the place of the upgrades that are not a smith's: stone
+  // and siege. It has nothing for the keep's arrows, on purpose: a keep's strength is the number of arrows in
+  // its volley and not the arrow, so that armour still counts under one (docs/BALANCE.md, "Keepfall's upgrades").
   guildhall: B({
     key: 'guildhall',
     name: 'Guildhall',
-    desc: 'The masons and engineers of your keep. Researches stonework, arrows for keeps and towers, and siegecraft, for nothing but time.',
+    desc: 'The masons and engineers of your keep. Researches stonework and siegecraft, for nothing but time.',
     size: 3,
     time: 40,
     hp: 1500,
-    techs: ['stonework', 'arrowloops', 'buttresses', 'hoardings', 'pitcharrows', 'siegecraft'],
+    techs: ['stonework', 'buttresses', 'siegecraft'],
     menu: -1,
   }),
   waystone: B({
@@ -888,15 +902,12 @@ export const TECHS: Record<string, TechDef> = {
   // The Forge: the last step of each line.
   plateharness: T({ key: 'plateharness', name: 'Plate Harness', desc: 'Infantry +1/+2 armour.', time: 60, age: 3, requires: ['chainmail'], keepfall: true, effects: [{ cls: ['infantry'], stat: 'armorM', add: 1 }, { cls: ['infantry'], stat: 'armorP', add: 2 }] }),
   crownbarding: T({ key: 'crownbarding', name: 'Crown Barding', desc: 'Cavalry +1/+1 armour.', time: 60, age: 3, requires: ['platebarding'], keepfall: true, effects: [{ cls: ['cavalry'], stat: 'armorM', add: 1 }, { cls: ['cavalry'], stat: 'armorP', add: 1 }] }),
-  warbows: T({ key: 'warbows', name: 'War Bows', desc: 'Archers, keeps and towers +1 attack and +1 range.', time: 60, age: 3, requires: ['bodkin'], keepfall: true, effects: [{ cls: ['archer', 'tower'], stat: 'atk', add: 1 }, { cls: ['archer', 'tower'], stat: 'range', add: 1 }] }),
+  warbows: T({ key: 'warbows', name: 'War Bows', desc: 'Archers +1 attack and +1 range.', time: 60, age: 3, requires: ['bodkin'], keepfall: true, effects: [{ cls: ['archer'], stat: 'atk', add: 1 }, { cls: ['archer'], stat: 'range', add: 1 }] }),
   gambesons: T({ key: 'gambesons', name: 'Gambesons', desc: 'Archers +1/+1 armour.', time: 45, age: 2, requires: ['paddedarmor'], keepfall: true, effects: [{ cls: ['archer'], stat: 'armorM', add: 1 }, { cls: ['archer'], stat: 'armorP', add: 1 }] }),
   brigandines: T({ key: 'brigandines', name: 'Brigandines', desc: 'Archers +1/+2 armour.', time: 60, age: 3, requires: ['gambesons'], keepfall: true, effects: [{ cls: ['archer'], stat: 'armorM', add: 1 }, { cls: ['archer'], stat: 'armorP', add: 2 }] }),
-  // The Guildhall: stone, arrows from the walls, siege.
+  // The Guildhall: stone and siege.
   stonework: T({ key: 'stonework', name: 'Stonework', desc: 'Buildings +10% hit points and +1/+1 armour.', time: 40, keepfall: true, effects: [{ cls: ['building'], stat: 'hp', mul: 1.1 }, { cls: ['building'], stat: 'armorM', add: 1 }, { cls: ['building'], stat: 'armorP', add: 1 }] }),
-  arrowloops: T({ key: 'arrowloops', name: 'Arrow Loops', desc: 'Keeps and towers +2 attack.', time: 40, keepfall: true, effects: [{ cls: ['tower'], stat: 'atk', add: 2 }] }),
   buttresses: T({ key: 'buttresses', name: 'Buttresses', desc: 'Buildings another +10% hit points and +1/+1 armour.', time: 60, age: 2, requires: ['stonework'], keepfall: true, effects: [{ cls: ['building'], stat: 'hp', mul: 1.1 }, { cls: ['building'], stat: 'armorM', add: 1 }, { cls: ['building'], stat: 'armorP', add: 1 }] }),
-  hoardings: T({ key: 'hoardings', name: 'Hoardings', desc: 'Keeps and towers another +2 attack.', time: 55, age: 2, requires: ['arrowloops'], keepfall: true, effects: [{ cls: ['tower'], stat: 'atk', add: 2 }] }),
-  pitcharrows: T({ key: 'pitcharrows', name: 'Pitch Arrows', desc: 'Archers, keeps and towers +1 attack.', time: 60, age: 3, keepfall: true, effects: [{ cls: ['archer', 'tower'], stat: 'atk', add: 1 }] }),
   siegecraft: T({ key: 'siegecraft', name: 'Siegecraft', desc: 'Rams and catapults do 20% more damage to buildings; catapults +1 range.', time: 60, age: 3, keepfall: true, effects: [{ cls: ['siege'], stat: 'bonus:building', mul: 1.2 }, { unit: ['catapult'], stat: 'range', add: 1 }] }),
 };
 

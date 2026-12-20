@@ -13,7 +13,7 @@
 //
 // The Forge has the technologies it has in the standard game and five more,
 // the last step of each of its lines; the Guildhall is a building of this
-// mode alone, for stone, arrows from the walls and siege. Both sets carry
+// mode alone, for stone and siege. Both sets carry
 // `keepfall: true` on their TechDef and count in no other mode.
 //
 // Nobody builds in Keepfall, so the works cannot be hurt and their owner
