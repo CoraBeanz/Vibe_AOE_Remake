@@ -56,12 +56,15 @@ describe('keepfall bots', () => {
   });
 
   it('bring rams from the Citadel Age to an enemy keep, raze it and raise a keep with the spoils', () => {
-    // One Hard bot against two players who do nothing: their keeps muster and defend by themselves.
+    // One Hard bot against two players who do nothing: their keeps muster and defend by themselves. That
+    // is eighty swords that never leave home, and since a keep shoots a volley (keep_fire.test.ts) the bot
+    // has to beat them under two keeps' arrows before its rams get through: the first keep fell in minute
+    // 23 with the keep's one arrow and falls in minute 31 now, so the scene has 40 minutes.
     const s = game([3, 0, 0], [0, 1, 1], 9);
     let firstRam = -1;
     let citadel = -1;
     let razedAt = -1;
-    const done = runUntil(s, 30 * MINUTE, () => {
+    const done = runUntil(s, 40 * MINUTE, () => {
       for (const ev of s.events) {
         if (ev.t === 'age' && ev.owner === 0 && ev.age === 2) citadel = s.tick;
         if (ev.t === 'trained' && ev.owner === 0 && ev.type === 'ram' && firstRam < 0) firstRam = s.tick;

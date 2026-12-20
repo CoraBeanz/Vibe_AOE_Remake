@@ -863,7 +863,8 @@ export function howToContent(): HTMLElement {
   section(
     kf,
     'Rams, spoils and new keeps',
-    'A keep shrugs off swords and arrows: only rams bring one down in good time. Raze an enemy keep and you are paid its stone, the price of a keep of your own. The stone in the top bar lights up: click it (or select a keep and press Raise a Keep), then click where the new keep should stand. It builds itself and musters what your first keep musters.',
+    `A keep shoots a volley of ${BUILDINGS.keep.volley ?? 1} arrows at the enemies in its reach, each at another one, so soldiers do not last under it. It shrugs off swords and arrows: only rams bring one down in good time, and arrows cannot hurt a ram, so win the field first and then walk the rams in.`,
+    'Raze an enemy keep and you are paid its stone, the price of a keep of your own. The stone in the top bar lights up: click it (or select a keep and press Raise a Keep), then click where the new keep should stand. It builds itself and musters what your first keep musters.',
     'A player with no keep left is out, however big their army. The last team with a keep wins.',
   );
 

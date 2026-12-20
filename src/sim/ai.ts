@@ -524,6 +524,16 @@ export function kiteRanged(state: GameState, pid: number, kite: number[], handfu
   // A hero that shoots is one unit however long the line is, and still steps back.
   const line = handful > 0 && shooters(state, pid) > handful;
   if (line && !rt.heroic) return out;
+  // Nor is it for a shooter under the volley of one of its team's own buildings, a keep in Keepfall: the
+  // blade that comes for it there is in the volley already, and a shooter that stepped back drew whoever
+  // came after it deeper in. Between two bots that both did that no siege got through, and one Keepfall 2v2
+  // in six had no winner in 45 minutes (docs/BALANCE.md, "The keep's volley"). So it stands and shoots there.
+  const forts: Entity[] = [];
+  if (isKeepfall(state)) {
+    for (const b of state.ents) {
+      if (b.k === K_BUILDING && !b.dead && b.built && b.owner >= 0 && rt.teams[b.owner] === rt.teams[pid] && (BUILDINGS[b.type].volley ?? 1) > 1) forts.push(b);
+    }
+  }
   for (const u of state.ents) {
     if (u.owner !== pid || u.k !== K_UNIT || u.dead || u.wind > 0 || u.cd <= 5 || u.id === skip) continue;
     const def = UNITS[u.type];
@@ -531,6 +541,9 @@ export function kiteRanged(state: GameState, pid: number, kite: number[], handfu
     if (line && !def.hero) continue;
     const o = u.order;
     if (o && o.t !== 'attack') continue; // marching, or already stepping away
+    let home = false;
+    for (const b of forts) if (dist(u.x, u.y, b.x, b.y) < rt.stats[b.owner].types[b.type].range + b.size / 2) home = true;
+    if (home) continue;
     const t = findTarget(state, u, types[u.type].range - 0.4, true);
     if (!t) continue;
     const td = UNITS[t.type];
