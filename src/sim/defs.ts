@@ -735,10 +735,12 @@ export const BUILDINGS: Record<string, BuildingDef> = {
   // fort are all a player will have. Its armour is above the attack of every soldier with every upgrade
   // (what soldiers gain against buildings in that mode leaves a keep out), so each blow or arrow does the
   // least damage there is, and a keep falls to rams (tests/keepfall.test.ts holds this). It shoots a
-  // volley (`volley`), five arrows where it shot one, which is what makes it a place nobody stands under:
-  // its strength is in how many arrows there are and not in the arrow, which armour still stops as it did
-  // (docs/BALANCE.md, "The keep's volley"; tests/keep_fire.test.ts). `cost`, `time` and `pop` mean nothing
-  // there: nothing has a price and nothing houses anything.
+  // volley (`volley`), which is what makes a fort's yard a place nobody stands in: its strength is in how
+  // many arrows there are and not in the arrow, which armour still stops as it did. The one keep a player
+  // had in the first Keepfall shot five arrows; a fort has four keeps, and with five each nearly half of
+  // the duels between Hard bots had no winner in an hour, so each shoots two, eight a fort (docs/BALANCE.md,
+  // "The keep's volley" and "Keepfall as the castle battle"; tests/keep_fire.test.ts). `cost`, `time` and
+  // `pop` mean nothing there: nothing has a price and nothing houses anything.
   keep: B({
     key: 'keep',
     name: 'Keep',
@@ -754,7 +756,7 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     range: 7,
     reload: 1.2,
     projSpeed: 10,
-    volley: 5,
+    volley: 2,
     menu: -1,
     age: 0,
     muster: true,

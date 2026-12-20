@@ -873,7 +873,7 @@ export function howToContent(): HTMLElement {
   section(
     kf,
     'How it ends',
-    `A keep shoots a volley of ${BUILDINGS.keep.volley ?? 1} arrows at the enemies in its reach, each at another one, so soldiers do not last under it, and it shrugs off swords and arrows: ${UNITS.ram.name.toLowerCase()}s bring one down in good time, and arrows cannot hurt a ram. A player with no keep left is out, and everything they had goes with them. The last team with a keep wins.`,
+    `Each keep shoots a volley of ${BUILDINGS.keep.volley ?? 1} arrows at the enemies in its reach, each at another one, so soldiers do not last in the yard between your four keeps. A keep shrugs off swords and arrows: ${UNITS.ram.name.toLowerCase()}s bring one down in good time, and arrows cannot hurt a ram. A player with no keep left is out, and everything they had goes with them. The last team with a keep wins.`,
   );
   if (!factionCounts('keepfall')) {
     section(

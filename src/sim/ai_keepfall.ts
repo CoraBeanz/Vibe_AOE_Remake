@@ -66,8 +66,12 @@ const KF_ESCORT_WORTH = 140;
 /** Rams a bot wants before it besieges a keep: alone, and as one of a team that brings its own. */
 const KF_RAMS_SOLO = 8;
 const KF_RAMS_TEAM = 6;
-/** The rams Easy brings: too few, which is its mistake. */
-const KF_RAMS_EASY = 2;
+/**
+ * The rams Easy brings: too few, which is its mistake. (Two, until the keeps had their volley: with two rams
+ * an Easy bot's siege no longer got a keep down, and 13 duels of 48 against a Medium bot had no winner in an
+ * hour, 7 with four. Medium still wins three of four that end.)
+ */
+const KF_RAMS_EASY = 4;
 /** A bot sets out once it has this share of the soldiers its keeps muster at most. */
 const KF_LAUNCH_FILL = 0.6;
 /** After a wave pulls back, no new one sets out for this many ticks. */
