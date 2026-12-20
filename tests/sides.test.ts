@@ -316,7 +316,9 @@ describe('sides: one place decides the colours of the map', () => {
   // What is drawn of a player on the map and on the minimap comes from the colours the screen worked out for the
   // frame (GameSession.tints). A place that reads a player's own colour instead would stay as it was when the map
   // is painted by side: an enemy's building in its owner's teal among red ones.
-  const own = /PLAYER_COLORS\[[^\]]*\.color\]/g;
+  // Any table of colours indexed by a player's own colour, however the player is reached: `PLAYER_COLORS[p.color]`,
+  // `PLAYER_CSS[players[e.owner].color]`, `colors[p.color]`.
+  const own = /\b(?:PLAYER_[A-Z]+|colors)\[[^\n;]*?\.color\]/g;
 
   it('the renderer reads a player\'s own colour in one place, its fallback', () => {
     const src = readFileSync('src/client/render/world.ts', 'utf8');

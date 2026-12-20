@@ -157,9 +157,18 @@ interface Bar {
   x: number; y: number; z: number; frac: number; w: number; kind: number; rank: number;
   /** A hero's level, written at the head of its bar (0 for everything else). */
   level: number;
+  /** For a hero: its owner's colour, which fills the disc its level stands in ('' for everything else). */
+  tint: string;
+  /** The local player's own hero: its plate is the one with the pointer over it. */
+  own: boolean;
   /** How many units shelter in a building, written at the tail of its bar (0 for everything else). */
   inside: number;
 }
+
+/** A hero's beacon: how high the shaft of light stands over it, and how wide it and the pool of light at its feet are (world units). */
+const BEACON_HIGH = 5;
+const BEACON_WIDE = 1.3;
+const BEACON_POOL = 1.9;
 
 interface Scratch {
   pos: Float32Array; col: Uint8ClampedArray; wind: Float32Array; n: number;
@@ -305,6 +314,9 @@ export class WorldRenderer implements WorldView {
   private rn = 0;
   /** The mark every hero stands on (empty, and not drawn, in a match without heroes). */
   private heroPool: Pool;
+  /** The light every hero stands in: a pool of it at its feet and a shaft that rises over the heads of a crowd. One draw call for all of them. */
+  private beaconPool: Pool;
+  private beaconMat: THREE.MeshBasicMaterial;
   /** Particles: lit and solid (rubble), lit and translucent (smoke, dust), unlit (fire, sparks). */
   private particlePool: Pool;
   private smokePool: Pool;
@@ -385,6 +397,9 @@ export class WorldRenderer implements WorldView {
   private state: GameState;
   /** The colour every player is drawn in, by player id: the last frame's `FrameInput.tints`. */
   private tints: number[] = [];
+  /** The same colours as the 2D overlay wants them, made again only when a player's colour changes (`tintCss()`). */
+  private cssOf: number[] = [];
+  private cssText: string[] = [];
   /** Ground rectangle the camera can see this frame (with a margin); nothing outside it is drawn. */
   private cullMinX = -Infinity;
   private cullMaxX = Infinity;
@@ -511,6 +526,12 @@ export class WorldRenderer implements WorldView {
     this.routePool.mesh.renderOrder = 5;
     this.heroPool = new Pool(this.scene, heroMarkGeometry(), ringMat, 8, true, false);
     this.heroPool.mesh.renderOrder = 5;
+    // A hero's light is drawn over the units, and what stands nearer than the hero still hides the foot of it.
+    this.beaconMat = new THREE.MeshBasicMaterial({
+      map: beaconTexture(), transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false,
+    });
+    this.beaconPool = new Pool(this.scene, beaconGeometry(), this.beaconMat, 8, true, false);
+    this.beaconPool.mesh.renderOrder = 9;
     const partGeo = new THREE.BoxGeometry(1, 1, 1);
     this.partMat = this.fow.apply(new THREE.MeshLambertMaterial());
     this.particlePool = new Pool(this.scene, partGeo, this.partMat, 256, true, false);
@@ -1356,6 +1377,7 @@ export class WorldRenderer implements WorldView {
     this.markerPool.begin();
     this.routePool.begin();
     this.heroPool.begin();
+    this.beaconPool.begin();
     this.particlePool.begin();
     this.smokePool.begin();
     this.glowPool.begin();
@@ -1393,20 +1415,31 @@ export class WorldRenderer implements WorldView {
         // The bar of a wild creature grows with it: a little wider than a soldier's, up to the great beast's.
         const wild = e.owner < 0;
         if (selected) this.ring(x, z, UNITS[e.type].radius * 1.7 + 0.12, e.owner === f.localPlayer ? 0x7dff8a : mine || wild ? 0xffe066 : 0xff5a4d);
-        // A hero is never one of the crowd: it stands on a mark in its owner's colour, and its bar, with its
-        // level at the head, shows whether it is hurt or not. Anybody who sees it sees both.
+        // A hero is never one of the crowd, at any distance and in any press of soldiers: it stands on a mark in
+        // its owner's colour and in a light of that colour, whose shaft rises over the heads round it, and its
+        // bar, with its level at the head, shows whether it is hurt or not. Anybody who sees it sees all three.
         const hero = !wild && UNITS[e.type].hero === true;
         if (hero) {
+          const r = UNITS[e.type].radius * 1.7 + 0.5;
           this.m1.makeRotationY(time * 0.5);
-          this.m1.scale(this.v1.set(UNITS[e.type].radius * 1.7 + 0.36, 1, UNITS[e.type].radius * 1.7 + 0.36));
+          this.m1.scale(this.v1.set(r, 1, r));
           this.m1.setPosition(x, 0.045, z);
           this.heroPool.add(this.m1, color);
+          // The light: turned to the camera about the vertical, and breathing a little so that the eye finds it.
+          const lens = this.camera.lens.position;
+          const dx = lens.x - x;
+          const dz = lens.z - z;
+          const d = Math.sqrt(dx * dx + dz * dz) || 1;
+          const c = this.col2.setHex(color).lerp(WHITE, 0.12);
+          const breath = 1 + 0.06 * Math.sin(time * 2.2 + e.id);
+          this.beaconPool.addYS(x, 0.05, z, 1, breath, 1, dz / d, dx / d, c.r, c.g, c.b);
         }
         if (selected || e.hp < maxHp || hero) {
           this.bars.push({
-            x, y: model.height * UNIT_SCALE + 0.15, z, frac: e.hp / maxHp,
-            w: hero ? 38 : wild ? Math.round(Math.max(32, Math.min(64, UNITS[e.type].radius * 56))) : 26,
-            kind: wild ? 2 : mine ? 0 : 1, rank: e.rank, level: hero ? players[e.owner].hero?.level ?? 0 : 0, inside: 0,
+            x, y: model.height * UNIT_SCALE + (hero ? 0.3 : 0.15), z, frac: e.hp / maxHp,
+            w: hero ? 46 : wild ? Math.round(Math.max(32, Math.min(64, UNITS[e.type].radius * 56))) : 26,
+            kind: wild ? 2 : mine ? 0 : 1, rank: e.rank, level: hero ? players[e.owner].hero?.level ?? 0 : 0,
+            tint: hero ? this.tintCss(e.owner) : '', own: hero && e.owner === f.localPlayer, inside: 0,
           });
         }
       } else {
@@ -1442,7 +1475,7 @@ export class WorldRenderer implements WorldView {
         if (!inv && (selected || e.hp < maxHp || inside > 0)) {
           this.bars.push({
             x: e.x, y: this.models.buildings[e.type].height + 0.3, z: e.y, frac: e.hp / maxHp,
-            w: 20 + e.size * 12, kind: !e.built ? 2 : mine ? 0 : 1, rank: 0, level: 0, inside,
+            w: 20 + e.size * 12, kind: !e.built ? 2 : mine ? 0 : 1, rank: 0, level: 0, tint: '', own: false, inside,
           });
         }
       }
@@ -1504,6 +1537,7 @@ export class WorldRenderer implements WorldView {
     this.markerPool.end();
     this.routePool.end();
     this.heroPool.end();
+    this.beaconPool.end();
     this.particlePool.end();
     this.smokePool.end();
     this.glowPool.end();
@@ -1546,6 +1580,16 @@ export class WorldRenderer implements WorldView {
     if (t !== undefined) return t;
     const p = this.state.players[owner];
     return p ? PLAYER_COLORS[p.color] : 0xdddddd;
+  }
+
+  /** `tintOf()` as a CSS colour, for what the 2D overlay draws of a player (the disc of a hero's level). */
+  private tintCss(owner: number): string {
+    const t = this.tintOf(owner);
+    if (this.cssOf[owner] !== t) {
+      this.cssOf[owner] = t;
+      this.cssText[owner] = `#${t.toString(16).padStart(6, '0')}`;
+    }
+    return this.cssText[owner];
   }
 
   private ring(x: number, z: number, r: number, color: number): void {
@@ -2009,66 +2053,137 @@ export class WorldRenderer implements WorldView {
     const v = this.v1;
     const bars = this.bars;
     const n = Math.min(bars.length, 700);
-    for (let i = 0; i < n; i++) {
-      const b = bars[i];
-      v.set(b.x, b.y, b.z).project(cam);
-      if (v.z > 1 || v.x < -1.05 || v.x > 1.05 || v.y < -1.05 || v.y > 1.05) continue;
-      const sx = (v.x * 0.5 + 0.5) * this.width;
-      const sy = (-v.y * 0.5 + 0.5) * this.height;
-      const scale = Math.min(1.5, Math.max(0.55, 34 / this.camera.distance));
-      const w = b.w * scale;
-      const h = 4 * scale;
-      ctx.fillStyle = 'rgba(0,0,0,0.65)';
-      ctx.fillRect(sx - w / 2 - 1, sy - 1, w + 2, h + 2);
-      const fr = Math.max(0, Math.min(1, b.frac));
-      ctx.fillStyle = b.kind === 2 ? '#e8c84a' : b.kind === 1 ? '#e2503f' : fr > 0.5 ? '#4fd15a' : fr > 0.25 ? '#e3c23c' : '#e2503f';
-      ctx.fillRect(sx - w / 2, sy, w * fr, h);
-      if (b.rank > 0) {
-        ctx.fillStyle = '#ffd95a';
-        for (let r = 0; r < b.rank; r++) {
+    // The heroes' plates are drawn last, over every other bar: a hero in a press of soldiers is still found.
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = pass === 0 ? 0 : bars.length - 1; pass === 0 ? i < n : i >= 0; i += pass === 0 ? 1 : -1) {
+        const b = bars[i];
+        if ((b.level > 0) !== (pass === 1)) continue;
+        v.set(b.x, b.y, b.z).project(cam);
+        if (v.z > 1 || v.x < -1.05 || v.x > 1.05 || v.y < -1.05 || v.y > 1.05) continue;
+        const sx = (v.x * 0.5 + 0.5) * this.width;
+        const sy = (-v.y * 0.5 + 0.5) * this.height;
+        if (b.level > 0) {
+          this.drawHeroPlate(ctx, b, sx, sy);
+          continue;
+        }
+        const scale = Math.min(1.5, Math.max(0.55, 34 / this.camera.distance));
+        const w = b.w * scale;
+        const h = 4 * scale;
+        ctx.fillStyle = 'rgba(0,0,0,0.65)';
+        ctx.fillRect(sx - w / 2 - 1, sy - 1, w + 2, h + 2);
+        const fr = Math.max(0, Math.min(1, b.frac));
+        ctx.fillStyle = b.kind === 2 ? '#e8c84a' : b.kind === 1 ? '#e2503f' : fr > 0.5 ? '#4fd15a' : fr > 0.25 ? '#e3c23c' : '#e2503f';
+        ctx.fillRect(sx - w / 2, sy, w * fr, h);
+        if (b.rank > 0) {
+          ctx.fillStyle = '#ffd95a';
+          for (let r = 0; r < b.rank; r++) {
+            ctx.beginPath();
+            ctx.arc(sx - w / 2 + 3 + r * 7 * scale, sy - 5 * scale, 2.4 * scale, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        if (b.inside > 0) {
+          // The units sheltering in a building: their number in a dark disc with a pale rim, at the tail of its bar.
+          const r = 8 * scale;
+          const cx = sx + w / 2 + r + 1;
+          const cy = sy + h / 2;
           ctx.beginPath();
-          ctx.arc(sx - w / 2 + 3 + r * 7 * scale, sy - 5 * scale, 2.4 * scale, 0, Math.PI * 2);
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(12,14,20,0.94)';
           ctx.fill();
+          ctx.lineWidth = Math.max(1, 1.3 * scale);
+          ctx.strokeStyle = '#9fd8ff';
+          ctx.stroke();
+          ctx.fillStyle = '#e6f4ff';
+          ctx.font = `700 ${Math.round(10.5 * scale)}px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(String(b.inside), cx, cy + 0.5);
         }
       }
-      if (b.level > 0) {
-        // A hero's level: a number in a dark disc with a gold rim, at the head of its bar.
-        const r = 7.5 * scale;
-        const cx = sx - w / 2 - r;
-        const cy = sy + h / 2;
-        ctx.beginPath();
-        ctx.arc(cx, cy, r, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(12,14,20,0.94)';
-        ctx.fill();
-        ctx.lineWidth = Math.max(1, 1.3 * scale);
-        ctx.strokeStyle = '#e2b659';
-        ctx.stroke();
-        ctx.fillStyle = '#ffe9a8';
-        ctx.font = `700 ${Math.round(10.5 * scale)}px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(String(b.level), cx, cy + 0.5);
-      }
-      if (b.inside > 0) {
-        // The units sheltering in a building: their number in a dark disc with a pale rim, at the tail of its bar.
-        const r = 8 * scale;
-        const cx = sx + w / 2 + r + 1;
-        const cy = sy + h / 2;
-        ctx.beginPath();
-        ctx.arc(cx, cy, r, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(12,14,20,0.94)';
-        ctx.fill();
-        ctx.lineWidth = Math.max(1, 1.3 * scale);
-        ctx.strokeStyle = '#9fd8ff';
-        ctx.stroke();
-        ctx.fillStyle = '#e6f4ff';
-        ctx.font = `700 ${Math.round(10.5 * scale)}px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(String(b.inside), cx, cy + 0.5);
-      }
     }
+    // (Over the bars and the plates: a box is on the screen for a second, and it is what the player has just asked for.)
     if (this.boxes.length > 0) this.drawBoxes(ctx);
+  }
+
+  /**
+   * A hero's plate, over its head: a bar wider and thicker than a soldier's in a frame of gold, and at its
+   * head a crowned disc in the owner's colour with the hero's level in it. It does not shrink as far as the
+   * other bars when the view is far off, so a hero is found from any distance; and the local player's own
+   * has a pointer over it.
+   */
+  private drawHeroPlate(ctx: CanvasRenderingContext2D, b: Bar, sx: number, sy: number): void {
+    const scale = Math.min(1.5, Math.max(0.82, 34 / this.camera.distance));
+    const w = b.w * scale;
+    const h = 6 * scale;
+    const r = 10.5 * scale;
+    // The bar starts where the disc ends, and the two together sit over the middle of the hero.
+    const x0 = sx - (w + r) / 2 + r;
+    const cx = x0 - r * 0.72;
+    const cy = sy + h / 2;
+    const fr = Math.max(0, Math.min(1, b.frac));
+    ctx.fillStyle = '#e2b659';
+    ctx.fillRect(x0 - 2, sy - 2, w + 4, h + 4);
+    ctx.fillStyle = 'rgba(8,10,14,0.92)';
+    ctx.fillRect(x0 - 1, sy - 1, w + 2, h + 2);
+    ctx.fillStyle = b.kind === 1 ? '#e2503f' : fr > 0.5 ? '#4fd15a' : fr > 0.25 ? '#e3c23c' : '#e2503f';
+    ctx.fillRect(x0, sy, w * fr, h);
+    // The crown: three points over the disc.
+    const cw = r * 0.95;
+    const base = cy - r * 0.78;
+    const tip = cy - r * 1.75;
+    ctx.beginPath();
+    ctx.moveTo(cx - cw, base);
+    ctx.lineTo(cx - cw, tip + r * 0.12);
+    ctx.lineTo(cx - cw * 0.5, base - r * 0.42);
+    ctx.lineTo(cx, tip);
+    ctx.lineTo(cx + cw * 0.5, base - r * 0.42);
+    ctx.lineTo(cx + cw, tip + r * 0.12);
+    ctx.lineTo(cx + cw, base);
+    ctx.closePath();
+    ctx.fillStyle = '#ffd35a';
+    ctx.fill();
+    ctx.lineWidth = Math.max(1, 1.2 * scale);
+    ctx.strokeStyle = 'rgba(40,26,4,0.9)';
+    ctx.stroke();
+    // The disc: the owner's colour, rimmed in gold, with the level in it.
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fillStyle = b.tint;
+    ctx.fill();
+    ctx.lineWidth = Math.max(1.5, 2 * scale);
+    ctx.strokeStyle = '#ffd35a';
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + ctx.lineWidth / 2, 0, Math.PI * 2);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(20,14,4,0.85)';
+    ctx.stroke();
+    const text = String(b.level);
+    ctx.font = `800 ${Math.round((text.length > 1 ? 11 : 13) * scale)}px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = Math.max(2, 2.6 * scale);
+    ctx.strokeStyle = 'rgba(8,10,14,0.9)';
+    ctx.strokeText(text, cx, cy + 0.5);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(text, cx, cy + 0.5);
+    if (b.own) {
+      // The pointer over the player's own hero: it rises and falls a little, so that the eye goes to it first.
+      const py = tip - 5 * scale - 2.5 * scale * (1 + Math.sin(this.fxTime * 4));
+      const pw = 6 * scale;
+      ctx.beginPath();
+      ctx.moveTo(cx, py);
+      ctx.lineTo(cx - pw, py - pw * 1.25);
+      ctx.lineTo(cx + pw, py - pw * 1.25);
+      ctx.closePath();
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = 'rgba(8,10,14,0.9)';
+      ctx.stroke();
+    }
   }
 
   /**
@@ -2332,6 +2447,8 @@ export class WorldRenderer implements WorldView {
     this.markerPool.mesh.geometry.dispose();
     this.routePool.mesh.geometry.dispose();
     this.heroPool.mesh.geometry.dispose();
+    this.beaconPool.mesh.geometry.dispose();
+    this.beaconMat.map?.dispose();
     this.particlePool.mesh.geometry.dispose();
     this.smokePool.mesh.geometry.dispose();
     this.glowPool.mesh.geometry.dispose();
@@ -2341,6 +2458,7 @@ export class WorldRenderer implements WorldView {
     this.markerPool.dispose();
     this.routePool.dispose();
     this.heroPool.dispose();
+    this.beaconPool.dispose();
     this.particlePool.dispose();
     this.smokePool.dispose();
     this.glowPool.dispose();
@@ -2363,7 +2481,7 @@ export class WorldRenderer implements WorldView {
     }
     for (const m of [
       this.mat, this.groundMat, this.detailMat, this.partMat, this.smokeMat, this.glowMat, this.trailMat,
-      this.ringMat, this.routeMat, this.blobMat, this.blobSqMat, this.ghostMat, this.wallGhostMat,
+      this.ringMat, this.routeMat, this.blobMat, this.blobSqMat, this.ghostMat, this.wallGhostMat, this.beaconMat,
     ]) m.dispose();
     this.fow.dispose();
     this.scene.clear();
@@ -2379,9 +2497,65 @@ function markerGeometry(): THREE.BufferGeometry {
   return ringWithHeads(0.8, 24, Math.PI / 4, 0.16, 0.56, 0.15);
 }
 
-/** The mark under a hero: a ring with four points outward, so that it is never taken for the ring of a selected unit. */
+/** The mark under a hero: a broad ring with four points outward, so that it is never taken for the ring of a selected unit. */
 function heroMarkGeometry(): THREE.BufferGeometry {
-  return ringWithHeads(0.86, 32, 0, 1.3, 0.97, 0.17);
+  return ringWithHeads(0.8, 32, 0, 1.36, 0.97, 0.2);
+}
+
+/**
+ * A hero's light, one piece for the two parts of it: a square that lies on the ground under the hero (the pool
+ * of light) and one that stands on it (the shaft), which the renderer turns to the camera. The left half of
+ * the texture is the pool's and the right half the shaft's (beaconTexture()).
+ */
+function beaconGeometry(): THREE.BufferGeometry {
+  const p = BEACON_POOL;
+  const w = BEACON_WIDE / 2;
+  const hgt = BEACON_HIGH;
+  const pos = new Float32Array([
+    -p, 0, -p, p, 0, -p, p, 0, p, -p, 0, -p, p, 0, p, -p, 0, p,
+    -w, 0, 0, w, 0, 0, w, hgt, 0, -w, 0, 0, w, hgt, 0, -w, hgt, 0,
+  ]);
+  const uv = new Float32Array([
+    0, 0, 0.5, 0, 0.5, 1, 0, 0, 0.5, 1, 0, 1,
+    0.5, 0, 1, 0, 1, 1, 0.5, 0, 1, 1, 0.5, 1,
+  ]);
+  const nor = new Float32Array(pos.length);
+  for (let i = 1; i < nor.length; i += 3) nor[i] = 1;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return geo;
+}
+
+/** The texture of a hero's light: on the left a round glow that fades outward, on the right a shaft that is brightest at its foot and its middle and fades upward and to its sides. White: the pool tints it. */
+function beaconTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 64;
+  const ctx = c.getContext('2d')!;
+  const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 31);
+  g.addColorStop(0, 'rgba(255,255,255,0.62)');
+  g.addColorStop(0.5, 'rgba(255,255,255,0.3)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  // The shaft, a pixel at a time: the canvas has no gradient that fades two ways at once. (Row 0 is the top.)
+  const img = ctx.createImageData(64, 64);
+  for (let y = 0; y < 64; y++) {
+    const up = 1 - y / 63;
+    for (let x = 0; x < 64; x++) {
+      const side = Math.abs(x - 31.5) / 31.5;
+      const a = (1 - side) * Math.sqrt(1 - side) * (1 - up) * Math.sqrt(1 - up) * 0.9;
+      const o = (y * 64 + x) * 4;
+      img.data[o] = 255;
+      img.data[o + 1] = 255;
+      img.data[o + 2] = 255;
+      img.data[o + 3] = Math.round(a * 255);
+    }
+  }
+  ctx.putImageData(img, 64, 0);
+  return new THREE.CanvasTexture(c);
 }
 
 /** A flat ring of outer radius 1 with four arrowheads, each from `tip` to a base of half width `half` at `back`, the first at angle `turn`. */

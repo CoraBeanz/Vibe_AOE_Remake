@@ -13,7 +13,7 @@ import { teamSpies } from '../sim';
 import { isKeepfall, KEEPFALL_FOLLOW, KEEPFALL_WAYSTONE_PCT, keepfallProgress, makesSoldiers, musterOf, musterPace, musterTime } from '../sim';
 import { BEAST, BEAST_ASLEEP, BEAST_AWAKE, beastBounty, BEAST_GONE, beastHealth, BEAST_NONE, BEAST_ROUSED, beastLeader, beastOf, beastPhase, BOON_NAME, WILD } from '../sim';
 import { Camp, CAMP_GUARDS, CAMP_PRIZE, CAMP_RETURN, campGuards, campLeader, campOf, GUARD, hasCamps } from '../sim';
-import { hasHeroes, HERO_XP, HERO_XP_GUARD, heroBeastXp, HEROES, heroNext, heroOf } from '../sim';
+import { hasHeroes, HERO_XP_GUARD, heroBeastXp, HEROES, heroNext, heroOf, heroXpAt } from '../sim';
 import { shelterRoom } from '../sim';
 import type { CmdButton, GameResult } from './cmd';
 import { SLOT_KEYS, STANCE_NAMES } from './cmd';
@@ -720,12 +720,12 @@ export class Hud {
   private heroNotes(e: Entity): string {
     const h = this.s.state.players[e.owner]?.hero;
     if (!h || !HEROES[h.cls]) return '';
+    // (There is always a next level: a hero's levels have no end.)
     const next = heroNext(h.level);
-    const from = HERO_XP[h.level - 1] ?? 0;
-    const pct = next > 0 ? Math.max(0, Math.min(100, Math.round(((h.xp - from) / (next - from)) * 100))) : 100;
-    const xp = next > 0 ? `${h.xp} / ${next} experience` : 'The highest level';
-    let html = `<div class="hero-level" title="${esc(next > 0 ? `Level ${h.level}: ${h.xp} of the ${next} experience that level ${h.level + 1} takes` : `Level ${h.level}, the highest`)}">`
-      + `<b>Level ${h.level}</b><i class="hero-xp"><i style="width:${pct}%"></i></i><span class="muted">${xp}</span></div><div class="hero-skills">`;
+    const from = heroXpAt(h.level);
+    const pct = Math.max(0, Math.min(100, Math.round(((h.xp - from) / (next - from)) * 100)));
+    let html = `<div class="hero-level" title="${esc(`Level ${h.level}: ${h.xp} of the ${next} experience that level ${h.level + 1} takes`)}">`
+      + `<b>Level ${h.level}</b><i class="hero-xp"><i style="width:${pct}%"></i></i><span class="muted">${h.xp} / ${next} experience</span></div><div class="hero-skills">`;
     for (const sk of HEROES[h.cls].skills) {
       const on = h.level >= sk.level;
       html += `<span class="hero-skill${on ? ' on' : ''}" title="${esc(`${sk.name}${on ? '' : `, learned at level ${sk.level}`}: ${sk.desc}`)}">${esc(sk.name)}${on ? '' : ` <span class="muted">${sk.level}</span>`}</span>`;
@@ -953,7 +953,7 @@ export class Hud {
         const cls = f > 0.5 ? 'hp-good' : f > 0.25 ? 'hp-mid' : 'hp-low';
         // (A keep's queue always holds its one muster: no count to show.)
         const badge = e.k === K_BUILDING && e.q.length > 0 && !(this.kf && BUILDINGS[e.type].muster) ? `<b>${e.q.length}</b>` : '';
-        html += `<button type="button" class="sel-tile" data-id="${e.id}" title="${esc(statsOf(state, e).name)}"><span class="ic ic-${e.type}"></span><i class="pip"><i class="${cls}" style="width:${Math.round(f * 10) * 10}%"></i></i>${badge}</button>`;
+        html += `<button type="button" class="sel-tile${e.k === K_UNIT && UNITS[e.type].hero ? ' hero' : ''}" data-id="${e.id}" title="${esc(statsOf(state, e).name)}"><span class="ic ic-${e.type}"></span><i class="pip"><i class="${cls}" style="width:${Math.round(f * 10) * 10}%"></i></i>${badge}</button>`;
       }
     } else {
       const groups = new Map<string, { n: number; hp: number; max: number }>();
@@ -968,7 +968,7 @@ export class Hud {
         const f = g.max > 0 ? g.hp / g.max : 0;
         const cls = f > 0.5 ? 'hp-good' : f > 0.25 ? 'hp-mid' : 'hp-low';
         const name = state.rt.stats[ents[0].owner]?.types[type]?.name ?? type;
-        html += `<button type="button" class="sel-tile group" data-type="${type}" title="${esc(name)}"><span class="ic ic-${type}"></span><i class="pip"><i class="${cls}" style="width:${Math.round(f * 20) * 5}%"></i></i><b>${g.n}</b></button>`;
+        html += `<button type="button" class="sel-tile group${UNITS[type]?.hero ? ' hero' : ''}" data-type="${type}" title="${esc(name)}"><span class="ic ic-${type}"></span><i class="pip"><i class="${cls}" style="width:${Math.round(f * 20) * 5}%"></i></i><b>${g.n}</b></button>`;
       }
     }
     return html + '</div></div>';
@@ -1381,8 +1381,7 @@ export class Hud {
       // (Its last cry of "under attack" is a few seconds old at most while the blows keep coming.)
       if (e.hitT > 0 && state.tick - e.hitT < 6 * TICK_RATE) cls += ' roused';
       if (pct <= 35) cls += ' low';
-      const next = heroNext(h.level);
-      tip = `Your hero, the ${name}: level ${h.level}${next > 0 ? `, ${h.xp} of ${next} experience to the next` : ', the highest'}. `
+      tip = `Your hero, the ${name}: level ${h.level}, ${h.xp} of ${heroNext(h.level)} experience to the next. `
         + 'Click here or press ` (the key left of 1) to select it, and again to look at it.';
     } else {
       const left = Math.ceil((h.due - state.tick) / TICK_RATE);

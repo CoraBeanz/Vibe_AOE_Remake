@@ -73,11 +73,11 @@ The arena showed several taught relations failing or lopsided in the first build
 | Archers: +1 attack and a bonus against all infantry (was spears only); crossbow and arbalest upgrades add to it | "Archers shred slow infantry" holds in every age |
 | Skirmishers: longer range, no minimum range, larger bonus against spears; the veteran upgrade adds range | They reliably beat archers and are not helpless when something reaches them |
 | Spearmen: slightly slower; the pike upgrade gives a little less health | Still the answer to cavalry, no longer an all-purpose line |
-| Lancers: more health and melee armour; the heavy lance upgrade is larger | The gold-heavy unit is worth its gold: it beats everything except spears |
+| Lancers: more health and melee armour; the heavy lance upgrade is larger | The gold-heavy unit is worth its gold: it beats everything except spears. (Taken back after the first report from a real game: [The lancer, after test play](#the-lancer-after-test-play).) |
 | Catapults: less damage to units, more to buildings | Still punish clumps; no longer erase armies |
 | Leading Shots costs less; the Crown Age costs more and takes longer | The technology is bought; the last age arrives in the target window |
 
-Where it stands (row against column, equal value, no micro):
+Where it stood after pass one (row against column, equal value, no micro; the matrix with the lancer as it is now is under [The lancer, after test play](#the-lancer-after-test-play)):
 
 ```
 Banner Age, no upgrades
@@ -268,7 +268,8 @@ One thing that was watched. In the Hard against Hard ladder the team in the firs
 ## Open questions for playtesters
 
 - Is the Stormriders' 5 percent speed still worth picking them for, and does Solari with mass lancers feel unfair?
-- Are lancers too strong late for anyone who cannot afford spears in time? The matrix says spears answer them; games may say otherwise.
+- ~~Are lancers too strong late for anyone who cannot afford spears in time? The matrix says spears answer them; games may say otherwise.~~ A game said otherwise: [The lancer, after test play](#the-lancer-after-test-play).
+- With the lancer brought down, the sword line with every upgrade wins five fights of six at equal cost in the Crown Age and loses only to archers. Is the Champion the unit to ask about next, or does its pace keep it honest?
 - Does kiting with archers feel rewarding without feeling mandatory?
 - Is the Great Hall's defensive fire right against early pressure in team games, where two players can rush one?
 - 4v4 games between Hard bots all end now, but they take 50 to 55 minutes where pass one took 44, and the longest in 24 games ran 77. Late in such a game bots sit on tens of thousands of food and wood with armies of 20 to 70, because their production buildings are capped (`prod`). To try: bots that add production and switch to spearmen and scouts when they are rich and out of gold. Bots now contest a Concord countdown, and with it on the same games took as long (49.9 minutes against 48.2), so Concord by default would not shorten a team game of bots: should it be on by default for people?
@@ -3116,3 +3117,225 @@ The buildings are houses, lumberyards, mining camps, granaries and farms, wherev
 **What a side that is whole costs.** A Hard bot works up to 68 villagers and a Medium one to 42 (`LEVELS` in `src/sim/ai.ts`). So spies against one Hard bot at its full number cost 2,920 gold and against a side of four 11,080; against four Medium bots, 6,920. In 25 minutes of the default 4v4 (four Hard bots against four Medium ones) a Hard bot gathered 4,852 to 7,182 gold in all and a Medium one 5,982 to 6,956, and in a duel of 31 minutes two Hard bots gathered 8,074 and 11,983. So against a whole side of a team game the price is more than a player's gold of the whole match, and in a duel it is a quarter to a third of it, which is the price of the Crown Age three times over for a look at an enemy who can still answer what is seen.
 
 **What is not known.** All of this is bots, who neither buy spies nor hide. Whether a person buys them in a duel that is still open, and what that does to the duel, only play between people can say; the dial is `perVillager` in `TECHS.spies`, and the floor beside it is what a match that is truly over pays. The price also tells the buyer how many villagers the enemy has, on the button, before anything is paid.
+
+## Heroes that learn faster, and without end
+
+The owner asked for three things about the optional heroes on 19 December 2026, from a match on the hosted game: that they "level up a little faster", that their experience scale "more for killing military units than villagers", and that "level 8 should not be the max level. it should go infinitely". (A fourth, that a hero be "more obvious", is the look of it and is in [GAME_DESIGN.md](GAME_DESIGN.md#heroes) and [ARCHITECTURE.md](ARCHITECTURE.md).) This section is what was changed for the three, what 1,248 bot matches say about it, and what is open.
+
+**In short.** A level takes a quarter less experience than it did, every one of the eight there were: the second begins at 75 where it began at 100, and each level after takes 30 more than the one before, where it was 40 more (`heroXpAt()`, `HERO_XP_FIRST`, `HERO_XP_STEP` in `src/sim/defs.ts`). A villager is worth a point for every 25 it cost and a soldier a point for every 10 as before (`HERO_XP_PER` in `src/sim/heroes.ts`), so a villager gives 2 where a swordsman gives 7; it gave 5. And there is no last level: the same rule gives a ninth level, a twentieth and any after, each with the health and the attack every level adds, and the three skills still come at levels 2, 4 and 6. Between Hard bots half the heroes have their second skill about three minutes sooner (minute 22, where it was 25) and their third four to five (minute 28 to 30, where it was 33 to 34); a hero ends a match at level 8 or 9 where it ended at 6 or 7, and the highest of a match is at level 11 to 13 on average and was at 21 three times. Sides, lengths and the classes stand as they stood. One thing is not settled: in 2v2s more games ran past the hour with no last level than with one.
+
+**Where a hero's experience came from.** Three bot matches by the game as it was, with every point a hero earned put down by its source (a scratch change to `gain()`, not in the repository):
+
+| Source | Share of all experience |
+|---|---|
+| Enemy soldiers | 59 to 70 in a hundred |
+| The guards of the camps | 10 to 26 |
+| The great beast | 5 to 10 |
+| Enemy heroes | 4 to 6 |
+| Enemy villagers | 5 to 10 |
+
+A villager was worth 5 and a swordsman or an archer 7, which is what the owner saw: a raid on a mining camp taught a hero nearly as much as a fight. At 2 a villager is worth less than a third of the cheapest soldier, and a hero's levels come from fights, camps and the beast. Villagers were a tenth of the experience at most, so that rule alone would have slowed a hero by about one part in twenty; the quarter off every level is what makes it faster.
+
+**How it was asked.** Six lines of `scripts/ladder.ts` between Hard bots with `heroes=1`, on maps that nothing had been played on (seeds 48000 to 48531): 96 2v2s and two sets of 48 games of the default match with the factions in rotation (`fa=cycle fb=cycle`), and three 2v2 ladders that give each side classes of its own (`ha=oathblade,bulwark hb=farshot,wayseer`, `ha=oathblade hb=bulwark`, `ha=farshot hb=wayseer`). Round one played all six twice, 832 games: by the new numbers with the eighth level still the last, and by the old ones (a trial, `try=oldxp`, which replayed the game of before hash for hash and has been taken out). Round two played the six again by the game as it is, with no last level, 416 games. No game of the 1,248 had an error inside the simulation.
+
+**When the levels come.** The minute by which half of the heroes had a level, of 384 heroes in each column; the two figures of the default match are its two sets of maps:
+
+| Level | 2v2, before | 2v2, now | Default match, before | Default match, now |
+|---|---|---|---|---|
+| 2 | 10.5 | 10.4 | 11.8, 9.5 | 11.8, 9.4 |
+| 3 | 18.6 | 16.4 | 19.3, 19.4 | 17.4, 17.5 |
+| 4, the second skill | 24.4 | 21.5 | 25.2, 25.5 | 22.6, 22.4 |
+| 5 | 27.7 | 25.0 | 29.0, 29.9 | 26.6, 26.6 |
+| 6, the third skill | 32.9 | 27.6 | 34.3, 34.3 | 30.4, 30.3 |
+| 7 | 38.4 | 31.2 | 39.8, 42.3 | 34.4, 34.5 |
+| 8 | never (144 heroes had it) | 35.5 (247) | never (190, 185) | 41.6, 41.0 (226, 224) |
+| 9 | | 47.1 (198) | | never (165, 178) |
+| 10 | | 155 heroes | | 128, 126 heroes |
+| 12 | | 69 | | 49, 56 |
+| 14 | | 23 | | 20, 18 |
+
+- **The second level comes when it came.** A hero earns it at the camp beside its base, whose guards are worth 40 each, and a bot clears that camp when its soldiers can, not when its hero wants a level.
+- **From the third level on a hero is two to three minutes ahead, and it gains.** The second skill is three minutes sooner, the third four to five, and the seventh level five to eight.
+- **With the cap still on, the same.** Round one's columns for the new numbers differ from round two's by a tenth of a minute up to the eighth level, as they must: the two games are the same game until a hero would have a ninth.
+- **How far it goes.** A hero ended a match at level 8.8 in the 2v2s and 8.4 and 8.5 in the default match, where it ended at 6.5 and at 6.8 and 6.7. The highest level of a match was 11.4 on average in the 2v2s and 12.6 and 12.4 in the default match; the highest of all was 21, three times and a Bulwark each time, in games of 58 minutes and more. Level 20 takes 6,555 experience, and each level beyond takes 30 more than the last, so the levels come slower and never stop.
+- **The Bulwark gets furthest.** It ended at level 9.3 to 10.0 in the six ladders, the Farshot at 8.3 to 8.9, the Oathblade at 7.7 to 8.7 and the Wayseer at 7.4 to 8.1. It stands in the middle of every fight, where the experience is. With the cap all four ended within one level of each other.
+
+**What it does to a match.** The same maps by the three games:
+
+| | Before | Faster, eight levels | Faster, no last level |
+|---|---|---|---|
+| Side A won, 2v2s (seed 48000) | 51 of 95 | 51 of 96 | 48 of 86 |
+| Side A won, default match (48100, 48500) | 27 of 42, 21 of 39 | 27 of 47, 25 of 44 | 26 of 44, 27 of 45 |
+| Length of a decided 2v2, mean minutes | 42.5 | 43.7 | 42.7 |
+| Length of a decided default match | 48.4, 47.0 | 46.0, 46.7 | 45.8, 47.3 |
+| A hero fell, times a match (2v2; default match) | 1.5; 1.7, 1.6 | 1.5; 1.4, 1.5 | 1.4; 1.4, 1.5 |
+| No winner within the hour, all 320 2v2s | 6 | 10 | 19 |
+| No winner within the hour, all 96 default matches | 15 | 5 | 7 |
+
+- **Nothing moved a side.** Side A leads on these maps by all three games alike, which is the maps' lean and the factions' (the sides differ in their factions here).
+- **The games that do not end.** Of the 96 2v2s of the first line, ten had no winner within the hour with no last level; every one of the ten had a winner with eight levels, most of them late (seven after minute 47). In eight of the ten a hero stood at level 14 to 20 at the end, in five of them a Bulwark, and in eight a side had lost a player and was not beaten. Over all four 2v2 ladders it is 19 games of 320, where it was 10 with eight levels and 6 by the game of before. The default match says the opposite: 7 of 96, where the game of before had 15. So a hero far past its eighth level can hold a town in a small match for a long while, a 2v2 between bots runs past the hour six times in a hundred where it was two or three, and the default match is no longer than it was. Whether that is a fault is the owner's to say: it is what levels without end are. The dials are under "Still open".
+
+**The classes, set against each other.** Both players of a side with one class, or one pair of classes:
+
+| Side A against side B | Before | Faster, eight levels | Faster, no last level |
+|---|---|---|---|
+| Oathblade and Bulwark against Farshot and Wayseer (96 games) | 63 of 93 | 61 of 93 | 62 of 91 |
+| Oathblade against Bulwark (64) | 28 of 64 | 29 of 61 | 27 of 62 |
+| Farshot against Wayseer (64) | 29 of 62 | 33 of 60 | 32 of 62 |
+
+The classes stand to each other as they stood. That the two with a blade beat the two that shoot two times in three in a 2v2 between bots is older than this change (it was three in five on other maps, [above](#heroes-the-balance-pass)) and is still open.
+
+**A hero past its eighth level, alone.** The most soldiers of a kind that one hero beats by itself, in the Crown Age with everything researched (`scripts/arena.ts duel <class> militia countB=N age=3 techs=all level=N max=600`):
+
+| Class | Swords, at level 8, 12, 16, 20 | Archers, at level 8, 12, 16, 20 |
+|---|---|---|
+| Oathblade | 5, 7, 9, 13 | 7, 10, 11, 15 |
+| Bulwark | 3, 5, 7, 10 | 15, 18, 25, 28 |
+| Farshot | 4, 4, 6, 7 | 5, 8, 9, 10 |
+| Wayseer | 3, 7, 11, 12 | 5, 7, 10, 11 |
+
+A level adds `HERO_HP_GROWTH` and `HERO_ATK_GROWTH` of the first level's numbers, so a hero of level 20 has four and a half times its first health and three and a quarter times its first attack, and is worth ten to thirteen swords of the last age by its own blows where one of level 8 is worth three to five. That is a great deal for one unit and little beside the armies of that hour, which are a hundred and fifty soldiers a side in a 2v2 and twice that in the default match. The Bulwark's armour is what stands out: arrows do next to nothing to it by then, and only blades and lancers bring it down.
+
+**What is another match.** Each game played twice with the same hash and no error inside the simulation:
+
+| Game | Ended on, before | Ends on now |
+|---|---|---|
+| `npx tsx scripts/bench.ts 4 30 steppe 7 3,3,2,2 teams=2v2` | 2075297077 | 2075297077 |
+| `npx tsx scripts/bench.ts 8 30 gloamwood 11 3,3,3,3,2,2,2,2 teams=4v4` | 3334384000 | 3334384000 |
+| The 2v2 with `heroes=1` | 4190213204 | 1904953529 |
+| The 4v4 with `heroes=1` | 190502255 | 3945047257 |
+| `npx tsx scripts/bench.ts 4 25 marchwood 9 4,4,2,2 teams=2v2 heroes=1`, the game with heroes of [the shelter's table](#shelter-in-the-great-hall) | 134059099 | 2514756606 |
+
+A match without heroes is bit for bit what it was. Every match with heroes is another match.
+
+All of this section, the 1,248 matches and the table, was played before the lancer was changed ([The lancer, after test play](#the-lancer-after-test-play)), which came into the game in the same hour and makes every bot match another match, with heroes or without. With both changes in, the five games of the table end on 596725513, 2205073979, 2093043880, 281684679 and 2439344883, and the two without heroes end on the same two hashes with the lancer's change alone. What the lancer's change does to the figures of this section has not been asked: a hero's levels come from what its side kills, whatever it kills.
+
+- *What was changed.* `heroXpAt()` in `src/sim/defs.ts` in place of a table of eight entries, and `heroFold()`, which no longer stops at a top; `HERO_XP_PER`, `heroXp()`, `heroNext()` and `gain()` in `src/sim/heroes.ts`. The hero's panel, the top bar and How to play read the same function. `scripts/ladder.ts` lists the levels as far as a ladder's heroes got and says the highest level of a game; the arena takes any `level=`.
+- *Tests.* `tests/heroes.test.ts`: what a kill is worth (a villager 2, and no soldier as little as a villager), that every level takes more than the one before and there is no last one, a hero that is taken past its eighth level by kills and keeps its numbers through a snapshot, and the fold at level 20. `tests/camp_bots.test.ts` holds the bots' arithmetic of a camp against real fights with a hero of level 12 in the party as well.
+
+**Still open.**
+
+- No match between people has been played with any of this. A person who keeps a hero alive will take it further than a bot does.
+- The numbers are picks: a quarter off every level, and a villager at a point for every 25 it cost. Both are one constant each.
+- The small matches that run long (above). Three dials would shorten them, none of them tried: levels past the last skill that add less than the first eight (`heroFold()`), a wait that grows faster with the level, or a steeper `HERO_XP_STEP`.
+- A fallen hero waits three minutes and twenty seconds more for every level it has (`heroWait()`), and that has no top now either: six minutes forty at level 12, nine minutes twenty at level 20. It is listed for the owner in [ROADMAP.md](ROADMAP.md), "Decisions waiting for the owner".
+- The Bulwark ends a level or two above the others when the levels do not end. Its side won 35 games of 62 against the Oathblade's with that, where it won 32 of 61 with the cap, which 64 games cannot tell apart.
+
+## The lancer, after test play
+
+The first report on a unit from a real game came on 20 December 2026, from the owner, test playing the hosted game: "heavy calvalry are wayyyy too strong", and "the pikemen and archers need a buff respect to them". This document says at its top that reports from real games are the higher authority, and its open questions had asked this one: "Are lancers too strong late for anyone who cannot afford spears in time? The matrix says spears answer them; games may say otherwise." This section is what the report was measured against, what was changed, and what bot matches say of the change.
+
+**In short.** The report holds, and the matrix had hidden it. At equal cost spearmen did beat lancers, which is all the matrix asks. But ten lancers rode down fifteen spearmen and thirty archers, the answer the game teaches (spears with archers behind them) lost to lancers of the same price until every upgrade of the Citadel Age was bought, an arrow took 3 of a lancer's 115 health, and the lancer beat every kind of soldier but the spearman at every stage of a match. The lancer has 100 health now and 2/1 armour (it had 115 and 3/2), Heavy Lances give +20 health and +2 attack (+25 and +4), and a spearman has +16 against cavalry (+14; a pikeman +26). Its price, its speed and its blow are what they were, and it is still the strongest soldier there is one against one. Fifteen spearmen beat ten lancers at every stage now, spears with archers behind them beat lancers of the same price at every stage, a pikeman with the Citadel Age's upgrades beats a lancer with them one against one, and a lancer falls to 25 arrows where it took 39. Pass one had made the lancer tougher "so that the gold-heavy unit is worth its gold: it beats everything except spears"; that is the change this one takes back, with something added for the spear.
+
+**What the report was measured against.** Scripted fights on a cleared field, both sides attack-moving at each other, each fight both ways round (`scripts/arena.ts`; the fights by heads and the mixed armies with a scratch script on `scripts/arena-lib.ts`, and `tests/balance.test.ts` holds the ones that matter). Four states of a match: the Citadel Age with no upgrade bought, the Citadel Age with the Banner Age's upgrades (the usual state of things when lancers first ride), the Citadel Age with every upgrade, and the Crown Age with every upgrade, where the Lancer is the Heavy Lancer and the Spearman the Pikeman. In Keepfall a player has every upgrade of an age the moment the age comes, so the third and the fourth are Keepfall's fights.
+
+By heads, which is what a player sees. Ten lancers (1,350 resources) against fifteen spearmen (825), against thirty archers (2,100) and against thirty swords (2,100): who is left, lancers / the others, the mean of both ways round.
+
+| Ten lancers against | | No upgrades | Banner Age's upgrades | Citadel, every upgrade | Crown, every upgrade |
+|---|---|---|---|---|---|
+| 15 spearmen | before | 6.5 / 0 | 6.5 / 0 | 0 / 13.5 | 1.5 / 1.5 |
+| | now | 0 / 10.5 | 0 / 10.5 | 0 / 14 | 0 / 12.5 |
+| 10 spearmen | before | 10 / 0 | 10 / 0 | 2 / 2.5 | 9 / 0 |
+| | now | 7.5 / 0 | 7.5 / 0 | 0 / 7 | 5 / 0 |
+| 30 archers | before | 9 / 0 | 8 / 0 | 6 / 0 | 7.5 / 0 |
+| | now | 7 / 0 | 6 / 0 | 0 / 6.5 | 5.5 / 0 |
+| 30 swords | before | | 7.5 / 0 | | |
+| | now | | 0 / 9 | | |
+
+Twenty lancers (2,700) against armies of the same price: the share of its value each side kept, lancers / the others.
+
+| Twenty lancers against | | No upgrades | Banner Age's upgrades | Citadel, every upgrade | Crown, every upgrade |
+|---|---|---|---|---|---|
+| 25 spearmen and 19 archers | before | 23 / 0 | 23 / 0 | 0 / 74 | 0 / 45 |
+| | now | 0 / 63 | 0 / 64 | 0 / 81 | 0 / 71 |
+| 12 spearmen and 29 archers | before | 60 / 0 | 61 / 0 | 28 / 0 | 52 / 0 |
+| | now | 43 / 0 | 37 / 0 | 0 / 62 | 25 / 0 |
+| 39 archers | before | 87 / 0 | 82 / 0 | 73 / 0 | 79 / 0 |
+| | now | 79 / 0 | 72 / 0 | 57 / 0 | 66 / 0 |
+| 20 swords and 19 archers | before | 84 / 0 | 77 / 0 | 53 / 0 | 55 / 0 |
+| | now | 72 / 0 | 61 / 0 | 21 / 0 | 14 / 0 |
+| 39 swords | before | 86 / 0 | 74 / 0 | 24 / 0 | 25 / 0 |
+| | now | 76 / 0 | 59 / 0 | 0 / 36 | 0 / 50 |
+| 49 spearmen | before | 0 / 60 | 0 / 60 | 0 / 81 | 0 / 64 |
+| | now | 0 / 71 | 0 / 71 | 0 / 83 | 0 / 77 |
+
+- **Spears alone were always the answer, and only spears alone.** Forty-nine spearmen beat twenty lancers at every stage, before and now, which is the cell the matrix shows. An army is not forty-nine spearmen. Half spears and half archers, the army How to play teaches against riders, lost to lancers until the last upgrade of the Citadel Age was in, and by heads a player needed two spearmen for every lancer before a line of them held.
+- **Archers did nothing to a lancer.** An arrow of 5 against 2 pierce armour takes 3, and the upgrades of the two kept step (an arrow of 8 against armour of 5 in the Citadel Age, 9 against 5 in the Crown Age). A lancer stood 39 arrows, 35 as a Heavy Lancer. Thirty archers, which cost half as much again as ten lancers, brought down one to four of them.
+- **Nothing but a spear beat it.** At equal cost the lancer won against swords, archers, skirmishers, outriders and catapults at every stage, by 86 to 100 in a hundred with no upgrades and still by 29 against swords with every upgrade in. "No unit is good against everything" held by the one cell.
+
+**Reckoned in blows**, which is what a number in a fight comes to (`computePlayerStats()`; a blow or an arrow takes its attack and bonus less the armour).
+
+| | No upgrades | Banner Age's upgrades | Citadel, every upgrade | Crown, every upgrade |
+|---|---|---|---|---|
+| Arrows to bring down a lancer, before and now | 39, 25 | 39, 25 | 39, 25 | 35, 24 |
+| A spearman's blows to bring down a lancer | 9, 6 | 9, 6 | 5, 4 | 6, 4 |
+| A sword's blows to bring down a lancer | 58, 34 | 39, 25 | 23, 17 | 16, 12 |
+| A lancer's blows to fell a spearman | 5, 5 | 5, 5 | 6, 6 | 4, 4 |
+| A lancer's blows to fell an archer | 3, 3 | 3, 3 | 4, 4 | 3, 3 |
+| A lancer's blows to fell a sword | 4, 4 | 5, 5 | 7, 7 | 5, 6 |
+| A spearman's blows to bring down an outrider | 4, 3 | 4, 3 | 3, 3 | 3, 3 |
+
+The lancer hits what it hit, in the blows it took, with one exception: a Champion stands six blows of a Heavy Lancer where it stood five. What changed is how long the lancer stands. So a charge into archers that nobody protects ends as it did, and a charge into a line that holds does not. The third row is where the lancer's melee armour of 3 showed most: a sword that strikes for 5 took 2 off a lancer and takes 3 now, and a militiaman needed 58 blows for one. The last row is what the spear's two points do beside what they were for: an outrider without the Light Cavalry upgrade falls to three blows of a spear where it stood four. It lost to spears by 84 in a hundred at equal cost before and loses by 86.
+
+**What was changed,** all of it in `src/sim/defs.ts`:
+
+| | Was | Is |
+|---|---|---|
+| Lancer, health | 115 | 100 |
+| Lancer, armour against blows and against arrows | 3 / 2 | 2 / 1 |
+| Heavy Lances (Crown Age) | +25 health, +4 attack | +20 health, +2 attack |
+| Spearman, bonus against cavalry | +14 | +16 (with Pike Drill +26, where it was +24) |
+
+The archer was asked for by name and has no number of its own changed: what it gains against lancers is the point of armour the lancer lost against arrows, so that it stands to every other unit as it stood, the outrider included, which is the cheap answer to archers and keeps its 2. The lancer's health and melee armour are those of the first build, before pass one, less five health.
+
+**What was tried on the way,** in the same fights:
+
+- *Health alone (100).* Fifteen spearmen still lost to ten lancers without upgrades (4 lancers left), and swords with every upgrade still lost at equal cost (+13 for the lancers).
+- *Health and melee armour, the spear as it was.* Fifteen spearmen beat ten lancers with 5.5 left; with +16 for the spear it is 10.5. More than +16 gave little more (+18: the mixed army kept 66 in a hundred where it keeps 63), and a larger bonus from Pike Drill changed no fight that was tried, because a pikeman's blows to bring down a lancer stay four up to a bonus that would make it three, which is +32.
+- *No pierce armour at all (2 / 0).* Thirty archers then beat ten lancers in the Citadel Age with 16.5 left and are level with ten Heavy Lancers. Not taken: cavalry is the game's answer to archers, and at equal cost lancers should go on riding down archers that nobody stands in front of (79, 66 and 70 in a hundred now; it was 86, 79 and 81).
+- *A bonus against cavalry for the archer.* +1 does for a lancer exactly what a point of its armour does, and falls on the outrider as well.
+- *Heavy Lances at +20 and +3.* The same blows as +2 against every soldier but the Champion, so nothing that could be told apart.
+
+**Where it stands** (row against column at equal cost, no micro, as in pass one; `npx tsx scripts/arena.ts matrix age=2 techs=all` and so on):
+
+```
+Citadel Age, no upgrades
+              militia  spearman    archer skirmishe     scout    knight  catapult
+    militia         .       +35       -51       +72       +37       -76        +8
+   spearman       -35         .       -55        -0       +86       +74       +14
+     archer       +51       +55         .       -77       -58       -79       -95
+ skirmisher       -72        +0       +77         .       -89       -94       -97
+      scout       -37       -86       +58       +89         .       -82       +45
+     knight       +76       -74       +79       +94       +82         .      +100
+   catapult        -8       -14       +95       +97       -45      -100         .
+
+Citadel Age, every upgrade
+              militia  spearman    archer skirmishe     scout    knight  catapult
+    militia         .       +69       -34       +75       +42       +30        -7
+   spearman       -69         .       -58       +36       +80       +84       -62
+     archer       +34       +58         .       -69       -76       -66       -65
+ skirmisher       -75       -36       +69         .       -93       -91       -84
+      scout       -42       -80       +76       +93         .       -25       +53
+     knight       -30       -84       +66       +91       +25         .       +51
+   catapult        +7       +62       +65       +84       -53       -51         .
+
+Crown Age, every upgrade
+              militia  spearman    archer skirmishe     scout    knight  catapult
+    militia         .       +74       -28       +83       +60       +47       +36
+   spearman       -74         .       -65       +49       +74       +78       -23
+     archer       +28       +65         .       -60       -73       -70       -25
+ skirmisher       -83       -49       +60         .       -93       -93       -84
+      scout       -60       -74       +73       +93         .       -43       +53
+     knight       -47       -78       +70       +93       +43         .       +59
+   catapult       -36       +23       +25       +84       -53       -59         .
+```
+
+Three things to read off it.
+
+- **Swords with every upgrade beat lancers at equal cost now** (-30 in the Citadel Age, -47 in the Crown Age, where it was +29 both times), and lose to them until their own upgrades are bought (+76, and +57 with the Banner Age's). That fight was always near even, and it is steep: nine lancers lose to seventeen swords by 30 and ten win by 14, which is the whole of what the Stormriders' cheaper lancer buys (`tests/factions.test.ts`). It was not asked for and follows from the rest. It is also what the first principle of this document always said: it names archers and siege as what a lancer rides down, and never named swords.
+- **In the Crown Age the sword line wins five fights of six** at equal cost and loses only to archers, where the lancer used to win five of six and lose only to spears. A Champion is slow, so it wins the fights it is given and not the ones it chooses, which is the other half of what made the lancer too strong: it was the best soldier and the fastest but one. Whether the Champion is now the unit to ask about is a question for a real game, and is written down with the others.
+- **The outrider loses to the lancer by less** (-25 with every upgrade, where it was -51). Nothing of the outrider's changed but what spears do to it: +86 for the spears in the Banner Age, where it was +84.
+
+**Tests.** `tests/balance.test.ts`, the group "the lancer, after test play", five cases of which four fail with the lancer as it was: fifteen spearmen beat ten lancers at all four stages; spears with archers behind them beat lancers of the same price at all four; a pikeman with the Citadel Age's upgrades beats a lancer with them one against one; a lancer falls to 25 arrows or fewer at every stage, thirty archers bring down ten lancers in the Citadel Age, and lancers still ride down archers at equal cost; and a lancer still beats every other soldier one against one. Beside them, "lancers ride down archers and swords" became two: they ride down archers, and swords that have no upgrades; and swords with every upgrade stand up to them and are not run over either (between -60 and +10). `tests/factions.test.ts` says of the Stormriders' cheaper lancer what is true now: by a little more than anybody's against archers and against swords without upgrades, and against swords with every upgrade the one lancer more that turns a fight that is near even. `tests/camp_bots.test.ts` shows the room a bot leaves at a camp on other handfuls than before, since a party of four archers and one lancer no longer clears a camp even by the plain arithmetic.
+
+**Bot matches.** Bots are not who reported this, and a ladder cannot say whether the lancer is right for people now. What it can say is what the change does to the things that were levelled between bots with the lancer as it was: the three armies a bot may favour, of which the riders' is mostly lancers, and the Stormriders, whose lancers cost less and whose bots mostly field that army. Those ladders are being played as this is written, each one twice on the same maps between Hard bots, by the game as it is and with `try=oldcav`, which puts the old numbers back (`scripts/trials.ts`; the lines are in `scripts/ladder-request.txt`, seeds 52000 to 53499): the three pairings of armies in 2v2s, the riders' army against the archers' in the default match, and the Stormriders against each other faction in duels and in the default match. The same three pairings are being played in Keepfall, where every army a bot fields is two fifths lancers from the Citadel Age (seeds 54000 to 55349). What they say is to be written here.

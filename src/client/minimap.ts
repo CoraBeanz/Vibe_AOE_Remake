@@ -301,15 +301,41 @@ export class Minimap {
       }
     }
 
-    // Heroes, where they can be seen: a round dot with a pale rim, bigger than a soldier's, found at a glance.
+    // Heroes, where they can be seen: a star of four points in the owner's colour with a pale rim, the shape
+    // of the mark a hero stands on in the world and far bigger than a soldier's dot, found at a glance. The
+    // player's own has a ring round it that swells and fades, so that nobody has to look for theirs.
     for (const p of players) {
       const h = p.hero;
       if (!h || h.id === 0) continue;
       const e = state.rt.byId.get(h.id);
       if (!e || e.dead) continue;
       if (teams[p.id] !== team && !vision.isVisible(e.x, e.y)) continue;
+      const x = e.x * sc;
+      const y = e.y * sc;
+      const r = Math.max(5.5 * dpr, 2.3 * sc);
+      const q = r * 0.36;
+      if (p.id === me) {
+        const beat = (now % 1400) / 1400;
+        ctx.beginPath();
+        ctx.arc(x, y, r * (1 + 0.9 * beat), 0, Math.PI * 2);
+        ctx.lineWidth = Math.max(1.5, 1.5 * dpr);
+        ctx.strokeStyle = `rgba(255,255,255,${(0.85 * (1 - beat)).toFixed(2)})`;
+        ctx.stroke();
+      }
       ctx.beginPath();
-      ctx.arc(e.x * sc, e.y * sc, Math.max(2.6 * dpr, 1.05 * sc), 0, Math.PI * 2);
+      ctx.moveTo(x, y - r);
+      ctx.lineTo(x + q, y - q);
+      ctx.lineTo(x + r, y);
+      ctx.lineTo(x + q, y + q);
+      ctx.lineTo(x, y + r);
+      ctx.lineTo(x - q, y + q);
+      ctx.lineTo(x - r, y);
+      ctx.lineTo(x - q, y - q);
+      ctx.closePath();
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = Math.max(3, 3 * dpr);
+      ctx.strokeStyle = 'rgba(0,0,0,0.8)';
+      ctx.stroke();
       ctx.fillStyle = tint[p.id];
       ctx.fill();
       ctx.lineWidth = Math.max(1, dpr);

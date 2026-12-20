@@ -4,24 +4,24 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# Nothing is asked at present.
-#
-# The last request was round two of "Farmers that carry nothing" (docs/BALANCE.md, under that heading): the
-# six lines below, played by the game as it was (commit 98849b5) and by the game in which a farmer carries
-# nothing and a field gives a tenth less a second (commit 54f9665), 1,224 matches each between Hard bots on
-# seeds 45100 to 46447, with no error in any.
-#
-# What the two rounds said. Side A won 173 of 360 and then 175 of 360 in the duels of every faction against
-# every other, and 100 of 206 and 101 of 206 in the 2v2s. The Stormriders, whose faster villagers no longer
-# shorten a farmer's walk, won 237 of 539 duels and then 240, and 75 of 164 games of the default match and
-# then 73 of 162. Four of Valemark won 39 of 81 and then 43 of 81, and with the Stormriders' two ladders 66
-# of 135 and then 82 of 140, which is written down as a lean to ask (roadmap item 13, "Left" 9). A match is
-# as long as it was; the Citadel Age comes five seconds sooner and the Crown Age ten. Seeds are free from
-# 48000 (45001 to 45008 and 47000 to 47023 were played on a developer's machine).
-#
-# teams=1v1 a=3 b=3 games=360 seed=45100 fa=cycle fb=cycle
-# teams=1v1 a=3 b=3 games=360 seed=45500 fa=stormriders fb=cycle
-# teams=2v2 a=3 b=3 games=216 seed=45900 fa=cycle fb=cycle
-# teams=4v4 a=3 b=3 games=96 seed=46200 fa=stormriders fb=cycle
-# teams=4v4 a=3 b=3 games=96 seed=46300 fa=stormriders fb=cycle
-# teams=4v4 a=3 b=3 games=96 seed=46400 fa=valemark fb=cycle
+# Asked at present: the lancer after test play (docs/BALANCE.md, "The lancer, after test play"). The owner
+# reported from a real game that heavy cavalry is far too strong and that pikemen and archers do too little
+# to it. The lancer has 100 health and 2/1 armour now (it had 115 and 3/2), Heavy Lances give +20 health and
+# +2 attack (+25 and +4), and a spearman has +16 against cavalry (+14). Each ladder is played twice on the
+# same maps between Hard bots: by the game as it is now, and with `try=oldcav`, which puts the old numbers
+# back. The three armies of the bots against each other in 2v2s, the riders' army against the archers' in
+# the default match, and the Stormriders, whose lancers cost less and whose bots mostly field the riders'
+# army, in duels and in the default match. Seeds 52000 to 53499; free from 54000.
+
+teams=2v2 a=3 b=3 games=240 seed=52000 sa=archers sb=riders
+teams=2v2 a=3 b=3 games=240 seed=52000 sa=archers sb=riders try=oldcav
+teams=2v2 a=3 b=3 games=240 seed=52300 sa=infantry sb=riders
+teams=2v2 a=3 b=3 games=240 seed=52300 sa=infantry sb=riders try=oldcav
+teams=2v2 a=3 b=3 games=240 seed=52600 sa=infantry sb=archers
+teams=2v2 a=3 b=3 games=240 seed=52600 sa=infantry sb=archers try=oldcav
+teams=1v1 a=3 b=3 games=360 seed=52900 fa=stormriders fb=cycle
+teams=1v1 a=3 b=3 games=360 seed=52900 fa=stormriders fb=cycle try=oldcav
+teams=4v4 a=3 b=3 games=96 seed=53300 fa=stormriders fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=53300 fa=stormriders fb=cycle try=oldcav
+teams=4v4 a=3 b=3 games=96 seed=53400 sa=archers sb=riders
+teams=4v4 a=3 b=3 games=96 seed=53400 sa=archers sb=riders try=oldcav
