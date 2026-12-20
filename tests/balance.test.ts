@@ -12,10 +12,10 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  createGame, defaultConfig, FARM_RATE, FOOD, GATHER_RATE, GOLD, K_UNIT, spawnUnit, step, STONE, UNITS,
+  computePlayerStats, createGame, defaultConfig, FARM_RATE, FOOD, GATHER_RATE, GOLD, K_UNIT, spawnUnit, step, STONE, TECHS, UNITS,
 } from '../src/sim';
 import { LEVELS } from '../src/sim/ai';
-import { fight, score, Side, siege } from '../scripts/arena-lib';
+import { Army, armyFight, fight, score, Side, siege } from '../scripts/arena-lib';
 
 const PRINT = process.env.BALANCE_PRINT === '1';
 const note = (what: string, value: unknown): void => {
@@ -66,9 +66,16 @@ describe('counters at equal cost, Citadel Age with every upgrade', () => {
     expect(duel(full('spearman', CITADEL), full('knight', CITADEL))).toBeGreaterThan(40);
     expect(duel(full('spearman', CITADEL), full('scout', CITADEL))).toBeGreaterThan(40);
   });
-  it('lancers ride down archers and swords', () => {
+  it('lancers ride down archers, and swords that have no upgrades yet', () => {
     expect(duel(full('knight', CITADEL), full('archer', CITADEL))).toBeGreaterThan(20);
-    expect(duel(full('knight', CITADEL), full('militia', CITADEL))).toBeGreaterThan(10);
+    expect(duel(plain('knight', CITADEL), plain('militia', CITADEL))).toBeGreaterThan(30);
+  });
+  it('swords with every upgrade stand up to lancers, and are not run over by them', () => {
+    // They were run over (+29 for the lancers), which left spears as the one thing a lancer lost to
+    // (docs/BALANCE.md, "The lancer, after test play").
+    const v = duel(full('knight', CITADEL), full('militia', CITADEL));
+    expect(v).toBeLessThan(10);
+    expect(v).toBeGreaterThan(-60);
   });
   it('archers still beat spearmen, skirmishers still beat archers', () => {
     expect(duel(full('archer', CITADEL), full('spearman', CITADEL))).toBeGreaterThan(20);
@@ -94,6 +101,77 @@ describe('counters at equal cost, Citadel Age with every upgrade', () => {
     note('catapult vs militia age 2 "all", mean of eight', mean);
     expect(mean).toBeGreaterThan(10);
     expect(duel(full('knight', CITADEL), full('catapult', CITADEL))).toBeGreaterThan(15);
+  });
+});
+
+describe('the lancer, after test play: heavy cavalry was far too strong, and spears and archers did too little to it', () => {
+  // What stood behind the report, measured (docs/BALANCE.md, "The lancer, after test play"): ten lancers
+  // rode down fifteen spearmen and thirty archers without losing the fight, spears with archers behind them
+  // lost to lancers of the same price until the Citadel Age's upgrades were all bought, and an arrow took 3
+  // of a lancer's 115 health. Each case here failed with the lancer as it was.
+  const BANNER_TECHS = Object.keys(TECHS).filter((k) => TECHS[k].toAge === undefined && TECHS[k].age <= BANNER);
+  /** Heads left on each side of a fight by numbers, the mean of both ways round: [side a, side b]. */
+  const heads = (a: Side, b: Side): [number, number] => {
+    const r1 = fight(a, b);
+    const r2 = fight(b, a);
+    return [(r1.left[0] + r2.left[1]) / 2, (r1.left[1] + r2.left[0]) / 2];
+  };
+  const states: [string, number, Side['techs']][] = [
+    ['Citadel Age, no upgrades', CITADEL, 'none'],
+    ['Citadel Age, the Banner Age\'s upgrades', CITADEL, BANNER_TECHS],
+    ['Citadel Age, every upgrade', CITADEL, 'all'],
+    ['Crown Age, every upgrade', CROWN, 'all'],
+  ];
+
+  it('fifteen spearmen beat ten lancers, which cost half as much again, at every stage', () => {
+    for (const [name, age, techs] of states) {
+      const [lancers, spears] = heads({ unit: 'knight', age, techs, count: 10 }, { unit: 'spearman', age, techs, count: 15 });
+      note(`10 lancers vs 15 spearmen, ${name}`, [lancers, spears]);
+      expect(lancers, name).toBe(0);
+      expect(spears, name).toBeGreaterThanOrEqual(5);
+    }
+  });
+
+  it('spears with archers behind them beat lancers of the same price at every stage, upgrades or none', () => {
+    for (const [name, age, techs] of states) {
+      const lancers: Army = { units: { knight: 20 }, age, techs };
+      const answer: Army = { units: { spearman: 25, archer: 19 }, age, techs };
+      const r1 = armyFight(lancers, answer);
+      const r2 = armyFight(answer, lancers);
+      expect(Math.abs(r1.value[0] - r1.value[1]), name).toBeLessThan(0.01 * r1.value[0]);
+      note(`20 lancers vs 25 spearmen and 19 archers, ${name}`, [r1.valueLeft, r2.valueLeft]);
+      expect(r1.winner, name).toBe(1);
+      expect(r2.winner, name).toBe(0);
+      expect((r1.valueLeft[1] + r2.valueLeft[0]) / 2, name).toBeGreaterThan(0.4);
+    }
+  });
+
+  it('a pikeman with the Citadel Age\'s upgrades beats a lancer with them, one against one', () => {
+    const [lancer, pike] = heads({ unit: 'knight', age: CITADEL, techs: 'all', count: 1 }, { unit: 'spearman', age: CITADEL, techs: 'all', count: 1 });
+    expect([lancer, pike]).toEqual([0, 1]);
+  });
+
+  it('arrows bite: an arrow takes a twenty-fifth of a lancer or more, and thirty archers bring down ten lancers', () => {
+    for (const [name, age, techs] of states) {
+      const on: Record<string, boolean> = {};
+      for (const k of techs === 'all' ? Object.keys(TECHS).filter((t) => TECHS[t].toAge === undefined && TECHS[t].age <= age) : techs === 'none' ? [] : techs as string[]) on[k] = true;
+      const st = computePlayerStats('', age, on).types;
+      const arrow = st.archer.atk - st.knight.armorP;
+      note(`arrows to bring down a lancer, ${name}`, Math.ceil(st.knight.hp / arrow));
+      expect(Math.ceil(st.knight.hp / arrow), name).toBeLessThanOrEqual(25);
+    }
+    const [lancers, archers] = heads({ unit: 'knight', age: CITADEL, techs: 'all', count: 10 }, { unit: 'archer', age: CITADEL, techs: 'all', count: 30 });
+    note('10 lancers vs 30 archers, Citadel Age, every upgrade', [lancers, archers]);
+    expect(lancers).toBe(0);
+    // ...and cavalry is still the answer to archers: at the same price the lancers ride them down.
+    expect(duel(plain('knight', CITADEL), plain('archer', CITADEL))).toBeGreaterThan(40);
+  });
+
+  it('a lancer is still the strongest soldier there is, one against one', () => {
+    for (const foe of ['militia', 'spearman', 'archer', 'skirmisher', 'scout']) {
+      const [lancer, other] = heads({ unit: 'knight', age: CITADEL, techs: 'none', count: 1 }, { unit: foe, age: CITADEL, techs: 'none', count: 1 });
+      expect([lancer, other], foe).toEqual([1, 0]);
+    }
   });
 });
 

@@ -236,7 +236,7 @@ export const UNITS: Record<string, UnitDef> = {
     speed: 1.3,
     atk: 3,
     reload: 2.4,
-    bonus: { cavalry: 14 },
+    bonus: { cavalry: 16 },
     age: 1,
   }),
   archer: U({
@@ -303,13 +303,13 @@ export const UNITS: Record<string, UnitDef> = {
     classes: ['cavalry'],
     cost: [60, 0, 75, 0],
     time: 26,
-    hp: 115,
+    hp: 100,
     speed: 1.9,
     radius: 0.38,
     los: 5,
     atk: 10,
     reload: 1.8,
-    armor: [3, 2],
+    armor: [2, 1],
     age: 2,
   }),
   ram: U({
@@ -843,7 +843,7 @@ export const TECHS: Record<string, TechDef> = {
 
   // --- Stable ---
   lightcav: T({ key: 'lightcav', name: 'Light Cavalry', desc: 'Outriders +18 HP, +3 attack.', cost: [150, 0, 50, 0], time: 40, age: 2, effects: [{ unit: ['scout'], stat: 'hp', add: 18 }, { unit: ['scout'], stat: 'atk', add: 3 }, { unit: ['scout'], rename: 'Light Cavalry' }] }),
-  cavalier: T({ key: 'cavalier', name: 'Heavy Lances', desc: 'Lancers +25 HP, +4 attack.', cost: [300, 0, 300, 0], time: 60, age: 3, effects: [{ unit: ['knight'], stat: 'hp', add: 25 }, { unit: ['knight'], stat: 'atk', add: 4 }, { unit: ['knight'], rename: 'Heavy Lancer' }] }),
+  cavalier: T({ key: 'cavalier', name: 'Heavy Lances', desc: 'Lancers +20 HP, +2 attack.', cost: [300, 0, 300, 0], time: 60, age: 3, effects: [{ unit: ['knight'], stat: 'hp', add: 20 }, { unit: ['knight'], stat: 'atk', add: 2 }, { unit: ['knight'], rename: 'Heavy Lancer' }] }),
 
   // --- Forge ---
   forging: T({ key: 'forging', name: 'Forging', desc: 'Infantry and cavalry +1 attack.', cost: [150, 0, 0, 0], time: 35, age: 1, effects: [{ cls: MELEE, stat: 'atk', add: 1 }] }),
