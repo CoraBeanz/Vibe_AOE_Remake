@@ -735,7 +735,7 @@ export class Hud {
     const total = it.u ? stats.types[it.u].time : it.tech ? techTime(TECHS[it.tech], stats.mods) : 1;
     const pct = Math.round(Math.min(1, it.p / total) * 100);
     const name = it.u ? stats.types[it.u].name : it.tech ? TECHS[it.tech].name : '';
-    return `<div class="queue"><div class="q-head"><span>${esc(name)}</span><span class="muted">${b.stall ? 'Needs housing' : `${pct}%`}</span></div>`
+    return `<div class="queue"><div class="q-head"><span>${esc(name)}</span><span class="muted">${b.stall ? (this.kf ? 'No room' : 'Needs housing') : `${pct}%`}</span></div>`
       + `<div class="q-prog${b.stall ? ' stall' : ''}"><i style="width:${pct}%"></i></div><div class="q-items">${items}</div></div>`;
   }
 
@@ -830,7 +830,8 @@ export class Hud {
           stats += this.stat('range', `${Math.round(st.range * 10) / 10}`, 'Range');
         }
         stats += this.stat('shield', `${Math.round(st.armorM)}/${Math.round(st.armorP)}`, 'Armour: melee / pierce');
-        if (def.pop > 0) stats += this.stat('pop', `+${def.pop}`, 'Housing provided');
+        // (Keepfall has no housing: the match's cap is everybody's room.)
+        if (def.pop > 0 && !this.kf) stats += this.stat('pop', `+${def.pop}`, 'Housing provided');
         body += `<div class="sel-stats">${stats}</div>`;
         if (e.type === 'market') body += this.marketHtml();
         if (mine && def.muster && this.kf) body += this.musterHtml(e);
