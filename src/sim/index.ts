@@ -8,6 +8,7 @@ export * from './game';
 export * from './hash';
 export * from './market';
 export * from './keepfall';
+export * from './keepfall_works';
 export * from './serialize';
 export * from './vision';
 export * from './victory';

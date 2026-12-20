@@ -132,6 +132,12 @@ export interface TechDef {
   effects: Effect[];
   /** Age this tech advances the player to (age-up techs only). */
   toAge?: number;
+  /**
+   * A technology of Keepfall alone (keepfall.ts): it is researched only in that mode, and it counts only
+   * there (computePlayerStats()), so whatever hands a player every technology in a standard match changes
+   * nothing by it.
+   */
+  keepfall?: boolean;
 }
 
 export interface FactionDef {
@@ -614,6 +620,12 @@ export const BUILDINGS: Record<string, BuildingDef> = {
       'bodkin',
       'paddedarmor',
       'leadingshots',
+      // Keepfall only (TechDef.keepfall): the last step of every line, which the standard game does not have.
+      'plateharness',
+      'crownbarding',
+      'warbows',
+      'gambesons',
+      'brigandines',
     ],
     menu: 1,
     age: 1,
@@ -715,6 +727,19 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     menu: -1,
     age: 0,
     muster: true,
+  }),
+  // Keepfall only, like the keep: it stands at every start beside the Forge (placeWorks() in
+  // keepfall_works.ts) and nobody builds one. It is the place of the upgrades that are not a smith's: stone,
+  // arrows from the walls, siege.
+  guildhall: B({
+    key: 'guildhall',
+    name: 'Guildhall',
+    desc: 'The masons and engineers of your keep. Researches stonework, arrows for keeps and towers, and siegecraft, for nothing but time.',
+    size: 3,
+    time: 40,
+    hp: 1500,
+    techs: ['stonework', 'arrowloops', 'buttresses', 'hoardings', 'pitcharrows', 'siegecraft'],
+    menu: -1,
   }),
   waystone: B({
     key: 'waystone',
@@ -823,6 +848,22 @@ export const TECHS: Record<string, TechDef> = {
   bodkin: T({ key: 'bodkin', name: 'Bodkin Points', desc: 'Archers, towers and Great Halls +1 attack and +1 range.', cost: [200, 0, 100, 0], time: 45, age: 2, requires: ['fletching'], effects: [{ cls: ['archer', 'tower'], stat: 'atk', add: 1 }, { cls: ['archer', 'tower'], stat: 'range', add: 1 }] }),
   paddedarmor: T({ key: 'paddedarmor', name: 'Padded Jacks', desc: 'Archers +1/+1 armour.', cost: [100, 0, 0, 0], time: 30, age: 1, effects: [{ cls: ['archer'], stat: 'armorM', add: 1 }, { cls: ['archer'], stat: 'armorP', add: 1 }] }),
   leadingshots: T({ key: 'leadingshots', name: 'Leading Shots', desc: 'Archers and towers aim ahead of moving targets, so shots are much harder to dodge.', cost: [0, 200, 150, 0], time: 50, age: 2, effects: [{ flag: 'leadingShots' }] }),
+
+  // --- Keepfall only (keepfall: true): researched there by the player, for nothing but time, and counted
+  // nowhere else. The standard game has none of them, and its balance does not know them.
+  // The Forge: the last step of each line.
+  plateharness: T({ key: 'plateharness', name: 'Plate Harness', desc: 'Infantry +1/+2 armour.', time: 60, age: 3, requires: ['chainmail'], keepfall: true, effects: [{ cls: ['infantry'], stat: 'armorM', add: 1 }, { cls: ['infantry'], stat: 'armorP', add: 2 }] }),
+  crownbarding: T({ key: 'crownbarding', name: 'Crown Barding', desc: 'Cavalry +1/+1 armour.', time: 60, age: 3, requires: ['platebarding'], keepfall: true, effects: [{ cls: ['cavalry'], stat: 'armorM', add: 1 }, { cls: ['cavalry'], stat: 'armorP', add: 1 }] }),
+  warbows: T({ key: 'warbows', name: 'War Bows', desc: 'Archers, keeps and towers +1 attack and +1 range.', time: 60, age: 3, requires: ['bodkin'], keepfall: true, effects: [{ cls: ['archer', 'tower'], stat: 'atk', add: 1 }, { cls: ['archer', 'tower'], stat: 'range', add: 1 }] }),
+  gambesons: T({ key: 'gambesons', name: 'Gambesons', desc: 'Archers +1/+1 armour.', time: 45, age: 2, requires: ['paddedarmor'], keepfall: true, effects: [{ cls: ['archer'], stat: 'armorM', add: 1 }, { cls: ['archer'], stat: 'armorP', add: 1 }] }),
+  brigandines: T({ key: 'brigandines', name: 'Brigandines', desc: 'Archers +1/+2 armour.', time: 60, age: 3, requires: ['gambesons'], keepfall: true, effects: [{ cls: ['archer'], stat: 'armorM', add: 1 }, { cls: ['archer'], stat: 'armorP', add: 2 }] }),
+  // The Guildhall: stone, arrows from the walls, siege.
+  stonework: T({ key: 'stonework', name: 'Stonework', desc: 'Buildings +10% hit points and +1/+1 armour.', time: 40, keepfall: true, effects: [{ cls: ['building'], stat: 'hp', mul: 1.1 }, { cls: ['building'], stat: 'armorM', add: 1 }, { cls: ['building'], stat: 'armorP', add: 1 }] }),
+  arrowloops: T({ key: 'arrowloops', name: 'Arrow Loops', desc: 'Keeps and towers +2 attack.', time: 40, keepfall: true, effects: [{ cls: ['tower'], stat: 'atk', add: 2 }] }),
+  buttresses: T({ key: 'buttresses', name: 'Buttresses', desc: 'Buildings another +10% hit points and +1/+1 armour.', time: 60, age: 2, requires: ['stonework'], keepfall: true, effects: [{ cls: ['building'], stat: 'hp', mul: 1.1 }, { cls: ['building'], stat: 'armorM', add: 1 }, { cls: ['building'], stat: 'armorP', add: 1 }] }),
+  hoardings: T({ key: 'hoardings', name: 'Hoardings', desc: 'Keeps and towers another +2 attack.', time: 55, age: 2, requires: ['arrowloops'], keepfall: true, effects: [{ cls: ['tower'], stat: 'atk', add: 2 }] }),
+  pitcharrows: T({ key: 'pitcharrows', name: 'Pitch Arrows', desc: 'Archers, keeps and towers +1 attack.', time: 60, age: 3, keepfall: true, effects: [{ cls: ['archer', 'tower'], stat: 'atk', add: 1 }] }),
+  siegecraft: T({ key: 'siegecraft', name: 'Siegecraft', desc: 'Rams and catapults do 20% more damage to buildings; catapults +1 range.', time: 60, age: 3, keepfall: true, effects: [{ cls: ['siege'], stat: 'bonus:building', mul: 1.2 }, { unit: ['catapult'], stat: 'range', add: 1 }] }),
 };
 
 export const FACTIONS: Record<string, FactionDef> = {
@@ -909,6 +950,12 @@ export const KEEPFALL_WAYSTONE_PCT = 10;
 export const KEEPFALL_SPOILS = 600;
 /** What a keep musters until its owner chooses. */
 export const KEEPFALL_FIRST = 'militia';
+/**
+ * The works of a Keepfall start: the buildings that stand beside every player's first keep from the first
+ * tick, and in which that player researches. What is in their `techs` lists is researched by the player
+ * there, for nothing but time, and no age hands it out (keepfall_works.ts).
+ */
+export const KEEPFALL_WORKS = ['forge', 'guildhall'];
 /**
  * Whether a faction's bonuses count in Keepfall. They do not. They are made for the standard game, most of
  * them for its economy, which Keepfall does not have, and the few that are for a fight decided the mode: the
@@ -1004,15 +1051,19 @@ function applies(e: Effect, key: string): boolean {
 /**
  * Fold faction + age + researched techs into concrete stats. Pure function
  * of its inputs; the result is cached in the runtime and rebuilt whenever a
- * tech completes.
+ * tech completes. `keepfall` is true for a player of a Keepfall match: the
+ * technologies of that mode count, and no technology has a price.
  */
-export function computePlayerStats(faction: string, age: number, techs: Record<string, boolean>): PlayerStats {
+export function computePlayerStats(faction: string, age: number, techs: Record<string, boolean>, keepfall = false): PlayerStats {
   const effects: Effect[] = [];
   const f = FACTIONS[faction];
   if (f) for (const e of f.effects) if ((e.minAge ?? 0) <= age) effects.push(e);
   // Iterate TECHS in definition order (not research order) so the result is
-  // independent of the order techs were researched in.
-  for (const key in TECHS) if (techs[key]) for (const e of TECHS[key].effects) effects.push(e);
+  // independent of the order techs were researched in. A technology of Keepfall counts in a Keepfall match only.
+  for (const key in TECHS) {
+    if (!techs[key] || (TECHS[key].keepfall && !keepfall)) continue;
+    for (const e of TECHS[key].effects) effects.push(e);
+  }
 
   const mods: PlayerMods = { gather: [1, 1, 1, 1], farm: 1, carry: 0, build: 1, techCost: 1, ageTime: 1, flags: {} };
   for (const e of effects) {
@@ -1032,6 +1083,8 @@ export function computePlayerStats(faction: string, age: number, techs: Record<s
       case 'ageTime': mods.ageTime = mods.ageTime * mul + add; break;
     }
   }
+  // Keepfall has no stockpile to pay from: a technology costs its time there and nothing else (techCost()).
+  if (keepfall) mods.techCost = 0;
 
   const types: Record<string, Stats> = {};
   const fold = (key: string, s: Stats) => {

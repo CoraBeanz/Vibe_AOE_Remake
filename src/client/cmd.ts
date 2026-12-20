@@ -25,6 +25,9 @@ export interface CmdButton {
 /** Hotkey letter of each slot: the grid mirrors the left side of the keyboard. */
 export const SLOT_KEYS = 'QWERTASDFGZXCVB';
 
+/** Keepfall: the key that selects the next Forge or Guildhall with an upgrade waiting (KeyU in input.ts), as the screens name it. */
+export const WORKS_KEY = 'U';
+
 /** What the stances are called in running text (STANCE_* in src/sim/state.ts as index). */
 export const STANCE_NAMES = ['aggressive', 'defensive', 'holding position'];
 

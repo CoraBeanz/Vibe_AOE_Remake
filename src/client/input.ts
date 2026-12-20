@@ -450,6 +450,12 @@ export class Input {
         e.preventDefault();
         s.selectArmy();
         return;
+      case 'KeyU':
+        // Keepfall: the next Forge or Guildhall with an upgrade waiting (WORKS_KEY in session.ts).
+        if (!s.keepfall) break;
+        e.preventDefault();
+        s.selectNextWork();
+        return;
       case 'Delete':
         e.preventDefault();
         s.deleteSelected();

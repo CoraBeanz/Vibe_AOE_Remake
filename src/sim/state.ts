@@ -10,7 +10,7 @@ import {
   B_BUILDING, B_RES, B_TERRAIN, BEAST_GROWTH, BEAST_SEAT, BEAST_TEAM, CAMP_R, K_BUILDING, K_UNIT, LAIR_R, NEUTRAL, RT_NONE, T_ROCK, T_VOID,
   T_WATER,
 } from './constants';
-import { BUILDINGS, computePlayerStats, factionCounts, heroFold, PlayerStats, Stats, UNITS, VET_KILLS } from './defs';
+import { BUILDINGS, computePlayerStats, factionCounts, heroFold, KEEPFALL_WORKS, PlayerStats, Stats, UNITS, VET_KILLS } from './defs';
 import { Pathfinder } from './path';
 
 export interface PlayerSetup {
@@ -588,10 +588,10 @@ export function initRuntime(state: GameState): void {
 /**
  * A player's stats: faction, age and technologies, and in a match with heroes the level of their hero. In a
  * mode where the factions' bonuses do not count (factionCounts(): Keepfall), everybody has the stats of no
- * faction.
+ * faction. In Keepfall the technologies of that mode count too, and no technology has a price.
  */
 function playerStats(state: GameState, p: Player): PlayerStats {
-  const ps = computePlayerStats(factionCounts(state.config.mode) ? p.faction : '', p.age, p.techs);
+  const ps = computePlayerStats(factionCounts(state.config.mode) ? p.faction : '', p.age, p.techs, state.config.mode === 'keepfall');
   if (p.hero) heroFold(ps, p.hero.cls, p.hero.level);
   return ps;
 }
@@ -1001,15 +1001,30 @@ export function canPlace(state: GameState, type: string, tx: number, ty: number)
 
 /**
  * Buildings of `owner`: of one type, or (no type) everything that keeps a
- * player in the game. Waystones do not, and neither do walls and gates.
+ * player in the game. Waystones do not, and neither do walls and gates. In
+ * Keepfall only a keep does (a building that musters): a player without one
+ * is out, whatever else of theirs still stands.
  */
 export function countBuildings(state: GameState, owner: number, type?: string): number {
+  const keepsOnly = state.config.mode === 'keepfall';
   let n = 0;
   for (const e of state.ents) {
     if (e.k !== K_BUILDING || e.owner !== owner || e.dead) continue;
-    if (type ? e.type === type : e.type !== 'waystone' && !BUILDINGS[e.type].wall) n++;
+    if (type) { if (e.type === type) n++; continue; }
+    const def = BUILDINGS[e.type];
+    if (e.type !== 'waystone' && !def.wall && (!keepsOnly || def.muster)) n++;
   }
   return n;
+}
+
+/**
+ * Keepfall: the works of a start (KEEPFALL_WORKS: the Forge and the Guildhall) cannot be hurt, and their
+ * owner cannot pull them down. Nobody builds in that mode, so a razed Forge would be the end of a player's
+ * research for the rest of the match, and a keep is what a match is fought over. The one place that says so:
+ * canAttack() and applyDamage() in combat.ts, the `delete` command and isFoe() on the client ask here.
+ */
+export function worksProof(state: GameState, b: Entity): boolean {
+  return b.k === K_BUILDING && state.config.mode === 'keepfall' && KEEPFALL_WORKS.indexOf(b.type) >= 0;
 }
 
 export { K_UNIT, K_BUILDING, NEUTRAL };

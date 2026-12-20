@@ -16,7 +16,7 @@ import { Minimap } from './minimap';
 import { isFoe, orderSees } from './orders';
 import { buildingVisible, createWorldView, FrameInput, Ghost, PickResult, WallPreview, WorldView } from './render';
 import { WALL_MAX, wallLine } from '../sim';
-import { isKeepfall, keepfallAgeDue, makesSoldiers, musterChoices, musterOf, musterPace, musterTime } from '../sim';
+import { isKeepfall, keepfallAgeDue, makesSoldiers, musterChoices, musterOf, musterPace, musterTime, openResearch, worksOf } from '../sim';
 import { BEAST, beastBounty, beastLeader, isAsleep } from '../sim';
 import { CAMP_PRIZE, CAMP_RETURN, GUARD, hasCamps } from '../sim';
 import { hasHeroes, heroBeastXp, HEROES, heroOf, heroWait } from '../sim';
@@ -25,7 +25,7 @@ import { onSettings, QUALITY, settings } from './settings';
 
 export type { CmdButton, GameResult } from './cmd';
 export { SLOT_KEYS } from './cmd';
-import { SLOT_KEYS } from './cmd';
+import { SLOT_KEYS, WORKS_KEY } from './cmd';
 
 /**
  * Keepfall: the keep's card slot for Raise a Keep (bottom row, key V). The soldiers a keep musters fill the
@@ -206,6 +206,10 @@ export class GameSession {
     // Asked for, but the map had no room: say so once, when the match is first shown.
     const state = this.state;
     if (hasCamps(state.config) && state.camps.length === 0) this.hud.alert('This map has no room for guarded camps, so this match has none.', 'info');
+    // Keepfall: nobody finds the upgrades by looking for them, so say where they are once, at the first tick.
+    if (this.keepfall && this.localPlayer >= 0 && state.tick < 5 * TICK_RATE && worksOf(state, this.localPlayer).length > 0) {
+      this.hud.alert(`Research your upgrades at the ${BUILDINGS.forge.name} and the ${BUILDINGS.guildhall.name} behind your keep. They are free: press ${WORKS_KEY}.`, 'info');
+    }
     this.lastFrame = performance.now();
     this.raf = requestAnimationFrame(this.frame);
   }
@@ -334,8 +338,9 @@ export class GameSession {
     const ahead = first && state.players.some((q) => !q.defeated && q.age < age);
     const due = clock(Math.ceil(keepfallAgeDue(state, age - 1) / TICK_RATE));
     if (owner === me) {
-      this.hud.alert(ahead ? `You are first to the ${name}: its soldiers and upgrades are yours alone until ${due}.`
-        : `You have reached the ${name}: new soldiers and upgrades!`, 'good');
+      // (The age hands out the soldiers and their drills; what the Forge and the Guildhall research it only opens.)
+      const open = worksOf(state, me).length > 0 ? ` New upgrades are open at your ${BUILDINGS.forge.name} and ${BUILDINGS.guildhall.name} (${WORKS_KEY}).` : '';
+      this.hud.alert((ahead ? `You are first to the ${name}: its soldiers are yours alone until ${due}.` : `You have reached the ${name}: new soldiers!`) + open, 'good');
       this.audio.play('fanfare', 0.6);
     } else if (ahead) {
       this.hud.alert(`${state.players[owner].name} is first to the ${name}: everyone else has it by ${due}.`, 'info');
@@ -860,6 +865,44 @@ export class GameSession {
     const e = idle[this.idleCycle++ % idle.length];
     this.select([e]);
     this.centerOn([e]);
+  }
+
+  /**
+   * Keepfall: the local player's works (the Forge and the Guildhall) that stand idle with something open to
+   * research, in the order of worksOf().
+   */
+  idleWorks(): Entity[] {
+    if (!this.keepfall || this.localPlayer < 0) return [];
+    return worksOf(this.state, this.localPlayer).filter((b) => b.q.length === 0 && openResearch(this.state, b).length > 0);
+  }
+
+  /** Keepfall: how many technologies the idle works could be researching now (the number on the button in the top bar). */
+  waitingResearch(): number {
+    let n = 0;
+    for (const b of this.idleWorks()) n += openResearch(this.state, b).length;
+    return n;
+  }
+
+  /**
+   * Keepfall: select the next work that has an upgrade waiting (the key U, or the button in the top bar), so
+   * that its card is under the hand wherever the view is. With none waiting, the works in turn. The view
+   * stays where it is: a player who is in a fight orders the upgrade and goes on. Asked again of the one
+   * work that is already selected, it looks at it.
+   */
+  selectNextWork(): void {
+    if (!this.keepfall || this.localPlayer < 0) return;
+    const idle = this.idleWorks();
+    const list = idle.length > 0 ? idle : worksOf(this.state, this.localPlayer);
+    if (list.length === 0) return;
+    const sel = this.selected();
+    if (list.length === 1 && sel.length === 1 && sel[0] === list[0]) {
+      this.centerOn(list);
+      return;
+    }
+    // The one after the selected work, if a work is what is selected; otherwise the first.
+    const at = sel.length === 1 ? list.indexOf(sel[0]) : -1;
+    this.select([list[(at + 1) % list.length]]);
+    this.audio.play('click', 0.3);
   }
 
   selectArmy(): void {
@@ -1394,6 +1437,8 @@ export class GameSession {
       for (const key of def.techs ?? []) {
         const t = TECHS[key];
         if (p.techs[key]) continue;
+        // (A technology of Keepfall is on the Forge's list in every mode, and is offered in that one.)
+        if (t.keepfall && !this.keepfall) continue;
         if (t.toAge !== undefined && key !== nextAge) continue;
         if (t.requires && t.requires.some((r) => !p.techs[r])) continue;
         // (The stance buttons of a building that makes soldiers keep their slots, whatever it researches.)

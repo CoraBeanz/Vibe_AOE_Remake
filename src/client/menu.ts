@@ -6,6 +6,7 @@ import {
   AGE_NAMES, AI_NAMES, CONCORD_CHOICES, FACTIONS, FACTION_KEYS, GameConfig, MAP_TYPES, MAX_PLAYERS, PLAYER_COLORS,
   PLAYER_COLOR_NAMES, PlayerSetup, RES_NAMES, START_RES, TIME_LIMIT_CHOICES,
 } from '../sim';
+import { WORKS_KEY } from './cmd';
 import { BUILDINGS, factionCounts, KEEPFALL_FOLLOW, MARKET_LOT, MARKET_MAX_LOTS, MODE_KEYS, MODES, TRIBUTE_FEE_PCT, UNITS } from '../sim';
 import { BEAST, beastBounty, beastHealth, BEAST_RETURN, BEAST_WAKE, MEND_SHARE } from '../sim';
 import { CAMP_GUARDS, CAMP_PRIZE, CAMP_RETURN, GUARD } from '../sim';
@@ -685,6 +686,7 @@ const HOTKEYS: [string, string][] = [
   ['1…9', 'Recall a group (press twice to jump to it)'],
   ['.', 'Next idle villager (Shift+. selects all idle villagers)'],
   [',', 'Select all military units'],
+  [WORKS_KEY, 'In Keepfall: select your Forge or Guildhall, the one with an upgrade waiting first (or click the button in the top bar)'],
   ['H or Home', 'Jump to your Great Hall (in Keepfall: select your keeps, press again for the next)'],
   ['Space', 'Jump to the last alert'],
   ["Click the beast's chip in the top bar", "Look at the great beast's lair (right click the beast to attack it, once it is awake)"],
@@ -825,8 +827,14 @@ export function howToContent(): HTMLElement {
   section(
     kf,
     'Kills bring the ages',
-    `Every enemy soldier you kill counts toward the next age; the top bar shows how many you have and how many you need. With an age come all its soldiers and upgrades at once, and from the ${AGE_NAMES[UNITS.ram.age]} the ${UNITS.ram.name.toLowerCase()}.`,
+    `Every enemy soldier you kill counts toward the next age; the top bar shows how many you have and how many you need. With an age come all its soldiers at once, each line with its drill, and from the ${AGE_NAMES[UNITS.ram.age]} the ${UNITS.ram.name.toLowerCase()}. An age also opens new upgrades for you to research.`,
     `Being first is worth a head start, not the match: ${KEEPFALL_FOLLOW} seconds after the first player reaches an age, everyone has it, and the clock brings each age to all at a fixed minute whatever the kills. The top bar shows the time it comes to you, and an alert names whoever got there first.`,
+  );
+  section(
+    kf,
+    'Upgrades are yours to research',
+    `Behind your first keep stand a ${BUILDINGS.forge.name} and a ${BUILDINGS.guildhall.name}. Select one and choose an upgrade on its command card: weapons and armour at the ${BUILDINGS.forge.name}, stone for your keeps, arrows from their walls and siegecraft at the ${BUILDINGS.guildhall.name}. Nothing has a price here. An upgrade costs its time and nothing else, each building works on one at a time, and you can queue the next ones behind it, so what you decide is the order: what your army needs first.`,
+    `An upgrade needs its age, and ages come from kills, so whoever fights better has the next ones sooner. The button with the forge on it in the top bar counts the upgrades that wait for your order, and lights up while a building stands idle with one: click it or press ${WORKS_KEY} to select that building wherever you are looking. Nobody can attack these two buildings, and they are gone only when their player is out.`,
   );
   if (!factionCounts('keepfall')) {
     section(
