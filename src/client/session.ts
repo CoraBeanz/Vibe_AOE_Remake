@@ -8,6 +8,7 @@ import {
 } from '../sim';
 import { buyCost, GOLD, MARKET_LOT, MARKET_MAX_LOTS, RES_NAMES, sellGain, STONE, TRIBUTE_FEE_PCT, WOOD } from '../sim';
 import type { Driver } from '../net/driver';
+import { fights, walkOrder } from './amove';
 import { Audio, getAudio } from './audio';
 import type { CmdButton, GameResult } from './cmd';
 import { Hud } from './hud';
@@ -40,6 +41,17 @@ const GUARD_NAME = UNITS[GUARD].name;
 export interface SessionOptions {
   onExit: () => void;
 }
+
+/** A unit that fights on its own, and that an attack-move means something to: everything armed except villagers. */
+function soldier(type: string): boolean {
+  const def = UNITS[type];
+  return def.atk > 0 && !def.canGather;
+}
+
+/** What the Attack-move button says of itself: by what a plain right click does (settings.attackMove), and once it is armed. */
+const AMOVE_DESC = 'Left-click a spot: the units go there and fight every enemy they meet on the way. Quicker: hold Ctrl and right-click the spot. Settings can make every right click of your soldiers do this.';
+const AMOVE_DESC_ON = 'Left-click a spot: the units go there and fight every enemy they meet on the way. Your right click does the same (see Settings): hold Ctrl with it for a plain walk that fights nothing.';
+const AMOVE_ARMED = 'Now left-click where they should go, on the map or the minimap: they fight every enemy they meet on the way. Shift+click adds further points. Right click or Esc calls it off.';
 
 /** The stance buttons of the command card: bottom row, keys Z X C. */
 const STANCE_BUTTONS: { s: number; slot: number; icon: string; title: string; desc: string }[] = [
@@ -1180,13 +1192,31 @@ export class GameSession {
     this.renderer.camera.clamp();
   }
 
-  /** Right click: the context-sensitive "do the obvious thing" command. */
-  contextCommand(pick: PickResult, shift: boolean): void {
+  /**
+   * Would a right click send the selected soldiers on an attack-move? The setting says, and Ctrl (`ctrl`) held
+   * with the click turns it round (amove.ts). Never without a soldier in the selection: villagers only walk.
+   */
+  rightClickFights(ctrl: boolean): boolean {
+    if (this.localPlayer < 0 || !fights(settings.attackMove, ctrl)) return false;
+    const byId = this.state.rt.byId;
+    for (const id of this.selection) {
+      const e = byId.get(id);
+      if (e && !e.dead && e.k === K_UNIT && e.owner === this.localPlayer && soldier(e.type)) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Right click: the context-sensitive "do the obvious thing" command. With `ctrl`, or with the setting that
+   * makes it the rule, soldiers that are sent to a place fight what they meet on the way: an attack-move.
+   */
+  contextCommand(pick: PickResult, shift: boolean, ctrl = false): void {
     const state = this.state;
     const me = this.localPlayer;
     const units = this.ownUnits();
     if (units.length > 0) {
       const ids = units.map((u) => u.id);
+      const fight = this.rightClickFights(ctrl);
       const vilIds = units.filter((u) => UNITS[u.type].canGather).map((u) => u.id);
       const e = pick.entity;
       if (e && this.foe(e)) {
@@ -1205,14 +1235,14 @@ export class GameSession {
           this.send({ t: 'assist', ids: vilIds, id: e.id, q: shift });
           this.renderer.addMarker(e.x, e.y, 0xffe066);
           this.audio.play('order', 0.3);
-          this.moveRest(ids, vilIds, pick, shift);
+          this.moveRest(ids, vilIds, pick, shift, fight);
           return;
         }
         if (e.type === 'farm') {
           this.send({ t: 'farm', ids: vilIds, id: e.id, q: shift });
           this.renderer.addMarker(e.x, e.y, 0xffe066);
           this.audio.play('order', 0.3);
-          this.moveRest(ids, vilIds, pick, shift);
+          this.moveRest(ids, vilIds, pick, shift, fight);
           return;
         }
       }
@@ -1221,11 +1251,11 @@ export class GameSession {
         const w = state.map.w;
         this.renderer.addMarker((pick.tile % w) + 0.5, Math.floor(pick.tile / w) + 0.5, 0xffe066);
         this.audio.play('order', 0.3);
-        this.moveRest(ids, vilIds, pick, shift);
+        this.moveRest(ids, vilIds, pick, shift, fight);
         return;
       }
-      this.send({ t: 'move', ids, x: pick.x, y: pick.y, q: shift });
-      this.renderer.addMarker(pick.x, pick.y, 0x7dff8a);
+      this.send(walkOrder(ids, pick.x, pick.y, fight, shift));
+      this.renderer.addMarker(pick.x, pick.y, fight ? 0xff5a4d : 0x7dff8a);
       this.audio.play('order', 0.3);
       return;
     }
@@ -1240,12 +1270,12 @@ export class GameSession {
     }
   }
 
-  /** Non-villagers in a mixed selection just walk to the clicked spot. */
-  private moveRest(all: number[], vil: number[], pick: PickResult, shift: boolean): void {
+  /** Non-villagers in a mixed selection just walk to the clicked spot (on an attack-move, when the click was one). */
+  private moveRest(all: number[], vil: number[], pick: PickResult, shift: boolean, fight = false): void {
     if (vil.length === all.length) return;
     const set = new Set(vil);
     const rest = all.filter((id) => !set.has(id));
-    if (rest.length) this.send({ t: 'move', ids: rest, x: pick.x, y: pick.y, q: shift });
+    if (rest.length) this.send(walkOrder(rest, pick.x, pick.y, fight, shift));
   }
 
   stopSelected(): void {
@@ -1255,7 +1285,7 @@ export class GameSession {
 
   /** The player's selected units that have a stance: everything armed except villagers. */
   private stanceUnits(): Entity[] {
-    return this.ownUnits().filter((u) => !UNITS[u.type].canGather && UNITS[u.type].atk > 0);
+    return this.ownUnits().filter((u) => soldier(u.type));
   }
 
   /** The stance (STANCE_*) every military unit in the selection shares, or -1: none selected, or they differ. */
@@ -1321,16 +1351,18 @@ export class GameSession {
         out.push({ slot: 1, icon: 'buildMil', title: 'Build: Military', desc: 'Barracks, archery yards, stables, towers and more.', enabled: true, action: () => { this.menu = 'mil'; } });
       }
       if (hasMil) {
+        const marching = this.targeting === 'attackMove';
         out.push({
-          slot: 5, icon: 'attackMove', title: 'Attack-move', desc: 'Left-click a spot: the units go there and fight every enemy they meet on the way.', enabled: true,
-          active: this.targeting === 'attackMove',
+          slot: 5, icon: 'attackMove', title: 'Attack-move',
+          desc: marching ? AMOVE_ARMED : settings.attackMove ? AMOVE_DESC_ON : AMOVE_DESC,
+          enabled: true, active: marching, armed: marching,
           action: () => { this.targeting = 'attackMove'; this.placing = null; },
         });
         out.push({
           slot: 7, icon: 'patrol', title: 'Patrol',
           desc: 'Left-click a spot: the units go to and fro between here and there, fighting what they meet, until you give them another order. Hold Shift and click on for a route of more points: they walk it out and back. A Shift+click where the route began makes it a round.',
           enabled: true,
-          active: this.targeting === 'patrol',
+          active: this.targeting === 'patrol', armed: this.targeting === 'patrol',
           action: () => { this.targeting = 'patrol'; this.placing = null; },
         });
         // The stance in force is the lit button; none is lit when the selected units differ.
