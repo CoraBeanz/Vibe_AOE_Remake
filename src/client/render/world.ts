@@ -2053,6 +2053,8 @@ export class WorldRenderer implements WorldView {
         }
       }
     }
+    // (Over the bars and the plates: a box is on the screen for a second, and it is what the player has just asked for.)
+    if (this.boxes.length > 0) this.drawBoxes(ctx);
   }
 
   /**
@@ -2133,7 +2135,6 @@ export class WorldRenderer implements WorldView {
       ctx.strokeStyle = 'rgba(8,10,14,0.9)';
       ctx.stroke();
     }
-    if (this.boxes.length > 0) this.drawBoxes(ctx);
   }
 
   /**

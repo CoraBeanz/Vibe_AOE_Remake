@@ -57,7 +57,7 @@ export const HERO_XP_RANGE = 10;
  * builds, a villager, for every `worker` of it. So an army teaches a hero more than the people in the fields
  * do: a swordsman is worth seven points and a villager two, where both were worth a tenth of their price once
  * (seven and five) and a raid on the fields taught nearly what a battle did. The owner asked for that after
- * playing with heroes ("Heroes that learn faster" in docs/BALANCE.md) ...
+ * playing with heroes ("Heroes that learn faster, and without end" in docs/BALANCE.md) ...
  */
 export const HERO_XP_PER = { soldier: 10, worker: 25 };
 /** ... a guard of a camp this much ... */

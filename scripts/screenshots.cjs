@@ -431,7 +431,7 @@ async function sceneCamps(browser) {
 async function sceneHeroes(browser) {
   log('heroes: the four classes, the setup screen, and a 4v4 with heroes on Highgrass Steppe');
   let page = await newPage(browser);
-  await page.goto(`${BASE}/?lab=figures&parade=5&unit=militia,oathblade,bulwark,farshot,wayseer&clip=idle&u=0.15&px=300&yaw=0.5&tilt=0.8`);
+  await page.goto(`${BASE}/?lab=figures&parade=5&unit=militia,oathblade,bulwark,farshot,wayseer&clip=idle&u=0.15&px=300&yaw=0.5&tilt=0.8&lift=0.9`);
   await page.waitForFunction(() => window.__lab, null, { timeout: 120000 });
   await sleep(SETTLE);
   const file = path.join(OUT, 'heroes.jpg');
