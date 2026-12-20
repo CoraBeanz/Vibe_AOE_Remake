@@ -474,7 +474,7 @@ There are no accounts. The room code is the only key: anyone who has it can join
 
 `GameSession.frame` runs once per animation frame:
 
-1. `input.update(dt)`: camera movement from keys and screen edges.
+1. `input.update(dt)`: camera movement from keys and from the mouse at a side of the window. `src/client/edge.ts` says when the mouse pushes: in the rim of the window that the HUD leaves free (`EDGE_PX`), and after it has left the window over an edge, until it comes back (`leftOver()`). The second is what makes it work in an ordinary browser window, where nothing stops the pointer at the edge. A page cannot hold the pointer in a window, so the game also offers the full screen, where the pointer stops at the edge of the screen: `src/client/fullscreen.ts` (a button in the top bar and in Settings, Alt+Enter on every screen, and Esc asked back from the browser where the Keyboard Lock API allows it).
 2. `driver.update(now, afterStep)`: zero or more simulation ticks.
 3. `updateVision()` every few ticks.
 4. `updatePlacement()`: the building placement preview, or the line of a palisade or stone wall that is being dragged out.

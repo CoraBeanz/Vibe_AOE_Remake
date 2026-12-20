@@ -12,6 +12,7 @@ import { CAMP_GUARDS, CAMP_PRIZE, CAMP_RETURN, GUARD } from '../sim';
 import { HERO_KEYS, HERO_MAX_LEVEL, HERO_WAIT_LEVEL, HEROES, heroForSeat, heroWait } from '../sim';
 import { HERO_ATK_GROWTH, HERO_HP_GROWTH, HERO_MEND, HERO_REST, HERO_XP_GUARD, HERO_XP_HERO, HERO_XP_HERO_LEVEL, HERO_XP_PER, HERO_XP_RANGE, heroBeastXp } from '../sim';
 import { cssColor, el } from './dom';
+import { canFullscreen, fullscreenLabel, onFullscreenChange, toggleFullscreen } from './fullscreen';
 import { loadJson, onSettings, Quality, QUALITY_NAMES, saveJson, settings, updateSettings } from './settings';
 import { getAudio } from './audio';
 
@@ -625,7 +626,8 @@ export function settingsForm(): HTMLElement {
   edge.type = 'checkbox';
   edge.checked = settings.edgeScroll;
   edge.addEventListener('change', () => updateSettings({ edgeScroll: edge.checked }));
-  box.appendChild(el('label', 'check', [edge, el('span', null, 'Scroll the camera at the screen edges')]));
+  box.appendChild(el('label', 'check', [edge, el('span', null, 'Scroll the camera with the mouse at the screen edges')]));
+  box.appendChild(el('div', 'muted hint', 'Push the mouse to a side and the view moves that way. In a browser window it keeps moving while the pointer is past the edge; on a full screen the pointer stops there.'));
 
   const sp = el('input');
   sp.type = 'range';
@@ -639,6 +641,17 @@ export function settingsForm(): HTMLElement {
     spVal.textContent = `${sp.value}%`;
   });
   box.appendChild(el('label', 'field', [el('span', null, 'Camera scroll speed'), el('div', 'row', [sp, spVal])]));
+
+  if (canFullscreen()) {
+    const fs = button(fullscreenLabel(), '', toggleFullscreen);
+    // The form has no end of its own to hear of: the listener goes with the first change after the button has left the page.
+    const off = onFullscreenChange(() => {
+      if (fs.isConnected) fs.textContent = fullscreenLabel();
+      else off();
+    });
+    box.appendChild(el('div', 'field', [el('span', null, 'Full screen (Alt+Enter)'), el('div', 'row', [fs])]));
+    box.appendChild(el('div', 'muted hint', "On a full screen the mouse stops at the edge of the screen instead of leaving the game. In Chrome and Edge, Esc stays the game's key there and holding it leaves the full screen; in other browsers Esc leaves it."));
+  }
   return box;
 }
 
@@ -679,7 +692,8 @@ const HOTKEYS: [string, string][] = [
   ["` (the key left of 1), or a click on your hero's chip", 'In a match with heroes: select your hero (again to look at it)'],
   ['Tab (hold)', 'Show the players: teams, colours, factions and ages'],
   ['Alt + click, or N', 'Signal the spot under the pointer (on the map or the minimap) to your allies'],
-  ['Arrow keys, screen edges, middle-drag', 'Move the camera'],
+  ['Arrow keys, the mouse at a screen edge, middle-drag', 'Move the camera'],
+  ['Alt+Enter, or the button beside the menu button', 'Full screen and back: there the mouse stops at the edge of the screen'],
   ['Mouse wheel', 'Zoom'],
   ['Delete', 'Destroy the selected unit or building'],
   ['Esc', 'Cancel, then deselect, then open the menu'],
