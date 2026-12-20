@@ -89,3 +89,9 @@ export const PLAYER_COLORS = [
   0x8a8f98, // grey
 ] as const;
 export const PLAYER_COLOR_NAMES = ['Blue', 'Red', 'Green', 'Yellow', 'Teal', 'Purple', 'Orange', 'Grey'] as const;
+/**
+ * The colour slots the seats of a side take before anybody picks one: the first side the cool colours, the second
+ * the warm ones. Two teams are then told apart at a glance, and nobody's ally is red. The menus and the server's
+ * rooms deal them out (`dealColors()` in game.ts); the simulation never reads a colour.
+ */
+export const SIDE_COLORS: readonly (readonly number[])[] = [[0, 4, 2, 5], [1, 6, 3, 7]];

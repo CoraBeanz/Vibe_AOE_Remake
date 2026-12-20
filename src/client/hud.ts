@@ -19,6 +19,8 @@ import { clock, cssColor, el, esc, GLYPH, setClass, setText } from './dom';
 import { canFullscreen, isFullscreen, onFullscreenChange, toggleFullscreen } from './fullscreen';
 import { getIcon, iconColor, iconCss, initIcons } from './icons';
 import { howToContent, settingsForm } from './menu';
+import { settings } from './settings';
+import { SIDE_ALLY, SIDE_ENEMY, SIDE_WORDS, SIDE_YOU } from './sides';
 import type { GameSession } from './session';
 
 const RES_KEYS = ['food', 'wood', 'gold', 'stone'];
@@ -116,6 +118,9 @@ export class Hud {
   private disposed = false;
   /** Stops the full screen button from following the screen. */
   private fsOff: () => void = () => {};
+  /** The button on the minimap that paints the map by side. */
+  private sideBtn!: HTMLButtonElement;
+  private sideSig = '';
 
   constructor(parent: HTMLElement, session: GameSession) {
     this.s = session;
@@ -292,10 +297,14 @@ export class Hud {
   private playersEl!: HTMLDivElement;
   private playersSig = '';
 
-  /** Show or hide the list of players: teams, colours, factions, ages. */
+  /**
+   * Show or hide the list of players: teams, colours, factions, ages. While it is shown the map is painted the
+   * other way (`GameSession.peek`): by side for whoever plays in the players' own colours, and the other way round.
+   */
   showPlayers(on: boolean): void {
     if (this.disposed || on === !this.playersEl.hidden) return;
     this.playersEl.hidden = !on;
+    this.s.peek = on;
     if (on) this.renderPlayers();
   }
 
@@ -304,9 +313,12 @@ export class Hud {
     const state = s.state;
     const myTeam = s.team;
     const teams = [...new Set(state.players.map((p) => p.team))].sort((a, b) => (a === myTeam ? -1 : b === myTeam ? 1 : a - b));
+    const playing = s.localPlayer >= 0;
     let html = '<div class="players-title">Players</div>';
     for (const t of teams) {
-      html += `<div class="players-team">${t === myTeam ? 'Your team' : `Team ${t + 1}`}</div>`;
+      // To a player every other team is the enemy, and with two teams that is all there is to say.
+      const label = !playing ? `Team ${t + 1}` : t === myTeam ? 'Your team' : teams.length === 2 ? 'Enemies' : `Team ${t + 1}, enemies`;
+      html += `<div class="players-team${playing ? (t === myTeam ? ' ally' : ' enemy') : ''}">${label}</div>`;
       for (const p of state.players) {
         if (p.team !== t) continue;
         // Skirmish bots already carry their level in the name.
@@ -319,6 +331,15 @@ export class Hud {
           + (p.hero ? this.playerHero(p) : '')
           + `<span class="players-age" title="${AGE_NAMES[p.age]}">${p.defeated ? 'out' : ROMAN[p.age]}</span></div>`;
       }
+    }
+    // What the map is painted in while the list is held open, and the key that keeps it so.
+    const sw = (c: number, word: string) => `<span><i class="swatch" style="background:${cssColor(c)}"></i>${word}</span>`;
+    if (s.teamed) {
+      html += '<div class="players-key"><span>The map now:</span>';
+      if (!s.bySide) html += "<span>every player's own colour</span>";
+      else if (playing) html += sw(PLAYER_COLORS[SIDE_YOU], 'you') + sw(PLAYER_COLORS[SIDE_ALLY], 'your allies') + sw(PLAYER_COLORS[SIDE_ENEMY], 'enemies');
+      else html += '<span>one colour for each team</span>';
+      html += `<span class="players-key-o"><b>O</b> ${s.peek ? 'keeps it so' : 'changes it'}</span></div>`;
     }
     if (html !== this.playersSig) {
       this.playersSig = html;
@@ -343,7 +364,17 @@ export class Hud {
 
   private buildBottom(): void {
     const bottom = el('div', 'hud-bottom');
-    bottom.appendChild(el('div', 'minimap-wrap hud-panel', [this.minimapCanvas]));
+    // On the corner of the minimap: paint the map by side, or every player in their own colour again.
+    const dot = (c: number) => {
+      const i = el('i');
+      i.style.background = cssColor(c);
+      return i;
+    };
+    const you = this.s.localPlayer >= 0;
+    this.sideBtn = el('button', 'side-btn', (you ? [SIDE_YOU, SIDE_ALLY, SIDE_ENEMY] : [0, 1]).map((c) => dot(PLAYER_COLORS[c])), { type: 'button' });
+    this.sideBtn.addEventListener('click', () => this.s.toggleSideColors());
+    this.sideBtn.hidden = !this.s.teamed;
+    bottom.appendChild(el('div', 'minimap-wrap hud-panel', [this.minimapCanvas, this.sideBtn]));
 
     this.selPanel = el('div', 'sel-panel hud-panel empty');
     this.selPanel.addEventListener('pointerdown', (e) => this.onSelPanel(e));
@@ -404,17 +435,20 @@ export class Hud {
     this.root.appendChild(this.overlay);
   }
 
-  /** Class that shows an icon in its owner's colours ('' when that is the local colour). */
+  /**
+   * Class that shows an icon in the colours its owner has on the map: the owner's own, or those of its side while
+   * the map is painted by side ('' when that is the colour the icons were made in, the local player's own).
+   */
   private pc(owner: number): string {
-    const p = this.s.state.players[owner];
-    if (!p || p.color === iconColor()) return '';
-    if (!this.colorStyles.has(p.color)) {
+    const c = this.s.slots[owner];
+    if (c === undefined || c === iconColor()) return '';
+    if (!this.colorStyles.has(c)) {
       const style = document.createElement('style');
-      style.textContent = iconCss(p.color);
+      style.textContent = iconCss(c);
       document.head.appendChild(style);
-      this.colorStyles.set(p.color, style);
+      this.colorStyles.set(c, style);
     }
-    return ` pc${p.color}`;
+    return ` pc${c}`;
   }
 
   private glyph(name: string): HTMLElement {
@@ -448,6 +482,15 @@ export class Hud {
     const state = s.state;
     const p = s.viewPlayer();
     setText(this.clockEl, clock(s.gameSeconds()));
+    const sideSig = `${settings.sideColors}`;
+    if (sideSig !== this.sideSig) {
+      this.sideSig = sideSig;
+      const on = settings.sideColors;
+      this.sideBtn.classList.toggle('on', on);
+      const what = s.localPlayer >= 0 ? `you ${SIDE_WORDS[0]}, your allies ${SIDE_WORDS[1]}, your enemies ${SIDE_WORDS[2]}` : 'one colour for each team';
+      this.sideBtn.title = on ? `The map is painted by side: ${what}. Click or press O for every player's own colour. Hold Tab to look at them for a moment.`
+        : `Paint the map by side (O): ${what}. Hold Tab to look at it for a moment.`;
+    }
     const ping = s.driver.ping ? s.driver.ping() : -1;
     // Frame rate (hidden on narrow windows) and, in a network game, the round trip to the server.
     const perfSig = `${s.fps}|${ping >= 0 ? Math.round(ping) : ''}`;
@@ -606,7 +649,11 @@ export class Hud {
   private ownerTag(e: Entity): string {
     if (e.owner < 0) return `<span class="sel-owner muted">${e.owner === WILD ? 'The wilds' : 'Neutral'}</span>`;
     const p = this.s.state.players[e.owner];
-    return `<span class="sel-owner"><i class="swatch" style="background:${cssColor(PLAYER_COLORS[p.color])}"></i>${esc(p.name)}</span>`;
+    // Whose side it is on, in a word: the colour alone says who, not friend or foe.
+    const rel = this.s.relation(e.owner);
+    const word = rel === 'ally' || rel === 'enemy' ? `<b class="rel ${rel}">${rel}</b>` : '';
+    // The swatch is the colour the thing has on the map, which by side is not its owner's own.
+    return `<span class="sel-owner"><i class="swatch" style="background:${this.s.tintCss[e.owner]}"></i>${esc(p.name)}${word}</span>`;
   }
 
   private stat(glyph: string, value: string, title: string): string {

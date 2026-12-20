@@ -67,6 +67,21 @@ Every unit is a figure with joints, and so is the great beast. Soldiers walk wit
 
 Teammates start side by side, and every player gets the same starting resources.
 
+### Friend and foe
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/colours-own.jpg" alt="Minute 37 of a 4v4 with every player in their own colour: the player's blue soldiers and those of three allies, in teal, green and purple, meet the orange and grey soldiers of two enemies beside a Waystone that flies orange. The bar under the top bar says that the great beast's boon is with your team, and the minimap shows every town in a colour of its own"></td>
+    <td width="50%"><img src="docs/images/colours-sides.jpg" alt="The same moment painted by side: the player's soldiers are still blue, every ally's are teal, and every enemy's soldier, the enemy's house and the banner on the Waystone are red. On the minimap the player's town is blue, the allies' towns are teal and the enemy's land is red, and the three dots on its corner are lit"></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>Every player in their own colour.</b> A new match deals the colours by side: your team starts in the cool ones (blue, teal, green, purple) and the other team in the warm ones (red, orange, yellow, grey), so nobody's ally is red. A colour you pick yourself is yours to keep.</td>
+    <td valign="top"><b>The same moment, by side.</b> Press O, or the three dots on the corner of the minimap, and the map and the minimap are painted in three colours: you blue, your allies teal, every enemy red. The game remembers it for the next match.</td>
+  </tr>
+</table>
+
+Hold Tab for the players under "Your team" and "Enemies", and for as long as you hold it the map shows the other painting. Select anything, and its panel says whose it is and whether that is an ally or an enemy.
+
 ### The great beast
 
 <table>
@@ -148,6 +163,7 @@ For a fight without an economy, choose **Keepfall** under Mode in the skirmish s
 - **Combat with micro:** every attack has a wind-up and a reload, arrows and stones are real projectiles that can be dodged, and units earn ranks for kills. Stances, patrol routes with as many as twelve points (or closed to a round), attack-move and control groups are all there, and a barracks can be told which stance its new soldiers step out with.
 - **Four factions** on one shared, readable unit roster, each with three small bonuses: Valemark (sturdier infantry, cheaper farms), the Thornwood Clans (wood, and archers that train sooner and reach further), the Solari League (gold, cheaper technologies, faster ages) and the Stormriders (faster cavalry, cheaper riders, villagers that are quick on their feet). The bonuses are for the standard game; in Keepfall a faction is a name and a banner.
 - **Walls and gates:** palisades from the first age, stone walls and gates from the second. Drag to lay a line; your team walks through your gates and enemies do not; armies break in where a wall is in their way.
+- **Sides you can read:** a match deals your team the cool colours and the other team the warm ones, one key paints the whole map by side (you blue, allies teal, enemies red), and the players list and every selection panel say ally or enemy in words.
 - **Waystones:** standing stones that give gold and vision to whoever holds them. One stands at the middle of the map and one between every two neighbouring starts, so every player has one that is as near to them as everybody else's is.
 - **The great beast:** the Cairnback, asleep in its lair at the middle of the map until minute twelve. The team that slays it is paid in food and gold, and its soldiers mend between battles until the beast is back, tougher and worth more. It is as big as the teams of the match. Its state is on every player's screen, and a match can be set up without it.
 - **Guarded camps:** a den beside every player's base where three Cairnlings guard a hoard of food and gold. Whoever clears it with their soldiers has the hoard, and the guards are back eight minutes later. A match can be set up without them.
@@ -213,7 +229,8 @@ Left click selects, right click gives the order that fits what is under the poin
 | Click the beast's chip in the top bar | Look at the great beast's lair (right click the beast to attack it, once it is awake) |
 | Click the camp's chip in the top bar | Look at the guarded camp beside your base (right click a guard to attack it) |
 | ` (the key left of 1), or click the hero's chip in the top bar | In a match with heroes: select your hero; again to look at it |
-| Tab (hold) | Show the players: teams, colours, factions and ages, and in a match with heroes everybody's hero with its level |
+| O, or the three dots on the corner of the minimap | Paint the map and the minimap by side: you blue, your allies teal, every enemy red. Again for every player's own colour. The game remembers which you chose |
+| Tab (hold) | Show the players: your team and your enemies, colours, factions and ages, and in a match with heroes everybody's hero with its level. While it is held the map is painted the other way, by side or in the players' own colours |
 | Arrow keys, the mouse pushed to a side of the screen, middle-drag, mouse wheel | Move and zoom the camera. In a browser window the view keeps moving while the pointer is past the edge it left over; on a full screen the pointer stops at the edge. Settings turns the mouse's part off |
 | Alt+Enter, or the button beside the menu button | Full screen and back, so that the mouse stays on the game. In Chrome and Edge, Esc stays the game's key there and holding it leaves the full screen; in other browsers Esc leaves it (the browser's own full screen, F11, keeps Esc for the game in all of them) |
 | Delete | Destroy the selected unit or building |
