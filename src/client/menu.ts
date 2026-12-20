@@ -625,7 +625,8 @@ export function settingsForm(): HTMLElement {
   edge.type = 'checkbox';
   edge.checked = settings.edgeScroll;
   edge.addEventListener('change', () => updateSettings({ edgeScroll: edge.checked }));
-  box.appendChild(el('label', 'check', [edge, el('span', null, 'Scroll the camera at the screen edges')]));
+  box.appendChild(el('label', 'check', [edge, el('span', null, 'Scroll the camera with the mouse at the screen edges')]));
+  box.appendChild(el('div', 'muted hint', "Push the mouse to a side and the view moves that way. In a browser window it keeps moving while the pointer is past the edge; in the browser's full screen (F11) the pointer stops there."));
 
   const sp = el('input');
   sp.type = 'range';
@@ -679,7 +680,7 @@ const HOTKEYS: [string, string][] = [
   ["` (the key left of 1), or a click on your hero's chip", 'In a match with heroes: select your hero (again to look at it)'],
   ['Tab (hold)', 'Show the players: teams, colours, factions and ages'],
   ['Alt + click, or N', 'Signal the spot under the pointer (on the map or the minimap) to your allies'],
-  ['Arrow keys, screen edges, middle-drag', 'Move the camera'],
+  ['Arrow keys, the mouse at a screen edge, middle-drag', 'Move the camera'],
   ['Mouse wheel', 'Zoom'],
   ['Delete', 'Destroy the selected unit or building'],
   ['Esc', 'Cancel, then deselect, then open the menu'],

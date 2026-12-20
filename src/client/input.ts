@@ -2,10 +2,12 @@
 // GameSession (select, order, place, hotkeys) and drives the camera.
 //
 // Mouse:  left = select / confirm, right = context order / cancel,
-//         middle-drag = pan, wheel = zoom, drag = box select.
+//         middle-drag = pan, wheel = zoom, drag = box select,
+//         pushed to a side of the window = scroll that way (edge.ts).
 // Keys:   see HOTKEYS in menu.ts (the How to play screen lists them all).
 
 import { SLOT_KEYS } from './cmd';
+import { edgePush, leftOver } from './edge';
 import type { GameSession } from './session';
 import { settings } from './settings';
 
@@ -27,9 +29,15 @@ export class Input {
   private pan: { gx: number; gy: number; id: number } | null = null;
   private lastClick = { t: 0, type: '', owner: -2 };
   private lastGroup = { n: -1, t: 0 };
-  /** Pointer position in the window, for edge scrolling; -1 = outside. */
-  private winX = -1;
-  private winY = -1;
+  /**
+   * Pointer position in the window, for edge scrolling. It can lie beyond the
+   * window: a pointer that left over an edge is kept there (onLeave), and a
+   * held button goes on reporting one out there.
+   */
+  private winX = 0;
+  private winY = 0;
+  /** False until the pointer has been seen, and when nobody knows where it has gone. */
+  private winKnown = false;
   private cursor = '';
   /** Pointer that is dragging out a wall line, or -1. */
   private wall = -1;
@@ -64,6 +72,7 @@ export class Input {
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.onBlur);
     window.addEventListener('pointermove', this.onWinMove);
+    document.documentElement.addEventListener('pointerenter', this.onWinMove);
     document.documentElement.addEventListener('pointerleave', this.onLeave);
   }
 
@@ -80,6 +89,7 @@ export class Input {
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur', this.onBlur);
     window.removeEventListener('pointermove', this.onWinMove);
+    document.documentElement.removeEventListener('pointerenter', this.onWinMove);
     document.documentElement.removeEventListener('pointerleave', this.onLeave);
     this.box.remove();
     this.tip.remove();
@@ -283,18 +293,28 @@ export class Input {
   private onWinMove = (e: PointerEvent) => {
     this.winX = e.clientX;
     this.winY = e.clientY;
+    this.winKnown = true;
   };
 
-  private onLeave = () => {
-    this.winX = -1;
-    this.winY = -1;
+  /**
+   * The pointer has left the page. A mouse that went over an edge of the
+   * window is still pushing that way, and the view scrolls until it comes
+   * back: in a browser window nothing stops the pointer at the edge. A finger
+   * or a pen that has lifted pushes nowhere.
+   */
+  private onLeave = (e: PointerEvent) => {
+    const at = e.pointerType === 'mouse' ? leftOver(e.clientX, e.clientY, window.innerWidth, window.innerHeight) : null;
+    this.winKnown = at !== null;
+    if (at) {
+      this.winX = at.x;
+      this.winY = at.y;
+    }
   };
 
   private onBlur = () => {
     this.held.clear();
     this.s.hud.showPlayers(false);
-    this.winX = -1;
-    this.winY = -1;
+    this.winKnown = false;
     this.drag = null;
     this.pan = null;
     this.box.hidden = true;
@@ -462,13 +482,10 @@ export class Input {
     if (this.held.has('ArrowRight')) dx += 1;
     if (this.held.has('ArrowUp')) dy += 1;
     if (this.held.has('ArrowDown')) dy -= 1;
-    if (settings.edgeScroll && this.winX >= 0 && !this.pan && !s.hud.menuOpen && document.hasFocus()) {
-      const w = window.innerWidth;
-      const h = window.innerHeight;
-      if (this.winX <= 2) dx -= 1;
-      else if (this.winX >= w - 3) dx += 1;
-      if (this.winY <= 2) dy += 1;
-      else if (this.winY >= h - 3) dy -= 1;
+    // The mouse at an edge of the window, or gone over one. Not while the view is being dragged, on the ground or on the minimap.
+    if (settings.edgeScroll && this.winKnown && !this.pan && !s.minimap.dragging && !s.hud.menuOpen && document.hasFocus()) {
+      dx += edgePush(this.winX, window.innerWidth);
+      dy -= edgePush(this.winY, window.innerHeight);
     }
     if (dx !== 0 || dy !== 0) {
       const speed = cam.dist * 0.8 * settings.scrollSpeed * dt;
