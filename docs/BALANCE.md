@@ -3048,3 +3048,103 @@ Every match of the standard game in which somebody farms is another match, the E
 
 - *What was changed.* `orderFarm()` in `src/sim/units.ts`: the food of a field goes to `Player.res` and to the score as it is grown, and a load of food that the villager came with goes to a drop site first. `FARM_RATE` in `src/sim/defs.ts`, and the lines players read: the farm's and the granary's descriptions, the farm's panel, and How to play.
 - *Tests.* `tests/farming.test.ts`, nine cases: the food comes a food at a time and the farmer never leaves its field or holds anything; a farm yields the same beside a granary, far from everything and with no drop site standing; the farming upgrades count and the carts do not; the rate is under the bushes' and under what it was; a snapshot taken while a farmer works goes on as the game does; berries in hand go to a drop site and not to the farm; with no drop site they stay in hand until one is built; wood in hand is put down; and a farmer whose field is razed takes home a load it still holds. Seven of the nine fail on the game as it was.
+
+## Heroes that learn faster, and without end
+
+The owner asked for three things about the optional heroes on 19 December 2026, from a match on the hosted game: that they "level up a little faster", that their experience scale "more for killing military units than villagers", and that "level 8 should not be the max level. it should go infinitely". (A fourth, that a hero be "more obvious", is the look of it and is in [GAME_DESIGN.md](GAME_DESIGN.md#heroes) and [ARCHITECTURE.md](ARCHITECTURE.md).) This section is what was changed for the three, what 1,248 bot matches say about it, and what is open.
+
+**In short.** A level takes a quarter less experience than it did, every one of the eight there were: the second begins at 75 where it began at 100, and each level after takes 30 more than the one before, where it was 40 more (`heroXpAt()`, `HERO_XP_FIRST`, `HERO_XP_STEP` in `src/sim/defs.ts`). A villager is worth a point for every 25 it cost and a soldier a point for every 10 as before (`HERO_XP_PER` in `src/sim/heroes.ts`), so a villager gives 2 where a swordsman gives 7; it gave 5. And there is no last level: the same rule gives a ninth level, a twentieth and any after, each with the health and the attack every level adds, and the three skills still come at levels 2, 4 and 6. Between Hard bots half the heroes have their second skill about three minutes sooner (minute 22, where it was 25) and their third four to five (minute 28 to 30, where it was 33 to 34); a hero ends a match at level 8 or 9 where it ended at 6 or 7, and the highest of a match is at level 11 to 13 on average and was at 21 three times. Sides, lengths and the classes stand as they stood. One thing is not settled: in 2v2s more games ran past the hour with no last level than with one.
+
+**Where a hero's experience came from.** Three bot matches by the game as it was, with every point a hero earned put down by its source (a scratch change to `gain()`, not in the repository):
+
+| Source | Share of all experience |
+|---|---|
+| Enemy soldiers | 59 to 70 in a hundred |
+| The guards of the camps | 10 to 26 |
+| The great beast | 5 to 10 |
+| Enemy heroes | 4 to 6 |
+| Enemy villagers | 5 to 10 |
+
+A villager was worth 5 and a swordsman or an archer 7, which is what the owner saw: a raid on a mining camp taught a hero nearly as much as a fight. At 2 a villager is worth less than a third of the cheapest soldier, and a hero's levels come from fights, camps and the beast. Villagers were a tenth of the experience at most, so that rule alone would have slowed a hero by about one part in twenty; the quarter off every level is what makes it faster.
+
+**How it was asked.** Six lines of `scripts/ladder.ts` between Hard bots with `heroes=1`, on maps that nothing had been played on (seeds 48000 to 48531): 96 2v2s and two sets of 48 games of the default match with the factions in rotation (`fa=cycle fb=cycle`), and three 2v2 ladders that give each side classes of its own (`ha=oathblade,bulwark hb=farshot,wayseer`, `ha=oathblade hb=bulwark`, `ha=farshot hb=wayseer`). Round one played all six twice, 832 games: by the new numbers with the eighth level still the last, and by the old ones (a trial, `try=oldxp`, which replayed the game of before hash for hash and has been taken out). Round two played the six again by the game as it is, with no last level, 416 games. No game of the 1,248 had an error inside the simulation.
+
+**When the levels come.** The minute by which half of the heroes had a level, of 384 heroes in each column; the two figures of the default match are its two sets of maps:
+
+| Level | 2v2, before | 2v2, now | Default match, before | Default match, now |
+|---|---|---|---|---|
+| 2 | 10.5 | 10.4 | 11.8, 9.5 | 11.8, 9.4 |
+| 3 | 18.6 | 16.4 | 19.3, 19.4 | 17.4, 17.5 |
+| 4, the second skill | 24.4 | 21.5 | 25.2, 25.5 | 22.6, 22.4 |
+| 5 | 27.7 | 25.0 | 29.0, 29.9 | 26.6, 26.6 |
+| 6, the third skill | 32.9 | 27.6 | 34.3, 34.3 | 30.4, 30.3 |
+| 7 | 38.4 | 31.2 | 39.8, 42.3 | 34.4, 34.5 |
+| 8 | never (144 heroes had it) | 35.5 (247) | never (190, 185) | 41.6, 41.0 (226, 224) |
+| 9 | | 47.1 (198) | | never (165, 178) |
+| 10 | | 155 heroes | | 128, 126 heroes |
+| 12 | | 69 | | 49, 56 |
+| 14 | | 23 | | 20, 18 |
+
+- **The second level comes when it came.** A hero earns it at the camp beside its base, whose guards are worth 40 each, and a bot clears that camp when its soldiers can, not when its hero wants a level.
+- **From the third level on a hero is two to three minutes ahead, and it gains.** The second skill is three minutes sooner, the third four to five, and the seventh level five to eight.
+- **With the cap still on, the same.** Round one's columns for the new numbers differ from round two's by a tenth of a minute up to the eighth level, as they must: the two games are the same game until a hero would have a ninth.
+- **How far it goes.** A hero ended a match at level 8.8 in the 2v2s and 8.4 and 8.5 in the default match, where it ended at 6.5 and at 6.8 and 6.7. The highest level of a match was 11.4 on average in the 2v2s and 12.6 and 12.4 in the default match; the highest of all was 21, three times and a Bulwark each time, in games of 58 minutes and more. Level 20 takes 6,555 experience, and each level beyond takes 30 more than the last, so the levels come slower and never stop.
+- **The Bulwark gets furthest.** It ended at level 9.3 to 10.0 in the six ladders, the Farshot at 8.3 to 8.9, the Oathblade at 7.7 to 8.7 and the Wayseer at 7.4 to 8.1. It stands in the middle of every fight, where the experience is. With the cap all four ended within one level of each other.
+
+**What it does to a match.** The same maps by the three games:
+
+| | Before | Faster, eight levels | Faster, no last level |
+|---|---|---|---|
+| Side A won, 2v2s (seed 48000) | 51 of 95 | 51 of 96 | 48 of 86 |
+| Side A won, default match (48100, 48500) | 27 of 42, 21 of 39 | 27 of 47, 25 of 44 | 26 of 44, 27 of 45 |
+| Length of a decided 2v2, mean minutes | 42.5 | 43.7 | 42.7 |
+| Length of a decided default match | 48.4, 47.0 | 46.0, 46.7 | 45.8, 47.3 |
+| A hero fell, times a match (2v2; default match) | 1.5; 1.7, 1.6 | 1.5; 1.4, 1.5 | 1.4; 1.4, 1.5 |
+| No winner within the hour, all 320 2v2s | 6 | 10 | 19 |
+| No winner within the hour, all 96 default matches | 15 | 5 | 7 |
+
+- **Nothing moved a side.** Side A leads on these maps by all three games alike, which is the maps' lean and the factions' (the sides differ in their factions here).
+- **The games that do not end.** Of the 96 2v2s of the first line, ten had no winner within the hour with no last level; every one of the ten had a winner with eight levels, most of them late (seven after minute 47). In eight of the ten a hero stood at level 14 to 20 at the end, in five of them a Bulwark, and in eight a side had lost a player and was not beaten. Over all four 2v2 ladders it is 19 games of 320, where it was 10 with eight levels and 6 by the game of before. The default match says the opposite: 7 of 96, where the game of before had 15. So a hero far past its eighth level can hold a town in a small match for a long while, a 2v2 between bots runs past the hour six times in a hundred where it was two or three, and the default match is no longer than it was. Whether that is a fault is the owner's to say: it is what levels without end are. The dials are under "Still open".
+
+**The classes, set against each other.** Both players of a side with one class, or one pair of classes:
+
+| Side A against side B | Before | Faster, eight levels | Faster, no last level |
+|---|---|---|---|
+| Oathblade and Bulwark against Farshot and Wayseer (96 games) | 63 of 93 | 61 of 93 | 62 of 91 |
+| Oathblade against Bulwark (64) | 28 of 64 | 29 of 61 | 27 of 62 |
+| Farshot against Wayseer (64) | 29 of 62 | 33 of 60 | 32 of 62 |
+
+The classes stand to each other as they stood. That the two with a blade beat the two that shoot two times in three in a 2v2 between bots is older than this change (it was three in five on other maps, [above](#heroes-the-balance-pass)) and is still open.
+
+**A hero past its eighth level, alone.** The most soldiers of a kind that one hero beats by itself, in the Crown Age with everything researched (`scripts/arena.ts duel <class> militia countB=N age=3 techs=all level=N max=600`):
+
+| Class | Swords, at level 8, 12, 16, 20 | Archers, at level 8, 12, 16, 20 |
+|---|---|---|
+| Oathblade | 5, 7, 9, 13 | 7, 10, 11, 15 |
+| Bulwark | 3, 5, 7, 10 | 15, 18, 25, 28 |
+| Farshot | 4, 4, 6, 7 | 5, 8, 9, 10 |
+| Wayseer | 3, 7, 11, 12 | 5, 7, 10, 11 |
+
+A level adds `HERO_HP_GROWTH` and `HERO_ATK_GROWTH` of the first level's numbers, so a hero of level 20 has four and a half times its first health and three and a quarter times its first attack, and is worth ten to thirteen swords of the last age by its own blows where one of level 8 is worth three to five. That is a great deal for one unit and little beside the armies of that hour, which are a hundred and fifty soldiers a side in a 2v2 and twice that in the default match. The Bulwark's armour is what stands out: arrows do next to nothing to it by then, and only blades and lancers bring it down.
+
+**What is another match.** Each game played twice with the same hash and no error inside the simulation:
+
+| Game | Ended on, before | Ends on now |
+|---|---|---|
+| `npx tsx scripts/bench.ts 4 30 steppe 7 3,3,2,2 teams=2v2` | 2075297077 | 2075297077 |
+| `npx tsx scripts/bench.ts 8 30 gloamwood 11 3,3,3,3,2,2,2,2 teams=4v4` | 3334384000 | 3334384000 |
+| The 2v2 with `heroes=1` | 4190213204 | 1904953529 |
+| The 4v4 with `heroes=1` | 190502255 | 3945047257 |
+
+A match without heroes is bit for bit what it was. Every match with heroes is another match.
+
+- *What was changed.* `heroXpAt()` in `src/sim/defs.ts` in place of a table of eight entries, and `heroFold()`, which no longer stops at a top; `HERO_XP_PER`, `heroXp()`, `heroNext()` and `gain()` in `src/sim/heroes.ts`. The hero's panel, the top bar and How to play read the same function. `scripts/ladder.ts` lists the levels as far as a ladder's heroes got and says the highest level of a game; the arena takes any `level=`.
+- *Tests.* `tests/heroes.test.ts`: what a kill is worth (a villager 2, and no soldier as little as a villager), that every level takes more than the one before and there is no last one, a hero that is taken past its eighth level by kills and keeps its numbers through a snapshot, and the fold at level 20. `tests/camp_bots.test.ts` holds the bots' arithmetic of a camp against real fights with a hero of level 12 in the party as well.
+
+**Still open.**
+
+- No match between people has been played with any of this. A person who keeps a hero alive will take it further than a bot does.
+- The numbers are picks: a quarter off every level, and a villager at a point for every 25 it cost. Both are one constant each.
+- The small matches that run long (above). Three dials would shorten them, none of them tried: levels past the last skill that add less than the first eight (`heroFold()`), a wait that grows faster with the level, or a steeper `HERO_XP_STEP`.
+- A fallen hero waits three minutes and twenty seconds more for every level it has (`heroWait()`), and that has no top now either: six minutes forty at level 12, nine minutes twenty at level 20. It is listed for the owner in [ROADMAP.md](ROADMAP.md), "Decisions waiting for the owner".
+- The Bulwark ends a level or two above the others when the levels do not end. Its side won 35 games of 62 against the Oathblade's with that, where it won 32 of 61 with the cap, which 64 games cannot tell apart.
