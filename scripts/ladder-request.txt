@@ -4,23 +4,20 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# Asked now: heroes that learn faster (the owner's ask after playing with them). Every level takes a quarter
-# less experience (HERO_XP in src/sim/defs.ts) and a villager is worth one point for every 25 of its price
-# where a soldier is worth one for every 10 (HERO_XP_PER in src/sim/heroes.ts). Each line is played twice:
-# by the game as it is now and, with try=oldxp, by the game as it was (scripts/trials.ts), on the same maps.
-# The first six say when the levels come and what that does to a match, in 2v2s and in the default match;
-# the last six set the classes against each other: the two that fight at the front against the two that
-# shoot, and each two among themselves. Seeds 48000 to 48531; free from 48600.
+# Asked now: heroes that learn faster, and without end (the owner's asks after playing with them), round two.
+#
+# Round one (commit f0a838e) played each of the six lines below twice on these maps: by the game in which
+# every level takes a quarter less experience and a villager is worth one point for every 25 of its price,
+# still with eight levels, and by the game as it was (a trial, oldxp, which is gone again). This round plays
+# the same lines by the game as it is now: the same faster levels, and no last level (heroXpAt() in
+# src/sim/defs.ts). So the three can be read side by side. The first three say when the levels come and
+# what that does to a match, in 2v2s and in the default match; the last three set the classes against each
+# other: the two that fight at the front against the two that shoot, and each two among themselves.
+# Seeds 48000 to 48531; free from 48600.
 
 teams=2v2 a=3 b=3 games=96 seed=48000 heroes=1 fa=cycle fb=cycle
-teams=2v2 a=3 b=3 games=96 seed=48000 heroes=1 fa=cycle fb=cycle try=oldxp
 teams=4v4 a=3 b=3 games=48 seed=48100 heroes=1 fa=cycle fb=cycle
-teams=4v4 a=3 b=3 games=48 seed=48100 heroes=1 fa=cycle fb=cycle try=oldxp
 teams=4v4 a=3 b=3 games=48 seed=48500 heroes=1 fa=cycle fb=cycle
-teams=4v4 a=3 b=3 games=48 seed=48500 heroes=1 fa=cycle fb=cycle try=oldxp
 teams=2v2 a=3 b=3 games=96 seed=48200 heroes=1 ha=oathblade,bulwark hb=farshot,wayseer
-teams=2v2 a=3 b=3 games=96 seed=48200 heroes=1 ha=oathblade,bulwark hb=farshot,wayseer try=oldxp
 teams=2v2 a=3 b=3 games=64 seed=48300 heroes=1 ha=oathblade hb=bulwark
-teams=2v2 a=3 b=3 games=64 seed=48300 heroes=1 ha=oathblade hb=bulwark try=oldxp
 teams=2v2 a=3 b=3 games=64 seed=48400 heroes=1 ha=farshot hb=wayseer
-teams=2v2 a=3 b=3 games=64 seed=48400 heroes=1 ha=farshot hb=wayseer try=oldxp
