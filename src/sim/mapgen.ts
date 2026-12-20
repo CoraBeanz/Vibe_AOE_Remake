@@ -37,6 +37,7 @@
 
 import { CAMP_R, LAIR_R, RT_BERRY, RT_GOLD, RT_NONE, RT_STONE, RT_TREE, T_DIRT, T_GRASS, T_SAND, T_WATER } from './constants';
 import { dcos, dsin, fbm2, noise2, PI, rand, randInt, randRange, TWO_PI } from './dmath';
+import { FORT_R, fortPlan } from './fort';
 import type { GameConfig, GameMap } from './state';
 import { CAMP_GUARDS, CAMP_POST, CAMP_STONES, CampSite, hasCamps, hasWilds, Lair } from './wilds';
 
@@ -93,6 +94,13 @@ const TEAM_GAP = 1.25;
 const CLEAR_OPEN = 13;
 /** Radius of the home clearing on forest maps. */
 const CLEAR_WOOD = 14;
+/**
+ * Keepfall: radius round a start that scenery stays out of on every map, so that a fort (fort.ts) stands on
+ * open ground with room to walk round it and to come at it: the corners of its wall are 18.4 tiles out.
+ */
+const FORT_CLEAR = 21.5;
+/** Keepfall: the wall of a fort keeps at least this far from the edge of the map. */
+const FORT_EDGE = 6;
 /** Ground a resource cluster keeps clear round its centre. */
 const CLUSTER_R = 3.3;
 /** On forest maps, how far a resource pocket in the trees stays from other open ground. */
@@ -158,6 +166,13 @@ export function generateMap(config: GameConfig): GeneratedMap {
   const type = Object.hasOwn(MAP_TYPES, config.mapType) ? config.mapType : 'steppe';
   /** Forest maps are trees wherever nothing was kept open. */
   const forest = type !== 'steppe';
+  /**
+   * Keepfall (keepfall.ts): a fort on every start, on ground kept clear for it, and nothing to gather: no
+   * berries, no ore, no Waystones. The map is otherwise the map of its type, so the woods and the trails of a
+   * forest map still decide where armies can go. Everything this changes is asked of `kf`: a standard match
+   * has the map it always had.
+   */
+  const kf = config.mode === 'keepfall';
   const rng = { seed: (config.seed ^ 0x5bd1e995) | 0 };
   const nseed = randInt(rng, 1 << 30);
   const terrain = new Uint8Array(w * h);
@@ -236,7 +251,9 @@ export function generateMap(config: GameConfig): GeneratedMap {
   let same = 0;
   for (let k = 0; k < n; k++) if (allied(k)) same++;
   const unit = TWO_PI / Math.max(1e-9, same + (n - same) * TEAM_GAP);
-  const ringR = size * (n <= 2 ? 0.34 : 0.37);
+  let ringR = size * (n <= 2 ? 0.34 : 0.37);
+  // (A fort is wider than a first hall and its yard: the ring comes in until every wall is well inside the map.)
+  if (kf) ringR = Math.min(ringR, size / 2 - FORT_R - FORT_EDGE);
   const seats: Seat[] = [];
   const stepOf: number[] = [];
   const starts: { x: number; y: number }[] = new Array(n);
@@ -250,13 +267,32 @@ export function generateMap(config: GameConfig): GeneratedMap {
     stepOf.push(st);
     ang += st;
   }
-  const clearR = forest ? CLEAR_WOOD : CLEAR_OPEN;
+  const clearR = kf ? FORT_CLEAR : forest ? CLEAR_WOOD : CLEAR_OPEN;
+  /** The home clearing of a forest map, which the trails and their chokepoints are measured from. */
+  const woodR = kf ? FORT_CLEAR : CLEAR_WOOD;
   /** Is the point at least r from every hall centre? */
   const clearOfSeats = (px: number, py: number, r: number): boolean => {
     for (const s of seats) if (d2(px, py, s.x, s.y) < r * r) return false;
     return true;
   };
   for (const s of seats) {
+    if (kf) {
+      // The fort: its square with a walk of two tiles all round it, and the footprints of its keeps. (Its walls
+      // and gates are no part of what must be reachable: a fort is closed to everybody but its own team.)
+      for (let y = s.y - FORT_R - 2; y <= s.y + FORT_R + 1; y++) {
+        for (let x = s.x - FORT_R - 2; x <= s.x + FORT_R + 1; x++) {
+          if (!inb(x, y)) continue;
+          resv[y * w + x] = 1;
+          open(y * w + x);
+        }
+      }
+      for (const k of fortPlan(s.x, s.y, w, h).keeps) {
+        for (let y = k.ty; y < k.ty + 4; y++) for (let x = k.tx; x < k.tx + 4; x++) if (inb(x, y)) foot[y * w + x] = 1;
+      }
+      if (forest) blob(s.x, s.y, clearR, 1.5, 300 + s.k, open);
+      else disc(s.x, s.y, clearR, open);
+      continue;
+    }
     // The hall (4x4) with a tile to walk on all round it, and the row its first units stand in.
     for (let y = s.y - 3; y <= s.y + 3; y++) {
       for (let x = s.x - 3; x <= s.x + 5; x++) if (inb(x, y) && (x <= s.x + 2 || y === s.y + 3)) resv[y * w + x] = 1;
@@ -272,7 +308,7 @@ export function generateMap(config: GameConfig): GeneratedMap {
   // 2. Waystones
   // -------------------------------------------------------------------------
   /** Marchwood: radius of the open heart. */
-  const heartR = Math.max(size * 0.13, Math.min(size * 0.26, ringR - CLEAR_WOOD - 9));
+  const heartR = Math.max(size * 0.13, Math.min(size * 0.26, ringR - woodR - 9));
   const stones: { x: number; y: number }[] = [{ x: Math.round(cx), y: Math.round(cy) }];
   const gaps: Gap[] = [];
   for (let k = 0; k < n; k++) {
@@ -292,8 +328,9 @@ export function generateMap(config: GameConfig): GeneratedMap {
     for (let y = st.y - 2; y <= st.y + 1; y++) {
       for (let x = st.x - 2; x <= st.x + 1; x++) if (inb(x, y)) resv[y * w + x] = 1;
     }
+    // (Keepfall has no Waystones: the glades where they would stand are left, as open ground on the way.)
     for (let y = st.y - 1; y <= st.y; y++) {
-      for (let x = st.x - 1; x <= st.x; x++) if (inb(x, y)) foot[y * w + x] = 1;
+      for (let x = st.x - 1; x <= st.x; x++) if (inb(x, y) && !kf) foot[y * w + x] = 1;
     }
     disc(st.x, st.y, forest ? 5.2 : 3.6, open);
   }
@@ -368,7 +405,7 @@ export function generateMap(config: GameConfig): GeneratedMap {
     for (let s = 0; s <= steps; s++) disc(ax + (dx * s) / steps, ay + (dy * s) / steps, rad, mark);
   };
   /** The heart stops short of every base, so that each gate keeps a neck of forest to narrow in. */
-  const gateR = Math.min(CLEAR_WOOD + 8.5, ringR - heartR * 0.7);
+  const gateR = Math.min(woodR + 8.5, ringR - heartR * 0.7);
   const inHeart = (x: number, y: number): boolean => {
     const r = heartR * (0.84 + 0.32 * fbm2(x * 0.06, y * 0.06, nseed + 77));
     return d2(x + 0.5, y + 0.5, cx, cy) <= r * r && clearOfSeats(x + 0.5, y + 0.5, gateR);
@@ -379,12 +416,12 @@ export function generateMap(config: GameConfig): GeneratedMap {
     // waystone glade on either side. Each way narrows just outside the base,
     // except the trails that join teammates.
     disc(cx, cy, 9.5, open);
-    for (const s of seats) trail(s.x, s.y, cx, cy, 2.6, 6, s.k * 5 + 1, CLEAR_WOOD + 4, -1);
+    for (const s of seats) trail(s.x, s.y, cx, cy, 2.6, 6, s.k * 5 + 1, woodR + 4, -1);
     gaps.forEach((g, k) => {
       const A = seats[k];
       const B = seats[(k + 1) % n];
       const rad = g.enemy ? 2.3 : 2.8;
-      const pin = g.enemy ? CLEAR_WOOD + 4 : -1;
+      const pin = g.enemy ? woodR + 4 : -1;
       trail(A.x, A.y, g.sx, g.sy, rad, 5, k * 5 + 2, pin, -1);
       trail(g.sx, g.sy, B.x, B.y, rad, 5, k * 5 + 3, -1, pin);
     });
@@ -400,14 +437,14 @@ export function generateMap(config: GameConfig): GeneratedMap {
     };
     for (const s of seats) {
       const [ex, ey] = toHeart(s.x, s.y);
-      trail(s.x, s.y, ex, ey, 2.7, 4, s.k * 5 + 1, CLEAR_WOOD + 3.5, -1);
+      trail(s.x, s.y, ex, ey, 2.7, 4, s.k * 5 + 1, woodR + 3.5, -1);
     }
     gaps.forEach((g, k) => {
       const A = seats[k];
       const B = seats[(k + 1) % n];
       if (g.enemy) {
-        trail(A.x, A.y, g.sx, g.sy, 2.2, 4, k * 5 + 2, CLEAR_WOOD + 4, -1);
-        trail(g.sx, g.sy, B.x, B.y, 2.2, 4, k * 5 + 3, -1, CLEAR_WOOD + 4);
+        trail(A.x, A.y, g.sx, g.sy, 2.2, 4, k * 5 + 2, woodR + 4, -1);
+        trail(g.sx, g.sy, B.x, B.y, 2.2, 4, k * 5 + 3, -1, woodR + 4);
         const [ex, ey] = toHeart(g.sx, g.sy);
         trail(g.sx, g.sy, ex, ey, 2.2, 3, k * 5 + 4, -1, -1);
       } else if (A !== B) {
@@ -877,6 +914,8 @@ export function generateMap(config: GameConfig): GeneratedMap {
       }
     }
 
+    // (Keepfall: nobody gathers, and a keep musters for nothing. Its map has no berries and no ore.)
+    if (!kf) {
     const nearUsed: number[] = [];
     const farUsed: number[] = [];
     // Inside the base: food at the door, gold and stone a short walk away.
@@ -954,6 +993,7 @@ export function generateMap(config: GameConfig): GeneratedMap {
         }
       }
     }
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -1017,10 +1057,12 @@ export function generateMap(config: GameConfig): GeneratedMap {
       }
     }
   };
+  /** How far the larger woods and the ponds of the open map keep from every start. */
+  const seatClear = kf ? FORT_CLEAR + 4 : 21;
   if (type === 'steppe') {
     // Ponds out on the plain, well away from the bases and the waystones.
     scatter(30, 0.7, 3, 5.6, 4, (px, py, r, id) => {
-      for (const s of seats) if (d2(px, py, s.x, s.y) < (24 + r) * (24 + r)) return;
+      for (const s of seats) if (d2(px, py, s.x, s.y) < (seatClear + 3 + r) * (seatClear + 3 + r)) return;
       for (const st of stones) if (d2(px, py, st.x, st.y) < (9 + r) * (9 + r)) return;
       if (d2(px, py, cx, cy) > (size * 0.4) * (size * 0.4)) return;
       if (lair && d2(px, py, lair.x, lair.y) < (LAIR_R + 6 + r) * (LAIR_R + 6 + r)) return;
@@ -1054,7 +1096,7 @@ export function generateMap(config: GameConfig): GeneratedMap {
     });
     // ...a few larger woods out on the plain, away from the bases...
     scatter(27, 0.55, 4, 6.2, 5, (px, py, r, id) => {
-      for (const s of seats) if (d2(px, py, s.x, s.y) < (21 + r) * (21 + r)) return;
+      for (const s of seats) if (d2(px, py, s.x, s.y) < (seatClear + r) * (seatClear + r)) return;
       blob(px, py, r * 0.8, r * 0.2, 800 + id, tree);
     });
     // ...and small groves scattered over it, never close enough to wall anything off.
@@ -1204,7 +1246,13 @@ export function generateMap(config: GameConfig): GeneratedMap {
 
   // Trails are trodden earth; so is the ground under each Great Hall.
   if (forest) for (let i = 0; i < w * h; i++) if (lane[i]) terrain[i] = T_DIRT;
-  for (const s of seats) disc(s.x, s.y, 4.5, (i) => { terrain[i] = T_DIRT; });
+  for (const s of seats) {
+    if (!kf) { disc(s.x, s.y, 4.5, (i) => { terrain[i] = T_DIRT; }); continue; }
+    // (Keepfall: the yard of a fort, wall to wall, and the ground before its gateway.)
+    for (let y = s.y - FORT_R; y < s.y + FORT_R; y++) {
+      for (let x = s.x - FORT_R; x < s.x + FORT_R; x++) if (inb(x, y) && terrain[y * w + x] !== T_WATER) terrain[y * w + x] = T_DIRT;
+    }
+  }
   // ...and so are the floor of the great beast's lair and the ground of every camp.
   if (lair) disc(lair.x, lair.y, LAIR_R - 0.3, (i) => { terrain[i] = T_DIRT; });
   for (const c of camps) {
@@ -1216,7 +1264,7 @@ export function generateMap(config: GameConfig): GeneratedMap {
 
   return {
     map: { w, h, type, biome: MAP_TYPES[type].biome, terrain, resT, resA, starts },
-    waystones,
+    waystones: kf ? [] : waystones,
     lair,
     camps,
   };

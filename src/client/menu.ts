@@ -6,7 +6,7 @@ import {
   AGE_NAMES, AI_NAMES, CONCORD_CHOICES, FACTIONS, FACTION_KEYS, GameConfig, MAP_TYPES, MAX_PLAYERS, PLAYER_COLORS,
   PLAYER_COLOR_NAMES, PlayerSetup, RES_NAMES, START_RES, TIME_LIMIT_CHOICES,
 } from '../sim';
-import { BUILDINGS, factionCounts, KEEPFALL_FOLLOW, MARKET_LOT, MARKET_MAX_LOTS, MODE_KEYS, MODES, TRIBUTE_FEE_PCT, UNITS } from '../sim';
+import { BUILDINGS, factionCounts, KEEPFALL_BUILDS, KEEPFALL_TOWERS, KEEPFALL_VILLAGERS, musterOfFaction, MARKET_LOT, MARKET_MAX_LOTS, MODE_KEYS, MODES, TRIBUTE_FEE_PCT, UNITS } from '../sim';
 import { BEAST, beastBounty, beastHealth, BEAST_RETURN, BEAST_WAKE, MEND_SHARE } from '../sim';
 import { CAMP_GUARDS, CAMP_PRIZE, CAMP_RETURN, GUARD } from '../sim';
 import { ALARM_RANGE, dealColors } from '../sim';
@@ -69,7 +69,12 @@ export const WILDS_HINT = `The ${UNITS[BEAST].name} wakes in its lair at the mid
 /** What the setup screens say about the guarded camps. */
 export const CAMPS_HINT = `Every player has a den beside their base, guarded by ${CAMP_GUARDS} ${UNITS[GUARD].name}s that go for nobody who has not gone for them. The player whose soldiers hurt them most has their hoard of ${CAMP_PRIZE} food and ${CAMP_PRIZE} gold, and ${CAMP_RETURN / 60} minutes later the guards and the hoard are back. (A map set smaller than the automatic size may have no room for them.)`;
 /** What the setup screens say in place of a faction's bonuses, in a mode where they do not count (`factionCounts()`). */
-export const NO_BONUS_HINT = `In ${MODES.keepfall.name} no faction's bonuses count: every player commands the same soldiers.`;
+export const NO_BONUS_HINT = `In ${MODES.keepfall.name} a faction decides which soldier your keeps muster. Its bonuses are for the standard game and do not count there.`;
+/** The same for one faction: the soldier its keeps muster in Keepfall, how often and how many. */
+export function musterHint(faction: string): string {
+  const m = musterOfFaction(faction);
+  return `In ${MODES.keepfall.name} your keeps muster the ${UNITS[m.unit].name}: each of your four keeps sends one every ${m.every} seconds while you have fewer than ${m.cap}. You reach the next ages at ${m.kills[0]} and ${m.kills[1]} kills, and villagers come from your ${m.razes === 1 ? 'first raze' : `raze number ${m.razes}`} on. The faction's bonuses are for the standard game and do not count here.`;
+}
 
 /** The levels at which a hero learns a skill, as the screens say them: "2, 4 and 6". */
 const SKILL_LEVELS = [...new Set(HERO_KEYS.flatMap((k) => HEROES[k].skills.map((sk) => sk.level)))].sort((a, b) => a - b)
@@ -468,7 +473,7 @@ export function showSkirmishSetup(root: HTMLElement, actions: SkirmishActions): 
         el('div', 'faction-name', [f.name, el('span', 'muted faction-motto', ` “${f.motto}”`)]),
         el('div', 'muted', f.desc),
         // A faction's bonuses are for the standard game: where they do not count, the box says so instead of listing them.
-        factionCounts(setup.mode) ? el('ul', 'faction-perks', f.perks.map((p) => el('li', null, p))) : el('div', 'faction-none', NO_BONUS_HINT),
+        factionCounts(setup.mode) ? el('ul', 'faction-perks', f.perks.map((p) => el('li', null, p))) : el('div', 'faction-none', musterHint(f.key)),
       );
     };
     renderFaction();
@@ -840,37 +845,43 @@ export function howToContent(): HTMLElement {
   // Keepfall gets a page of its own: it changes the goal and leaves out the whole economy.
   const kf = page(MODES.keepfall.name);
   kf.appendChild(el('p', 'muted', MODES.keepfall.desc));
+  const kfBuilds = KEEPFALL_BUILDS.map((k) => BUILDINGS[k].name).join(', ');
+  section(
+    kf,
+    'Your fort',
+    `Nobody gathers anything. You start inside a fort: four ${BUILDINGS.keep.name}s behind a ring of ${BUILDINGS.wall.name.toLowerCase()}, a ${BUILDINGS.tower.name} on every corner, a gateway toward the middle of the map and a small gate at the back. Your own soldiers and your allies' walk through your gates; to an enemy they are wall.`,
+    'Nobody can take their own keeps, gates or towers down, and no new keep can be built: the four you start with are all you get.',
+  );
   section(
     kf,
     'Keeps muster by themselves',
-    `Nobody gathers and nobody trains. You start with one ${BUILDINGS.keep.name} and an outrider. The keep turns out soldiers for nothing, one after another, for as long as it stands: select it and choose which kind on its command card. A costly soldier takes longer to arrive than a cheap one, so the counters of the standard game hold here too. Changing the kind loses the work on the soldier in hand.`,
-    `Each keep houses a fixed number of soldiers. When your army fills them the keep waits until someone falls, so sitting at home does not make you stronger. A ${UNITS.ram.name.toLowerCase()} needs room too: if a keep holds one back, disband a soldier or two (select one and press Delete).`,
+    `Each keep sends out a soldier every few seconds, for nothing and without being asked, for as long as it stands. Which soldier is your faction's: ${FACTION_KEYS.map((k) => `${FACTIONS[k].name} the ${UNITS[musterOfFaction(k).unit].name}`).join(', ')}. The setup screen says how often one comes and how many your keeps keep up.`,
+    'When you have that many, the keeps wait until some fall, so sitting at home does not make you stronger. Select a keep to set a rally point or the stance its soldiers step out with.',
   );
   section(
     kf,
     'Kills bring the ages',
-    `Every enemy soldier you kill counts toward the next age; the top bar shows how many you have and how many you need. With an age come all its soldiers and upgrades at once, and from the ${AGE_NAMES[UNITS.ram.age]} the ${UNITS.ram.name.toLowerCase()}.`,
-    `Being first is worth a head start, not the match: ${KEEPFALL_FOLLOW} seconds after the first player reaches an age, everyone has it, and the clock brings each age to all at a fixed minute whatever the kills. The top bar shows the time it comes to you, and an alert names whoever got there first.`,
+    `Every enemy soldier you kill counts toward your next age; the top bar shows how many you have and how many you need. Everyone starts in the ${AGE_NAMES[1]}. An age is yours alone, earned by your own kills, and with it your soldiers get the upgrades of that age. So do not feed the enemy: soldiers sent in one at a time are kills handed over.`,
+    'Your soldiers gather just outside your gateway unless you say otherwise. When an enemy host stands there, select your keeps and right-click inside the yard: the soldiers then gather behind the walls, under the keeps\' arrows, until there are enough of them to go out together.',
+  );
+  section(
+    kf,
+    'Razes bring villagers',
+    `Bring down an enemy gate, tower, yard or keep and it counts as a raze (a plain piece of wall does not). In Keepfall every soldier is of some use against a building, so a fight that is won at a gate opens it. After your first raze or two (it depends on your faction) every raze brings ${KEEPFALL_VILLAGERS} villagers to your fort.`,
+    `Villagers build ${kfBuilds}: the yards train the soldiers your keeps do not muster, and from the ${AGE_NAMES[UNITS.ram.age]} the ${BUILDINGS.siegeyard.name} makes the ${UNITS.ram.name.toLowerCase()}s that bring a keep down. Nothing has a price. A fort has at most ${KEEPFALL_TOWERS} ${BUILDINGS.tower.name}s.`,
+  );
+  section(
+    kf,
+    'How it ends',
+    `Each keep shoots a volley of ${BUILDINGS.keep.volley ?? 1} arrows at the enemies in its reach, each at another one, so soldiers do not last in the yard between your four keeps. A keep shrugs off swords and arrows: ${UNITS.ram.name.toLowerCase()}s bring one down in good time, and arrows cannot hurt a ram. A player with no keep left is out, and everything they had goes with them. The last team with a keep wins.`,
   );
   if (!factionCounts('keepfall')) {
     section(
       kf,
       'Factions',
-      'A faction\'s bonuses are for the standard game, and none of them counts here. Every keep musters the same soldiers at the same pace whatever faction its player chose, so what decides is which soldiers you ask for and how you fight with them.',
+      'A faction decides which soldier your keeps muster, how many kills your ages take and how many razes bring your first villagers. Its bonuses are for the standard game, and none of them counts here.',
     );
   }
-  section(
-    kf,
-    'Waystones',
-    'Every Waystone you hold makes all your keeps muster faster. Claim them as in the standard game, by standing beside them with no enemy near. They are what to fight over before anyone can hurt a keep.',
-  );
-  section(
-    kf,
-    'Rams, spoils and new keeps',
-    `A keep shoots a volley of ${BUILDINGS.keep.volley ?? 1} arrows at the enemies in its reach, each at another one, so soldiers do not last under it. It shrugs off swords and arrows: only rams bring one down in good time, and arrows cannot hurt a ram, so win the field first and then walk the rams in.`,
-    'Raze an enemy keep and you are paid its stone, the price of a keep of your own. The stone in the top bar lights up: click it (or select a keep and press Raise a Keep), then click where the new keep should stand. It builds itself and musters what your first keep musters.',
-    'A player with no keep left is out, however big their army. The last team with a keep wins.',
-  );
 
   const controls = page('Controls');
   const table = el('table', 'hotkeys');
@@ -878,7 +889,7 @@ export function howToContent(): HTMLElement {
   controls.appendChild(table);
 
   const factions = page('Factions');
-  factions.appendChild(el('p', null, `Every faction shares the same units and buildings, with its own bonuses.${factionCounts('keepfall') ? '' : ` The bonuses are for the standard game. In ${MODES.keepfall.name} none of them counts, and every player commands the same soldiers.`}`));
+  factions.appendChild(el('p', null, `Every faction shares the same units and buildings, with its own bonuses.${factionCounts('keepfall') ? '' : ` The bonuses are for the standard game. In ${MODES.keepfall.name} none of them counts: there a faction decides which soldier your keeps muster.`}`));
   const facs = el('div', 'howto-factions');
   for (const k of FACTION_KEYS) {
     const f = FACTIONS[k];

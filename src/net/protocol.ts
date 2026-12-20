@@ -25,7 +25,7 @@ import type { Command } from '../sim';
 import { isTradable, MARKET_MAX_LOTS, TRIBUTE_MAX, TRIBUTE_STEP } from '../sim';
 
 /** Bump when a message changes shape. Clients with another version are told to refresh. */
-export const PROTOCOL_VERSION = 10;
+export const PROTOCOL_VERSION = 11;
 
 export const MAX_SEATS = 8;
 export const MAX_SPECTATORS = 8;
@@ -322,14 +322,6 @@ export function validateCommand(v: unknown): Command | null {
       }
       return c;
     }
-    case 'muster': {
-      // Keepfall: what the sender's keeps muster (the simulation checks the mode, the keeps and the age).
-      const ids = idList(v.ids);
-      return ids && own(UNITS, v.unit) ? { t: 'muster', ids, unit: v.unit } : null;
-    }
-    case 'raise':
-      // Keepfall: found a keep on a whole tile.
-      return isInt(v.tx, 0, 4096) && isInt(v.ty, 0, 4096) ? { t: 'raise', tx: v.tx, ty: v.ty } : null;
     case 'patrol': {
       const ids = idList(v.ids);
       if (!ids || !isCoord(v.x) || !isCoord(v.y)) return null;

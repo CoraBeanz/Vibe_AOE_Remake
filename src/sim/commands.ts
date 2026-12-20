@@ -10,7 +10,7 @@ import { killEntity, checkDefeat, defeatPlayer, canAttack, canWalkTo } from './c
 import { BUILDINGS, canShelter, MARKET_MAX_LOTS, techCost, TECHS, TRIBUTE_MAX, TRIBUTE_STEP, UNITS } from './defs';
 import { techPrice } from './spies';
 import { dist } from './dmath';
-import { raiseKeep, setMuster } from './keepfall';
+import { isKeepfall, keepfallBuilds, keepfallDeletes, keepfallTrains } from './keepfall';
 import { builtMarket, isTradable, trade, tribute } from './market';
 import {
   blockFor, canAfford, canPlace, countBuildings, ensureRegions, Entity, GameState, nearestFreeTile, Order, pay, refund,
@@ -75,10 +75,6 @@ export type Command =
    * less the fee.
    */
   | { t: 'tribute'; to: number; res: number; amount: number }
-  /** Keepfall: the listed keeps muster `unit` from now on (a soldier the player's age allows). */
-  | { t: 'muster'; ids: number[]; unit: string }
-  /** Keepfall: found a keep on tile (tx,ty), paid from the spoils of razed keeps. It builds itself. */
-  | { t: 'raise'; tx: number; ty: number }
   /** Delete own units/buildings (an untouched foundation is refunded in full, a started one for its unbuilt share). */
   | { t: 'delete'; ids: number[] }
   | { t: 'resign' }
@@ -511,6 +507,8 @@ export function applyCommand(state: GameState, pid: number, c: Command): void {
       if (typeof c.type !== 'string' || !Object.hasOwn(BUILDINGS, c.type)) return;
       const def = BUILDINGS[c.type];
       if (!def || def.menu < 0 || def.age > p.age) return;
+      // Keepfall: walls, gates, towers and the buildings that train soldiers, and nothing else.
+      if (isKeepfall(state) && !keepfallBuilds(state, pid, c.type)) return;
       if (!num(c.tx) || !num(c.ty)) return;
       const tx = Math.floor(c.tx);
       const ty = Math.floor(c.ty);
@@ -536,6 +534,7 @@ export function applyCommand(state: GameState, pid: number, c: Command): void {
       const def = BUILDINGS[c.type];
       // Only segments that are laid as a line: a gate is placed one at a time with `build`.
       if (!def || !def.wall || def.gate || def.menu < 0 || def.age > p.age) return;
+      if (isKeepfall(state) && !keepfallBuilds(state, pid, c.type)) return;
       if (!num(c.x0) || !num(c.y0) || !num(c.x1) || !num(c.y1)) return;
       const x0 = Math.floor(c.x0);
       const y0 = Math.floor(c.y0);
@@ -667,6 +666,7 @@ export function applyCommand(state: GameState, pid: number, c: Command): void {
       if (typeof c.unit !== 'string' || !Object.hasOwn(UNITS, c.unit)) return;
       const udef = UNITS[c.unit];
       if (!udef || udef.age > p.age) return;
+      if (isKeepfall(state) && !keepfallTrains(c.unit)) return;
       let best: Entity | null = null;
       for (const id of cleanIds(c.ids)) {
         const b = ownBuilding(state, pid, id);
@@ -713,7 +713,7 @@ export function applyCommand(state: GameState, pid: number, c: Command): void {
       if (!num(c.id) || !num(c.idx)) return;
       const b = ownBuilding(state, pid, c.id);
       if (!b) return;
-      // What a keep musters cost nothing and is not a queue to cancel from (the `muster` command changes it).
+      // What a keep musters cost nothing and is not a queue to cancel from.
       if (BUILDINGS[b.type].muster) return;
       const idx = Math.floor(c.idx);
       const item = b.q[idx];
@@ -776,22 +776,14 @@ export function applyCommand(state: GameState, pid: number, c: Command): void {
       }
       return;
     }
-    case 'muster': {
-      if (typeof c.unit !== 'string' || !Object.hasOwn(UNITS, c.unit)) return;
-      setMuster(state, pid, cleanIds(c.ids), c.unit);
-      return;
-    }
-    case 'raise': {
-      if (!num(c.tx) || !num(c.ty)) return;
-      raiseKeep(state, pid, Math.floor(c.tx), Math.floor(c.ty));
-      return;
-    }
     case 'delete': {
       for (const id of cleanIds(c.ids)) {
         const e = rt.byId.get(id);
         if (!e || e.dead || e.owner !== pid || e.type === 'waystone') continue;
         // (A hero cannot be done away with: whoever has it at their mercy is owed the experience.)
         if (e.k === K_UNIT && UNITS[e.type].hero) continue;
+        // (Keepfall: nor a keep, a gate or a tower, which are the enemy's to raze.)
+        if (e.k === K_BUILDING && isKeepfall(state) && !keepfallDeletes(e)) continue;
         if (e.k === K_BUILDING) {
           if (!e.built) {
             // An untouched foundation is refunded in full; once work has gone

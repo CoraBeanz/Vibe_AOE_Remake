@@ -1,16 +1,16 @@
-// The bots of Keepfall (src/sim/ai_keepfall.ts): they choose what their keeps
-// muster, take waystones, bring rams to an enemy keep from the Citadel Age,
-// raise a keep with the spoils, finish a match, give up one that is lost,
-// and can take over a seat in the middle of one. The rules themselves are
-// tested in keepfall.test.ts.
+// The bots of Keepfall (src/sim/ai_keepfall.ts): they send what their keeps muster at an enemy fort, raze what
+// they can get at, build yards inside their own fort with the villagers that brings, train the soldiers their
+// keeps do not muster and the rams that bring a keep down, finish a match, give up one that is lost, and can
+// take over a seat in the middle of one. The rules themselves are tested in keepfall.test.ts.
 
 import { describe, expect, it } from 'vitest';
 import type { AIState } from '../src/sim/ai';
-import { KF_FAVOURITE, KF_MIX } from '../src/sim/ai_keepfall';
-import { ownStone } from '../src/sim/ai_scout';
+import { KF_FAVOURITE, KF_MIX, yardFor } from '../src/sim/ai_keepfall';
+import { killEntity } from '../src/sim/combat';
+import { FORT_R, fortPlan } from '../src/sim/fort';
 import {
-  canPlace, createGame, defaultConfig, deserializeState, Entity, GameState, hashState, K_BUILDING, K_UNIT, KEEPFALL_AGE_KILLS,
-  KEEPFALL_FIRST, MAP_TYPES, musterChoices, musterOf, refreshStats, serializeState, spawnBuilding, spawnUnit, step, TICK_RATE, UNITS, WON_BY_CONQUEST,
+  applyCommand, BUILDINGS, createGame, defaultConfig, deserializeState, Entity, GameState, hashState, K_BUILDING, K_UNIT, KEEPFALL_AGE, keepfallTrains,
+  keepsOf, MAP_TYPES, musterFor, serializeState, spawnUnit, STANCE_HOLD, step, TICK_RATE, UNITS, WON_BY_CONQUEST,
 } from '../src/sim';
 
 const MINUTE = 60 * TICK_RATE;
@@ -25,7 +25,7 @@ function game(levels: number[], teams: number[], seed = 5, mapType = 'steppe', m
   return createGame(cfg);
 }
 
-const keeps = (s: GameState, pid: number): Entity[] => s.ents.filter((e) => e.k === K_BUILDING && e.type === 'keep' && e.owner === pid && !e.dead);
+const plan = (s: GameState, pid: number) => fortPlan(Math.floor(s.map.starts[pid].x), Math.floor(s.map.starts[pid].y), s.map.w, s.map.h);
 
 /** Run until `done` or `ticks` have passed; true if `done` came first. */
 function runUntil(s: GameState, ticks: number, done: () => boolean = () => false): boolean {
@@ -37,52 +37,6 @@ function runUntil(s: GameState, ticks: number, done: () => boolean = () => false
 }
 
 describe('keepfall bots', () => {
-  it('change what their keeps muster as the ages come, and take waystones', () => {
-    const s = game([3, 3], [0, 1]);
-    const kinds = new Set<string>();
-    let stones = 0;
-    runUntil(s, 7 * MINUTE, () => {
-      if (s.tick % 100 === 0) {
-        for (const b of keeps(s, 0).concat(keeps(s, 1))) kinds.add(musterOf(b));
-        stones = s.ents.filter((e) => e.type === 'waystone' && e.owner >= 0).length;
-      }
-      return false;
-    });
-    // Militia while nothing else is allowed, then a mix of the Banner Age's soldiers.
-    expect(kinds.has(KEEPFALL_FIRST)).toBe(true);
-    expect(kinds.size).toBeGreaterThanOrEqual(3);
-    expect(stones).toBeGreaterThanOrEqual(2);
-    expect(s.rt.errors).toBe(0);
-  });
-
-  it('bring rams from the Citadel Age to an enemy keep, raze it and raise a keep with the spoils', () => {
-    // One Hard bot against two players who do nothing: their keeps muster and defend by themselves. That
-    // is eighty swords that never leave home, and since a keep shoots a volley (keep_fire.test.ts) the bot
-    // has to beat them under two keeps' arrows before its rams get through: the first keep fell in minute
-    // 23 with the keep's one arrow and falls in minute 31 now, so the scene has 40 minutes.
-    const s = game([3, 0, 0], [0, 1, 1], 9);
-    let firstRam = -1;
-    let citadel = -1;
-    let razedAt = -1;
-    const done = runUntil(s, 40 * MINUTE, () => {
-      for (const ev of s.events) {
-        if (ev.t === 'age' && ev.owner === 0 && ev.age === 2) citadel = s.tick;
-        if (ev.t === 'trained' && ev.owner === 0 && ev.type === 'ram' && firstRam < 0) firstRam = s.tick;
-        if (ev.t === 'spoils' && ev.player === 0 && razedAt < 0) razedAt = s.tick;
-      }
-      return razedAt >= 0 && keeps(s, 0).length >= 2;
-    });
-    expect(citadel).toBeGreaterThan(0);
-    expect(firstRam).toBeGreaterThanOrEqual(citadel);
-    expect(razedAt).toBeGreaterThan(0);
-    // The spoils went into a keep at once, beside the first one (in reach of its cover), not across the map.
-    expect(done).toBe(true);
-    const [a, b] = keeps(s, 0);
-    expect(Math.abs(a.x - b.x) + Math.abs(a.y - b.y)).toBeLessThan(30);
-    expect(s.tick - razedAt).toBeLessThan(TICK_RATE * 2);
-    expect(s.rt.errors).toBe(0);
-  });
-
   it('a small match between bots ends by conquest, with no error', () => {
     const s = game([3, 2], [0, 1], 3, 'gloamwood');
     runUntil(s, 40 * MINUTE);
@@ -91,71 +45,67 @@ describe('keepfall bots', () => {
     expect(s.rt.errors).toBe(0);
   });
 
-  it('a full army that nobody fights makes room for its rams instead of waiting for ever', () => {
-    // A Hard bot in the Citadel Age with a house full of militia, and an enemy who never comes.
-    const s = game([3, 0], [0, 1], 4);
-    const p = s.players[0];
-    p.score.kills = KEEPFALL_AGE_KILLS[1];
-    runUntil(s, 5);
-    expect(p.age).toBe(2);
-    const k = keeps(s, 0)[0];
-    for (let i = 0; p.pop < p.popCap; i++) spawnUnit(s, 'militia', 0, k.x - 6 + (i % 12), k.y + 5 + Math.floor(i / 12));
-    expect(p.pop).toBe(p.popCap);
-    const rams = () => s.ents.filter((e) => e.k === K_UNIT && e.owner === 0 && e.type === 'ram' && !e.dead).length;
-    const disbanded: string[] = [];
-    const got = runUntil(s, MINUTE, () => {
-      for (const ev of s.events) if (ev.t === 'death' && ev.owner === 0 && ev.k === K_UNIT && ev.by < 0) disbanded.push(ev.type);
-      return rams() >= 1;
+  it('raze what they can get at, build yards inside their fort with the villagers, and train other soldiers and rams there', () => {
+    const s = game([3, 3], [0, 1], 5);
+    const trained: Set<string>[] = [new Set(), new Set()];
+    const razed = [0, 0];
+    runUntil(s, 12 * MINUTE, () => {
+      for (const ev of s.events) {
+        if (ev.t === 'trained') trained[ev.owner].add(ev.type);
+        else if (ev.t === 'raze') razed[ev.player]++;
+      }
+      return false;
     });
-    // The keep's first ram is out within the minute, though nobody fell in a fight: two militia made room for it.
-    expect(got).toBe(true);
-    expect(s.players[1].score.kills).toBe(0);
-    expect(disbanded).toEqual(new Array(UNITS.ram.pop).fill('militia'));
-    expect(p.pop).toBe(p.popCap);
+    // Both got at something of the other's before anybody had a ram ...
+    expect(razed[0]).toBeGreaterThan(0);
+    expect(razed[1]).toBeGreaterThan(0);
+    // ... and whoever is ahead has villagers, yards and what comes out of them.
+    const lead = s.kfRazes[0] >= s.kfRazes[1] ? 0 : 1;
+    const own = musterFor(s, lead).unit;
+    const yards = s.ents.filter((e) => e.k === K_BUILDING && e.owner === lead && !e.dead && BUILDINGS[e.type].trains && e.type !== 'keep');
+    expect(yards.length).toBeGreaterThanOrEqual(3);
+    expect(yards.some((b) => b.type === 'siegeyard')).toBe(true);
+    const st = s.map.starts[lead];
+    for (const b of yards) expect(Math.max(Math.abs(b.x - st.x), Math.abs(b.y - st.y)), b.type).toBeLessThan(FORT_R);
+    expect(trained[lead].has('ram')).toBe(true);
+    expect([...trained[lead]].filter((u) => u !== own && u !== 'ram').length).toBeGreaterThanOrEqual(2);
+    // Nobody trains what the mode bars.
+    for (const t of trained) for (const u of t) expect(keepfallTrains(u), u).toBe(true);
     expect(s.rt.errors).toBe(0);
   });
 
-  it('from Medium up a bot goes to an ally whose keep is under a real attack; Easy stays at home', () => {
-    /** A bot of `level` with a dozen soldiers, an ally who does nothing, and a dozen enemies at the ally's keep. */
-    const helpers = (level: number): number => {
-      const s = game([level, 0, 0], [0, 0, 1], 4);
-      const mine = keeps(s, 0)[0];
-      const ally = keeps(s, 1)[0];
-      for (let i = 0; i < 12; i++) spawnUnit(s, 'militia', 0, mine.x - 3 + (i % 6), mine.y + 4 + Math.floor(i / 6));
-      for (let i = 0; i < 12; i++) spawnUnit(s, 'militia', 2, ally.x - 3 + (i % 6), ally.y + 5 + Math.floor(i / 6));
-      let most = 0;
-      runUntil(s, 20 * TICK_RATE, () => {
-        // Soldiers of the bot on their way to the fight at the ally's keep, or already in it.
-        const going = s.ents.filter((u) => {
-          if (u.k !== K_UNIT || u.owner !== 0 || u.dead || u.type !== 'militia') return false;
-          const o = u.order;
-          const near = (x: number, y: number) => Math.abs(x - ally.x) + Math.abs(y - ally.y) < 24;
-          return near(u.x, u.y) || (!!o && o.t === 'move' && near(o.x, o.y));
-        }).length;
-        most = Math.max(most, going);
-        return false;
-      });
-      expect(s.rt.errors).toBe(0);
-      return most;
-    };
-    expect(helpers(2)).toBeGreaterThanOrEqual(10);
-    expect(helpers(3)).toBeGreaterThanOrEqual(10);
-    expect(helpers(1)).toBe(0);
+  it('a Medium bot does not feed: its wave turns back from a host it cannot beat, with its soldiers alive', () => {
+    // (It used to fight on to the last soldier, as it does in the standard game, and in this mode every one of
+    // them is a kill toward the enemy's next age: a Medium bot lost every other duel to an Easy one that way.)
+    const s = game([2, 0], [0, 1], 9);
+    const f = plan(s, 1);
+    // A host of lancers holds the ground before the other fort's gateway, and that seat's own soldiers hold too,
+    // so that nobody comes out after the wave: what is left of it is what it kept by turning back.
+    const hold: number[] = keepsOf(s, 1).map((b) => b.id);
+    for (let i = 0; i < 40; i++) hold.push(spawnUnit(s, 'knight', 1, f.rallyX + (i % 8) - 3.5, f.rallyY + Math.floor(i / 8) - 2).id);
+    applyCommand(s, 1, { t: 'stance', ids: hold, s: STANCE_HOLD });
+    const ai = () => s.players[0].aiState as AIState | null;
+    expect(runUntil(s, 4 * MINUTE, () => ai()?.attacking === true)).toBe(true);
+    const wave = (ai() as AIState).waveIds.slice();
+    expect(wave.length).toBeGreaterThan(20);
+    expect(runUntil(s, 3 * MINUTE, () => ai()?.attacking === false)).toBe(true);
+    const alive = wave.filter((id) => s.rt.byId.has(id)).length;
+    expect(alive).toBeGreaterThanOrEqual(wave.length * 0.8);
+    expect(s.players[1].score.kills).toBeLessThan(wave.length * 0.2);
+    expect(s.rt.errors).toBe(0);
   });
 
   it('a bot switched on in the middle of a match takes the seat as it finds it', () => {
     const s = game([0, 0], [0, 1], 4);
-    runUntil(s, 6 * MINUTE);
+    runUntil(s, 2 * MINUTE);
     const p = s.players[0];
-    const before = keeps(s, 0).map(musterOf).join();
-    expect(before).toBe(KEEPFALL_FIRST); // nobody chose anything yet
+    expect(p.aiState).toBeNull();
     p.ai = 3;
     p.aiState = null;
     runUntil(s, MINUTE);
     const ai = p.aiState as AIState | null;
     expect(ai?.kf).toBeDefined();
-    // It chose what its keep musters for the Banner Age, and set its soldiers to work.
-    expect(keeps(s, 0).map(musterOf).join()).not.toBe(before);
+    // It has set the soldiers it found to work.
     const busy = s.ents.filter((e) => e.k === K_UNIT && e.owner === 0 && e.order);
     expect(busy.length + s.players[0].score.kills).toBeGreaterThan(0);
     expect(s.rt.errors).toBe(0);
@@ -181,20 +131,16 @@ describe('keepfall bots', () => {
     const s = game([3, 3], [0, 1], 5, 'steppe', 'standard');
     runUntil(s, 2 * MINUTE);
     for (const p of s.players) expect((p.aiState as AIState | null)?.kf).toBeUndefined();
-    expect(keeps(s, 0)).toHaveLength(0);
+    expect(keepsOf(s, 0)).toHaveLength(0);
     expect(s.rt.errors).toBe(0);
   });
 });
 
-/** Finished keeps for player `pid`, placed around their first one, until they have `n`. */
-function giveKeeps(s: GameState, pid: number, n: number): void {
-  const k = keeps(s, pid)[0];
-  for (let d = 7; d < 60 && keeps(s, pid).length < n; d++) {
-    for (const [dx, dy] of [[d, 0], [-d, 0], [0, d], [0, -d]]) {
-      if (keeps(s, pid).length < n && canPlace(s, 'keep', k.tx + dx, k.ty + dy)) spawnBuilding(s, 'keep', pid, k.tx + dx, k.ty + dy, true);
-    }
-  }
-  expect(keeps(s, pid).length).toBe(n);
+/** Player `pid` loses keeps (to nobody: no raze) until `n` are left. */
+function leaveKeeps(s: GameState, pid: number, n: number): void {
+  const ks = keepsOf(s, pid);
+  for (const k of ks.slice(n)) killEntity(s, k, 0);
+  expect(keepsOf(s, pid).length).toBe(n);
 }
 
 describe('keepfall bots: giving up', () => {
@@ -203,7 +149,8 @@ describe('keepfall bots: giving up', () => {
 
   it('a team with a third of the enemy\'s keeps resigns after a minute and a half, not sooner', () => {
     const s = game([3, 2, 3, 3], [0, 0, 1, 1], 8);
-    giveKeeps(s, 2, 5); // six keeps against two
+    leaveKeeps(s, 0, 1);
+    leaveKeeps(s, 1, 1); // two keeps against eight
     runUntil(s, LOST - 20);
     expect(s.players.map((p) => p.defeated)).toEqual([false, false, false, false]);
     expect((s.players[0].aiState as AIState).lost).toBeGreaterThan(0);
@@ -214,36 +161,34 @@ describe('keepfall bots: giving up', () => {
     expect(s.rt.errors).toBe(0);
   });
 
-  it('five keeps against two is not lost yet, and the count starts again when the keeps come back', () => {
+  it('two keeps against five is not lost yet', () => {
     const s = game([3, 3, 3, 3], [0, 0, 1, 1], 8);
-    giveKeeps(s, 2, 4); // five against two
+    leaveKeeps(s, 0, 1);
+    leaveKeeps(s, 1, 1);
+    leaveKeeps(s, 2, 1); // two against five
     runUntil(s, LOST + 60);
     expect(s.players.some((p) => p.defeated)).toBe(false);
     expect((s.players[0].aiState as AIState).lost).toBe(0);
-    giveKeeps(s, 2, 5); // six against two: lost ...
-    runUntil(s, LOST / 2);
-    expect((s.players[0].aiState as AIState).lost).toBeGreaterThan(0);
-    giveKeeps(s, 0, 2); // ... until six against three
-    runUntil(s, LOST);
-    expect((s.players[0].aiState as AIState).lost).toBe(0);
-    expect(s.players.some((p) => p.defeated)).toBe(false);
     expect(s.winner).toBe(-1);
     expect(s.rt.errors).toBe(0);
   });
 
   it('Easy plays on, and so does a bot beside a person or beside a seat a regent holds for one', () => {
-    const easy = game([1, 1, 3, 3], [0, 0, 1, 1], 8);
-    giveKeeps(easy, 2, 5);
+    const lost = (levels: number[]): GameState => {
+      const s = game(levels, [0, 0, 1, 1], 8);
+      leaveKeeps(s, 0, 1);
+      leaveKeeps(s, 1, 1);
+      return s;
+    };
+    const easy = lost([1, 1, 3, 3]);
     runUntil(easy, LOST + 200);
     expect(easy.players.some((p) => p.defeated)).toBe(false);
 
-    const person = game([0, 3, 3, 3], [0, 0, 1, 1], 8);
-    giveKeeps(person, 2, 5);
+    const person = lost([0, 3, 3, 3]);
     runUntil(person, LOST + 200);
     expect(person.players.some((p) => p.defeated)).toBe(false);
 
-    const regent = game([0, 3, 3, 3], [0, 0, 1, 1], 8);
-    giveKeeps(regent, 2, 5);
+    const regent = lost([0, 3, 3, 3]);
     step(regent, [{ p: 0, c: { t: 'regent', level: 3 } }]);
     expect(regent.players[0].regent).toBe(true);
     runUntil(regent, LOST + 200);
@@ -255,10 +200,11 @@ describe('keepfall bots: giving up', () => {
 describe('keepfall bots: the same from either side of the map', () => {
   // Between two equal bots the one in the south of the map used to win two Keepfall duels in three, for three
   // reasons that are each a thing done the same way round for everybody instead of the same way toward the
-  // middle (docs/BALANCE.md, "The outriders"). These hold the three.
+  // middle (docs/BALANCE.md, "The outriders"). A fort is laid out toward the middle, and so is where its
+  // soldiers gather.
   const d2 = (ax: number, ay: number, bx: number, by: number): number => Math.sqrt((ax - bx) * (ax - bx) + (ay - by) * (ay - by));
 
-  it('a bot sends what its keeps muster to its rally point, so a soldier steps out on the side of the keep that faces the middle', () => {
+  it('every keep sends its soldiers to the field before its gateway, where the bot gathers them, and the first soldiers of a duel stand turned by half a circle', () => {
     for (const mapType of Object.keys(MAP_TYPES)) {
       for (const seed of [3, 30007]) {
         const s = game([3, 3], [0, 1], seed, mapType);
@@ -266,7 +212,7 @@ describe('keepfall bots: the same from either side of the map', () => {
         const at: { x: number; y: number }[] = [];
         runUntil(s, MINUTE, () => {
           for (const e of s.ents) {
-            if (e.k !== K_UNIT || e.type === 'scout' || e.owner < 0 || first[e.owner]) continue;
+            if (e.k !== K_UNIT || e.owner < 0 || first[e.owner]) continue;
             first[e.owner] = e;
             at[e.owner] = { x: e.x, y: e.y };
           }
@@ -274,16 +220,15 @@ describe('keepfall bots: the same from either side of the map', () => {
         });
         const tag = `${mapType}, seed ${seed}`;
         for (const p of s.players) {
-          const keep = keeps(s, p.id)[0];
+          const f = plan(s, p.id);
           const ai = p.aiState as AIState;
-          // The keep's rally point is the bot's ...
-          expect(keep.rx, tag).toBeGreaterThanOrEqual(0);
-          expect(d2(keep.rx, keep.ry, ai.rallyX, ai.rallyY), tag).toBeLessThan(0.5);
-          // ... which lies toward the middle of the map, and that is the side the first soldier stepped out on.
+          expect(d2(ai.rallyX, ai.rallyY, f.rallyX, f.rallyY), tag).toBeLessThan(0.5);
+          // The field before the gateway lies toward the middle of the map ...
+          const st = s.map.starts[p.id];
+          expect((f.rallyX - st.x) * (s.map.w / 2 - st.x) + (f.rallyY - st.y) * (s.map.h / 2 - st.y), tag).toBeGreaterThan(0);
+          // ... and every keep sends its soldiers there.
+          for (const keep of keepsOf(s, p.id)) expect(d2(keep.rx, keep.ry, f.rallyX, f.rallyY), tag).toBeLessThan(0.5);
           expect(first[p.id], tag).not.toBeNull();
-          const mx = s.map.w / 2 - keep.x;
-          const my = s.map.h / 2 - keep.y;
-          expect((at[p.id].x - keep.x) * mx + (at[p.id].y - keep.y) * my, `${tag}, player ${p.id}`).toBeGreaterThan(0);
         }
         // The two first soldiers stand where the other does, turned by half a circle round the middle of the map.
         const st = s.map.starts;
@@ -296,103 +241,44 @@ describe('keepfall bots: the same from either side of the map', () => {
 
   it('a regent leaves the rally points of the person whose seat it holds as they are', () => {
     const s = game([0, 0], [0, 1], 4);
-    const [mine, theirs] = [keeps(s, 0)[0], keeps(s, 1)[0]];
-    // The first player has sent their keep's soldiers somewhere; the second has not.
+    const [mine, theirs] = [keepsOf(s, 0)[0], keepsOf(s, 1)[0]];
+    // The first player has sent one keep's soldiers somewhere else; the second has not.
     step(s, [{ p: 0, c: { t: 'rally', ids: [mine.id], x: mine.x - 6, y: mine.y + 1 } }]);
     const before = [mine.rx, mine.ry, theirs.rx, theirs.ry];
-    expect(mine.rx).toBeGreaterThanOrEqual(0);
-    expect(theirs.rx).toBe(-1);
+    expect(d2(mine.rx, mine.ry, mine.x - 6, mine.y + 1)).toBeLessThan(0.01);
     step(s, [{ p: 0, c: { t: 'regent', level: 3 } }, { p: 1, c: { t: 'regent', level: 3 } }]);
     runUntil(s, MINUTE);
-    expect(s.players[0].regent && s.players[1].regent).toBe(true);
-    expect((s.players[0].aiState as AIState | null)?.kf).toBeDefined();
     expect([mine.rx, mine.ry, theirs.rx, theirs.ry]).toEqual(before);
     expect(s.rt.errors).toBe(0);
   });
-
-  it('an army that goes for a waystone gathers beside it on the side of its own home', () => {
-    for (const mapType of Object.keys(MAP_TYPES)) {
-      const s = game([3, 3], [0, 1], 30011, mapType);
-      const seen = [0, 0];
-      runUntil(s, 5 * MINUTE, () => {
-        if (s.tick % 20 !== 0) return false;
-        for (const p of s.players) {
-          const kf = (p.aiState as AIState | null)?.kf;
-          if (!kf || kf.ws === 0 || kf.px < 0) continue;
-          const stone = s.rt.byId.get(kf.ws)!;
-          const home = keeps(s, p.id)[0];
-          seen[p.id]++;
-          // Within the reach a waystone is taken from, and nearer home than the stone is by all of that.
-          const out = d2(kf.px, kf.py, stone.x, stone.y);
-          expect(out, `${mapType}, player ${p.id}`).toBeGreaterThan(1.5);
-          expect(out, `${mapType}, player ${p.id}`).toBeLessThan(3);
-          expect(d2(kf.px, kf.py, home.x, home.y), `${mapType}, player ${p.id}`).toBeCloseTo(d2(stone.x, stone.y, home.x, home.y) - out, 6);
-        }
-        return false;
-      });
-      expect(seen[0], mapType).toBeGreaterThan(0);
-      expect(seen[1], mapType).toBeGreaterThan(0);
-      expect(s.rt.errors, mapType).toBe(0);
-    }
-  });
-
-  it('in a duel each bot\'s outrider takes the waystone that is its own, and neither goes for the other', () => {
-    for (const mapType of Object.keys(MAP_TYPES)) {
-      const s = game([3, 3], [0, 1], 30013, mapType);
-      const riders = s.players.map((p) => s.ents.find((e) => e.k === K_UNIT && e.owner === p.id && e.type === 'scout')!);
-      const own = s.players.map((p) => ownStone(s, p.id)!);
-      expect(own[0].id).not.toBe(own[1].id);
-      let fought = false;
-      let both = -1;
-      runUntil(s, 2 * MINUTE, () => {
-        for (const r of riders) if (!r.dead && r.order && r.order.t === 'attack') fought = true;
-        if (both < 0 && own[0].owner === 0 && own[1].owner === 1) both = s.tick;
-        return false;
-      });
-      expect(both, mapType).toBeGreaterThan(0);
-      expect(fought, mapType).toBe(false);
-      expect(s.rt.errors, mapType).toBe(0);
-    }
-  });
 });
 
-// The three armies of Keepfall's bots (KF_MIX). The archers' army and the infantry army used to have no
-// outriders in the Banner Age and few lancers after it, and lost two team games in three to the riders' army:
-// the first keep to fall decides a match, a keep falls to rams, and it is lancers that catch rams
-// (docs/BALANCE.md, "Keepfall's factions and armies").
 describe('keepfall bots: the armies', () => {
   const STYLES = ['archers', 'riders', 'infantry'];
 
-  /** A duel between two Hard bots that both favour the army `style`. */
-  function pinned(style: number, seed: number): GameState {
-    const s = game([3, 3], [0, 1], seed);
-    step(s, []);
-    for (const p of s.players) (p.aiState as AIState).style = style;
-    return s;
-  }
-
-  it('every army has shares for every age, of soldiers a keep musters by then, and opens as swords', () => {
+  it('every army has shares for every age, of soldiers that a yard of the mode trains by then', () => {
     expect(KF_MIX.length).toBe(STYLES.length);
     expect(KF_FAVOURITE.length).toBe(STYLES.length);
-    const s = game([3, 3], [0, 1]);
     for (let style = 0; style < STYLES.length; style++) {
       expect(KF_MIX[style].length).toBe(4);
       expect(KF_FAVOURITE[style].length).toBe(4);
-      for (let age = 0; age < 4; age++) {
-        s.players[0].age = age;
-        const can = musterChoices(s, 0);
+      // (Nobody is in the first age in Keepfall: the shares that count begin with the Banner Age.)
+      for (let age = KEEPFALL_AGE; age < 4; age++) {
         const shares = KF_MIX[style][age];
-        expect(Object.keys(shares).length, `${STYLES[style]}, age ${age}`).toBeGreaterThan(0);
-        for (const u in shares) {
-          // A kind the age does not allow would be skipped without a word, and its share with it.
-          expect(can, `${STYLES[style]}, age ${age}: a keep does not muster ${u} yet`).toContain(u);
-          expect(shares[u], `${STYLES[style]}, age ${age}: ${u}`).toBeGreaterThan(0);
+        const tag = `${STYLES[style]}, age ${age}`;
+        expect(Object.keys(shares).length, tag).toBeGreaterThan(0);
+        for (const u of Object.keys(shares).concat(KF_FAVOURITE[style][age])) {
+          // A kind that no yard trains by that age would be skipped without a word, and its share with it.
+          const yard = yardFor(u);
+          expect(yard, `${tag}: no yard trains ${u}`).not.toBe('');
+          expect(BUILDINGS[yard].age, `${tag}: ${yard}`).toBeLessThanOrEqual(age);
+          expect(UNITS[u].age, `${tag}: ${u}`).toBeLessThanOrEqual(age);
+          expect(keepfallTrains(u), `${tag}: ${u}`).toBe(true);
           // Rams are counted apart, by KF_RAMS_TEAM and KF_RAMS_SOLO.
-          expect(UNITS[u].onlyBuildings, `${STYLES[style]}, age ${age}: ${u}`).toBeFalsy();
+          expect(UNITS[u].onlyBuildings, `${tag}: ${u}`).toBeFalsy();
         }
-        expect(can, `${STYLES[style]}, age ${age}: Easy's favourite`).toContain(KF_FAVOURITE[style][age]);
+        for (const u in shares) expect(shares[u], `${tag}: ${u}`).toBeGreaterThan(0);
       }
-      expect(KF_MIX[style][0]).toEqual({ [KEEPFALL_FIRST]: 1 });
     }
   });
 
@@ -403,41 +289,9 @@ describe('keepfall bots: the armies', () => {
         const shares = KF_MIX[style][age];
         let sum = 0;
         for (const u in shares) sum += shares[u];
-        // Two fifths of the army's value or more: with a sixth, the infantry army lost its rams to the riders' lancers.
+        // Two fifths of the army's value or more: lancers are what catches rams.
         expect(shares.knight / sum, `${STYLES[style]}, age ${age}`).toBeGreaterThanOrEqual(0.4);
       }
-    }
-  });
-
-  it('a bot of each army musters the riders its shares name', () => {
-    const trainedBy = (g: GameState, pid: number, into: Set<string>): void => {
-      for (const ev of g.events) if (ev.t === 'trained' && ev.owner === pid) into.add(ev.type);
-    };
-    for (let style = 0; style < STYLES.length; style++) {
-      // The Banner Age comes with the clock at minute five at the latest, and outriders with it.
-      const s = pinned(style, 21 + style);
-      const early = new Set<string>();
-      runUntil(s, 8 * MINUTE, () => {
-        trainedBy(s, 0, early);
-        return early.has('scout');
-      });
-      expect(early.has('scout'), `${STYLES[style]}: outriders in the Banner Age`).toBe(true);
-      expect(s.rt.errors, STYLES[style]).toBe(0);
-
-      // A match taken up in the Citadel Age: the keep musters its rams, then the army, and lancers are in it.
-      const c = pinned(style, 31 + style);
-      for (const p of c.players) {
-        p.age = 2;
-        refreshStats(c, p.id);
-      }
-      const late = new Set<string>();
-      runUntil(c, 6 * MINUTE, () => {
-        trainedBy(c, 0, late);
-        return late.has('knight');
-      });
-      expect(late.has('knight'), `${STYLES[style]}: lancers in the Citadel Age`).toBe(true);
-      expect(late.has('ram'), `${STYLES[style]}: rams before them`).toBe(true);
-      expect(c.rt.errors, STYLES[style]).toBe(0);
     }
   });
 });

@@ -74,8 +74,8 @@ export function deserializeState(json: string): GameState {
   if (typeof state.config.mode !== 'string') state.config.mode = 'standard';
   // A snapshot from before the market existed: prices start where a new match starts them.
   if (!Array.isArray(state.market) || state.market.length !== marketStart().length) state.market = marketStart();
-  // A snapshot from before Keepfall's ages followed the first player there: nobody is on record as first.
-  if (!Array.isArray(state.kfAges) || state.kfAges.length !== 3) state.kfAges = [0, 0, 0];
+  // A snapshot from before Keepfall counted razes: nobody has razed anything.
+  if (!Array.isArray(state.kfRazes)) state.kfRazes = [];
   // A snapshot from before there were wilds: no beast on the map.
   if (typeof state.config.wilds !== 'boolean') state.config.wilds = false;
   if (state.beast === null || typeof state.beast !== 'object' || !Array.isArray(state.beast.dmg)) state.beast = noBeast();

@@ -35,7 +35,7 @@ Practical notes:
 
 - A ladder of 96 one-against-one games takes about three minutes on four cores when split with `shard=0/4` … `shard=3/4` and a shared `out=` file.
 - **Long ladders run on GitHub.** A ladder of twelve 4v4 games is a quarter of an hour of four cores. Write its arguments on a line of `scripts/ladder-request.txt` and push the branch (any branch but `main`): the `Ladder` workflow spreads each ladder over up to five machines that play four games at a time, and its `report` job lists every game and prints the summary, which also appears on the page of the run. `Run workflow` on the Actions page does the same from typed arguments. Every game is printed with the hash of its final state, so the same line played on your machine must show the same hash; a game with an error inside the simulation fails the run.
-- **Keepfall ladders are short enough for a developer's machine.** A Keepfall duel between bots takes about a second of one core, a 2v2 three and a 4v4 ten, so 240 2v2s are three to four minutes in four parts (`shard=k/4` with a shared `out=`, then `in=` for the report). Play a batch of them from a copy of the repository that nothing edits (`git worktree add --detach`, with `node_modules` linked into it): a ladder loads `src/sim` when it starts, so an edit in the working tree changes the ladders still to start ([Keepfall's factions and armies](#keepfalls-factions-and-armies)).
+- **Keepfall ladders are short enough for a developer's machine.** A Keepfall duel between bots takes about four seconds of one core, a 2v2 about half a minute and a 4v4 over a minute (it was a second, three and ten before the mode was rebuilt as the castle battle, with a fort of a hundred buildings for every player), so 72 duels are a minute and a half and 48 2v2s five minutes in four parts (`shard=k/4` with a shared `out=`, then `in=` for the report). Play a batch of them from a copy of the repository that nothing edits (`git worktree add --detach`, with `node_modules` linked into it): a ladder loads `src/sim` when it starts, so an edit in the working tree changes the ladders still to start ([Keepfall's factions and armies](#keepfalls-factions-and-armies)).
 - **Sample size matters.** With about 15 games per faction pairing, a 9 to 6 result means nothing. Look at a faction's total over 45 or more games, and repeat on new seeds (`seed=`) before believing a difference of less than 15 points.
 - **Count by map when the answer should be a half.** What a seat or a side of the map is worth is asked of games that share maps, and the games on one map are not so many tries. Take for every map the games the one won less the games the other won, and set the sum of those against the root of the sum of their squares; two ladders on one set of maps are one sample ([The armies](#the-armies), "For the next ladder").
 - To test a change without touching your working tree, copy the repository to a scratch folder, link `node_modules` into it, change the number there and run the ladder from that folder. For a change that is a number in a table or a switch in the bots, a trial does it without a copy: an entry in `scripts/trials.ts` and `try=<name>` on the ladder's line, which also plays on GitHub.
@@ -292,6 +292,8 @@ One thing that was watched. In the Hard against Hard ladder the team in the firs
 
 ## Keepfall: first pass
 
+*This section is of the first Keepfall: one keep a player, a muster the player chose, waystones, and ages that everybody followed the first player into. The mode was rebuilt on 20 December 2026 ([Keepfall as the castle battle](#keepfall-as-the-castle-battle)), and what of this still holds is said there.*
+
 **Method.** Bot games only, with `mode=keepfall` on `scripts/bench.ts` and `scripts/ladder.ts` (the ladder then reports, per game, the minute the first keep fell and the first player was out, keeps razed and raised by side, and the most soldiers a side had at once). The bots are those of `src/sim/ai_keepfall.ts`; no `KEEPFALL_*` number and nothing of the keep was changed in this pass. Short runs only (four to twelve games); a ladder in which both sides have the same level and the same factions plays each map twice with the seats swapped, and those two games are the same game mirrored, so a six-game 4v4 ladder of Hard bots is three distinct games.
 
 **Findings.**
@@ -304,6 +306,8 @@ One thing that was watched. In the Hard against Hard ladder the team in the firs
 **Next.** Run the full ladders on GitHub (`scripts/ladder-request.txt`): `teams=4v4 mode=keepfall games=12 minutes=50`, the same with `a=3 b=2` and with `a=2 b=1`, `teams=1v1 mode=keepfall a=3 b=2 games=12`, and `teams=2v2 mode=keepfall fa=cycle fb=cycle games=24`.
 
 ## Keepfall: second pass
+
+*This section is of the first Keepfall: one keep a player, a muster the player chose, waystones, and ages that everybody followed the first player into. The mode was rebuilt on 20 December 2026 ([Keepfall as the castle battle](#keepfall-as-the-castle-battle)), and what of this still holds is said there.*
 
 **Method.** Bot games again, now in numbers that can carry a decision: every figure below is from 4v4 games between Hard bots in which the two sides have different factions (`scripts/ladder.ts teams=4v4 mode=keepfall a=3 b=3 fa=cycle fb=cycle minutes=50`), so no game is the mirror of another. A Keepfall game takes five to twelve seconds to play, so these ladders run on a developer's machine. Read from each game: its length, the share of games inside the 15 to 25 minutes aimed at, the minute the first keep fell, the time from then to the end, whether both sides razed a keep, and how often the side whose first player reached an age before the other side's won.
 
@@ -2016,6 +2020,8 @@ The pairing was played on the 128 maps of seed 28000 from both seats, where the 
 
 ## Keepfall's factions and armies
 
+*This section is of the first Keepfall: one keep a player, a muster the player chose, waystones, and ages that everybody followed the first player into. The mode was rebuilt on 20 December 2026 ([Keepfall as the castle battle](#keepfall-as-the-castle-battle)), and what of this still holds is said there.*
+
 [The Stormriders](#the-stormriders) measured Keepfall's factions for the first time and left them: Valemark won 65 duels in a hundred there. This section is what was asked about it, what the matches said and what was changed (pull request 27): 18,768 Keepfall games, all but 192 of them between Hard bots: 15,192 on a developer's machine, where a Keepfall duel takes about a second to play, a 2v2 three and a 4v4 ten, and 3,576 on GitHub, none with an error inside the simulation.
 
 **In short.** As the game was, a Valemark bot won two Keepfall duels in three against the other three factions, and a side of Valemark 60 2v2s in a hundred and 56 4v4s. One bonus did it, the health of its infantry, and no smaller value of that bonus was level, because every army opens as swords, and a sword that stands one blow more than another stands an eighth more. So no faction's bonuses count in Keepfall now: every player's keeps muster the same soldiers at the same pace. With the bonuses out, a faction still decided which army its bots fielded, and the three armies were not level there either: the riders' army won two team games in three against each of the other two. So a Keepfall bot draws its army without a look at its faction, and the two armies that lost were given what the riders' army had: outriders in the Banner Age, and lancers for two fifths of their value or more from the Citadel Age. On 504 maps that nothing had been played on, where the armies as they were and as they are played the same maps, the archers' army and the riders' are level in team games now: the archers' wins 52 2v2s in a hundred and 48 4v4s, where it won 36 and 31. The infantry army is still the weakest of the three, by less than it was: 45 and 44 2v2s in a hundred against the other two and 39 and 40 4v4s, where it won 33 and 36, and 25 and 40.
@@ -2197,6 +2203,8 @@ And the armies as built play the games of their trial: the first 24 2v2s of infa
 **Seeds used here:** 31000 (120 maps, duels with the armies named), 31200, 31600 and 31800 (180 maps each, duels by faction), 34000 (180 maps, 2v2s by faction), 34200 (120 maps, 2v2s with the armies named), 34500 and 34600 (48 maps each, 4v4s), and on GitHub 35000 (180 maps, duels by faction), 35200 (180 maps, duels with the armies named), 35400 (180 maps, 2v2s), 35600 (144 maps, 4v4s), and 35800 and 35900 (48 maps each, the levels); 35200, 35400 and 35600 were also played on a developer's machine with the tables as they were.
 
 ## The keep's volley
+
+*This section is of the first Keepfall, where a player had one keep. The volley is in the game as it was built here; what it is in a fort of four keeps, and why a keep shoots two arrows there and not five, is in [Keepfall as the castle battle](#keepfall-as-the-castle-battle), "The fort's fire".*
 
 The owner played Keepfall on the hosted game and asked for its towers to be much stronger. The keep is the only thing that shoots in that mode, so this section is about the keep: what "stronger" was taken to mean, what bot matches said of each way to it, what was built, and what is left to whoever changes the mode next. It is 5,880 Keepfall games, all on a developer's machine and none with an error inside the simulation.
 
@@ -3389,3 +3397,115 @@ Three things to read off it.
 **Tests.** `tests/balance.test.ts`, the group "the lancer, after test play", five cases of which four fail with the lancer as it was: fifteen spearmen beat ten lancers at all four stages; spears with archers behind them beat lancers of the same price at all four; a pikeman with the Citadel Age's upgrades beats a lancer with them one against one; a lancer falls to 25 arrows or fewer at every stage, thirty archers bring down ten lancers in the Citadel Age, and lancers still ride down archers at equal cost; and a lancer still beats every other soldier one against one. Beside them, "lancers ride down archers and swords" became two: they ride down archers, and swords that have no upgrades; and swords with every upgrade stand up to them and are not run over either (between -60 and +10). `tests/factions.test.ts` says of the Stormriders' cheaper lancer what is true now: by a little more than anybody's against archers and against swords without upgrades, and against swords with every upgrade the one lancer more that turns a fight that is near even. `tests/camp_bots.test.ts` shows the room a bot leaves at a camp on other handfuls than before, since a party of four archers and one lancer no longer clears a camp even by the plain arithmetic.
 
 **Bot matches.** Bots are not who reported this, and a ladder cannot say whether the lancer is right for people now. What it can say is what the change does to the things that were levelled between bots with the lancer as it was: the three armies a bot may favour, of which the riders' is mostly lancers, and the Stormriders, whose lancers cost less and whose bots mostly field that army. Those ladders are being played as this is written, each one twice on the same maps between Hard bots, by the game as it is and with `try=oldcav`, which puts the old numbers back (`scripts/trials.ts`; the lines are in `scripts/ladder-request.txt`, seeds 52000 to 53499): the three pairings of armies in 2v2s, the riders' army against the archers' in the default match, and the Stormriders against each other faction in duels and in the default match. The same three pairings are being played in Keepfall, where every army a bot fields is two fifths lancers from the Citadel Age (seeds 54000 to 55349). What they say is to be written here.
+
+
+## Keepfall as the castle battle
+
+On 20 December 2026 the owner, test playing the hosted game, asked for Keepfall to play like the castle battle that the community of the genre plays on its custom maps. The mode was rebuilt to that mode's rules in this game's own terms ([GAME_DESIGN.md](GAME_DESIGN.md#keepfall-the-battle-mode)): a fort of four keeps at every start, keeps that muster the one soldier of their player's faction up to a cap, ages by a player's own kills that nobody follows, villagers for razed buildings, and nothing that has a price. That is another game than the Keepfall of the four sections above (the [first](#keepfall-first-pass) and [second](#keepfall-second-pass) pass, [the factions and armies](#keepfalls-factions-and-armies) and [the keep's volley](#the-keeps-volley)), and little that was measured there carries over: no waystones, no chosen muster, no spoils, no following. What stayed is that no faction's bonuses count, that every army of a bot has riders in it, and the volley, which had to be fitted to a fort of four keeps ("The fort's fire" below). This section is what bot matches said of the new mode while it was built, what was changed for it, and where it stands. All of it is bots against bots; nobody has played the mode as a person yet.
+
+**In short.** As first built, matches between bots did not end, and all four reasons were in the bots, not in the rules. With those mended every 4v4 between Hard bots ends. The four factions, each of which is one soldier there, were brought from between 11 and 92 duels in a hundred to between 36 and 61 by the seconds and the caps of their keeps, by one change to the archer and by one to the bots. What did not come level, and will not by numbers of this kind, is the pairing of two factions in a duel, which is one soldier against another and close to all or nothing. The keep's volley of five arrows, which was built for the one keep of the first Keepfall and merged while this was under way, is too much from four keeps: 31 duels of 72 had no winner in an hour, so a keep of a fort shoots two. With that a duel between Hard bots takes 26 minutes, a 2v2 about the same and a 4v4 34, 386 of 392 of them end within the hour, and the factions stand between 41 and 57 duels in a hundred. No side of the map is ahead. And the side that loses a player first loses the match, every time.
+
+**Method.** `scripts/ladder.ts mode=keepfall`, on a developer's machine, in four parts at once (`shard=k/4`), from a copy of the repository that nothing edits. Hard against Hard unless said, the factions in turn on both sides (`fa=cycle fb=cycle`): a ladder of 72 duels plays every pairing of two factions twelve times, six from each seat, over the three kinds of map; a 2v2 has two factions on a side; a 4v4 has all four on each side and says nothing of the factions. In the new mode the summary says when the first building was razed, when the first keep and the first player fell, what each side razed and how many yards it built. A duel takes four to six seconds of one core and a 4v4 over a minute. Some 2,000 matches in all, none with an error inside the simulation.
+
+**Matches that did not end.** The first 4v4s had no winner after forty and forty-five minutes and the first duel none after twenty. Four things, found by watching games with a scratch script that prints every bot's units, wave and target once a minute:
+
+- *A blade did nothing to a gate.* In the standard game a building falls to engines: a Swordsman takes one point off a gate that has a thousand. In this mode the first razes have to be made by the keeps' soldiers, since villagers, and with them rams, come from razes. Every soldier now has `KEEPFALL_RAZE` more against a building, engines and villagers aside, so that a fight won at a gateway opens it; a keep is left out of that and still takes the least there is from every soldier with every upgrade (`tests/keepfall.test.ts`).
+- *A raid that only fought.* A bot's wave at an enemy fort attacked the building it had come for only while fewer than two defenders were near, and two defenders are always near a fort whose keeps turn out a soldier every two seconds. Now a raid is split by worth: soldiers worth `KF_RAZE_GUARD` times the defenders near the building fight them, and the rest bring the building down.
+- *No place for the Siege Yard.* A bot filled the number of yards its level allows before the Citadel Age, and had none left for the one building that makes rams. One place is kept for it.
+- *Sieges that walked back.* A siege was led to the middle of all its rams, and a ram that stepped out of the Siege Yard at home pulled that point back across the map. It is led by the foremost ram now.
+
+After these a duel ended in 14 to 16 minutes and the first 4v4 in 30. One thing more was found in the duels of the first factions ladder: a wave of some twenty that met a full army stayed in the field until the rest had come, and fed the enemy its next age a soldier at a time. `outrun()` turns a wave back when what stands at its foremost soldier is worth more than `KF_OUTRUN` times the whole wave and the allies there.
+
+**The four soldiers.** A faction's keeps muster one soldier: Swordsmen for Valemark, Archers for Thornwood, Spearmen for the Solari League and Outriders for the Stormriders. The first numbers were equal value at equal speed, a soldier's whole price divided by 8.75 in seconds and for a cap what 4,200 resources buy: a Swordsman and an Archer every 8 seconds up to 60, a Spearman every 6.3 up to 76, an Outrider every 9.1 up to 53. Seven rounds of 72 duels on the same maps (`seed=100`), share of the duels each faction won:
+
+| Round | What changed | Solari (spears) | Stormriders (outriders) | Thornwood (archers) | Valemark (swords) |
+|---|---|---|---|---|---|
+| 1 | equal value at equal speed | 36 | 11 | 92 | 61 |
+| 2 | the dials moved: seconds and caps, and kills for an age and razes for villagers by faction | 50 | 50 | 75 | 25 |
+| 3 | the same dials again (six duels had no winner) | 47 | 33 | 83 | 39 |
+| 4 | archers without their four points against infantry (`KEEPFALL_BOWS`) | 36 | 36 | 78 | 50 |
+| 5 | waves that turn back (`outrun()`), archers as they are everywhere | 44 | 53 | 67 | 36 |
+| 6 | both | 36 | 42 | 58 | 64 |
+| 7 | Swordsmen slower and fewer, Spearmen faster and more | 33 | 50 | 67 | 50 |
+
+Three things to read off it. *Archers by the dozen are another unit.* Sixty archers that shoot together fell a Swordsman in five arrows before it has crossed their range, and no number of the swords' keeps changed that: Thornwood won every duel against Valemark and against the League in rounds 1 to 3, whatever the seconds and the caps were. In the standard game an archer's bonus against infantry is there so that archers are worth their gold against the soldier that costs none; here nothing costs anything, so it was taken off (the two drills that add to it still do). *The bots were the larger part of it:* waves that turn back took sixteen duels in a hundred off the archers by themselves (round 5), the bonus five (round 4), and both twenty-five. *And a step in the seconds moves a faction's total by what it moves two pairings:* round 7 took a little from the swords and gave it to the spears, and the swords lost fourteen duels in a hundred while the spears lost three. Round 6 was kept.
+
+**The pairings are close to all or nothing.** Round 6, the row's wins against the column, of twelve duels:
+
+| | Solari | Stormriders | Thornwood | Valemark |
+|---|---|---|---|---|
+| Solari (spears) | | 12 | 0 | 1 |
+| Stormriders (outriders) | 0 | | 12 | 3 |
+| Thornwood (archers) | 12 | 0 | | 9 |
+| Valemark (swords) | 11 | 9 | 3 | |
+
+Spears beat riders, riders ride archers down, archers shoot spears: the counters of the standard game, undiluted, because for the first minutes each player has one kind of soldier and nothing else. A faction's total is the mean of three such pairings and says little about any one duel. It is what the mode is, in the original as well, where the unit a player's castles make is the player's lot. What softens it is the yards, which come with razes, team games, where two or four kinds of soldier stand together, and, as it turned out, the keeps' arrows ("The fort's fire" below).
+
+**Before the keeps' volley.** One change came after round 6: a keep was left out of what soldiers gain against buildings. With it in, a line of archers in the Crown Age took three points a shot off a keep and a full army could wear one down without a ram; without it every blow takes one, and a keep falls to rams, which is the rule the mode states. It made duels four minutes longer and moved the factions a little. On those rules, with a keep that shoots one arrow, between Hard bots:
+
+| | Games | Ended | Mean length | Solari | Stormriders | Thornwood | Valemark |
+|---|---|---|---|---|---|---|---|
+| Duels, `seed=100` (the maps of the rounds) | 72 | 71 | 19.6 min | 39 | 46 | 60 | 56 |
+| Duels, `seed=900` | 144 | 143 | 19.7 min | 35 | 55 | 62 | 49 |
+| 2v2s, `seed=300` | 48 | 47 | 23.9 min | 40 | 36 | 64 | 61 |
+| 2v2s, `seed=1500` | 96 | 95 | 24.9 min | 38 | 46 | 54 | 62 |
+| 4v4s, `seed=500` | 32 | 32 | 32.5 min | | | | |
+
+Over the 216 duels Thornwood won 61 in a hundred, the Stormriders 52, Valemark 51 and the Solari League 36, and the 2v2s were no closer.
+
+**The fort's fire.** The same night another piece of work answered the owner's wish for much stronger towers in the first Keepfall: the one keep a player had there shoots a volley of five arrows where it shot one ([The keep's volley](#the-keeps-volley)). It was merged while this mode was being built, and a fort has four keeps, of which the two at the front reach the gateway (a keep's reach is ten tiles from its middle in the Banner Age and eleven after it; the nearest tile of the gateway is nine from the middle of a front keep, and the towers on the corners are twelve from the nearest keep, out of reach). So the fort was measured with the volley as it came, and then with less. The 72 duels of the rounds (`seed=100`), by the arrows of one keep's volley:
+
+| Arrows a keep | A fort's volley | Ended, of 72 | Mean length | First keep fell | Solari | Stormriders | Thornwood | Valemark |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 4 | 71 | 19.6 min | minute 13.3 | 39 | 46 | 60 | 56 |
+| 2 | 8 | 69 | 25.9 min | minute 18.1 | 44 | 53 | 53 | 50 |
+| 3 | 12 | 65 | 31.0 min | minute 22.0, and in 3 duels no keep fell | 50 | 63 | 47 | 40 |
+| 5 | 20 | 41 | 30.8 min | minute 26.8, and in 16 duels no keep fell | | | | |
+
+With five arrows a keep, 31 duels of 72 had no winner in an hour. The likely reason, which was not taken apart further: a ram is not hurt by arrows, but it does not walk into a fort alone, the soldiers that go with it are under twenty arrows a volley in the yard, and the keeps' kills are their owner's, so a failed siege is the defender's next age. (Of the 41 duels that did end the Stormriders won 24 of the 26 they played; the factions' shares in that row would be of a dozen to two dozen games each and are left out.) With three, seven of 72 had none, a duel took 31 minutes and the first keep fell at minute 22. So a keep of a fort shoots two arrows, eight a fort, where the one keep of the first Keepfall shot five and the keep before that one. What two arrows cost is six minutes of a duel (26 for 20) and one of a 2v2 and of a 4v4, and three duels of 72 without a winner in an hour where there was one. What they buy is a yard that nobody stands in: a dozen swords of the first age between the four keeps are dead within half a minute by the keeps' arrows alone (`tests/keep_fire.test.ts`), so a raid through the gateway has to be worth what it loses, and a beaten army has a place to fall back to. Whether that is the "much stronger" that was asked for is the owner's to say; the dial is `volley` of the keep in `BUILDINGS`, and a keep's hit points and armour are what they were.
+
+**Where it stands.** With two arrows a keep, between Hard bots:
+
+| | Games | Ended | Mean length | Solari | Stormriders | Thornwood | Valemark |
+|---|---|---|---|---|---|---|---|
+| Duels, `seed=100` | 72 | 69 | 25.9 min | 44 | 53 | 53 | 50 |
+| Duels, `seed=900` | 144 | 143 | 26.0 min | 39 | 57 | 58 | 45 |
+| 2v2s, `seed=300` | 48 | 47 | 24.7 min | 45 | 50 | 50 | 55 |
+| 2v2s, `seed=1500` | 96 | 95 | 25.9 min | 38 | 48 | 52 | 62 |
+| 4v4s, `seed=500` | 32 | 32 | 33.9 min | | | | |
+
+Over the 216 duels: Thornwood 57 in a hundred, the Stormriders 56, Valemark 47, the Solari League 41, where it was 61, 52, 51 and 36 with one arrow. The fort's fire takes a little off the faction whose soldier wins the field and no pairing changes hands. The row's wins against the column, of the duels that ended:
+
+| | Solari | Stormriders | Thornwood | Valemark |
+|---|---|---|---|---|
+| Solari (spears) | | 36 of 36 | 4 of 35 | 3 of 34 |
+| Stormriders (outriders) | 0 of 36 | | 36 of 36 | 24 of 36 |
+| Thornwood (archers) | 31 of 35 | 0 of 36 | | 29 of 35 |
+| Valemark (swords) | 31 of 34 | 12 of 36 | 6 of 35 | |
+
+So the League's spears have one pairing in three, and its total is that. In a 2v2 a side leads two factions that are neighbours in the list, so those ladders mix the pairings and say less of any one faction. Over the 144 of them the side of Thornwood and Valemark won 66 games in a hundred, the Stormriders with Valemark 54, the League with the Stormriders 43 and the League with Thornwood 37. By faction that is Valemark 60, Thornwood 51, the Stormriders 49 and the League 40: the swords, which are in the middle in duels, lead in a team, and the League is behind with either partner.
+
+*The pace.* The first building is razed two to three minutes in (it is a gate or a tower of the fort, and the razer's keeps' soldiers did it), the first villagers follow, the Citadel Age comes between five and six minutes and the Crown Age at ten to twelve. In a duel the first keep falls at minute 18 and the match ends at 26; in a 2v2 the first keep falls at 15 and the first player is out at 20; in a 4v4 at 17 and 22, and the match ends at 34 on average, the longest of the 32 at 51. In a 4v4 a side had up to six hundred soldiers at once. A 4v4 between Hard bots takes 1.7 ms a tick on a developer's machine and its heaviest tick 22 ms, of the 50 that a tick has; a duel takes 0.2 ms.
+
+*A side of the map.* With two arrows a keep the side to the east won 105 of 212 duels, 73 of 142 2v2s and 15 of 30 4v4s, and the side to the south 104 of 210, 80 of 142 and 20 of 32. The first seats won 104 of 212 duels, 69 of 142 2v2s and 14 of 32 4v4s. With one arrow, on the same maps: east 107 of 214, 68 of 142 and 17 of 30, south 111 of 212, 67 of 142 and 18 of 32, the first seats 116 of 214, 59 of 142 and 16 of 32. No side of the map is ahead. The first seats won fewer than half of the team games, 158 of 348 over both sets of rules (83 of 174 with two arrows, 75 of 174 with one). That is not told from a half, and it is the lean that the first Keepfall's 4v4s had (82 of 189 with `swap=0`), so it is left as a question for a ladder with `order=B` on new maps ([ROADMAP.md](ROADMAP.md), item 14). A fort is one plan turned to face the middle, the keeps of a fort start a quarter of the wait apart and every keep has its rally point before the gateway from the first tick, so nothing in the rules tells one side from another; a first version that mirrored the fort where it should have turned it put the first soldiers of a duel three tiles off the half-turn of the other player's, and a test now plays a duel turned by half a circle (`tests/keepfall_bots.test.ts`).
+
+*The side that loses a player first loses.* In every team game that ended, 174 of 174 with two arrows a keep and 174 of 174 with one, and both sides razed a keep in 3 of 176 and in 2 of 176: once one fort is open the match goes one way. That is the original mode's shape as well, and it is why its players' one rule of manners is about feeding; whether it is too steep here is for people to say, since a person defends a fort with more than a bot does.
+
+**The levels.** Duels with the factions in turn, 48 a pairing, two arrows a keep:
+
+| | Won | Of | Mean length |
+|---|---|---|---|
+| Hard against Medium | 36 | 48 | 22.4 min |
+| Medium against Easy | 30 | 41 (seven had no winner in an hour) | 27.4 min |
+| Brutal against Hard | 26 | 47 (one had no winner in an hour) | 22.9 min |
+
+Medium against Easy was 20 of 42 as the bots were first built, and that was a bug in them. A Medium bot set out as soon as its keeps had filled three fifths of their cap, walked into a full army under its towers, and fought on to the last soldier, as a Medium bot does in the standard game; then its keeps' soldiers walked out one by one into the army that had followed them home. Easy, which sets out later and with everything, had its ages from those kills and its villagers from the gates of an empty fort. Not feeding is now what every bot from Medium up does (`wary` in `thinkKeepfall()`): a wave turns back from what it cannot beat, and soldiers wait inside the walls for a host at their door (`tests/keepfall_bots.test.ts`). With that, and one arrow a keep, Medium won 34 duels of the 45 that ended. What is left to Hard is answering what the enemy fields and weighing a fight before it sets out. The volley brought a second thing out of that pairing. With two arrows a keep and an Easy bot as it was, 13 of those 48 duels had no winner in an hour (Medium won 31 of the 35 that ended). They are the duels in which the Medium bot has the soldier that loses the pairing: it does not feed, so it stays at home, never makes the razes its villagers take, and cannot win; and the Easy bot, which razes and builds a Siege Yard, came with two rams at a time (`KF_RAMS_EASY`), which no longer get a keep down under the volley. An Easy bot brings four now: seven of the 48 have no winner, and Medium wins 30 of the 41 that end. No ladder between Hard, Medium or Brutal bots has an Easy bot in it, so the tables above stand. Brutal is a little ahead of Hard with the volley (26 of 47) and was level with it without (24 of 48): its hit and run is for a handful of archers and its recall for a siege, and neither decides a match of sixty soldiers a side.
+
+**What is open.**
+
+- *Nobody has played it.* Every number is from bots, and a person will find what a bot does not: that soldiers gather outside the gateway unless the rally point is moved, for one, which is where an enemy that has come to the fort stands.
+- *The League's spears* win two duels in five. Numbers of the kind tried here do not move a pairing; what would is another soldier for the League, or yards from the start for the faction whose soldier stands worst alone. Both are the owner's to ask for.
+- *A handful of duels do not end:* four of 216 between Hard bots had no winner in an hour with two arrows a keep, where two had with one. Between a Medium bot and an Easy one it is seven of 48: a Medium bot whose soldier loses the pairing sits behind its walls without the razes for villagers, and the Easy bot before its fort does not bring the rams to end it. What would end those is a raid that goes for what no keep reaches, a tower on a corner, where a bot now goes for the building nearest to its wave, which is the gateway under two keeps; that is a change to every level's bot and to every table here, so it was left for a pass of its own. Easy against Easy was not played.
+- *The keep.* Two arrows is what was measured to end; three was one duel in ten without a winner, and a keep with more hit points was not tried in a fort. The first seats' lean in team games is above.
+- *The upgrades.* An age still brings every upgrade of it by itself. A second piece of work of the same night has a player research upgrades at two buildings of the fort (a Forge and a Guildhall), with which an age brings only the keeps' drills and stone makes every building of a fort a fifth tougher; whichever of the two is merged second has to play these ladders with both.
+- *The three armies* a bot adds to its keeps' soldier (`KF_MIX`) were not set against each other in the new mode: a bot's yards train what its army is short of, and how much of an army that is depends on how many razes it had.

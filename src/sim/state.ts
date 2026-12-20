@@ -10,7 +10,7 @@ import {
   B_BUILDING, B_RES, B_TERRAIN, BEAST_GROWTH, BEAST_SEAT, BEAST_TEAM, CAMP_R, K_BUILDING, K_UNIT, LAIR_R, NEUTRAL, RT_NONE, T_ROCK, T_VOID,
   T_WATER,
 } from './constants';
-import { BUILDINGS, computePlayerStats, factionCounts, heroFold, PlayerStats, Stats, UNITS, VET_KILLS } from './defs';
+import { BUILDINGS, computePlayerStats, factionCounts, heroFold, KEEPFALL_BOWS, KEEPFALL_RAZE, PlayerStats, Stats, UNITS, VET_KILLS } from './defs';
 import { Pathfinder } from './path';
 
 export interface PlayerSetup {
@@ -355,8 +355,11 @@ export type SimEvent =
   | { t: 'concord'; team: number; what: 'start' | 'reset' | 'five' | 'one' }
   /** The time limit is five minutes or one minute away. */
   | { t: 'sundown'; what: 'five' | 'one' }
-  /** Keepfall: `player` razed a keep and was paid `stone` for it. */
-  | { t: 'spoils'; player: number; stone: number }
+  /**
+   * Keepfall: `player` razed an enemy building of `type`, which is their `razes`-th; their faction needs
+   * `need` for the first villagers, and `villagers` came for this one (0 while they are short of `need`).
+   */
+  | { t: 'raze'; player: number; type: string; razes: number; need: number; villagers: number }
   /** Tribute: `sent` of resource `res` left player `from`, `got` (less the fee) reached ally `to`. */
   | { t: 'tribute'; from: number; to: number; res: number; sent: number; got: number }
   | { t: 'rank'; id: number; owner: number; rank: number }
@@ -405,8 +408,11 @@ export interface Runtime {
   tgates: number[];
   /** Solid wall, palisade and gate segments on the map. While it is 0 nothing below changes how units pick targets. */
   walls: number;
-  /** Keepfall: how fast each player's keeps muster this tick (1 = the plain pace). Worked out afresh at the start of every tick. */
-  kfPace: number[];
+  /**
+   * Keepfall: how many soldiers of the kind their keeps muster each player has. Counted afresh at the start of
+   * every tick, and one more for every soldier that steps out of a keep during it (keepfall.ts).
+   */
+  kfHave: number[];
   pf: Pathfinder;
   /** Spatial hash of entities, cell = CELL x CELL tiles. Rebuilt every tick. */
   cells: Entity[][];
@@ -551,11 +557,10 @@ export interface GameState {
   /** Concord countdown: the team that holds most waystones (-1 = nobody) and the tick since which it has. */
   concord: { team: number; since: number };
   /**
-   * Keepfall: the tick at which the first player of the match reached the
-   * Banner, the Citadel and the Crown Age (0 = nobody has yet). Everyone else
-   * follows KEEPFALL_FOLLOW seconds later (keepfall.ts). All zero in a standard match.
+   * Keepfall: the enemy buildings each player has razed, plain stretches of wall aside (keepfall.ts): they
+   * are what brings a player villagers. Empty in a standard match.
    */
-  kfAges: number[];
+  kfRazes: number[];
   /** The great beast (wilds.ts). */
   beast: Beast;
   /** The guarded camps (wilds.ts): empty in a match without them. */
@@ -586,7 +591,7 @@ export function initRuntime(state: GameState): void {
     tregDirty: [],
     tgates: [],
     walls: 0,
-    kfPace: [],
+    kfHave: [],
     pf: new Pathfinder(w, h),
     cells,
     cw,
@@ -622,7 +627,34 @@ export function initRuntime(state: GameState): void {
 function playerStats(state: GameState, p: Player): PlayerStats {
   const ps = computePlayerStats(factionCounts(state.config.mode) ? p.faction : '', p.age, p.techs);
   if (p.hero) heroFold(ps, p.hero.cls, p.hero.level);
+  // Keepfall: nothing a villager lays and nothing a building trains has a price (keepfall.ts).
+  // And every soldier is of some use against a building (KEEPFALL_RAZE).
+  if (state.config.mode === 'keepfall') {
+    for (const k in ps.types) {
+      const t = ps.types[k];
+      t.cost = NO_PRICE;
+      const u = UNITS[k];
+      if (u && u.atk > 0 && !u.wild && !u.onlyBuildings && u.classes.indexOf('villager') < 0 && u.classes.indexOf('siege') < 0) {
+        // (Not against a keep, which stays proof against soldiers and falls to rams: classesOfEntity().)
+        t.bonus.building = (t.bonus.building ?? 0) + KEEPFALL_RAZE;
+        t.bonus.keep = (t.bonus.keep ?? 0) - KEEPFALL_RAZE;
+      }
+      // And an archer has less of an edge on infantry (KEEPFALL_BOWS).
+      if (k === 'archer' && t.bonus.infantry) t.bonus.infantry = Math.max(0, t.bonus.infantry - KEEPFALL_BOWS);
+    }
+  }
   return ps;
+}
+
+/** The price of everything in Keepfall. */
+const NO_PRICE = [0, 0, 0, 0];
+
+/**
+ * How many people player `p` has room for now. In the standard game that is what their houses and halls
+ * hold, up to the match's cap; in Keepfall, where nobody builds a house, it is the match's cap.
+ */
+export function popRoom(state: GameState, p: Player): number {
+  return state.config.mode === 'keepfall' ? state.config.popCap : Math.min(p.popCap, state.config.popCap);
 }
 
 export function refreshStats(state: GameState, pid: number): void {
@@ -955,9 +987,11 @@ export function areEnemies(state: GameState, a: number, b: number): boolean {
 
 export function classesOfEntity(e: Entity): string[] {
   if (e.k === K_UNIT) return UNITS[e.type].classes;
-  return BUILDING_CLASSES;
+  return BUILDINGS[e.type].muster ? KEEP_CLASSES : BUILDING_CLASSES;
 }
 const BUILDING_CLASSES = ['building'];
+/** A keep (Keepfall) is a building of a class of its own, so that what soldiers gain against buildings there can leave it out. */
+const KEEP_CLASSES = ['building', 'keep'];
 
 /** Remove a resource node from a tile (depleted). */
 export function removeResource(state: GameState, tile: number): void {

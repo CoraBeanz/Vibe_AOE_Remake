@@ -12,7 +12,7 @@ import {
   deserializeState, ensureRegions, Entity, FACTIONS, GameState, GUARD, hasHeroes, hashState, HERO_ATK_GROWTH, HERO_BEHIND,
   HERO_HP_GROWTH, HERO_KEYS, HERO_MEND, HERO_REST, HERO_WAIT, HERO_WAIT_LEVEL, HERO_XP_BEAST, HERO_XP_FIRST,
   HERO_XP_GUARD, HERO_XP_HERO, HERO_XP_HERO_LEVEL, HERO_XP_PER, HERO_XP_RANGE, HERO_XP_STEP, heroAuras, heroFold, heroForSeat, heroHas, heroNext, heroOf,
-  heroPlace, HEROES, heroSkills, heroBeastXp, heroSplash, heroWait, heroXp, heroXpAt, K_BUILDING, K_UNIT, MAP_TYPES, maxHpOf, musterChoices,
+  heroPlace, HEROES, heroSkills, heroBeastXp, heroSplash, heroWait, heroXp, heroXpAt, K_BUILDING, K_UNIT, MAP_TYPES, maxHpOf, musterOfFaction,
   nearestFreeTile, normalizeConfig, PlayerCommand, rebuildBlock, refreshStats, RT_NONE, serializeState, SimEvent, spawnBuilding,
   spawnUnit, Stats, statsOf, step, T_GRASS, TECHS, TICK_RATE, UNBOWED_SHARE, UNITS,
 } from '../src/sim';
@@ -185,7 +185,7 @@ describe('the setting', () => {
     for (const p of s.players) expect(p.hero).toBeNull();
     expect(s.ents.filter((e) => e.k === K_UNIT && UNITS[e.type].hero).length).toBe(0);
     // And no keep musters a hero.
-    for (const k of HERO_KEYS) expect(musterChoices(s, 0)).not.toContain(k);
+    for (const f in FACTIONS) expect(UNITS[musterOfFaction(f).unit].hero, f).toBeFalsy();
   });
 });
 

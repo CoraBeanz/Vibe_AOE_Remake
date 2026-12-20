@@ -10,7 +10,7 @@ import {
 import { buyCost, FOOD, MARKET_LOT, sellGain, STONE, TRIBUTE_FEE_PCT, TRIBUTE_STEP, WOOD } from '../sim';
 import { concordLeft, countHoldings, playerScore, TICK_RATE, timeLeft, WON_BY_CONCORD, WON_BY_TIME } from '../sim';
 import { teamSpies } from '../sim';
-import { isKeepfall, KEEPFALL_FOLLOW, KEEPFALL_WAYSTONE_PCT, keepfallProgress, makesSoldiers, musterOf, musterPace, musterTime } from '../sim';
+import { isKeepfall, KEEPFALL_VILLAGERS, keepfallProgress, makesSoldiers, musterFor, musterOf, popRoom } from '../sim';
 import { BEAST, BEAST_ASLEEP, BEAST_AWAKE, beastBounty, BEAST_GONE, beastHealth, BEAST_NONE, BEAST_ROUSED, beastLeader, beastOf, beastPhase, BOON_NAME, WILD } from '../sim';
 import { Camp, CAMP_GUARDS, CAMP_PRIZE, CAMP_RETURN, campGuards, campLeader, campOf, GUARD, hasCamps } from '../sim';
 import { hasHeroes, HERO_XP_GUARD, heroBeastXp, HEROES, heroNext, heroOf, heroXpAt } from '../sim';
@@ -69,9 +69,9 @@ export class Hud {
   private clockEl!: HTMLElement;
   private perfEl!: HTMLElement;
   private idleBtn!: HTMLButtonElement;
-  /** Keepfall's top bar (built only in that mode): keeps, kills toward the next age, the Waystone pace. */
+  /** Keepfall's top bar (built only in that mode): keeps, kills toward the next age, razes toward villagers. */
   private kf: {
-    keepsN: HTMLElement; killsChip: HTMLElement; killsN: HTMLElement; ageAt: HTMLElement; paceChip: HTMLElement; paceN: HTMLElement;
+    keepsN: HTMLElement; killsChip: HTMLElement; killsN: HTMLElement; razeChip: HTMLElement; razeN: HTMLElement;
   } | null = null;
   private idleN!: HTMLElement;
   private specRow!: HTMLElement;
@@ -162,10 +162,12 @@ export class Hud {
         title: 'Your keeps. They muster soldiers by themselves; lose the last one and you are out.',
       }));
       const killsN = el('span', 'res-n', '0');
-      const ageAt = el('span', 'res-v', '');
-      const killsChip = el('div', 'res-chip kf-chip kf-kills', [this.glyph('sword'), killsN, ageAt]);
+      const killsChip = el('div', 'res-chip kf-chip kf-kills', [this.glyph('sword'), killsN]);
       group.appendChild(killsChip);
-      this.kf = { keepsN, killsChip, killsN, ageAt, paceChip: el('div'), paceN: el('span', 'res-n', '') };
+      const razeN = el('span', 'res-n', '0');
+      const razeChip = el('div', 'res-chip kf-chip kf-pace', [this.glyph('villager'), razeN]);
+      group.appendChild(razeChip);
+      this.kf = { keepsN, killsChip, killsN, razeChip, razeN };
     }
     for (let i = 0; i < 4; i++) {
       const n = el('span', 'res-n', '0');
@@ -177,25 +179,13 @@ export class Hud {
       ], { title: RES_NAMES[i] });
       this.resN.push(n);
       this.resV.push(v);
-      // In Keepfall only stone means anything (it raises keeps), and nobody gathers it.
-      if (keepfall) {
-        if (i !== STONE) continue;
-        chip.lastElementChild!.remove();
-        chip.title = 'Stone: razing an enemy keep pays for raising one of your own';
-        // Once it does, the chip lights up and a click takes a keep in hand: spoils must not go unnoticed.
-        chip.addEventListener('pointerdown', (e) => {
-          if (e.button === 0 && this.s.canRaise()) this.s.startRaise();
-        });
-      }
+      // Keepfall has no stockpiles: nothing has a price there.
+      if (keepfall) continue;
       group.appendChild(chip);
     }
     this.popN = el('span', 'res-n', '0/0');
     this.popChip = el('div', 'res-chip pop-chip', [this.glyph('pop'), this.popN], { title: 'Population / housing' });
     group.appendChild(this.popChip);
-    if (this.kf) {
-      this.kf.paceChip = el('div', 'res-chip kf-chip kf-pace', [el('span', 'ic ic-waystone kf-ic'), this.kf.paceN]);
-      group.appendChild(this.kf.paceChip);
-    }
     top.appendChild(group);
 
     this.ageNum = el('span', 'age-num', 'I');
@@ -254,8 +244,6 @@ export class Hud {
     fsShow();
     fsBtn.addEventListener('click', () => toggleFullscreen());
     this.fsOff = onFullscreenChange(fsShow);
-    // Nobody is a villager in Keepfall.
-    this.idleBtn.hidden = keepfall;
     top.appendChild(el('div', 'top-right', [this.heroChip, this.beastChip, this.campChip, this.idleBtn, this.clockEl, this.limitEl, this.perfEl, fsBtn, menuBtn]));
     this.root.appendChild(top);
 
@@ -520,28 +508,19 @@ export class Hud {
     if (!p) return;
 
     const kf = this.kf;
-    if (kf) {
-      setText(this.resN[STONE], String(Math.floor(p.res[STONE])));
-      const chip = this.resN[STONE].parentElement!;
-      const can = s.canRaise();
-      setClass(chip, 'kf-raise', can);
-      const tip = can ? 'You can raise a keep: click here, then click where it should stand' : 'Stone: razing an enemy keep pays for raising one of your own';
-      if (chip.title !== tip) chip.title = tip;
-    }
-    else {
+    if (!kf) {
       const counts = s.gathererCounts(p.id);
       for (let i = 0; i < 4; i++) {
         setText(this.resN[i], String(Math.floor(p.res[i])));
         setText(this.resV[i], String(counts[i]));
       }
     }
-    const cap = Math.min(p.popCap, state.config.popCap);
+    const cap = popRoom(state, p);
     setText(this.popN, `${p.pop}/${cap}`);
     const housed = p.pop >= cap && cap < state.config.popCap && !p.defeated;
     setClass(this.popChip, 'housed', housed);
     setClass(this.popChip, 'maxed', p.pop >= cap && cap >= state.config.popCap);
-    const fullTip = kf ? 'Your keeps are full: they muster again when soldiers fall, or raise another keep' : 'Population limit reached: build more houses';
-    const popTip = housed ? fullTip : kf ? 'Soldiers / room in your keeps' : 'Population / housing';
+    const popTip = kf ? 'Your soldiers and villagers / the most a player may have' : housed ? 'Population limit reached: build more houses' : 'Population / housing';
     if (this.popChip.title !== popTip) this.popChip.title = popTip;
     let killFrac = -1;
     if (kf) killFrac = this.updateKeepfallTop(p, kf);
@@ -561,7 +540,7 @@ export class Hud {
       if (it.u) {
         key = it.u;
         label = muster ? `mustering ${stats.types[it.u].name}` : stats.types[it.u].name;
-        total = muster ? musterTime(state, p.id, it.u) : stats.types[it.u].time;
+        total = muster ? musterFor(state, p.id).every : stats.types[it.u].time;
       } else if (it.tech) {
         const t = TECHS[it.tech];
         key = it.tech;
@@ -573,7 +552,7 @@ export class Hud {
       shown++;
       const pct = Math.round(Math.min(1, it.p / total) * 100);
       const more = e.q.length > 1 ? `<b>${e.q.length}</b>` : '';
-      const title = `${stats.types[e.type].name}: ${label}${e.q.length > 1 ? ` (+${e.q.length - 1} queued)` : ''}${e.stall ? (muster ? ' · your keeps are full' : ' · waiting for housing') : ''}`;
+      const title = `${stats.types[e.type].name}: ${label}${e.q.length > 1 ? ` (+${e.q.length - 1} queued)` : ''}${e.stall ? (muster ? ' · you have all it keeps up' : kf ? ' · no room' : ' · waiting for housing') : ''}`;
       html += `<button type="button" class="prod-chip${e.stall ? ' stall' : ''}" data-id="${e.id}" title="${esc(title)}"><span class="ic ic-${key}${this.pc(p.id)}"></span><i class="prod-bar"><i style="width:${pct}%"></i></i>${more}</button>`;
     }
     if (html !== this.prodSig) {
@@ -596,9 +575,7 @@ export class Hud {
       setClass(this.ageBar, 'on', false);
     }
 
-    if (kf) {
-      // (No villagers: the idle button stays hidden.)
-    } else if (s.localPlayer >= 0) {
+    if (s.localPlayer >= 0) {
       const idle = s.idleVillagers().length;
       setText(this.idleN, String(idle));
       setClass(this.idleBtn, 'on', idle > 0);
@@ -608,38 +585,26 @@ export class Hud {
   }
 
   /**
-   * Keepfall's chips: keeps, kills toward the next age (and the time the clock
-   * brings it anyway), the Waystone pace. Returns how far the kills are toward
-   * the next age (0..1), or -1 in the last age.
+   * Keepfall's chips: keeps, kills toward the next age, razes toward villagers. Returns how far the kills are
+   * toward the next age (0..1), or -1 in the last age.
    */
   private updateKeepfallTop(p: Player, kf: NonNullable<Hud['kf']>): number {
     const state = this.s.state;
     let keeps = 0;
-    let stones = 0;
-    for (const e of state.ents) {
-      if (e.owner !== p.id || e.k !== K_BUILDING || e.dead) continue;
-      if (BUILDINGS[e.type].muster) keeps++;
-      else if (e.type === 'waystone') stones++;
-    }
+    for (const e of state.ents) if (e.owner === p.id && e.k === K_BUILDING && !e.dead && BUILDINGS[e.type].muster) keeps++;
     setText(kf.keepsN, String(keeps));
     const pr = keepfallProgress(state, p.id);
     const top = pr.need <= 0;
     setText(kf.killsN, top ? String(pr.kills) : `${pr.kills}/${pr.need}`);
-    // The clock brings the next age to whoever is still behind; once that time has passed it no longer matters.
-    const atSecs = top || pr.atTick <= state.tick ? -1 : Math.ceil(pr.atTick / TICK_RATE);
-    setText(kf.ageAt, atSecs >= 0 ? `by ${clock(atSecs)}` : '');
-    const next = AGE_NAMES[p.age + 1] ?? '';
-    // Nobody is behind for long: an age follows the first player there by a fixed time, and the clock brings it at the latest.
     const tip = top ? `Kills: ${pr.kills}. The ${AGE_NAMES[p.age]} is the last age.`
-      : `Kills toward the ${next}: ${pr.kills} of ${pr.need}.${atSecs < 0 ? ''
-        : pr.first > 0 ? ` Another player is there already: it comes to you at ${clock(atSecs)}.`
-          : ` It comes to everyone ${KEEPFALL_FOLLOW} seconds after the first player gets there, and at ${clock(atSecs)} at the latest.`}`;
+      : `Your kills toward the ${AGE_NAMES[p.age + 1] ?? ''}: ${pr.kills} of ${pr.need}. An age is earned by your own kills and makes your soldiers stronger.`;
     if (kf.killsChip.title !== tip) kf.killsChip.title = tip;
-    const pace = musterPace(state, p.id);
-    setText(kf.paceN, `+${Math.round((pace - 1) * 100)}%`);
-    setClass(kf.paceChip, 'on', stones > 0);
-    const paceTip = `Waystones held: ${stones}. Each makes your keeps muster ${KEEPFALL_WAYSTONE_PCT}% faster.`;
-    if (kf.paceChip.title !== paceTip) kf.paceChip.title = paceTip;
+    const earned = pr.razes >= pr.razesNeed;
+    setText(kf.razeN, earned ? String(pr.razes) : `${pr.razes}/${pr.razesNeed}`);
+    setClass(kf.razeChip, 'on', earned);
+    const razeTip = earned ? `Buildings razed: ${pr.razes}. Every raze brings ${KEEPFALL_VILLAGERS} villagers to your fort.`
+      : `Buildings razed: ${pr.razes} of ${pr.razesNeed}. From then on every enemy gate, tower, yard or keep you bring down brings ${KEEPFALL_VILLAGERS} villagers, who build the yards that train other soldiers.`;
+    if (kf.razeChip.title !== razeTip) kf.razeChip.title = razeTip;
     return top ? -1 : Math.min(1, pr.kills / pr.need);
   }
 
@@ -817,7 +782,7 @@ export class Hud {
     const total = it.u ? stats.types[it.u].time : it.tech ? techTime(TECHS[it.tech], stats.mods) : 1;
     const pct = Math.round(Math.min(1, it.p / total) * 100);
     const name = it.u ? stats.types[it.u].name : it.tech ? TECHS[it.tech].name : '';
-    return `<div class="queue"><div class="q-head"><span>${esc(name)}</span><span class="muted">${b.stall ? 'Needs housing' : `${pct}%`}</span></div>`
+    return `<div class="queue"><div class="q-head"><span>${esc(name)}</span><span class="muted">${b.stall ? (this.kf ? 'No room' : 'Needs housing') : `${pct}%`}</span></div>`
       + `<div class="q-prog${b.stall ? ' stall' : ''}"><i style="width:${pct}%"></i></div><div class="q-items">${items}</div></div>`;
   }
 
@@ -847,22 +812,17 @@ export class Hud {
   /** Keepfall: what a keep of the local player musters, how far the next one is, and why it waits if it does. */
   private musterHtml(b: Entity): string {
     const u = musterOf(b);
-    if (!u) return '<div class="sel-task muted">Choose a soldier to muster.</div>';
+    if (!u || b.q.length === 0) return '';
     const state = this.s.state;
-    const total = musterTime(state, b.owner, u);
-    const pace = musterPace(state, b.owner);
+    const m = musterFor(state, b.owner);
     const done = b.q[0].p;
-    const pct = Math.round(Math.min(1, done / total) * 100);
+    const pct = Math.round(Math.min(1, done / m.every) * 100);
     const name = state.rt.stats[b.owner].types[u].name;
-    const left = b.stall ? 'Waiting for room' : `${Math.max(0, Math.ceil((total - done) / pace))}s`;
-    let note = `One every ${Math.round(total / pace)}s`;
-    if (pace > 1) note += ` · Waystones +${Math.round((pace - 1) * 100)}%`;
-    if (b.stall) note = 'Your keeps are full: it waits until soldiers fall';
-    else {
-      // Full already: say so before the soldier is done, not only once it waits.
-      const p = state.players[b.owner];
-      if (p.pop + UNITS[u].pop > Math.min(p.popCap, state.config.popCap)) note = 'Your keeps are full: the next one will wait for room';
-    }
+    const pr = keepfallProgress(state, b.owner);
+    const left = b.stall ? 'Waiting' : `${Math.max(0, Math.ceil(m.every - done))}s`;
+    let note = `One every ${Math.round(m.every * 10) / 10}s · you have ${pr.have} of ${pr.cap}`;
+    if (pr.have >= pr.cap) note = `You have the ${pr.cap} your keeps keep up: they muster again when some fall`;
+    else if (b.stall) note = 'No room: you have as many people as a player may have';
     return `<div class="queue"><div class="q-head"><span>Mustering ${esc(name)}</span><span class="muted">${left}</span></div>`
       + `<div class="q-prog${b.stall ? ' stall' : ''}"><i style="width:${pct}%"></i></div></div>`
       + `<div class="sel-task${b.stall ? ' bad' : ' muted'}">${esc(note)}</div>`;
@@ -920,7 +880,8 @@ export class Hud {
           stats += this.stat('range', `${Math.round(st.range * 10) / 10}`, 'Range');
         }
         stats += this.stat('shield', `${Math.round(st.armorM)}/${Math.round(st.armorP)}`, 'Armour: melee / pierce');
-        if (def.pop > 0) stats += this.stat('pop', `+${def.pop}`, 'Housing provided');
+        // (Keepfall has no housing: the match's cap is everybody's room.)
+        if (def.pop > 0 && !this.kf) stats += this.stat('pop', `+${def.pop}`, 'Housing provided');
         body += `<div class="sel-stats">${stats}</div>`;
         if (e.type === 'market') body += this.marketHtml();
         if (mine && def.muster && this.kf) body += this.musterHtml(e);

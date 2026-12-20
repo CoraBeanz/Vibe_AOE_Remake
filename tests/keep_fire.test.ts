@@ -5,6 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { kiteRanged, LEVELS } from '../src/sim/ai';
+import { killEntity } from '../src/sim/combat';
 import {
   applyCommand, BUILDINGS, Command, createGame, defaultConfig, deserializeState, enterShelter, Entity, GameState, hashState, K_BUILDING, K_UNIT,
   serializeState, spawnUnit, STANCE_HOLD, statsOf, step, TICK_RATE, UNITS, VOLLEY_GAP,
@@ -47,13 +48,18 @@ function watch(s: GameState, b: Entity, ticks: number, still = true, cmds: { p: 
 }
 
 /**
- * The keep of player 1 with nobody of its own about (its outrider is sent away for good), and `types`, the
- * units of player 0, in a row to the west of it: the first `first` tiles from its middle, each of the
- * others `apart` further off. They hold their position, so the order of their distances stays what it is.
+ * A keep of player 1 that stands alone, with nobody of its own about, and `types`, the units of player 0,
+ * in a row to the west of it: the first `first` tiles from its middle, each of the others `apart` further
+ * off. They hold their position, so the order of their distances stays what it is. (A fort has four keeps
+ * and a tower on each corner; the other three keeps, the towers and the walls are taken off the map here,
+ * so that the arrows are this keep's and nobody else musters.)
  */
 function siege(types: string[], first = 5, apart = 0.6): { s: GameState; keep: Entity; ids: number[] } {
   const s = game();
   const keep = building(s, 1, 'keep');
+  for (const e of s.ents.filter((b) => b.k === K_BUILDING && b.owner === 1 && b.id !== keep.id)) killEntity(s, e, 0);
+  keep.q.length = 0;
+  step(s, []);
   applyCommand(s, 1, { t: 'delete', ids: s.ents.filter((e) => e.k === K_UNIT && e.owner === 1).map((e) => e.id) });
   const ids = types.map((t, i) => spawnUnit(s, t, 0, keep.x - first - i * apart, keep.y).id);
   applyCommand(s, 0, { t: 'stance', ids, s: STANCE_HOLD });
@@ -118,8 +124,10 @@ describe('a volley: how a building with one shoots', () => {
 
   it('an arrow that finds nobody is not shot, and nobody in reach means no arrows at all', () => {
     const { s, keep, ids } = siege(['militia']);
-    const first = watch(s, keep, 8);
-    expect(first.length).toBeGreaterThan(0);
+    // (Up to the first arrow of the first volley and no further, however few arrows a volley has.)
+    let first: Arrow[] = [];
+    for (let i = 0; i < RELOAD * 2 && first.length === 0; i++) first = watch(s, keep, 1);
+    expect(first.length).toBe(1);
     // The one soldier is gone in the middle of the volley: the arrows that were still due stay in the quiver.
     const rest = watch(s, keep, RELOAD * 3, true, [{ p: 0, c: { t: 'delete', ids } }]);
     expect(first.length + rest.length).toBeLessThan(VOLLEY);
@@ -181,13 +189,29 @@ describe('a volley: how a building with one shoots', () => {
 });
 
 describe('the keep: what its volley is for', () => {
-  it('a dozen swords of the first age that stand under a keep are dead in half a minute, by its arrows alone', () => {
-    const types: string[] = [];
-    for (let i = 0; i < 12; i++) types.push('militia');
-    const { s, keep, ids } = siege(types, 4.5, 0.3);
-    watch(s, keep, 30 * TICK_RATE);
+  it('a dozen swords of the first age that stand in the yard of a fort are dead in half a minute, by its keeps\' arrows alone', () => {
+    // The whole fort this time, as it stands at the start of a match: four keeps round the yard, each with
+    // its volley. Nobody of the owner's is about, and no keep musters while the scene lasts.
+    const s = game();
+    const keeps = s.ents.filter((e) => e.k === K_BUILDING && e.type === 'keep' && e.owner === 1);
+    expect(keeps.length).toBe(4);
+    applyCommand(s, 1, { t: 'delete', ids: s.ents.filter((e) => e.k === K_UNIT && e.owner === 1).map((e) => e.id) });
+    const mx = (keeps[0].x + keeps[1].x + keeps[2].x + keeps[3].x) / 4;
+    const my = (keeps[0].y + keeps[1].y + keeps[2].y + keeps[3].y) / 4;
+    const ids: number[] = [];
+    for (let i = 0; i < 12; i++) ids.push(spawnUnit(s, 'militia', 0, mx - 1.5 + (i % 4), my - 1 + Math.floor(i / 4)).id);
+    applyCommand(s, 0, { t: 'stance', ids, s: STANCE_HOLD });
+    const from = new Set<number>();
+    const seen = new Set<object>(s.projs);
+    for (let i = 0; i < 30 * TICK_RATE; i++) {
+      for (const k of keeps) k.q.length = 0;
+      step(s, []);
+      for (const p of s.projs) if (!seen.has(p)) { seen.add(p); from.add(p.srcId); }
+    }
     expect(alive(s, ids)).toBe(0);
-    expect(keep.hp).toBe(statsOf(s, keep).hp);
+    // Every arrow was a keep's (the towers on the corners do not reach the yard), and every keep shot.
+    expect([...from].sort((a, b) => a - b)).toEqual(keeps.map((k) => k.id).sort((a, b) => a - b));
+    for (const k of keeps) expect(k.hp).toBe(statsOf(s, k).hp);
     expect(s.rt.errors).toBe(0);
   });
 

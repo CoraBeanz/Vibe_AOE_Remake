@@ -102,7 +102,7 @@ export interface BuildingDef {
   gate?: boolean;
   /**
    * Musters soldiers by itself, for nothing, in a Keepfall match (keepfall.ts).
-   * It has no `trains` list: what it may muster is musterChoices().
+   * It has no `trains` list: what it musters is its player's faction's to say (KEEPFALL_MUSTER, musterFor()).
    */
   muster?: boolean;
   /**
@@ -731,17 +731,20 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     wall: true,
     gate: true,
   }),
-  // Keepfall only (keepfall.ts): never on a villager's build menu. Its armour is above the attack of
-  // every soldier with every upgrade, so each blow or arrow does the least damage there is: a full
-  // army needs minutes to bring a keep down and six rams need under one. A keep falls to rams, so
-  // nobody is out before the Citadel Age (tests/keepfall.test.ts holds this). It shoots a volley
-  // (`volley`), five arrows where it shot one, which is what makes it a place nobody stands under: its
-  // strength is in how many arrows there are and not in the arrow, which armour still stops as it did
-  // (docs/BALANCE.md, "The keep's volley"; tests/keep_fire.test.ts).
+  // Keepfall only (keepfall.ts): never on a villager's build menu, and nobody builds one: the four of a
+  // fort are all a player will have. Its armour is above the attack of every soldier with every upgrade
+  // (what soldiers gain against buildings in that mode leaves a keep out), so each blow or arrow does the
+  // least damage there is, and a keep falls to rams (tests/keepfall.test.ts holds this). It shoots a
+  // volley (`volley`), which is what makes a fort's yard a place nobody stands in: its strength is in how
+  // many arrows there are and not in the arrow, which armour still stops as it did. The one keep a player
+  // had in the first Keepfall shot five arrows; a fort has four keeps, and with five each nearly half of
+  // the duels between Hard bots had no winner in an hour, so each shoots two, eight a fort (docs/BALANCE.md,
+  // "The keep's volley" and "Keepfall as the castle battle"; tests/keep_fire.test.ts). `cost`, `time` and
+  // `pop` mean nothing there: nothing has a price and nothing houses anything.
   keep: B({
     key: 'keep',
     name: 'Keep',
-    desc: 'Musters soldiers by itself and houses them, and shoots a volley of arrows at whatever comes near. Lose your last one and you are out; raze an enemy keep and its stone raises one of your own.',
+    desc: 'Musters your faction\'s soldier by itself, for nothing, and shoots a volley of arrows at whatever comes near. Nobody builds a new one: lose your last and you are out.',
     size: 4,
     cost: [0, 0, 0, 600],
     time: 90,
@@ -753,7 +756,7 @@ export const BUILDINGS: Record<string, BuildingDef> = {
     range: 7,
     reload: 1.2,
     projSpeed: 10,
-    volley: 5,
+    volley: 2,
     menu: -1,
     age: 0,
     muster: true,
@@ -942,26 +945,72 @@ export const BASE_CARRY = 10;
 export const VET_KILLS = [3, 7, 14];
 
 // Keepfall, the mode without an economy (logic in keepfall.ts).
-/** Resource value a keep musters per second: a soldier takes its whole price divided by this, so equal value arrives at equal speed. */
-export const KEEPFALL_PACE = 14;
-/** Kills that take a player to the Banner, the Citadel and the Crown Age ... */
-export const KEEPFALL_AGE_KILLS = [20, 60, 130];
-/** ... the seconds after the first player of the match gets there at which everybody else follows ... */
-export const KEEPFALL_FOLLOW = 90;
-/** ... and the minute of the match at which everybody still behind is taken there anyway. */
-export const KEEPFALL_AGE_MINUTES = [5, 10, 15];
-/** Each waystone a player holds speeds the muster of all their keeps by this percentage. */
-export const KEEPFALL_WAYSTONE_PCT = 10;
-/** Stone paid to the player who razes a finished keep: the price of one keep (BUILDINGS.keep.cost). */
-export const KEEPFALL_SPOILS = 600;
-/** What a keep musters until its owner chooses. */
-export const KEEPFALL_FIRST = 'militia';
+/** What the keeps of one faction do in Keepfall, and what its player has to do for an age and for villagers. */
+export interface KeepfallMuster {
+  /** The one kind of soldier its keeps muster. Its drills come with the ages. */
+  unit: string;
+  /** Seconds a keep takes for one. */
+  every: number;
+  /** The keeps stop while the player has this many of that kind, and go on when one falls. */
+  cap: number;
+  /** Kills that take the player to the Citadel Age and to the Crown Age. */
+  kills: [number, number];
+  /** Enemy buildings the player has to raze for the first villagers. Every one after that brings more. */
+  razes: number;
+}
+/**
+ * Keepfall by faction. No faction's bonuses count in this mode (factionCounts()): what a faction decides
+ * there is the soldier its keeps turn out, and with it how the player fights. The numbers began as equal
+ * value at equal speed (a soldier's whole price divided by 8.75 in seconds, and for a cap what 4,200
+ * resources buy of the kind), so that a cheap soldier comes faster and in greater number than a dear one,
+ * and were then moved by ladders of duels between bots, a step at a time (docs/BALANCE.md, "Keepfall as the
+ * castle battle"). The kills for an age and the razes for villagers are dials as well: the spear and the
+ * outrider, which stand worst alone, need one raze for their villagers where the others need two.
+ */
+export const KEEPFALL_MUSTER: Record<string, KeepfallMuster> = {
+  valemark: { unit: 'militia', every: 7, cap: 64, kills: [150, 350], razes: 2 },
+  thornwood: { unit: 'archer', every: 9, cap: 52, kills: [180, 400], razes: 2 },
+  solari: { unit: 'spearman', every: 6, cap: 80, kills: [110, 270], razes: 1 },
+  stormriders: { unit: 'scout', every: 7, cap: 60, kills: [150, 350], razes: 1 },
+};
+/** The muster of a player whose faction the table does not know (no such player comes out of normalizeConfig()). */
+export const KEEPFALL_PLAIN: KeepfallMuster = { unit: 'militia', every: 8, cap: 60, kills: [150, 350], razes: 2 };
+/** The age everybody starts a Keepfall match in: the Banner Age, so that two ages are left to fight for. */
+export const KEEPFALL_AGE = 1;
+/**
+ * What every soldier adds to a blow at a building in Keepfall (a bonus against the class 'building', given in
+ * playerStats() in state.ts; engines and villagers go without). In the standard game a building falls to
+ * engines and a soldier's blade does next to nothing to a gate. In Keepfall the first razes are the soldiers'
+ * to make, and a fight that is won at a gate has to open it. A keep is left out (the same number is taken
+ * off against the class 'keep'): its armour stays above every soldier's blow, and it falls to rams.
+ */
+export const KEEPFALL_RAZE = 6;
+/**
+ * What Keepfall takes off the archers' bonus against infantry (playerStats() in state.ts). A keep musters one
+ * kind of soldier, so a player's army is that kind by the dozen, and a line of sixty archers that kills a
+ * sword in five arrows won every duel against swords and against spears, whatever their number.
+ */
+export const KEEPFALL_BOWS = 4;
+/** Villagers that every raze brings once a player has razed enough for the first (KeepfallMuster.razes). */
+export const KEEPFALL_VILLAGERS = 2;
+/**
+ * What a villager may lay out in Keepfall: walls, gates and towers to mend and to widen the fort, and the
+ * buildings that train the soldiers a keep does not muster. Nothing of an economy, which the mode has not.
+ */
+export const KEEPFALL_BUILDS = ['palisade', 'wall', 'gate', 'tower', 'barracks', 'range', 'stable', 'siegeyard'];
+/** Watchtowers a player may have in Keepfall, the four of the fort included. */
+export const KEEPFALL_TOWERS = 12;
+/**
+ * What nobody trains in Keepfall: stones that burst among soldiers who arrive by the dozen and stand close
+ * would be the whole match. A keep falls to rams.
+ */
+export const KEEPFALL_BARRED = ['catapult', 'villager'];
 /**
  * Whether a faction's bonuses count in Keepfall. They do not. They are made for the standard game, most of
  * them for its economy, which Keepfall does not have, and the few that are for a fight decided the mode: the
  * sturdier infantry of one faction won it two duels in three (docs/BALANCE.md, "Keepfall's factions and
- * armies"). So in Keepfall every player's keeps muster the same soldiers at the same pace, whatever faction
- * the player chose.
+ * armies"). So in Keepfall a soldier is the same soldier whoever leads it. What a faction decides there is
+ * which soldier its keeps muster (KEEPFALL_MUSTER).
  */
 export const KEEPFALL_FACTIONS: boolean = false;
 

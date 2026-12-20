@@ -21,7 +21,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  BUILDINGS, computePlayerStats, createGame, defaultConfig, FACTION_KEYS, FACTIONS, musterTime, UNITS,
+  BUILDINGS, computePlayerStats, createGame, defaultConfig, FACTION_KEYS, FACTIONS, UNITS,
 } from '../src/sim';
 import { fight, score, Side } from '../scripts/arena-lib';
 
@@ -200,10 +200,10 @@ describe('the Stormriders\' riders', () => {
     expect(anybodys).toBeGreaterThan(-60);
   });
 
-  it('in Keepfall, where no faction\'s bonuses count, come at everybody\'s pace', () => {
-    // A keep musters a soldier in the time its price says, so a cheaper lancer used to come a tenth sooner there
-    // and a cheaper outrider a quarter. No faction has anything in Keepfall now (tests/keepfall.test.ts,
-    // "keepfall: factions"); in the standard game the prices are what the lines above say.
+  it('in Keepfall, where no faction\'s bonuses count, have everybody\'s numbers', () => {
+    // No faction has anything in Keepfall (tests/keepfall.test.ts, "keepfall: factions"): a faction decides
+    // which soldier the keeps muster there, and nothing has a price. In the standard game the prices are
+    // what the lines above say.
     const duel = (mode: string) => {
       const cfg = defaultConfig();
       cfg.mode = mode;
@@ -214,8 +214,8 @@ describe('the Stormriders\' riders', () => {
       return createGame(cfg);
     };
     const state = duel('keepfall');
-    for (const u of ['knight', 'scout', 'spearman']) expect(musterTime(state, 0, u), u).toBe(musterTime(state, 1, u));
-    expect(musterTime(state, 0, 'knight')).toBeCloseTo(135 / 14, 9);
+    for (const u of ['knight', 'scout', 'spearman']) expect(state.rt.stats[0].types[u], u).toEqual(state.rt.stats[1].types[u]);
+    expect(state.rt.stats[0].types.knight.cost).toEqual([0, 0, 0, 0]);
     const standard = duel('standard');
     const cost = (pid: number, u: string) => standard.rt.stats[pid].types[u].cost.reduce((a, b) => a + b, 0);
     expect(cost(0, 'knight') / cost(1, 'knight')).toBeCloseTo(117 / 135, 9);

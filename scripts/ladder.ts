@@ -29,8 +29,9 @@
 //   pop=200 res=1      population cap and starting resources
 //   concord=10 limit=90  a Concord countdown and a time limit, in minutes (both off unless given). With a Concord
 //                      every game also reports its countdowns: who started them, how long they ran, what ended them
-//   mode=keepfall      game mode (a MODES key; default standard). A Keepfall game also reports when the first keep
-//                      fell and the first player was out, the keeps each side razed and raised, and its peak soldiers
+//   mode=keepfall      game mode (a MODES key; default standard). A Keepfall game also reports when the first
+//                      building was razed, the first keep fell and the first player was out, what each side razed,
+//                      the keeps among it and the yards its villagers built, and its peak soldiers
 //   wilds=0            no great beast (the default is a match with one, as the menus have it). With the beast every
 //                      game also reports its fights: who began each, how long it took, what it cost, who was paid;
 //                      and the summary has the falls of a game one by one, since the beast comes back tougher
@@ -112,7 +113,7 @@ import type { AIState } from '../src/sim/ai';
 import { noFell } from '../src/sim/ai_fell';
 import { noCare } from '../src/sim/ai_heroes';
 import {
-  AGE_NAMES, AI_NAMES, beastBounty, CAMP_PRIZE, CAMP_R, createGame, defaultConfig, FACTION_KEYS, FOOD, GOLD, hashState, HERO_KEYS, heroOf,
+  AGE_NAMES, AI_NAMES, beastBounty, BUILDINGS, CAMP_PRIZE, CAMP_R, createGame, defaultConfig, FACTION_KEYS, FOOD, GOLD, hashState, HERO_KEYS, heroOf,
   HEROES, K_UNIT, MAP_TYPES, maxHpOf, refreshStats, step, teamScores, UNITS, WILD, WON_BY_CONCORD, WON_BY_TIME,
 } from '../src/sim';
 
@@ -305,8 +306,8 @@ interface GameResult {
   hash: number;
   /** Where the sides sat: the middle of side A's starts less the middle of side B's, in tiles (x grows to the east, y to the south). */
   place?: { dx: number; dy: number };
-  /** Keepfall: minute the first finished keep fell and the first player was out (null: never), and by side: keeps razed, keeps raised, most soldiers at once. */
-  kf?: { firstRazed: number | null; firstOut: number | null; razed: Record<string, number>; raised: Record<string, number>; peakSoldiers: Record<string, number> };
+  /** Keepfall: minute of the first raze, of the first keep that fell and of the first player out (null: never), and by side: razes, keeps among them, yards built, most soldiers at once. */
+  kf?: { firstRaze: number | null; firstRazed: number | null; firstOut: number | null; razes: Record<string, number>; razed: Record<string, number>; yards: Record<string, number>; peakSoldiers: Record<string, number> };
   /** In a match with the great beast: its fights, in order. */
   beast?: BeastFight[];
   /** In a match with guarded camps: every clearing, in order. */
@@ -424,7 +425,7 @@ function play(g: number): GameResult {
     }
     return soldiers > 0 || scouts > 2 ? 'soldiers' : scouts > 0 ? 'scout' : vils > 0 ? 'villagers' : 'other';
   };
-  const kf = { firstRazed: null as number | null, firstOut: null as number | null, razed: { A: 0, B: 0 } as Record<string, number>, raised: { A: 0, B: 0 } as Record<string, number>, peakSoldiers: { A: 0, B: 0 } as Record<string, number> };
+  const kf = { firstRaze: null as number | null, firstRazed: null as number | null, firstOut: null as number | null, razes: { A: 0, B: 0 } as Record<string, number>, razed: { A: 0, B: 0 } as Record<string, number>, yards: { A: 0, B: 0 } as Record<string, number>, peakSoldiers: { A: 0, B: 0 } as Record<string, number> };
   // The great beast: a fight runs from its first wound to its fall, or until it has been let go and is whole again.
   const fights: BeastFight[] = [];
   let fight: BeastFight | null = null;
@@ -605,11 +606,15 @@ function play(g: number): GameResult {
         runs.push(run);
       }
       if (keepfall) {
-        if (ev.t === 'spoils') {
-          kf.razed[sideOf[ev.player]]++;
-          if (kf.firstRazed === null) kf.firstRazed = s.tick / 1200;
+        if (ev.t === 'raze') {
+          kf.razes[sideOf[ev.player]]++;
+          if (kf.firstRaze === null) kf.firstRaze = s.tick / 1200;
+          if (ev.type === 'keep') {
+            kf.razed[sideOf[ev.player]]++;
+            if (kf.firstRazed === null) kf.firstRazed = s.tick / 1200;
+          }
         } else if (ev.t === 'defeat' && kf.firstOut === null) kf.firstOut = s.tick / 1200;
-        else if (ev.t === 'built' && ev.type === 'keep') kf.raised[sideOf[ev.owner]]++;
+        else if (ev.t === 'built' && BUILDINGS[ev.type].trains && ev.type !== 'keep') kf.yards[sideOf[ev.owner]]++;
       }
       if (ev.t === 'defeat' && stats[sideOf[ev.player]].firstOut === null) stats[sideOf[ev.player]].firstOut = s.tick / 1200;
       if (ev.t === 'death' && ev.k === K_UNIT && ev.owner >= 0 && ev.type !== 'villager' && !UNITS[ev.type].hero) {
@@ -712,7 +717,7 @@ const line = (r: GameResult): string =>
   + ` | A trained ${fmtTrained(r.A.trained)} | B trained ${fmtTrained(r.B.trained)}${r.errors ? ` | SIM ERRORS ${r.errors}: ${r.lastError}` : ''}${r.idleVils > 3 ? ` | idle villagers at end ${r.idleVils}` : ''}`
   + (opt.concord || opt.limit ? ` | won by ${WON_BY[r.wonBy]}, score ${r.score.A}/${r.score.B}, soldiers at end ${r.armyEnd.A}/${r.armyEnd.B}` : '')
   + (opt.concord ? ` | countdowns: ${fmtRuns(r.runs)}` : '')
-  + (r.kf ? ` | first keep fell ${fmtMin(r.kf.firstRazed)}, first out ${fmtMin(r.kf.firstOut)} | keeps razed ${r.kf.razed.A}/${r.kf.razed.B} raised ${r.kf.raised.A}/${r.kf.raised.B} | peak soldiers ${r.kf.peakSoldiers.A}/${r.kf.peakSoldiers.B}` : '')
+  + (r.kf ? ` | first raze ${fmtMin(r.kf.firstRaze)}, first keep fell ${fmtMin(r.kf.firstRazed)}, first out ${fmtMin(r.kf.firstOut)} | razes ${r.kf.razes.A}/${r.kf.razes.B} keeps ${r.kf.razed.A}/${r.kf.razed.B} yards ${r.kf.yards.A}/${r.kf.yards.B} | peak soldiers ${r.kf.peakSoldiers.A}/${r.kf.peakSoldiers.B}` : '')
   + (r.beast ? ` | beast: ${fmtFights(r.beast)}` : '')
   + (r.camps ? ` | camps: ${fmtCamps(r.camps)}` : '')
   + (r.heroes ? ` | heroes: ${fmtHeroes(r.heroes)}` : '')
@@ -834,11 +839,11 @@ if (opt.concord) {
 }
 const kfs = results.filter((r) => r.kf).map((r) => r.kf!);
 if (kfs.length) {
-  // Keepfall pacing: when keeps start to fall, and whether both sides get to raze one or the first blood decides it all.
-  const firsts = kfs.map((k) => k.firstRazed).filter((x): x is number => x !== null);
-  const outs = kfs.map((k) => k.firstOut).filter((x): x is number => x !== null);
-  console.log(`   Keepfall: first keep fell at minute ${firsts.length ? `${mean(firsts).toFixed(1)} on average (earliest ${Math.min(...firsts).toFixed(1)})` : '-'}; first player out at ${outs.length ? `${mean(outs).toFixed(1)} (earliest ${Math.min(...outs).toFixed(1)})` : '-'}`);
-  console.log(`   keeps razed A ${kfs.reduce((a, k) => a + k.razed.A, 0)} B ${kfs.reduce((a, k) => a + k.razed.B, 0)}, raised A ${kfs.reduce((a, k) => a + k.raised.A, 0)} B ${kfs.reduce((a, k) => a + k.raised.B, 0)}; both sides razed a keep in ${kfs.filter((k) => k.razed.A > 0 && k.razed.B > 0).length} of ${kfs.length} games; most soldiers on a side at once ${Math.max(0, ...kfs.map((k) => Math.max(k.peakSoldiers.A, k.peakSoldiers.B)))}`);
+  // Keepfall pacing: when the first building and the first keep fall, and whether both sides get to raze or the first blood decides it all.
+  const when = (xs: (number | null)[]) => { const v = xs.filter((x): x is number => x !== null); return v.length ? `${mean(v).toFixed(1)} on average (earliest ${Math.min(...v).toFixed(1)}, in ${v.length} of ${xs.length} games)` : '-'; };
+  const sum = (f: (k: (typeof kfs)[number]) => number) => kfs.reduce((a, k) => a + f(k), 0);
+  console.log(`   Keepfall: first raze at minute ${when(kfs.map((k) => k.firstRaze))}; first keep fell at ${when(kfs.map((k) => k.firstRazed))}; first player out at ${when(kfs.map((k) => k.firstOut))}`);
+  console.log(`   razes A ${sum((k) => k.razes.A)} B ${sum((k) => k.razes.B)}, keeps among them A ${sum((k) => k.razed.A)} B ${sum((k) => k.razed.B)}, yards built A ${sum((k) => k.yards.A)} B ${sum((k) => k.yards.B)}; both sides razed something in ${kfs.filter((k) => k.razes.A > 0 && k.razes.B > 0).length} of ${kfs.length} games, a keep in ${kfs.filter((k) => k.razed.A > 0 && k.razed.B > 0).length}; most soldiers on a side at once ${Math.max(0, ...kfs.map((k) => Math.max(k.peakSoldiers.A, k.peakSoldiers.B)))}`);
 }
 const withBeast = results.filter((r) => r.beast);
 if (withBeast.length) {

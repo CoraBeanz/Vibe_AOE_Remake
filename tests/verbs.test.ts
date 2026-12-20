@@ -816,10 +816,12 @@ describe('the stance a building holds for its soldiers', () => {
     cfg.mode = 'keepfall';
     cfg.players = [0, 1].map((i) => ({ name: `P${i}`, team: i, color: i, faction: FAC[i], ai: 0 }));
     const s = createGame(cfg);
-    const keep = s.ents.find((e) => e.owner === 0 && e.type === 'keep')!;
+    // (All four keeps of the fort: the first soldier may step out of any of them.)
+    const keeps = s.ents.filter((e) => e.owner === 0 && e.type === 'keep');
+    expect(keeps.length).toBe(4);
     const before = new Set(s.ents.map((e) => e.id));
-    step(s, [cmd(0, { t: 'stance', ids: [keep.id], s: STANCE_HOLD })]);
-    expect(keep.stance).toBe(STANCE_HOLD);
+    step(s, [cmd(0, { t: 'stance', ids: keeps.map((k) => k.id), s: STANCE_HOLD })]);
+    for (const keep of keeps) expect(keep.stance).toBe(STANCE_HOLD);
     const fresh = (pid: number): Entity | undefined => s.ents.find((e) => !before.has(e.id) && e.k === K_UNIT && e.owner === pid);
     for (let i = 0; i < 3000 && !(fresh(0) && fresh(1)); i++) step(s, []);
     expect(fresh(0)!.stance).toBe(STANCE_HOLD);

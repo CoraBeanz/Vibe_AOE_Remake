@@ -186,16 +186,14 @@ export interface AIState {
   fell?: FellMemory;
   /** Keepfall only: the memory of thinkKeepfall() (ai_keepfall.ts), created there on its first decision. */
   kf?: {
-    /** The enemy keep the current siege wave is going for (0 = none). */
+    /** The enemy building the current wave is going for (0 = none): a gate, a tower, a keep. */
     tgt: number;
-    /** The waystone the army is going for (0 = none). */
-    ws: number;
-    /** No siege wave sets out before this tick (after a wave pulled back). */
+    /** No wave sets out before this tick (after a wave pulled back). */
     back: number;
     /** Where the army was last sent, so an order is repeated only when the point moves. */
     px: number;
     py: number;
-    /** Tick of the last decision at which the bot was ready to besiege a keep; its allies read it to set out together. */
+    /** Tick of the last decision at which the bot was ready to set out; its allies read it to set out together. */
     rdy: number;
   };
 }

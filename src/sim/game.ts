@@ -163,8 +163,9 @@ export function normalizeConfig(c: GameConfig): GameConfig {
   return {
     seed: typeof src.seed === 'number' && src.seed === src.seed ? src.seed | 0 : 0,
     mapType: typeof src.mapType === 'string' && Object.hasOwn(MAP_TYPES, src.mapType) ? src.mapType : 'steppe',
-    // 0 = pick automatically; an explicit size must be big enough for the bases.
-    mapSize: mapSize === 0 ? 0 : Math.max(minMapSize(players.length), mapSize),
+    // 0 = pick automatically; an explicit size must be big enough for the bases. (A fort of Keepfall is as
+    // wide as a town: there the automatic size is the smallest.)
+    mapSize: mapSize === 0 ? 0 : Math.max(src.mode === 'keepfall' ? autoMapSize(players.length) : minMapSize(players.length), mapSize),
     players,
     startRes: intIn(src.startRes, 0, START_RES.length - 1, 1),
     popCap: intIn(src.popCap, 25, 300, 200),
@@ -254,7 +255,7 @@ export function createGame(cfg: GameConfig): GameState {
     winner: -1,
     wonBy: 0,
     concord: { team: -1, since: 0 },
-    kfAges: [0, 0, 0],
+    kfRazes: [],
     beast: noBeast(),
     camps: [],
     rt: null as any,
@@ -262,8 +263,8 @@ export function createGame(cfg: GameConfig): GameState {
   initRuntime(state);
   for (const ws of waystones) spawnBuilding(state, 'waystone', -1, ws.tx, ws.ty, true);
   if (isKeepfall(state)) {
-    // No hall and no villagers: a keep on every start (keepfall.ts).
-    keepfallStart(state, (pid) => placeOutrider(state, pid));
+    // No hall and no villagers: a fort on every start, its keeps already at work (keepfall.ts).
+    keepfallStart(state);
     return state;
   }
   for (const p of players) {
