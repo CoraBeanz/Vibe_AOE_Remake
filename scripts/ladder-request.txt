@@ -4,43 +4,26 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# Asked at present: the bots' armies after the lancer was brought down (docs/BALANCE.md, "The lancer, after
-# test play"). Round one (GitHub run 50578851864, seeds 52000 to 53499) played six ladders twice between Hard
-# bots, with the new lancer and with `try=oldcav`, the old one: a side of the archers' army won 161 of 229
-# 2v2s against a side of the riders' army, where it won 114 of 232; the infantry army won 142 of 235 against
-# the riders', where it won 116 of 235, and 91 of 227 against the archers', where it won 116 of 228; in the
-# default match the archers' army won 64 of 83 against the riders', where it won 49 of 81; and the Stormriders
-# won 136 of 360 duels against the other three factions and 19 of 82 games of the default match, where they
-# won 165 of 359 and 34 of 80. So the two armies with lancers in them fell, the riders' furthest.
+# Asked at present: the bots' armies after the lancer was brought down (docs/BALANCE.md, "The bots' armies,
+# after the lancer"). Four rounds between Hard bots are played (GitHub runs 50578851864, 50582144402,
+# 50584863045 and 50587720549, seeds 52000 to 57247), and the plans they led to are in the game: the riders'
+# army with fewer lancers, more archers and more catapults, and the infantry army with twice the catapults
+# (`COMPOSITION` in src/sim/ai.ts; `try=oldplans` puts the old ones back, `try=oldcav` the old lancer).
 #
-# Round two (run 50582144402, the same maps) tried six other plans for those two (scripts/trials.ts). Against
-# the archers' army the riders' lost 142 of 224 with more archers (`rarch`), 166 of 227 with swords (`rsword`),
-# 138 of 228 with more catapults (`rcat`) and 128 of 234 with both (`rboth`); against the infantry army 131 of
-# 235, 126 of 232, 124 of 233 and 109 of 234. The infantry army won 91 of 226 against the archers' with more
-# skirmishers (`iskirm`) and 110 of 229 with twice the catapults (`icat`), and against the riders' army as it
-# is 122 of 224 and 139 of 231. So catapults are what the two were short of against a line of archers.
-#
-# Round three (run 50584863045) took the two best together (`rboth,icat`) and one step further for the
-# riders' army (`rmore`). In 2v2s the three are level again with `rboth,icat`: on the maps they were picked on
-# the archers' army beats the riders' in 128 of 234 and the infantry army beats it in 121 of 230, and on new
-# maps (56000 to 56839) it is 124 of 232, 120 of 230, and the infantry army 107 of 226 against the archers'.
-# With `rmore` the riders' army is past level against the archers' (120 of 221) and at it against the
-# infantry army (115 of 227). In the default match the riders' army is still behind with either: the archers'
-# army beats it in 49 of 79 on the maps of round one (64 of 83 as the game is, 49 of 81 with the old lancer)
-# and in 54 of 82 on new ones, the infantry army in 52 of 86, and the Stormriders win 29 of 82 (19 as the
-# game is, 34 of 80 with the old lancer). The infantry army against the archers' is 43 of 84 there.
-#
-# This round asks what is still missing at the size of the default match: the old lancer on the new maps of
-# round three, so that 54 of 82, 52 of 86 and 43 of 84 have something to stand beside; the Stormriders'
-# default match on a second set of maps, three ways; and `rmore` wherever round three played only `rboth`.
-# Seeds free from 57300.
+# This round is the other two levels that field those plans, Medium and Brutal, with the armies named: the
+# three pairings in 2v2s with the plans as they are and as they were, Medium's archers against its riders at
+# the size of the default match (where a side of riders used to win six games in ten), and Brutal's three
+# pairings with the new plans, one of them beside the old. Seeds free from 58800.
 
-teams=4v4 a=3 b=3 games=96 seed=57100 sa=archers sb=riders try=oldcav
-teams=4v4 a=3 b=3 games=96 seed=56900 sa=infantry sb=riders try=oldcav
-teams=4v4 a=3 b=3 games=96 seed=57000 sa=infantry sb=archers try=oldcav
-teams=4v4 a=3 b=3 games=96 seed=53300 fa=stormriders fb=cycle try=rmore,icat
-teams=4v4 a=3 b=3 games=96 seed=57200 fa=stormriders fb=cycle try=rboth,icat
-teams=4v4 a=3 b=3 games=96 seed=57200 fa=stormriders fb=cycle try=oldcav
-teams=4v4 a=3 b=3 games=96 seed=57200 fa=stormriders fb=cycle try=rmore,icat
-teams=4v4 a=3 b=3 games=96 seed=56900 sa=infantry sb=riders try=rmore,icat
-teams=4v4 a=3 b=3 games=96 seed=57100 sa=archers sb=riders try=rmore
+teams=2v2 a=2 b=2 games=240 seed=57300 sa=archers sb=riders
+teams=2v2 a=2 b=2 games=240 seed=57300 sa=archers sb=riders try=oldplans
+teams=2v2 a=2 b=2 games=240 seed=57600 sa=infantry sb=riders
+teams=2v2 a=2 b=2 games=240 seed=57600 sa=infantry sb=riders try=oldplans
+teams=2v2 a=2 b=2 games=240 seed=57900 sa=infantry sb=archers
+teams=2v2 a=2 b=2 games=240 seed=57900 sa=infantry sb=archers try=oldplans
+teams=4v4 a=2 b=2 games=96 seed=58200 sa=archers sb=riders
+teams=4v4 a=2 b=2 games=96 seed=58200 sa=archers sb=riders try=oldplans
+teams=2v2 a=4 b=4 games=128 seed=58300 sa=archers sb=riders
+teams=2v2 a=4 b=4 games=128 seed=58300 sa=archers sb=riders try=oldplans
+teams=2v2 a=4 b=4 games=128 seed=58500 sa=infantry sb=riders
+teams=2v2 a=4 b=4 games=128 seed=58700 sa=infantry sb=archers
