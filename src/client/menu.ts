@@ -858,6 +858,7 @@ export function howToContent(): HTMLElement {
     kf,
     'Kills bring the ages',
     `Every enemy soldier you kill counts toward your next age; the top bar shows how many you have and how many you need. Everyone starts in the ${AGE_NAMES[1]}. An age is yours alone, earned by your own kills, and with it your soldiers get the upgrades of that age. So do not feed the enemy: soldiers sent in one at a time are kills handed over.`,
+    'Your soldiers gather just outside your gateway unless you say otherwise. When an enemy host stands there, select your keeps and right-click inside the yard: the soldiers then gather behind the walls, under the keeps\' arrows, until there are enough of them to go out together.',
   );
   section(
     kf,

@@ -25,8 +25,10 @@
 //   soldiers go for a gate or a tower of that fort, which is a raze, and so
 //   villagers. With rams it is a siege: the rams go for a keep, by way of a
 //   gate or a tower if the walls still bar the way, the soldiers walking
-//   just ahead so the two arrive together. A wave pulls back from a fight it
-//   is losing (levels that judge).
+//   just ahead so the two arrive together. From Medium up a wave pulls back
+//   from a fight it is losing, and soldiers wait inside the walls for a force
+//   at the door that outmatches them: a kill is a step toward the enemy's
+//   next age, so a bot that fights on to the last soldier feeds.
 // - The field. Between waves the army gathers before its gateway. From Hard
 //   up it goes for an enemy force in the open that its team outmatches,
 //   since kills bring the ages, and keeps out of the arrows of enemy forts.
