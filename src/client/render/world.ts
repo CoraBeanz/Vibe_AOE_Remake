@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   ACT_BUILD, ACT_GATHER, ACT_MOVE, BUILDINGS, Entity, GameState, isAsleep, K_BUILDING, K_UNIT, maxHpOf, PLAYER_COLORS,
-  RT_BERRY, RT_GOLD, RT_NONE, RT_STONE, RT_TREE, SimEvent, statsOf, T_DIRT, T_GRASS, T_ROCK, T_SAND, T_VOID, T_WATER,
+  RT_NONE, RT_TREE, SimEvent, statsOf, T_DIRT, T_GRASS, T_ROCK, T_SAND, T_VOID, T_WATER,
   TICK_RATE, UNITS, Vision, FOOD, WOOD, GOLD,
 } from '../../sim';
 import { hash2, noise2 } from '../../sim/dmath';
@@ -21,6 +21,7 @@ import { boneMatrix, clipOf, Figure, figureLook, FigureLook, FigurePool } from '
 import { SEER_LIGHT } from './figures';
 import { FogOfWar } from './fow';
 import { DetailTemplate, getModels, Models } from './models';
+import { BOX_LIFE, boxLook, BoxLook, propKey, propPlace, PropPlace, Reach, reachOf } from './orderbox';
 import { Pool } from './pool';
 import { BakedClip, frameOf } from './rig';
 import { buildingVisible, FrameInput, Ghost, PickResult, ViewCamera, WallPreview, WorldView } from './view';
@@ -45,6 +46,8 @@ const FINE_SLACK = 2;
 /** Upper bounds on queued effects, so a burst of events can never swamp a frame. */
 const MAX_DYING = 300;
 const MAX_PARTICLES = 1400;
+/** Boxes round what orders were given on that can stand at one time (orderbox.ts). */
+const MAX_BOXES = 24;
 /** Ambient effects (chimney and damage smoke, work chips) stop spawning above this, leaving the rest for battles. */
 const AMBIENT_PARTICLES = 380;
 /** Resources are instanced per block of this many tiles. */
@@ -143,6 +146,11 @@ interface FigureDraw extends FigureLook {
 
 interface Marker {
   x: number; z: number; t: number; color: number; life: number;
+}
+
+/** A box round a thing an order was given on (orderbox.ts): a resource by its tile, or a unit or a building by its id. */
+interface OrderBox {
+  tile: number; id: number; t: number; life: number; color: string;
 }
 
 interface Bar {
@@ -322,6 +330,17 @@ export class WorldRenderer implements WorldView {
   private stamp = 0;
   private dying: Dying[] = [];
   private markers: Marker[] = [];
+  private boxes: OrderBox[] = [];
+  /** How far each model of a resource reaches, found when a box first asks. */
+  private reach: Record<string, Reach> = {};
+  private place: PropPlace = { x: 0, z: 0, turn: 0, sx: 1, sy: 1 };
+  private look: BoxLook = { wide: 0, alpha: 0 };
+  /** The four sides of a box on the screen: left, top, right, bottom. */
+  private rect = new Float64Array(4);
+  /** This frame's place between two ticks, its team and its fog, for what is drawn after the world (the boxes). */
+  private fAlpha = 0;
+  private fTeam = -1;
+  private fVision: Vision | null = null;
   private bars: Bar[] = [];
   /** Particle table (no objects, nothing to collect): `pn` live rows of PS floats, plus a kind each. */
   private pn = 0;
@@ -889,12 +908,7 @@ export class WorldRenderer implements WorldView {
       for (let tx = cx * CHUNK; tx < Math.min(w, (cx + 1) * CHUNK); tx++) {
         const t = resT[ty * w + tx];
         if (t === RT_NONE) continue;
-        const i = ty * w + tx;
-        // Conifers and broadleaves grow in stands of their own kind, with a few strays.
-        if (t === RT_TREE) lists[noise2(tx * 0.09, ty * 0.09, 3) * 0.65 + hash2(tx, ty, 3) * 0.35 > 0.46 ? 'treeA' : 'treeB'].push(i);
-        else if (t === RT_BERRY) lists.berry.push(i);
-        else if (t === RT_GOLD) lists.gold.push(i);
-        else if (t === RT_STONE) lists.stone.push(i);
+        lists[propKey(t, tx, ty)]?.push(ty * w + tx);
       }
     }
     const meshes: THREE.InstancedMesh[] = [];
@@ -912,11 +926,11 @@ export class WorldRenderer implements WorldView {
         const i = list[j];
         const tx = i % w;
         const ty = Math.floor(i / w);
-        const jit = tree ? 0.18 : 0.08;
-        p.set(tx + 0.5 + (hash2(tx, ty, 1) - 0.5) * 2 * jit, 0, ty + 0.5 + (hash2(tx, ty, 2) - 0.5) * 2 * jit);
-        q.setFromAxisAngle(up, hash2(tx, ty, 4) * Math.PI * 2);
-        const sc = tree ? 0.85 + hash2(tx, ty, 6) * 0.45 : 0.9 + hash2(tx, ty, 6) * 0.3;
-        s.set(sc, tree ? sc * (0.9 + hash2(tx, ty, 7) * 0.3) : sc, sc);
+        // Where it stands is orderbox.ts's to say: the box round a resource that is sent for stands there too.
+        const at = propPlace(tx, ty, tree, this.place);
+        p.set(at.x, 0, at.z);
+        q.setFromAxisAngle(up, at.turn);
+        s.set(at.sx, at.sy, at.sx);
         m.compose(p, q, s);
         mesh.setMatrixAt(j, m);
         if (tree) {
@@ -1241,6 +1255,30 @@ export class WorldRenderer implements WorldView {
     this.markers.push({ x, z, t: 0, color, life });
   }
 
+  /** Box the resource of a tile for a moment: villagers were sent to it. A new box on the same thing takes the old one's place. */
+  boxTile(tile: number, color: number, life = BOX_LIFE): void {
+    this.addBox(tile, 0, color, life);
+  }
+
+  /** Box a unit or a building for a moment: an order was given on it. The box goes where a unit goes. */
+  boxEntity(id: number, color: number, life = BOX_LIFE): void {
+    this.addBox(-1, id, color, life);
+  }
+
+  private addBox(tile: number, id: number, color: number, life: number): void {
+    const css = `#${color.toString(16).padStart(6, '0')}`;
+    for (const b of this.boxes) {
+      if (b.tile !== tile || b.id !== id) continue;
+      b.t = 0;
+      b.life = life;
+      b.color = css;
+      return;
+    }
+    // A bound, so that no burst of orders makes the list long: the oldest box goes first.
+    if (this.boxes.length >= MAX_BOXES) this.boxes.shift();
+    this.boxes.push({ tile, id, t: 0, life, color: css });
+  }
+
   // -------------------------------------------------------------------------
   // Frame
   // -------------------------------------------------------------------------
@@ -1248,6 +1286,9 @@ export class WorldRenderer implements WorldView {
   frame(f: FrameInput): void {
     const { state, alpha, dt, time, vision, team, selection } = f;
     this.state = state;
+    this.fAlpha = alpha;
+    this.fTeam = team;
+    this.fVision = vision;
     this.stamp++;
     this.camera.update(dt);
     this.chooseFigureMeshes();
@@ -2012,6 +2053,138 @@ export class WorldRenderer implements WorldView {
         ctx.fillText(String(b.inside), cx, cy + 0.5);
       }
     }
+    if (this.boxes.length > 0) this.drawBoxes(ctx);
+  }
+
+  /**
+   * The boxes round what orders were given on (orderbox.ts): each begins wide, closes in on its thing, stands
+   * and fades. They are drawn on the overlay, so a box is in plain view whatever stands in front of its thing,
+   * and they cost the world no draw call.
+   */
+  private drawBoxes(ctx: CanvasRenderingContext2D): void {
+    const rect = this.rect;
+    let keep = 0;
+    for (const b of this.boxes) {
+      b.t += this.fxDt;
+      const look = boxLook(b.t, b.life, this.look);
+      if (look.alpha <= 0) continue;
+      const found = b.tile >= 0 ? this.tileRect(b.tile) : this.entityRect(b.id);
+      if (found < 0) continue; // its thing is gone: the tree is felled, the enemy dead
+      this.boxes[keep++] = b;
+      if (found === 0) continue; // out of sight for now
+      // A box is never smaller than can be made out, and stands a little clear of its thing.
+      const pad = 4;
+      let w = Math.max(18, rect[2] - rect[0] + pad * 2);
+      let h = Math.max(18, rect[3] - rect[1] + pad * 2);
+      const cx = (rect[0] + rect[2]) / 2;
+      const cy = (rect[1] + rect[3]) / 2;
+      w *= 1 + look.wide;
+      h *= 1 + look.wide;
+      const x0 = Math.round(cx - w / 2) + 0.5;
+      const y0 = Math.round(cy - h / 2) + 0.5;
+      const x1 = Math.round(cx + w / 2) + 0.5;
+      const y1 = Math.round(cy + h / 2) + 0.5;
+      // The whole box, thin, and its corners, strong: each first in black, so that it shows on leaves and on snow alike.
+      const arm = Math.max(5, Math.min(26, Math.min(w, h) * 0.26));
+      ctx.globalAlpha = look.alpha;
+      ctx.lineJoin = 'miter';
+      ctx.lineCap = 'butt';
+      for (let pass = 0; pass < 2; pass++) {
+        ctx.strokeStyle = pass === 0 ? 'rgba(0,0,0,0.6)' : b.color;
+        ctx.lineWidth = pass === 0 ? 3 : 1;
+        ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+        ctx.lineWidth = pass === 0 ? 5 : 3;
+        ctx.beginPath();
+        ctx.moveTo(x0, y0 + arm); ctx.lineTo(x0, y0); ctx.lineTo(x0 + arm, y0);
+        ctx.moveTo(x1 - arm, y0); ctx.lineTo(x1, y0); ctx.lineTo(x1, y0 + arm);
+        ctx.moveTo(x1, y1 - arm); ctx.lineTo(x1, y1); ctx.lineTo(x1 - arm, y1);
+        ctx.moveTo(x0 + arm, y1); ctx.lineTo(x0, y1); ctx.lineTo(x0, y1 - arm);
+        ctx.stroke();
+      }
+    }
+    this.boxes.length = keep;
+    ctx.globalAlpha = 1;
+  }
+
+  /** Where the resource of a tile is on the screen, into `rect`: 1 if it is there, 0 if not in sight, -1 if nothing is left of it. */
+  private tileRect(tile: number): number {
+    const { w, resT } = this.state.map;
+    const tx = tile % w;
+    const ty = Math.floor(tile / w);
+    const key = propKey(resT[tile], tx, ty);
+    const geo = this.models.props[key];
+    if (!geo) return -1;
+    const reach = this.reach[key] ?? (this.reach[key] = reachOf(geo));
+    const at = propPlace(tx, ty, resT[tile] === RT_TREE, this.place);
+    return this.roundRect(at.x, at.z, reach.r * at.sx, reach.h * at.sy);
+  }
+
+  /** The same for a unit or a building. A unit that the fog hides has no box while it is hidden. */
+  private entityRect(id: number): number {
+    const e = this.state.rt.byId.get(id);
+    if (!e || e.dead) return -1;
+    if (e.k === K_UNIT) {
+      const model = this.models.units[e.type];
+      if (!model) return -1;
+      const x = e.px + (e.x - e.px) * this.fAlpha;
+      const z = e.py + (e.y - e.py) * this.fAlpha;
+      const mine = e.owner >= 0 && this.state.rt.teams[e.owner] === this.fTeam;
+      if (!mine && this.fVision && !this.fVision.isVisible(x, z)) return 0;
+      return this.roundRect(x, z, UNITS[e.type].radius * UNIT_SCALE + 0.12, model.height * UNIT_SCALE);
+    }
+    // A building is a block on its plot, as tall as it stands now; a field or a site just begun is nearly flat.
+    const model = this.models.buildings[e.type];
+    if (!model) return -1;
+    const top = Math.max(0.25, model.height * (e.built ? 1 : 0.78) + (e.built ? 0 : 0.25));
+    // A little inside its plot: no building fills it to the corners, and the box stands clear of it anyway.
+    const half = e.size * 0.46;
+    const rect = this.rect;
+    rect[0] = rect[1] = Infinity;
+    rect[2] = rect[3] = -Infinity;
+    for (let i = 0; i < 8; i++) {
+      if (!this.widen(e.x + (i & 1 ? half : -half), i & 4 ? top : 0, e.y + (i & 2 ? half : -half))) return 0;
+    }
+    return this.onScreen();
+  }
+
+  /**
+   * The screen rectangle of something round that stands upright (a tree, a rock, a soldier): as wide as it is
+   * across the view, from its top down to the near edge of the ground it stands on.
+   */
+  private roundRect(x: number, z: number, r: number, h: number): number {
+    // The view's right and the way toward the camera, on the ground.
+    const e = this.camera.lens.matrixWorld.elements;
+    const rl = Math.hypot(e[0], e[2]) || 1;
+    const rx = (e[0] / rl) * r;
+    const rz = (e[2] / rl) * r;
+    const rect = this.rect;
+    rect[0] = rect[1] = Infinity;
+    rect[2] = rect[3] = -Infinity;
+    if (!this.widen(x - rx, 0, z - rz) || !this.widen(x + rx, 0, z + rz)) return 0;
+    if (!this.widen(x - rx, h, z - rz) || !this.widen(x + rx, h, z + rz)) return 0;
+    // The near edge of the ground it stands on, at half its width: a crown is wider than the foot under it.
+    if (!this.widen(x - rz * 0.5, 0, z + rx * 0.5)) return 0;
+    return this.onScreen();
+  }
+
+  /** Take a point of the world into `rect`. False if it is behind the camera. */
+  private widen(x: number, y: number, z: number): boolean {
+    const v = this.v1.set(x, y, z).project(this.camera.lens);
+    if (v.z > 1) return false;
+    const sx = (v.x * 0.5 + 0.5) * this.width;
+    const sy = (-v.y * 0.5 + 0.5) * this.height;
+    const rect = this.rect;
+    if (sx < rect[0]) rect[0] = sx;
+    if (sx > rect[2]) rect[2] = sx;
+    if (sy < rect[1]) rect[1] = sy;
+    if (sy > rect[3]) rect[3] = sy;
+    return true;
+  }
+
+  /** 1 if any of `rect` is on the screen, 0 if none of it is. */
+  private onScreen(): number {
+    const rect = this.rect;
+    return rect[2] < 0 || rect[0] > this.width || rect[3] < 0 || rect[1] > this.height ? 0 : 1;
   }
 
   // -------------------------------------------------------------------------
@@ -2069,6 +2242,8 @@ export class WorldRenderer implements WorldView {
     const ray = this.raycaster.ray;
     const { w, h, resT } = state.map;
     const bgrid = state.rt.bgrid;
+    // Ground that was never seen is drawn black, and what grows there is not to be found by clicking into the dark.
+    const explored = this.fVision ? this.fVision.explored : null;
     const top = 3.8;
     const t0 = (top - ray.origin.y) / ray.direction.y;
     const t1 = -ray.origin.y / ray.direction.y;
@@ -2091,7 +2266,7 @@ export class WorldRenderer implements WorldView {
         }
       }
       const rt = resT[ti];
-      if (rt !== RT_NONE && py <= (rt === RT_TREE ? 1.7 : 0.7)) return { kind: 'res', tile: ti, x: ground.x, y: ground.y };
+      if (rt !== RT_NONE && py <= (rt === RT_TREE ? 1.7 : 0.7) && (!explored || explored[ti] === 1)) return { kind: 'res', tile: ti, x: ground.x, y: ground.y };
     }
     return { kind: 'ground', x: ground.x, y: ground.y };
   }

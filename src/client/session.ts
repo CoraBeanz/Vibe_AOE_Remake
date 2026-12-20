@@ -4,7 +4,7 @@
 import {
   AGE_NAMES, BUILDINGS, canPlace, Command, Entity, FOOD, GameState, K_BUILDING, K_UNIT, PLAYER_COLORS, Player,
   RT_NONE, SimEvent, STANCE_AGGRESSIVE, STANCE_DEFENSIVE, STANCE_HOLD, statsOf, step, techCost, TECHS, TICK_RATE,
-  UNITS, Vision, areEnemies, canAfford,
+  UNITS, Vision, canAfford,
 } from '../sim';
 import { buyCost, GOLD, MARKET_LOT, MARKET_MAX_LOTS, RES_NAMES, sellGain, STONE, TRIBUTE_FEE_PCT, WOOD } from '../sim';
 import type { Driver } from '../net/driver';
@@ -13,11 +13,12 @@ import type { CmdButton, GameResult } from './cmd';
 import { Hud } from './hud';
 import { Input } from './input';
 import { Minimap } from './minimap';
+import { isFoe, orderSees } from './orders';
 import { buildingVisible, createWorldView, FrameInput, Ghost, PickResult, WallPreview, WorldView } from './render';
 import { WALL_MAX, wallLine } from '../sim';
 import { isKeepfall, keepfallAgeDue, makesSoldiers, musterChoices, musterOf, musterPace, musterTime } from '../sim';
-import { BEAST, BEAST_AWAKE, beastBounty, beastLeader, beastPhase, isAsleep, WILD } from '../sim';
-import { CAMP_PRIZE, CAMP_RETURN, campOf, GUARD, hasCamps } from '../sim';
+import { BEAST, beastBounty, beastLeader, isAsleep } from '../sim';
+import { CAMP_PRIZE, CAMP_RETURN, GUARD, hasCamps } from '../sim';
 import { hasHeroes, heroBeastXp, HEROES, heroOf, heroWait } from '../sim';
 import { ALARM_RANGE, canShelter, shelteredIds, shelterRoom } from '../sim';
 import { clock } from './dom';
@@ -41,6 +42,16 @@ const CLEAR_SLOT = 11;
 const BEAST_NAME = UNITS.cairnback.name;
 /** What the screens call the guards of a camp, one and many. */
 const GUARD_NAME = UNITS[GUARD].name;
+/**
+ * The colours in which the world answers an order: a ring on the ground for an order on a place, a box round the
+ * thing for an order on a thing. Green to go, yellow to work (gather, farm, build, repair), red to attack, blue for
+ * a rally point, and a paler blue for a building that units were told to shelter in.
+ */
+const ORDER_MOVE = 0x7dff8a;
+const ORDER_WORK = 0xffe066;
+const ORDER_ATTACK = 0xff5a4d;
+const ORDER_RALLY = 0x66c8ff;
+const ORDER_SHELTER = 0x9fd8ff;
 
 export interface SessionOptions {
   onExit: () => void;
@@ -1136,10 +1147,11 @@ export class GameSession {
       const e = pick.entity;
       if (e && this.foe(e)) {
         this.send({ t: 'attack', ids, id: e.id, q: shift });
+        this.renderer.boxEntity(e.id, ORDER_ATTACK);
       } else {
         this.send({ t: 'move', ids, x: pick.x, y: pick.y, am: true, q: shift });
+        this.renderer.addMarker(pick.x, pick.y, ORDER_ATTACK);
       }
-      this.renderer.addMarker(pick.x, pick.y, 0xff5a4d);
       this.audio.play('order', 0.3);
     } else if (this.targeting === 'patrol') {
       // Villagers in the selection stay at their work: a patrol never ends by itself.
@@ -1159,13 +1171,14 @@ export class GameSession {
    * the great beast once it is awake, and the guards of a camp (always: anybody may fight anybody's camp).
    */
   private foe(e: Entity): boolean {
-    if (e.dead) return false;
-    if (e.owner === WILD) {
-      if (e.id === this.state.beast.id) return beastPhase(this.state) >= BEAST_AWAKE;
-      return campOf(this.state, e.id) >= 0;
-    }
-    return areEnemies(this.state, this.localPlayer, e.owner) && !(e.k === K_BUILDING && BUILDINGS[e.type].invulnerable);
+    return isFoe(this.state, this.localPlayer, e);
   }
+
+  /**
+   * What a right click can be about (orderSees() in orders.ts): the filter for the pick behind an order. It looks
+   * past the player's own people, so that a click on a tree is a click on the tree whoever stands behind it.
+   */
+  orderSees = (e: Entity): boolean => this.canSee(e) && orderSees(this.state, this.localPlayer, e);
 
   /** Look at the great beast's lair. */
   lookAtLair(): void {
@@ -1196,9 +1209,11 @@ export class GameSession {
       const ids = units.map((u) => u.id);
       const vilIds = units.filter((u) => UNITS[u.type].canGather).map((u) => u.id);
       const e = pick.entity;
+      // An order on a thing boxes the thing for a moment: a ring on the ground would lie under a tree or a hall,
+      // where nobody sees it. An order on bare ground keeps its ring.
       if (e && this.foe(e)) {
         this.send({ t: 'attack', ids, id: e.id, q: shift });
-        this.renderer.addMarker(e.x, e.y, 0xff5a4d);
+        this.renderer.boxEntity(e.id, ORDER_ATTACK);
         this.audio.play('order', 0.3);
         return;
       }
@@ -1216,7 +1231,7 @@ export class GameSession {
           const mendIds = mend ? vilIds : [];
           this.send({ t: 'garrison', ids: inIds, id: e.id, q: shift });
           if (mendIds.length > 0) this.send({ t: 'assist', ids: mendIds, id: e.id, q: shift });
-          this.renderer.addMarker(e.x, e.y, 0x9fd8ff);
+          this.renderer.boxEntity(e.id, ORDER_SHELTER);
           this.audio.play('order', 0.3);
           this.moveRest(ids, [...inIds, ...mendIds], pick, shift);
           return;
@@ -1226,14 +1241,14 @@ export class GameSession {
         const st = statsOf(state, e);
         if (!e.built || e.hp < st.hp) {
           this.send({ t: 'assist', ids: vilIds, id: e.id, q: shift });
-          this.renderer.addMarker(e.x, e.y, 0xffe066);
+          this.renderer.boxEntity(e.id, ORDER_WORK);
           this.audio.play('order', 0.3);
           this.moveRest(ids, vilIds, pick, shift);
           return;
         }
         if (e.type === 'farm') {
           this.send({ t: 'farm', ids: vilIds, id: e.id, q: shift });
-          this.renderer.addMarker(e.x, e.y, 0xffe066);
+          this.renderer.boxEntity(e.id, ORDER_WORK);
           this.audio.play('order', 0.3);
           this.moveRest(ids, vilIds, pick, shift);
           return;
@@ -1241,14 +1256,13 @@ export class GameSession {
       }
       if (pick.kind === 'res' && pick.tile !== undefined && vilIds.length > 0) {
         this.send({ t: 'gather', ids: vilIds, tile: pick.tile, q: shift });
-        const w = state.map.w;
-        this.renderer.addMarker((pick.tile % w) + 0.5, Math.floor(pick.tile / w) + 0.5, 0xffe066);
+        this.renderer.boxTile(pick.tile, ORDER_WORK);
         this.audio.play('order', 0.3);
         this.moveRest(ids, vilIds, pick, shift);
         return;
       }
       this.send({ t: 'move', ids, x: pick.x, y: pick.y, q: shift });
-      this.renderer.addMarker(pick.x, pick.y, 0x7dff8a);
+      this.renderer.addMarker(pick.x, pick.y, ORDER_MOVE);
       this.audio.play('order', 0.3);
       return;
     }
@@ -1258,7 +1272,11 @@ export class GameSession {
       if (pick.kind === 'res' && pick.tile !== undefined && state.map.resT[pick.tile] !== RT_NONE) c.tile = pick.tile;
       if (pick.entity && pick.entity.owner === me) c.target = pick.entity.id;
       this.send(c);
-      this.renderer.addMarker(pick.x, pick.y, 0x66c8ff);
+      // A rally point on a resource or on one of the player's own things: whoever steps out goes to work there.
+      const t = pick.entity;
+      if (c.tile !== undefined) this.renderer.boxTile(c.tile, ORDER_RALLY);
+      else if (t && c.target !== undefined && t.k === K_BUILDING && (t.type === 'farm' || !t.built)) this.renderer.boxEntity(t.id, ORDER_RALLY);
+      else this.renderer.addMarker(pick.x, pick.y, ORDER_RALLY);
       this.audio.play('order', 0.3);
     }
   }
@@ -1356,7 +1374,11 @@ export class GameSession {
       if (!ids) { ids = []; going.set(h.id, ids); }
       ids.push(u.id);
     }
-    for (const [id, ids] of going) this.send({ t: 'garrison', ids, id, q: shift });
+    // (Each hall that somebody is on the way to is boxed for a moment, as for any order on a thing.)
+    for (const [id, ids] of going) {
+      this.send({ t: 'garrison', ids, id, q: shift });
+      this.renderer.boxEntity(id, ORDER_SHELTER);
+    }
     return done.size;
   }
 
