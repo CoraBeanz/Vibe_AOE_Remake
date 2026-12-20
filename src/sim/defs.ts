@@ -1191,13 +1191,24 @@ export const HEROES: Record<string, HeroDef> = {
 export const HERO_KEYS = Object.keys(HEROES);
 
 /**
- * The experience at which each level begins: HERO_XP[l - 1] for level l. A hero starts at level 1 with none
- * and cannot go past the last level. The second level takes 75 and every level after it 30 more than the one
- * before. (Every level took a third more once: 100, and 40 more each time. The owner asked for levels that
- * come a little faster after playing with heroes: "Heroes that learn faster" in docs/BALANCE.md.)
+ * A hero's levels have no end, and every one takes more than the one before it: the second level takes
+ * HERO_XP_FIRST experience, and every level after it HERO_XP_STEP more than the level before it took (75, then
+ * 105, 135, 165 and so on). heroXpAt() adds them up. A hero learns its last skill at the sixth level; past
+ * that a level is health and attack (heroFold()), a longer wait when it falls and a bigger prize for whoever
+ * fells it (heroes.ts).
+ *
+ * (There were eight levels once, and each took a third more: 100, then 40 more each time. The owner asked,
+ * after playing with heroes, for levels that come a little faster and never stop: "Heroes that learn faster,
+ * and without end" in docs/BALANCE.md.)
  */
-export const HERO_XP = [0, 75, 180, 315, 480, 675, 900, 1155];
-export const HERO_MAX_LEVEL = HERO_XP.length;
+export const HERO_XP_FIRST = 75;
+export const HERO_XP_STEP = 30;
+/** The experience at which `level` begins: none for the first, then 75, 180, 315, 480, 675, 900, 1155 and on without end. */
+export function heroXpAt(level: number): number {
+  const n = Math.max(0, Math.floor(level) - 1);
+  // (n * (n - 1) is even, so this is a whole number.)
+  return HERO_XP_FIRST * n + (HERO_XP_STEP * n * (n - 1)) / 2;
+}
 /** Every level after the first adds this share of the hero's first health and of its first attack (rounded). */
 export const HERO_HP_GROWTH = 0.18;
 export const HERO_ATK_GROWTH = 0.12;
@@ -1249,7 +1260,7 @@ export function heroFold(ps: PlayerStats, cls: string, level: number): void {
   const def = HEROES[cls];
   const s = ps.types[cls];
   if (!def || !s) return;
-  const up = Math.max(0, Math.min(HERO_MAX_LEVEL, level) - 1);
+  const up = Math.max(0, Math.floor(level) - 1);
   s.hp = Math.round(s.hp * (1 + HERO_HP_GROWTH * up));
   s.atk = Math.round(s.atk * (1 + HERO_ATK_GROWTH * up));
   s.cost = s.cost.map((c) => Math.round(c * (1 + HERO_WORTH_GROWTH * up)));

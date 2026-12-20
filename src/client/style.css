@@ -280,7 +280,7 @@
 .camp-chip.roused { animation: none; }
 .camp-chip.empty .ic { opacity: 0.55; filter: grayscale(0.7); }
 /* The local player's hero shares the chip's look too: its health along the foot, red while it is under attack, dimmed while it is gone. */
-.hero-chip { position: relative; color: var(--text); }
+.hero-chip { position: relative; color: var(--gold-2); border-color: rgba(226, 182, 89, 0.75); box-shadow: 0 0 6px rgba(226, 182, 89, 0.35); }
 .hero-chip .hero-hp { position: absolute; left: 4px; right: 4px; bottom: 1px; height: 3px; border-radius: 2px; overflow: hidden; background: rgba(0, 0, 0, 0.55); }
 .hero-chip .hero-hp i { display: block; height: 100%; background: var(--good); }
 .hero-chip.low .hero-hp i { background: var(--bad); }
@@ -413,6 +413,8 @@
 .sel-tile .pip { position: absolute; left: 2px; right: 2px; bottom: 2px; height: 4px; border-radius: 2px; background: rgba(0, 0, 0, 0.6); overflow: hidden; }
 .sel-tile .pip i { display: block; height: 100%; }
 .sel-tile b { position: absolute; right: 2px; top: 0; font-size: 11px; color: var(--gold-2); text-shadow: 0 1px 2px #000; }
+/* A hero among the selected: its tile is rimmed in gold, so that it is found in a row of soldiers. */
+.sel-tile.hero, .sel-tile.hero:hover { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold), 0 0 6px rgba(226, 182, 89, 0.55); }
 .sel-tile.group { width: 52px; height: 52px; }
 .sel-tile.group .ic { height: 42px; }
 .sel-tile.group b { font-size: 13px; }

@@ -70,8 +70,6 @@
 //       apply: () => { for (const e of FACTIONS.thornwood.effects) if (e.p === 'gather1') e.mul = 1.1501; },
 //     },
 import { TRY } from '../src/sim/ai';
-import { HERO_XP } from '../src/sim/defs';
-import { HERO_XP_PER } from '../src/sim/heroes';
 
 export interface Trial {
   /** One line: what is changed. */
@@ -80,16 +78,8 @@ export interface Trial {
   apply?: () => void;
 }
 
-/** What is being asked now: the heroes' experience as it was, beside the game in which they learn faster. */
-export const TRIALS: Record<string, Trial> = {
-  oldxp: {
-    what: 'heroes: experience as it was (a level takes a third more, and a villager is worth a tenth of its price as a soldier is)',
-    apply: () => {
-      HERO_XP.splice(0, HERO_XP.length, 0, 100, 240, 420, 640, 900, 1200, 1540);
-      HERO_XP_PER.worker = HERO_XP_PER.soldier;
-    },
-  },
-};
+/** What is being asked now. Nothing, at present. */
+export const TRIALS: Record<string, Trial> = {};
 
 /** The switches named with a side ("save.A"): which side of a ladder each holds for. */
 const sided: Record<string, string> = {};

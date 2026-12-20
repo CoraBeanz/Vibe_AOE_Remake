@@ -18,10 +18,11 @@
 //     Every hero of that team within HERO_XP_RANGE of where it fell gains the same fixed amount, more for a
 //     beast that has fallen before (heroBeastXp()). It is not shared, so a team gains most by bringing all
 //     its heroes, and nobody gains anything by keeping the others away.
-//   - Experience makes levels (HERO_XP), up to HERO_MAX_LEVEL. Every level adds a fixed share of its first
-//     health and attack (heroFold() in defs.ts), and at three fixed levels it learns the next skill of its
-//     class. A skill is steady: a change to its own numbers, a rule that holds for every blow, or an aura
-//     for the units of its team around it. Auras of one kind do not add up.
+//   - Experience makes levels (heroXpAt() in defs.ts), and the levels have no end: each takes more than the
+//     one before. Every level adds a fixed share of its first health and attack (heroFold() in defs.ts), and
+//     at three fixed levels it learns the next skill of its class. A skill is steady: a change to its own
+//     numbers, a rule that holds for every blow, or an aura for the units of its team around it. Auras of
+//     one kind do not add up.
 //   - Out of a fight it mends by itself (HERO_MEND, once its last cry of "under attack" is HERO_REST old).
 //   - When it falls it is gone for heroWait(level) seconds, longer with every level, and then comes back
 //     behind its player's oldest Great Hall with the level and the experience it had. While the player has
@@ -39,8 +40,8 @@
 import { FOOD, GOLD, K_BUILDING, K_UNIT, TICK_RATE, WILD, WOOD } from './constants';
 import { applyDamage, canAttack } from './combat';
 import {
-  AtkType, AuraKind, CLEAVE_R, CLEAVE_SHARE, HERO_KEYS, HERO_MAX_LEVEL, HERO_XP, heroAuras, heroHas, HEROES, heroSplash,
-  Stats, UNBOWED_SHARE, UNITS,
+  AtkType, AuraKind, CLEAVE_R, CLEAVE_SHARE, HERO_KEYS, heroAuras, heroHas, HEROES, heroSplash, heroXpAt, Stats,
+  UNBOWED_SHARE, UNITS,
 } from './defs';
 import {
   AURA_MEND, AURA_MIGHT, AURA_WARD, blockedAt, CELL, ensureRegions, Entity, GameConfig, GameState, HeroState, maxHpOf,
@@ -98,9 +99,9 @@ export function heroWait(level: number): number {
   return HERO_WAIT + HERO_WAIT_LEVEL * (Math.max(1, level) - 1);
 }
 
-/** The experience a hero has to have for the level after `level` (0 at the last level). */
+/** The experience a hero has to have for the level after `level`. There always is one. */
 export function heroNext(level: number): number {
-  return level >= 1 && level < HERO_MAX_LEVEL ? HERO_XP[level] : 0;
+  return heroXpAt(Math.max(1, level) + 1);
 }
 
 /** The living hero of player `pid`, if they have one. */
@@ -202,9 +203,8 @@ export function placeHeroes(state: GameState): void {
 
 /** Add `n` experience to the hero of `p`, and take it up as many levels as that makes. */
 function gain(state: GameState, p: Player, h: HeroState, n: number): void {
-  if (h.level >= HERO_MAX_LEVEL) return;
   h.xp += n;
-  while (h.level < HERO_MAX_LEVEL && h.xp >= HERO_XP[h.level]) {
+  while (h.xp >= heroXpAt(h.level + 1)) {
     const e = h.id !== 0 ? state.rt.byId.get(h.id) : undefined;
     const before = e && !e.dead ? maxHpOf(state, e) : 0;
     h.level++;
@@ -213,8 +213,6 @@ function gain(state: GameState, p: Player, h: HeroState, n: number): void {
     if (e && !e.dead) e.hp += maxHpOf(state, e) - before;
     state.events.push({ t: 'hero', what: 'level', player: p.id, level: h.level, by: -1 });
   }
-  // (Nothing is kept past the last level: the bar on the screens is full and stays full.)
-  if (h.level >= HERO_MAX_LEVEL) h.xp = HERO_XP[HERO_MAX_LEVEL - 1];
 }
 
 /**
