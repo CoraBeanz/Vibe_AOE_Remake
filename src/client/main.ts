@@ -24,6 +24,7 @@ import './style.css';
 import { HEROES, MAP_TYPES, MODES } from '../sim';
 import { LocalDriver } from '../net/driver';
 import type { Driver } from '../net/driver';
+import { installFullscreenKey } from './fullscreen';
 import {
   buildSkirmish, defaultSetup, isPreset, presetSeats, showHowTo, showMainMenu, showMessage, showSettings,
   showSkirmishSetup, SkirmishSetup,
@@ -113,6 +114,7 @@ function multiplayer(): void {
 }
 
 function boot(): void {
+  installFullscreenKey();
   const q = new URLSearchParams(location.search);
   if (q.get('lab') === 'figures') {
     // Loaded only when asked for: the lab is a tool for whoever works on the figures, not part of the game.

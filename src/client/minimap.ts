@@ -52,7 +52,8 @@ export class Minimap {
   private dirty = true;
   private lastTerrain = -1e9;
   private pings: Ping[] = [];
-  private dragging = false;
+  /** The left button is held on the minimap and the view follows the pointer. */
+  dragging = false;
   private colors: string[];
 
   constructor(canvas: HTMLCanvasElement, session: GameSession) {

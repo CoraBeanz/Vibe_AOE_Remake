@@ -16,6 +16,7 @@ import { hasHeroes, HERO_XP_GUARD, heroBeastXp, HEROES, heroNext, heroOf, heroXp
 import type { CmdButton, GameResult } from './cmd';
 import { SLOT_KEYS, STANCE_NAMES } from './cmd';
 import { clock, cssColor, el, esc, GLYPH, setClass, setText } from './dom';
+import { canFullscreen, isFullscreen, onFullscreenChange, toggleFullscreen } from './fullscreen';
 import { getIcon, iconColor, iconCss, initIcons } from './icons';
 import { howToContent, settingsForm } from './menu';
 import type { GameSession } from './session';
@@ -113,6 +114,8 @@ export class Hud {
   private perfSig = '';
   private timers: number[] = [];
   private disposed = false;
+  /** Stops the full screen button from following the screen. */
+  private fsOff: () => void = () => {};
 
   constructor(parent: HTMLElement, session: GameSession) {
     this.s = session;
@@ -233,9 +236,20 @@ export class Hud {
     const menuBtn = el('button', 'menu-btn', null, { title: 'Menu (F10)', type: 'button' });
     menuBtn.innerHTML = GLYPH.menu;
     menuBtn.addEventListener('click', () => this.toggleMenu());
+    // Full screen and back: there the pointer stops at the edge of the screen, where pushing it scrolls the view.
+    const fsBtn = el('button', 'menu-btn fs-btn', null, { type: 'button' });
+    fsBtn.hidden = !canFullscreen();
+    const fsShow = () => {
+      const on = isFullscreen();
+      fsBtn.innerHTML = on ? GLYPH.unfull : GLYPH.full;
+      fsBtn.title = on ? 'Leave full screen (Alt+Enter)' : 'Full screen (Alt+Enter): the mouse stops at the edge of the screen';
+    };
+    fsShow();
+    fsBtn.addEventListener('click', () => toggleFullscreen());
+    this.fsOff = onFullscreenChange(fsShow);
     // Nobody is a villager in Keepfall.
     this.idleBtn.hidden = keepfall;
-    top.appendChild(el('div', 'top-right', [this.heroChip, this.beastChip, this.campChip, this.idleBtn, this.clockEl, this.limitEl, this.perfEl, menuBtn]));
+    top.appendChild(el('div', 'top-right', [this.heroChip, this.beastChip, this.campChip, this.idleBtn, this.clockEl, this.limitEl, this.perfEl, fsBtn, menuBtn]));
     this.root.appendChild(top);
 
     this.specRow = el('div', 'spec-row');
@@ -1520,6 +1534,7 @@ export class Hud {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.fsOff();
     for (const t of this.timers) clearTimeout(t);
     this.style.remove();
     for (const style of this.colorStyles.values()) style.remove();
