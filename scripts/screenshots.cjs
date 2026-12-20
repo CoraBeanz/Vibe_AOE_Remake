@@ -16,7 +16,8 @@
 //
 // Scenes: battle (banner.jpg, battle.jpg, siege.jpg, town.jpg), maps (map-<type>.jpg),
 //         screens (skirmish.jpg, lobby.jpg; the lobby needs the game server),
-//         keepfall (keepfall.jpg), beast (lair.jpg, beast.jpg, hunt.jpg), camps (camp.jpg, clearing.jpg),
+//         keepfall (keepfall.jpg), upgrades (keepfall-upgrades.jpg), beast (lair.jpg, beast.jpg, hunt.jpg),
+//         camps (camp.jpg, clearing.jpg),
 //         shelter (shelter.jpg),
 //         heroes (heroes.jpg, hero-setup.jpg, hero-camp.jpg, hero-battle.jpg), units (units.jpg),
 //         sides (colours-own.jpg, colours-sides.jpg: one fight in the players' own colours and by side).
@@ -423,6 +424,70 @@ async function sceneCamps(browser) {
 }
 
 /**
+ * keepfall-upgrades.jpg: the Forge and the Guildhall behind the player's keep in a 2v2 of the battle mode, a
+ * little after the Banner Age has come. Up to there a bot plays the seat, as in every scene; then the seat is
+ * a person's, and the player's part is one key: U, which selects the next of the two buildings that stands
+ * idle with something to research. So the picture has that building's card of upgrades and the button in the
+ * top bar that counts the upgrades waiting.
+ */
+async function sceneUpgrades(browser) {
+  log('upgrades: the Forge and the Guildhall of a Keepfall 2v2 on Highgrass Steppe');
+  const page = await openGame(browser, `mode=keepfall&teams=2v2&level=3&seed=${SEED}&map=steppe`);
+  const state = () => page.evaluate(() => {
+    const s = window.__hm.session;
+    const st = s.state;
+    const mine = st.ents.filter((e) => !e.dead && e.k === 1 && e.owner === 0 && e.built);
+    const works = mine.filter((e) => e.type === 'forge' || e.type === 'guildhall');
+    const keep = mine.find((e) => e.type === 'keep');
+    return {
+      over: st.winner !== -1 || st.players[0].defeated || !keep || works.length < 2,
+      age: st.players[0].age,
+      waiting: s.waitingResearch(),
+      idle: s.idleWorks().length,
+      busy: works.filter((e) => e.q.length > 0).length,
+      keep: keep ? { x: keep.x, y: keep.y } : null,
+      works: works.map((e) => ({ type: e.type, x: e.x, y: e.y })),
+    };
+  });
+  // On in steps of five seconds until the Banner Age has come to the player: the Forge has nothing before it.
+  let at = await state();
+  for (let i = 0; i < 400 && !at.over && at.age < 1; i++) {
+    await ff(page, 100);
+    at = await state();
+  }
+  if (at.over || at.age < 1) {
+    log('  no picture: the player never reached the Banner Age.');
+    await page.context().close();
+    return;
+  }
+  // The seat is a person's from here, and what the bot had its two buildings at runs out.
+  await page.evaluate(() => { window.__hm.session.state.players[0].ai = 0; });
+  for (let i = 0; i < 60 && !at.over && at.busy > 0; i++) {
+    await ff(page, 40);
+    at = await state();
+  }
+  if (at.over || at.idle < 1) {
+    log('  no picture: neither building stood idle with something to research.');
+    await page.context().close();
+    return;
+  }
+  log(`  minute ${(await minute(page)).toFixed(1)}: ${at.idle} of the two buildings idle, ${at.waiting} upgrades to choose from`);
+  await hud(page, true);
+  // The keep and both buildings in the picture, a little south of their middle to clear the panels along the bottom.
+  const xs = at.works.map((w) => w.x).concat(at.keep.x);
+  const ys = at.works.map((w) => w.y).concat(at.keep.y);
+  await look(page, xs.reduce((a, b) => a + b, 0) / xs.length, ys.reduce((a, b) => a + b, 0) / ys.length + 2, 26);
+  // The pointer off the top bar, or its tooltip is in the picture.
+  await page.mouse.move(W / 2, H / 2);
+  await page.keyboard.press('KeyU');
+  await sleep(600);
+  const sel = await page.evaluate(() => window.__hm.session.selected().map((e) => e.type));
+  log(`  selected with U: ${sel.join(', ') || 'nothing'}`);
+  await snap(page, 'keepfall-upgrades');
+  await page.context().close();
+}
+
+/**
  * shelter.jpg: a raid on the player's town, met from inside the Great Hall. Bots do not shelter their people, so
  * this is the one picture for which the script plays the player's part. A bot plays the seat until enemy
  * soldiers come at the player's Great Hall; then the script takes the seat back, selects the hall and presses Z
@@ -672,7 +737,7 @@ async function sceneSides(browser) {
 }
 
 const SCENES = {
-  battle: sceneBattle, maps: sceneMaps, screens: sceneScreens, keepfall: sceneKeepfall, beast: sceneBeast, camps: sceneCamps, shelter: sceneShelter, heroes: sceneHeroes, units: sceneUnits,
+  battle: sceneBattle, maps: sceneMaps, screens: sceneScreens, keepfall: sceneKeepfall, upgrades: sceneUpgrades, beast: sceneBeast, camps: sceneCamps, shelter: sceneShelter, heroes: sceneHeroes, units: sceneUnits,
   sides: sceneSides,
 };
 

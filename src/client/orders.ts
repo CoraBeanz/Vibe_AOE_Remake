@@ -3,11 +3,12 @@
 // (tests/orderbox.test.ts).
 
 import {
-  areEnemies, BEAST_AWAKE, beastPhase, BUILDINGS, campOf, Entity, GameState, isAsleep, K_BUILDING, K_UNIT, WILD,
+  areEnemies, BEAST_AWAKE, beastPhase, BUILDINGS, campOf, Entity, GameState, isAsleep, K_BUILDING, K_UNIT, WILD, worksProof,
 } from '../sim';
 
 /**
- * Something the soldiers of player `me` can be sent at: what an enemy owns (but not what cannot be harmed), the
+ * Something the soldiers of player `me` can be sent at: what an enemy owns (but not what cannot be harmed: a
+ * waystone, and in Keepfall an enemy's Forge and Guildhall), the
  * great beast once it is awake, and the guards of a camp (always: anybody may fight anybody's camp).
  */
 export function isFoe(state: GameState, me: number, e: Entity): boolean {
@@ -16,7 +17,7 @@ export function isFoe(state: GameState, me: number, e: Entity): boolean {
     if (e.id === state.beast.id) return beastPhase(state) >= BEAST_AWAKE;
     return campOf(state, e.id) >= 0;
   }
-  return areEnemies(state, me, e.owner) && !(e.k === K_BUILDING && BUILDINGS[e.type].invulnerable);
+  return areEnemies(state, me, e.owner) && !(e.k === K_BUILDING && (BUILDINGS[e.type].invulnerable || worksProof(state, e)));
 }
 
 /**

@@ -14,7 +14,7 @@ import { raiseKeep, setMuster } from './keepfall';
 import { builtMarket, isTradable, trade, tribute } from './market';
 import {
   blockFor, canAfford, canPlace, countBuildings, ensureRegions, Entity, GameState, nearestFreeTile, Order, pay, refund,
-  spawnBuilding, STANCE_AGGRESSIVE, STANCE_DEFENSIVE, STANCE_HOLD, viewTeam,
+  spawnBuilding, STANCE_AGGRESSIVE, STANCE_DEFENSIVE, STANCE_HOLD, viewTeam, worksProof,
 } from './state';
 import { leaveShelter, shelterRoom } from './shelter';
 import { backToWork, findResourceNear, isMilitary, isWalkBack, setOrder } from './units';
@@ -694,6 +694,8 @@ export function applyCommand(state: GameState, pid: number, c: Command): void {
       const list = BUILDINGS[b.type].techs;
       if (!list || list.indexOf(c.tech) < 0) return;
       if (p.techs[c.tech] || p.researching[c.tech] || t.age > p.age) return;
+      // (A technology of Keepfall is on the Forge's list too, and is nobody's to research in the standard game.)
+      if (t.keepfall && state.config.mode !== 'keepfall') return;
       if (t.requires) for (const r of t.requires) if (!p.techs[r]) return;
       if (b.q.length >= MAX_QUEUE) return;
       // (The price of a technology can follow the match: Spies, spies.ts.)
@@ -790,6 +792,8 @@ export function applyCommand(state: GameState, pid: number, c: Command): void {
       for (const id of cleanIds(c.ids)) {
         const e = rt.byId.get(id);
         if (!e || e.dead || e.owner !== pid || e.type === 'waystone') continue;
+        // (Keepfall: nobody builds there, so a Forge or a Guildhall pulled down by a slip of the hand would be gone for good.)
+        if (worksProof(state, e)) continue;
         // (A hero cannot be done away with: whoever has it at their mercy is owed the experience.)
         if (e.k === K_UNIT && UNITS[e.type].hero) continue;
         if (e.k === K_BUILDING) {

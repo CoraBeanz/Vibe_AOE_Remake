@@ -5,11 +5,12 @@
 // Like every bot code it acts only through commands (applyCommand), keeps its
 // memory in the plain AIState, and takes random numbers only from dmath.
 //
-// A Keepfall bot makes five kinds of decision, each in its own section below:
+// A Keepfall bot makes six kinds of decision, each in its own section below:
 //
 // - Giving up (from Medium up): a team that has had a third of the enemy's
 //   keeps or fewer for a minute and a half resigns, as a player would,
 //   unless a person on the team plays on.
+// - Research: what its Forge and its Guildhall work on (ai_works.ts).
 // - What its keeps muster. Soldiers cost nothing but time, so the mix is the
 //   whole strategy: a share of the army's value for every kind (by the bot's
 //   style and age, and from Hard up against what the enemy fields), rams from
@@ -36,6 +37,7 @@ import { DT, K_BUILDING, K_UNIT } from './constants';
 import type { AIState, Level } from './ai';
 import { findBuildSpot, FOCUS_WINDOW, LEVELS, TEAM_BEAT } from './ai';
 import { scoutDuty } from './ai_scout';
+import { worksDuty } from './ai_works';
 import { soldierWorth, worthOf } from './ai_worth';
 import { applyCommand } from './commands';
 import { BUILDINGS, UNITS } from './defs';
@@ -202,6 +204,9 @@ export function thinkKeepfall(state: GameState, p: Player, ai: AIState, lv: Leve
       return;
     }
   }
+  // ---- Research at the Forge and the Guildhall (ai_works.ts).
+  worksDuty(state, p, ai, lv);
+
   // Home is the oldest finished keep (ids grow, so the lowest), else the oldest keep rising.
   let home = myKeeps[0];
   for (const b of myKeeps) if ((b.built && !home.built) || (b.built === home.built && b.id < home.id)) home = b;

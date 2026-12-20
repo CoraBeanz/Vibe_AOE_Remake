@@ -185,6 +185,42 @@ function makeBuildings(): Record<string, BuildingModel> {
     b.box(0.25, 0.2, 0.2, 0.75, 0.1, 0.85, C.woodDark);
     done('forge', b, t, 2.2, [0.85, 2.16, -0.8]);
   }
+  // Guildhall (3x3), of the Keepfall mode: a tall hall of two floors, stone below and timber above, under a
+  // steep roof with a bell turret on its ridge, and a masons' yard in front with dressed blocks, a hoist and
+  // a table with a plan on it. The owner's colour is on the roof, the turret's cap and the banner.
+  {
+    const b = new GeoBuilder();
+    const t = new GeoBuilder(1);
+    b.box(2.7, 0.1, 2.7, 0, 0.05, 0, C.stoneDark);
+    b.box(2.2, 0.95, 1.6, 0, 0.57, -0.4, C.stone);
+    b.box(2.34, 0.75, 1.74, 0, 1.42, -0.4, C.plaster);
+    for (const sx of [-1, 0, 1]) b.box(0.1, 0.75, 0.06, sx * 1.12, 1.42, 0.49, C.woodDark);
+    for (const sx of [-1, 1]) {
+      b.box(0.06, 0.75, 1.78, sx * 1.17, 1.42, -0.4, C.woodDark);
+      b.box(0.56, 0.06, 0.06, sx * 0.56, 1.42, 0.49, C.woodDark, 0, 0, sx * 0.9);
+    }
+    b.box(2.4, 0.1, 1.8, 0, 1.06, -0.4, C.woodDark);
+    t.roof(2.0, 1.0, 2.6, 0, 1.79, -0.4, TEAM, Math.PI / 2);
+    b.box(0.42, 0.5, 0.42, 0, 2.8, -0.4, C.woodDark); // bell turret
+    b.box(0.2, 0.2, 0.2, 0, 2.82, -0.4, C.gold);
+    t.pyramid(0.6, 0.5, 0, 3.05, -0.4, TEAM);
+    b.box(0.62, 0.72, 0.1, 0, 0.46, 0.42, C.woodDark); // door, under a stone lintel, up two steps
+    b.box(0.8, 0.12, 0.14, 0, 0.88, 0.43, C.stoneLight);
+    b.box(1.0, 0.08, 0.34, 0, 0.14, 0.62, C.stoneLight);
+    for (const sx of [-1, 1]) b.box(0.26, 0.3, 0.05, sx * 0.72, 0.62, 0.41, C.metalDark); // windows
+    // The yard: dressed blocks, a hoist over one of them, and the table with the plan.
+    b.box(0.42, 0.3, 0.32, -0.85, 0.25, 0.98, C.stoneLight);
+    b.box(0.32, 0.26, 0.3, -0.42, 0.23, 1.06, C.stone);
+    b.box(0.3, 0.22, 0.26, -0.82, 0.51, 0.96, C.stone);
+    for (const sx of [-1, 1]) b.box(0.07, 1.15, 0.07, -0.42 + sx * 0.3, 0.62, 1.06, C.wood, 0, 0, sx * -0.24);
+    b.box(0.07, 0.07, 0.3, -0.42, 1.17, 1.06, C.woodDark);
+    b.box(0.02, 0.5, 0.02, -0.42, 0.9, 1.06, C.leather);
+    b.box(0.66, 0.06, 0.42, 0.8, 0.5, 0.98, C.woodLight);
+    for (const sx of [-1, 1]) b.box(0.06, 0.4, 0.36, 0.8 + sx * 0.26, 0.3, 0.98, C.wood);
+    b.box(0.44, 0.02, 0.28, 0.8, 0.54, 0.98, C.cloth);
+    flag(t, b, 1.12, 0.1, 0.5, 1.5);
+    done('guildhall', b, t, 3.4);
+  }
   // Market (3x3): an open trading hall on a paved yard, with two stalls under striped awnings out front.
   {
     const b = new GeoBuilder();

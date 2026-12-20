@@ -8,7 +8,8 @@ import { describe, expect, it } from 'vitest';
 import {
   applyCommand, BUILDINGS, canPlace, Command, createGame, defaultConfig, deserializeState, Entity, FACTION_KEYS, factionCounts, GameState, hashState, isKeepfall,
   K_BUILDING, K_UNIT, KEEPFALL_AGE_KILLS, KEEPFALL_AGE_MINUTES, KEEPFALL_FACTIONS, KEEPFALL_FIRST, KEEPFALL_FOLLOW, KEEPFALL_SPOILS,
-  KEEPFALL_WAYSTONE_PCT, keepfallAgeDue, keepfallProgress, MODE_KEYS, MODES, musterChoices, musterOf, musterPace, musterTime, normalizeConfig, refreshStats, serializeState, SimEvent,
+  KEEPFALL_WAYSTONE_PCT, KEEPFALL_WORKS, keepfallAgeDue, keepfallProgress, MODE_KEYS, MODES, musterChoices, musterOf, musterPace, musterTime, normalizeConfig, refreshStats,
+  researchedInKeepfall, serializeState, SimEvent,
   spawnUnit, step, STONE, TECHS, TICK_RATE, UNITS,
 } from '../src/sim';
 import type { AIState } from '../src/sim/ai';
@@ -89,7 +90,7 @@ describe('keepfall: the mode setting', () => {
 });
 
 describe('keepfall: the start and the muster', () => {
-  it('everyone starts with one finished keep, an outrider and nothing else', () => {
+  it('everyone starts with one finished keep, an outrider, and nothing else but the works behind the keep', () => {
     const s = game([0, 0, 1, 1]);
     expect(isKeepfall(s)).toBe(true);
     for (const p of s.players) {
@@ -100,7 +101,8 @@ describe('keepfall: the start and the muster', () => {
       expect(units(s, p.id).map((u) => u.type)).toEqual(['scout']);
       expect(p.res).toEqual([0, 0, 0, 0]);
       expect(p.popCap).toBe(BUILDINGS.keep.pop);
-      expect(s.ents.some((e) => e.owner === p.id && e.k === K_BUILDING && e.type !== 'keep')).toBe(false);
+      // (The Forge and the Guildhall, where a Keepfall player researches: tests/keepfall_upgrades.test.ts.)
+      expect(s.ents.filter((e) => e.owner === p.id && e.k === K_BUILDING && e.type !== 'keep').map((e) => e.type).sort()).toEqual([...KEEPFALL_WORKS].sort());
     }
   });
 
@@ -212,7 +214,7 @@ describe('keepfall: the start and the muster', () => {
 });
 
 describe('keepfall: ages', () => {
-  it('kills bring the next age, with every technology of it and no age-up of the future', () => {
+  it('kills bring the next age, with the technologies that come with it and no age-up of the future', () => {
     const s = game();
     run(s, 5);
     expect(keepfallProgress(s, 0)).toEqual({ kills: 0, need: KEEPFALL_AGE_KILLS[0], atTick: KEEPFALL_AGE_MINUTES[0] * MINUTE, first: 0 });
@@ -226,8 +228,9 @@ describe('keepfall: ages', () => {
     expect(events.filter((e) => e.t === 'age')).toEqual([{ t: 'age', owner: 0, age: 1 }]);
     for (const key in TECHS) {
       const t = TECHS[key];
-      // (Spies are bought for what the enemy has left, and no age brings them: tests/spies.test.ts.)
-      const due = t.perVillager ? false : t.toAge !== undefined ? t.toAge <= 1 : (t.age ?? 0) <= 1;
+      // (What the Forge and the Guildhall research is the player's to order: the age only opens it. And
+      // Spies are bought for what the enemy has left, and no age brings them: tests/spies.test.ts.)
+      const due = researchedInKeepfall(key) || t.perVillager ? false : t.toAge !== undefined ? t.toAge <= 1 : (t.age ?? 0) <= 1;
       expect(!!s.players[0].techs[key], key).toBe(due);
     }
     expect(s.players[1].techs.age2).toBeFalsy();
@@ -425,6 +428,9 @@ describe('keepfall: spoils, raising a keep, and losing the last one', () => {
       s.players[0].score.kills = KEEPFALL_AGE_KILLS[age - 1];
       run(s, 2);
       expect(s.players[0].age).toBe(age);
+      // Whatever their upgrades: everything the Forge and the Guildhall have to give by that age as well.
+      for (const k in TECHS) if (researchedInKeepfall(k) && TECHS[k].age <= age) s.players[0].techs[k] = true;
+      refreshStats(s, 0);
       const keep = keeps(s, 1)[0];
       const ids: number[] = [];
       for (let i = 0; i < n; i++) ids.push(spawnUnit(s, unit, 0, keep.x - 3.2 - Math.floor(i / 20) * 0.9, keep.y - 3 + ((i % 20) / 20) * 6).id);

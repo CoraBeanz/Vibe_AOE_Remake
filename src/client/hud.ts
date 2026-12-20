@@ -16,7 +16,7 @@ import { Camp, CAMP_GUARDS, CAMP_PRIZE, CAMP_RETURN, campGuards, campLeader, cam
 import { hasHeroes, HERO_XP_GUARD, heroBeastXp, HEROES, heroNext, heroOf, heroXpAt } from '../sim';
 import { shelterRoom } from '../sim';
 import type { CmdButton, GameResult } from './cmd';
-import { SLOT_KEYS, STANCE_NAMES } from './cmd';
+import { SLOT_KEYS, STANCE_NAMES, WORKS_KEY } from './cmd';
 import { clock, cssColor, el, esc, GLYPH, setClass, setText } from './dom';
 import { canFullscreen, isFullscreen, onFullscreenChange, toggleFullscreen } from './fullscreen';
 import { getIcon, iconColor, iconCss, initIcons } from './icons';
@@ -74,6 +74,9 @@ export class Hud {
     keepsN: HTMLElement; killsChip: HTMLElement; killsN: HTMLElement; ageAt: HTMLElement; paceChip: HTMLElement; paceN: HTMLElement;
   } | null = null;
   private idleN!: HTMLElement;
+  /** Keepfall: the button for the Forge and the Guildhall, and the number of upgrades that wait there for an order. */
+  private worksBtn!: HTMLButtonElement;
+  private worksN!: HTMLElement;
   private specRow!: HTMLElement;
   private prodStrip!: HTMLElement;
   private alerts!: HTMLElement;
@@ -210,6 +213,15 @@ export class Hud {
       if (e.button !== 0) return;
       this.s.selectNextIdleVillager(e.shiftKey);
     });
+    // Keepfall: upgrades are researched by hand at two buildings behind the keep, and a player in a fight does
+    // not look there. The button counts what an idle Forge or Guildhall could be working on, lights up while
+    // that is more than nothing, and a click (or the key) selects the building wherever the view is.
+    this.worksN = el('b', null, '0');
+    this.worksBtn = el('button', 'idle-btn works-btn', [el('span', 'ic ic-forge kf-ic'), this.worksN], { type: 'button' });
+    this.worksBtn.hidden = !keepfall || this.s.localPlayer < 0;
+    this.worksBtn.addEventListener('pointerdown', (e) => {
+      if (e.button === 0) this.s.selectNextWork();
+    });
     this.clockEl = el('div', 'clock', '0:00', { title: 'Game time' });
     const limit = this.s.state.config.timeLimit;
     if (limit > 0) this.clockEl.title = `Game time. This match ends after ${limit} minutes: the team with the best score wins.`;
@@ -256,7 +268,7 @@ export class Hud {
     this.fsOff = onFullscreenChange(fsShow);
     // Nobody is a villager in Keepfall.
     this.idleBtn.hidden = keepfall;
-    top.appendChild(el('div', 'top-right', [this.heroChip, this.beastChip, this.campChip, this.idleBtn, this.clockEl, this.limitEl, this.perfEl, fsBtn, menuBtn]));
+    top.appendChild(el('div', 'top-right', [this.heroChip, this.beastChip, this.campChip, this.worksBtn, this.idleBtn, this.clockEl, this.limitEl, this.perfEl, fsBtn, menuBtn]));
     this.root.appendChild(top);
 
     this.specRow = el('div', 'spec-row');
@@ -597,7 +609,18 @@ export class Hud {
     }
 
     if (kf) {
-      // (No villagers: the idle button stays hidden.)
+      // (No villagers: the idle button stays hidden. The works have a button of their own.)
+      if (s.localPlayer >= 0) {
+        const waiting = s.waitingResearch();
+        setText(this.worksN, String(waiting));
+        setClass(this.worksBtn, 'on', waiting > 0);
+        const tip = waiting > 0
+          ? `${waiting} ${waiting === 1 ? 'upgrade waits' : 'upgrades wait'} at your ${BUILDINGS.forge.name} or ${BUILDINGS.guildhall.name}: click or press ${WORKS_KEY} to select the building, then choose. Upgrades cost nothing but time.`
+          : `Your ${BUILDINGS.forge.name} and ${BUILDINGS.guildhall.name} are at work or have nothing new to research: the next age opens more. Click or press ${WORKS_KEY} to select them.`;
+        if (this.worksBtn.title !== tip) this.worksBtn.title = tip;
+      } else if (!this.worksBtn.hidden) {
+        this.worksBtn.hidden = true;
+      }
     } else if (s.localPlayer >= 0) {
       const idle = s.idleVillagers().length;
       setText(this.idleN, String(idle));

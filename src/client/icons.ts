@@ -350,7 +350,7 @@ function techBase(key: string): string {
     if (e.unit && e.unit.length) return e.unit[0];
     if (e.cls && e.cls.length) {
       const c = e.cls[0];
-      return c === 'infantry' ? 'militia' : c === 'cavalry' ? 'knight' : c === 'archer' ? 'archer' : c === 'tower' ? 'tower' : 'militia';
+      return c === 'infantry' ? 'militia' : c === 'cavalry' ? 'knight' : c === 'archer' ? 'archer' : c === 'tower' ? 'tower' : c === 'building' ? 'keep' : c === 'siege' ? 'ram' : 'militia';
     }
     if (e.p) {
       if (e.p === 'gather1') return 'lumberyard';

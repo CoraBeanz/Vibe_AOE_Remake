@@ -220,20 +220,25 @@ describe('the keep: what its volley is for', () => {
 
 describe('the keep: a Brutal bot under its own volley', () => {
   /**
-   * Four archers of player 1, `from` tiles west of their keep, with the hit and run of a Brutal bot, and six
-   * lancers of player 0 that come for them from further west. Returns how many steps back the archers set
-   * out on in twenty seconds.
+   * Four archers of player 1, `from` tiles from their keep on the side of the map's middle, with the hit and
+   * run of a Brutal bot, and six lancers of player 0 that come for them from further out. Returns how many
+   * steps back the archers set out on in twenty seconds. (Toward the middle, because behind a keep stand its
+   * owner's Forge and Guildhall: src/sim/keepfall_works.ts.)
    */
   const steps = (from: number, mode = 'keepfall'): number => {
     const s = game(mode);
     const home = building(s, 1, mode === 'keepfall' ? 'keep' : 'hall');
     applyCommand(s, 1, { t: 'delete', ids: s.ents.filter((e) => e.k === K_UNIT && e.owner === 1).map((e) => e.id) });
-    const archers = [0, 1, 2, 3].map((i) => spawnUnit(s, 'archer', 1, home.x - from, home.y - 1.5 + i).id);
-    const riders = [0, 1, 2, 3, 4, 5].map((i) => spawnUnit(s, 'knight', 0, home.x - from - 6, home.y - 2.5 + i).id);
-    applyCommand(s, 0, { t: 'move', ids: riders, x: home.x - from, y: home.y, am: true });
+    const out = home.x < s.map.w / 2 ? 1 : -1;
+    const archers = [0, 1, 2, 3].map((i) => spawnUnit(s, 'archer', 1, home.x + out * from, home.y - 1.5 + i).id);
+    const riders = [0, 1, 2, 3, 4, 5].map((i) => spawnUnit(s, 'knight', 0, home.x + out * (from + 6), home.y - 2.5 + i).id);
+    applyCommand(s, 0, { t: 'move', ids: riders, x: home.x + out * from, y: home.y, am: true });
     let kite: number[] = [];
     let n = 0;
     for (let i = 0; i < 20 * TICK_RATE; i++) {
+      // (Until one side is gone: under a keep the lancers ride the archers down and the volley has the last
+      // of the lancers at about the twentieth second, a second sooner or later by where things stand.)
+      if (alive(s, archers) === 0 || alive(s, riders) === 0) break;
       if (mode === 'keepfall') home.q.length = 0;
       step(s, []);
       if (i % LEVELS[4]!.micro === 0) {

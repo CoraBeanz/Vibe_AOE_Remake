@@ -7,7 +7,10 @@
 // hold here too. Each waystone a player holds speeds their keeps up.
 //
 // Ages come from fighting: a player advances at the kill counts of
-// KEEPFALL_AGE_KILLS, and with the age come every unit and upgrade of it.
+// KEEPFALL_AGE_KILLS, and with the age come every unit of it and the drills
+// of the soldiers. The other upgrades the player researches, for nothing but
+// time, at the Forge and the Guildhall that stand behind the first keep
+// (keepfall_works.ts): an age only opens them.
 // Nobody is left behind for long: KEEPFALL_FOLLOW seconds after the first
 // player of the match reaches an age everybody has it, and at the minutes of
 // KEEPFALL_AGE_MINUTES it comes whatever the kills. So being first is worth
@@ -29,6 +32,7 @@ import {
   areEnemies, canAfford, canPlace, Entity, GameState, maxHpOf, pay, refreshStats, SOLID_AT, solidify, spawnBuilding,
   statsOf,
 } from './state';
+import { placeWorks, researchedInKeepfall } from './keepfall_works';
 import { completeBuilding } from './units';
 
 export interface ModeDef {
@@ -47,7 +51,7 @@ export const MODES: Record<string, ModeDef> = {
   keepfall: {
     key: 'keepfall',
     name: 'Keepfall',
-    desc: 'No economy. Your keeps muster soldiers by themselves, kills advance your age, and razing a keep pays for one of your own. Lose your last keep and you are out.',
+    desc: 'No economy. Your keeps muster soldiers by themselves, kills advance your age, upgrades cost nothing but the time to research them, and razing a keep pays for one of your own. Lose your last keep and you are out.',
   },
 };
 export const MODE_KEYS = Object.keys(MODES);
@@ -166,8 +170,9 @@ export function keepfallProgress(state: GameState, pid: number): KeepfallProgres
 }
 
 /**
- * Take player `pid` to the next age and hand them every technology of it,
- * in one go: one recount of their stats, one `age` event.
+ * Take player `pid` to the next age and hand them the technologies that come
+ * with it (the drills of the soldiers; not what the Forge and the Guildhall
+ * research), in one go: one recount of their stats, one `age` event.
  */
 function advance(state: GameState, pid: number): void {
   const p = state.players[pid];
@@ -178,7 +183,9 @@ function advance(state: GameState, pid: number): void {
   p.age = to;
   for (const k in TECHS) {
     const t = TECHS[k];
-    // Every technology the new age allows; of the age-ups themselves, only the ones now behind the player.
+    // What the player researches at the Forge and the Guildhall is only opened by the age (keepfall_works.ts).
+    if (researchedInKeepfall(k)) continue;
+    // Every other technology the new age allows; of the age-ups themselves, only the ones now behind the player.
     // Not one that is priced by the match (Spies, spies.ts): that is bought for what the enemy has left, and
     // an age that brought it would take the fog out of every Keepfall match at its Banner Age.
     if (t.perVillager) continue;
@@ -256,7 +263,7 @@ export function keepRazed(state: GameState, keep: Entity, byOwner: number): void
 /**
  * The start of a Keepfall match (createGame() calls this instead of laying
  * out a hall and villagers): empty stockpiles, one finished keep on every
- * start, and an outrider to look for waystones.
+ * start, an outrider to look for waystones, and the works behind the keep.
  */
 export function keepfallStart(state: GameState, placeOutrider: (pid: number) => void): void {
   for (const p of state.players) {
@@ -267,4 +274,6 @@ export function keepfallStart(state: GameState, placeOutrider: (pid: number) => 
     // (Where it stands is createGame()'s business, in game.ts: the same place as in the standard game.)
     placeOutrider(p.id);
   }
+  // The Forge and the Guildhall behind every keep: where a Keepfall player researches (keepfall_works.ts).
+  for (const p of state.players) placeWorks(state, p.id);
 }

@@ -114,7 +114,8 @@ for (let i = 0; i < ticks && state.winner === -1; i++) {
   if (!quiet && every > 0 && state.tick % (20 * 60 * every) === 0) {
     const line = state.players.map((p) => {
       let u = 0, b = 0, v = 0;
-      for (const e of state.ents) if (e.owner === p.id) { if (e.k === K_UNIT) { u++; if (e.type === 'villager') v++; } else if (e.k === K_BUILDING) b++; }
+      // (In Keepfall the buildings counted are the keeps: a waystone, the Forge and the Guildhall are not what a match is fought over.)
+      for (const e of state.ents) if (e.owner === p.id) { if (e.k === K_UNIT) { u++; if (e.type === 'villager') v++; } else if (e.k === K_BUILDING && (!keepfall || e.type === 'keep')) b++; }
       if (keepfall) return `P${p.id}[${AI_NAMES[p.ai]} ${AGE_NAMES[p.age].split(' ')[0]} k${b} a${u} pop ${p.pop}/${p.popCap} kills ${p.score.kills}${p.defeated ? ' DEAD' : ''}]`;
       return `P${p.id}[${AI_NAMES[p.ai]} ${AGE_NAMES[p.age].split(' ')[0]} v${v} a${u - v} b${b} res ${p.res.map((r) => Math.round(r)).join('/')}${p.defeated ? ' DEAD' : ''}]`;
     }).join(' ');

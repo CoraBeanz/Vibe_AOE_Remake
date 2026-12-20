@@ -10,7 +10,7 @@ import { leaveShelter } from './shelter';
 import { wildFight, wildHit, wildSlain } from './wilds';
 import {
   areEnemies, blockFor, CELL, classesOfEntity, countBuildings, creditKill, ensureRegions, Entity, GameState,
-  setBuildingTiles, STANCE_DEFENSIVE, STANCE_HOLD, statsOf, viewTeam,
+  setBuildingTiles, STANCE_DEFENSIVE, STANCE_HOLD, statsOf, viewTeam, worksProof,
 } from './state';
 
 /** How close (edge distance) a unit must be to work on a tile or building. */
@@ -112,7 +112,7 @@ export function canAttack(state: GameState, e: Entity, t: Entity): boolean {
   // The wilds are nobody's enemy and have none: who may fight a wild creature, and whom it fights, is its own rule.
   if (e.owner === WILD || t.owner === WILD) return !t.dead && wildFight(state, e, t);
   if (t.dead || !areEnemies(state, e.owner, t.owner)) return false;
-  if (t.k === K_BUILDING) return !BUILDINGS[t.type].invulnerable;
+  if (t.k === K_BUILDING) return !BUILDINGS[t.type].invulnerable && !worksProof(state, t);
   if (e.k === K_UNIT && UNITS[e.type].onlyBuildings) return UNITS[t.type].classes.indexOf('siege') >= 0;
   return true;
 }
@@ -162,7 +162,7 @@ export function applyDamage(
   state: GameState, srcId: number, srcOwner: number, srcStats: Stats, atkType: string, extra: number, t: Entity,
 ): void {
   if (t.dead) return;
-  if (t.k === K_BUILDING && BUILDINGS[t.type].invulnerable) return;
+  if (t.k === K_BUILDING && (BUILDINGS[t.type].invulnerable || worksProof(state, t))) return;
   const ts = statsOf(state, t);
   const classes = classesOfEntity(t);
   let dmg = srcStats.atk + extra;
