@@ -567,6 +567,8 @@ export function applyCommand(state: GameState, pid: number, c: Command): void {
         u.queue.length = 0;
         setOrder(state, u, null);
         u.gx = -1;
+        // A villager told to stop has no work to go back to (backToWork() in units.ts).
+        u.job = null;
       }
       return;
     }
@@ -681,6 +683,9 @@ export function applyCommand(state: GameState, pid: number, c: Command): void {
         b.ry = Math.min(h - 0.3, Math.max(0.3, c.y));
         b.rTile = num(c.tile) && c.tile >= 0 && c.tile < w * h ? Math.floor(c.tile) : -1;
         b.rId = target;
+        // What the tile holds now is what villagers are sent for, also when it has been used up (spawnAtBuilding()).
+        const held = b.rTile >= 0 ? state.map.resT[b.rTile] : RT_NONE;
+        b.rRes = held !== RT_NONE ? RT_TO_RES[held] : -1;
       }
       return;
     }
