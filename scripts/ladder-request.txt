@@ -4,39 +4,14 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# Asked at present: the bots' armies after the lancer was brought down (docs/BALANCE.md, "The bots' armies,
-# after the lancer"). Four rounds between Hard bots are played (GitHub runs 50578851864, 50582144402,
-# 50584863045 and 50587720549, seeds 52000 to 57247), and the plans they led to are in the game: the riders'
-# army with fewer lancers, more archers and more catapults, and the infantry army with twice the catapults
-# (`COMPOSITION` in src/sim/ai.ts; `try=oldplans` puts the old ones back, `try=oldcav` the old lancer).
+# Nothing is asked at present: no line below is a ladder, and a push of this file plays nothing.
 #
-# Round five (run 50591436198, seeds 57300 to 58763) was the other two levels that field those plans, with
-# the plans as they are and as they were (`try=oldplans`). Between Medium bots the riders' plan changes
-# nothing that can be told (the archers' army wins 106 of 237 2v2s against it and won 98 of 235; in the
-# default match 40 of 92 and 40 of 95), and the infantry army's twice the catapults is too much: it wins 147
-# of 239 2v2s against the archers' army, where it won 107 of 236, since a Medium bot does not answer what it
-# meets. Between Brutal bots the archers' army beats the riders' in 72 of 105 2v2s, where it won 88 of 114
-# with the old plans, the infantry army wins 57 of 117 against the riders' and 47 of 118 against the archers'.
+# Last asked: the bots' armies after the lancer was brought down (docs/BALANCE.md, "The bots' armies, after
+# the lancer"; pull request 44). 18,992 matches, 13,376 of them in seven rounds here (GitHub runs 50578851864,
+# 50582144402, 50584863045, 50587720549, 50591436198, 50593298666 and 50595583967) and the rest on a
+# developer's machine, on seeds 52000 to 59319. The plans they led to are in the game: the riders' army with fewer
+# lancers, more archers and more catapults, and the infantry army with twice the catapults (`COMPOSITION` in
+# src/sim/ai.ts; `try=oldplans` puts the old ones back, `try=oldcav` the old lancer). Seeds free from 59400.
 #
-# Round six (run 50593298666, seeds 52300 to 58847) asked for half of the infantry army's step (`ihalf`: 0.9
-# and 1.15 parts of catapults), beside what is on record for the whole step and for none. Between Medium bots
-# it is what the whole step overdid: the infantry army wins 125 of 239 2v2s against the archers' army with it
-# (147 with the whole step, 107 with none) and 49 of 92 games of the default match (46 of 92, and 42 of 93).
-# Between Hard bots in 2v2s it cannot be told from the whole step (101 of 227 and 107 of 224 against the
-# archers' army, where it was 110 of 229 and 107 of 226; 101 of 229 and 111 of 227 against the riders', where
-# it was 121 of 230 and 120 of 230). But in the default match between Hard bots the infantry army won 31 of 84
-# against the archers' with it, where it won 43 of 84 with the whole step, and between Brutal bots 37 of 116
-# 2v2s, where it won 47 of 118.
-#
-# This round, the last, asks whether those two falls are the half step's or one draw's: the default match
-# between Hard bots with the old plans on the maps of the other two, and all three on maps that nothing was
-# played on; Brutal bots on new maps both ways; and Medium bots' 2v2s with the whole step on new maps, to
-# see whether 147 of 239 comes back. Seeds free from 59400.
-
-teams=4v4 a=3 b=3 games=96 seed=57000 sa=infantry sb=archers try=oldplans
-teams=4v4 a=3 b=3 games=96 seed=58900 sa=infantry sb=archers
-teams=4v4 a=3 b=3 games=96 seed=58900 sa=infantry sb=archers try=ihalf
-teams=4v4 a=3 b=3 games=96 seed=58900 sa=infantry sb=archers try=oldplans
-teams=2v2 a=4 b=4 games=128 seed=59000 sa=infantry sb=archers
-teams=2v2 a=4 b=4 games=128 seed=59000 sa=infantry sb=archers try=ihalf
-teams=2v2 a=2 b=2 games=240 seed=59200 sa=infantry sb=archers
+# Leave this file without a ladder when a pull request is merged: what stands here on main is played again by
+# every branch that merges main in.

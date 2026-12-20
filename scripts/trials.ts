@@ -84,8 +84,9 @@ export interface Trial {
  * ladder beside the game as it is. `oldcav` is the lancer as it was (docs/BALANCE.md, "The lancer, after test
  * play"), and `oldplans` the riders' army and the infantry army of the bots as they were planned round that
  * lancer (docs/BALANCE.md, "The bots' armies, after the lancer"). `try=oldcav,oldplans` is the game of before
- * both. The plans that were tried on the way (more archers, swords, more catapults, skirmishers) are answered
- * and gone from here; that section has their shares and what each won.
+ * both. The plans that were tried on the way (more archers, swords, more catapults, skirmishers, and half of
+ * the infantry army's step in catapults) are answered and gone from here; that section has their shares and
+ * what each won.
  */
 export const TRIALS: Record<string, Trial> = {
   oldcav: {
@@ -98,13 +99,6 @@ export const TRIALS: Record<string, Trial> = {
         if (e.stat === 'atk') e.add = 4;
       }
       UNITS.spearman.bonus = { cavalry: 14 };
-    },
-  },
-  ihalf: {
-    what: 'bots, the infantry army: half of the step in catapults (0.9 and 1.15 parts; it is 1.2 and 1.5 since the lancer was brought down, and was 0.6 and 0.8)',
-    apply: () => {
-      COMPOSITION[2][2] = { militia: 3, spearman: 1.5, knight: 2, skirmisher: 0.5, catapult: 0.9 };
-      COMPOSITION[2][3] = { militia: 3.5, spearman: 1.5, knight: 2.5, skirmisher: 0.5, catapult: 1.15 };
     },
   },
   oldplans: {
