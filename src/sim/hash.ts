@@ -261,6 +261,9 @@ export function hashState(state: GameState): number {
         mix(it.u ? strHash(it.u) : 0);
         mix(it.tech ? strHash(it.tech) : 0);
         mixF(it.p);
+        // What was paid for a technology priced by the match (Spies). Mixed only where there is one, so that
+        // a match without such an order hashes as it always did.
+        if (it.paid) { mix(0x5b1e5); for (let r = 0; r < it.paid.length; r++) mix(it.paid[r]); }
       }
     }
   }

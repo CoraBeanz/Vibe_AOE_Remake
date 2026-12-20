@@ -172,6 +172,11 @@ export interface ProdItem {
   tech?: string;
   /** Progress in seconds. */
   p: number;
+  /**
+   * What was paid for it, on a technology whose price follows the match (`TechDef.perVillager`: Spies). A
+   * cancel gives back exactly this, whatever the price has become since. Absent on everything else.
+   */
+  paid?: number[];
 }
 
 /**

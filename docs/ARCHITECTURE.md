@@ -137,7 +137,7 @@ Entities spawned during a tick are not updated until the next one (the loops sto
 | `patrol` | Attack-move to and fro between where each unit stands and a point, until another order replaces it. Formation slots as for `move`; villagers are left out. With `q` on units whose last order is a patrol it is one more point of that route, or, near where the route began, the end of it as a round (see "Patrol routes" below). |
 | `stance` | Set the stance of military units: `s` is 0 aggressive, 1 defensive or 2 hold position (`STANCE_*` in `state.ts`). On a building that makes soldiers (`makesSoldiers()`: it trains them, or musters them in Keepfall) it sets the stance they step out with. |
 | `train` | Queue a unit at whichever of the listed buildings has the shortest queue. |
-| `research` | Queue a technology at a building. |
+| `research` | Queue a technology at a building, at its price of the moment (`techPrice()`: for nearly all of them the price in the definitions). |
 | `cancel` | Remove one item from a building's queue, with a refund. |
 | `rally` | Set the rally point of buildings: a point, a resource tile or an own entity. |
 | `trade` | Sell lots of food, wood or stone for gold at one of the player's finished Markets, or buy them (`buy`); `n` is the number of lots, up to `MARKET_MAX_LOTS`. Each lot moves the shared price a step, and the lots stop at what the player can pay. |
@@ -369,6 +369,8 @@ On the client a hero is a figure like any soldier, a size bigger (see [Figures](
 ## Vision and fog of war
 
 `Vision` (`src/sim/vision.ts`) computes, for one team, which tiles are visible now and which were ever explored: a circle of the entity's line of sight around every living unit and building of the team, with no blocking by terrain. It lives in `src/sim` because it reads simulation types, but it is not part of the simulation: the hash ignores it and game logic never reads it.
+
+A team with spies out sees with its enemies' eyes as well: once one of its players has researched Spies (`teamSpies()` in `src/sim/spies.ts`), `Vision.update()` adds the circle of every unit and building that any player owns. That is the whole of the technology. It sets a flag on the player and nothing in the simulation reads the flag, so it changes what a team is shown and nothing that happens. What is new in the state is the price: Spies cost so much for every villager the buyer's enemies have (`TechDef.perVillager`, `techPrice()`), a price that cannot be read back off the definitions later, so the queue item of such an order holds what was paid (`ProdItem.paid`, mixed into the hash only where it is set) and a cancel refunds that.
 
 `GameSession.updateVision()` refreshes it every few ticks for the local player's team. It reveals everything when the match setting `reveal` is on, for spectators, for defeated players and once the match is over. The renderer hides enemy units on tiles that are not visible, and keeps drawing enemy buildings the team has seen as "ghosts" until the team sees that they are gone. `FogOfWar` (`src/client/render/fow.ts`) turns the two arrays into a texture with one texel per tile.
 
