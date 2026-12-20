@@ -100,6 +100,13 @@ export const TRIALS: Record<string, Trial> = {
       UNITS.spearman.bonus = { cavalry: 14 };
     },
   },
+  ihalf: {
+    what: 'bots, the infantry army: half of the step in catapults (0.9 and 1.15 parts; it is 1.2 and 1.5 since the lancer was brought down, and was 0.6 and 0.8)',
+    apply: () => {
+      COMPOSITION[2][2] = { militia: 3, spearman: 1.5, knight: 2, skirmisher: 0.5, catapult: 0.9 };
+      COMPOSITION[2][3] = { militia: 3.5, spearman: 1.5, knight: 2.5, skirmisher: 0.5, catapult: 1.15 };
+    },
+  },
   oldplans: {
     what: 'bots: the riders\' army and the infantry army as they were planned round the old lancer (riders: 4 lancers, 1 outrider, 1.5 archers and 0.4 catapults in the Citadel Age, 5, 2 and 0.6 in the Crown Age; infantry: 0.6 and 0.8 catapults)',
     apply: () => {

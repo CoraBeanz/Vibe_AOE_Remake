@@ -10,20 +10,28 @@
 # army with fewer lancers, more archers and more catapults, and the infantry army with twice the catapults
 # (`COMPOSITION` in src/sim/ai.ts; `try=oldplans` puts the old ones back, `try=oldcav` the old lancer).
 #
-# This round is the other two levels that field those plans, Medium and Brutal, with the armies named: the
-# three pairings in 2v2s with the plans as they are and as they were, Medium's archers against its riders at
-# the size of the default match (where a side of riders used to win six games in ten), and Brutal's three
-# pairings with the new plans, one of them beside the old. Seeds free from 58800.
+# Round five (run 50591436198, seeds 57300 to 58763) was the other two levels that field those plans, with
+# the plans as they are and as they were (`try=oldplans`). Between Medium bots the riders' plan changes
+# nothing that can be told (the archers' army wins 106 of 237 2v2s against it and won 98 of 235; in the
+# default match 40 of 92 and 40 of 95), and the infantry army's twice the catapults is too much: it wins 147
+# of 239 2v2s against the archers' army, where it won 107 of 236, since a Medium bot does not answer what it
+# meets. Between Brutal bots the archers' army beats the riders' in 72 of 105 2v2s, where it won 88 of 114
+# with the old plans, the infantry army wins 57 of 117 against the riders' and 47 of 118 against the archers'.
+#
+# This round asks for half of the infantry army's step (`ihalf`: 0.9 and 1.15 parts of catapults), beside
+# what is on record for the whole step and for none: between Hard bots on the maps it was picked on and on
+# new ones and at the size of the default match, between Medium bots in 2v2s and in the default match (three
+# ways there, since nothing was played of it), and between Brutal bots. Seeds free from 58900.
 
-teams=2v2 a=2 b=2 games=240 seed=57300 sa=archers sb=riders
-teams=2v2 a=2 b=2 games=240 seed=57300 sa=archers sb=riders try=oldplans
-teams=2v2 a=2 b=2 games=240 seed=57600 sa=infantry sb=riders
-teams=2v2 a=2 b=2 games=240 seed=57600 sa=infantry sb=riders try=oldplans
-teams=2v2 a=2 b=2 games=240 seed=57900 sa=infantry sb=archers
-teams=2v2 a=2 b=2 games=240 seed=57900 sa=infantry sb=archers try=oldplans
-teams=4v4 a=2 b=2 games=96 seed=58200 sa=archers sb=riders
-teams=4v4 a=2 b=2 games=96 seed=58200 sa=archers sb=riders try=oldplans
-teams=2v2 a=4 b=4 games=128 seed=58300 sa=archers sb=riders
-teams=2v2 a=4 b=4 games=128 seed=58300 sa=archers sb=riders try=oldplans
-teams=2v2 a=4 b=4 games=128 seed=58500 sa=infantry sb=riders
-teams=2v2 a=4 b=4 games=128 seed=58700 sa=infantry sb=archers
+teams=2v2 a=3 b=3 games=240 seed=52600 sa=infantry sb=archers try=ihalf
+teams=2v2 a=3 b=3 games=240 seed=56600 sa=infantry sb=archers try=ihalf
+teams=2v2 a=3 b=3 games=240 seed=52300 sa=infantry sb=riders try=ihalf
+teams=2v2 a=3 b=3 games=240 seed=56300 sa=infantry sb=riders try=ihalf
+teams=4v4 a=3 b=3 games=96 seed=56900 sa=infantry sb=riders try=ihalf
+teams=4v4 a=3 b=3 games=96 seed=57000 sa=infantry sb=archers try=ihalf
+teams=2v2 a=2 b=2 games=240 seed=57900 sa=infantry sb=archers try=ihalf
+teams=2v2 a=2 b=2 games=240 seed=57600 sa=infantry sb=riders try=ihalf
+teams=4v4 a=2 b=2 games=96 seed=58800 sa=infantry sb=archers try=ihalf
+teams=4v4 a=2 b=2 games=96 seed=58800 sa=infantry sb=archers
+teams=4v4 a=2 b=2 games=96 seed=58800 sa=infantry sb=archers try=oldplans
+teams=2v2 a=4 b=4 games=128 seed=58700 sa=infantry sb=archers try=ihalf
