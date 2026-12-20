@@ -10,6 +10,7 @@ import { isFoe } from '../src/client/orders';
 import { LEVELS } from '../src/sim/ai';
 import type { AIState } from '../src/sim/ai';
 import { techWorth, worksDuty } from '../src/sim/ai_works';
+import { applyDamage } from '../src/sim/combat';
 import {
   applyCommand, BUILDINGS, canAttack, Command, computePlayerStats, createGame, defaultConfig, deserializeState, Entity, GameState, hashState, isWork, K_BUILDING,
   K_UNIT, KEEPFALL_AGE_KILLS, KEEPFALL_WORKS, MAP_TYPES, maxHpOf, openResearch, refreshStats, researchedInKeepfall, serializeState, SimEvent, spawnBuilding,
@@ -478,6 +479,14 @@ describe('keepfall upgrades: the works cannot be hurt, and keep nobody in the ga
       run(s, 15 * TICK_RATE, 0, [{ t: 'attack', ids, id: b.id }]);
       expect(b.hp, type).toBe(full);
       expect(b.dead).toBe(false);
+      // Nor does a blow that was meant for something else: the stone of a catapult that lands beside it.
+      const cat = s.rt.byId.get(ids[4])!;
+      applyDamage(s, cat.id, 0, statsOf(s, cat), cat.type, 0, b);
+      expect(b.hp, type).toBe(full);
+      const keep = own(s, 1, 'keep')[0];
+      const was = keep.hp;
+      applyDamage(s, cat.id, 0, statsOf(s, cat), cat.type, 0, keep);
+      expect(keep.hp).toBeLessThan(was);
       for (const id of ids) {
         const u = s.rt.byId.get(id);
         const o = u && !u.dead ? u.order : null;
