@@ -11,6 +11,7 @@ import { BEAST, beastBounty, beastHealth, BEAST_RETURN, BEAST_WAKE, MEND_SHARE }
 import { CAMP_GUARDS, CAMP_PRIZE, CAMP_RETURN, GUARD } from '../sim';
 import { HERO_KEYS, HERO_MAX_LEVEL, HERO_WAIT_LEVEL, HEROES, heroForSeat, heroWait } from '../sim';
 import { HERO_ATK_GROWTH, HERO_HP_GROWTH, HERO_MEND, HERO_REST, HERO_XP_GUARD, HERO_XP_HERO, HERO_XP_HERO_LEVEL, HERO_XP_PER, HERO_XP_RANGE, heroBeastXp } from '../sim';
+import { GOLD, TECHS } from '../sim';
 import { cssColor, el } from './dom';
 import { canFullscreen, fullscreenLabel, onFullscreenChange, toggleFullscreen } from './fullscreen';
 import { loadJson, onSettings, Quality, QUALITY_NAMES, saveJson, settings, updateSettings } from './settings';
@@ -743,6 +744,7 @@ export function howToContent(): HTMLElement {
     basics,
     'The goal',
     'Grow a settlement, advance through the ages and destroy every enemy building. A player with no buildings left is out; the last team standing wins.',
+    `The last buildings of a beaten enemy can be anywhere under the fog. From the ${AGE_NAMES[TECHS.spies.age]} your Great Hall can send out ${TECHS.spies.name}: your team then sees whatever your enemies see, every unit and every building, for the rest of the match. It costs ${TECHS.spies.cost[GOLD]} gold and ${TECHS.spies.perVillager![GOLD]} more for every villager your enemies have at that moment, so it is cheap against an enemy who is beaten and far too dear against one who thrives. Everybody is told when spies go out, and the list of players (hold Tab) shows whose are.`,
   );
   section(
     basics,

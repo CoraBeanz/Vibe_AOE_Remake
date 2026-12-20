@@ -9,6 +9,7 @@ import {
 } from '../sim';
 import { buyCost, FOOD, MARKET_LOT, sellGain, STONE, TRIBUTE_FEE_PCT, TRIBUTE_STEP, WOOD } from '../sim';
 import { concordLeft, countHoldings, playerScore, TICK_RATE, timeLeft, WON_BY_CONCORD, WON_BY_TIME } from '../sim';
+import { teamSpies } from '../sim';
 import { isKeepfall, KEEPFALL_FOLLOW, KEEPFALL_WAYSTONE_PCT, keepfallProgress, makesSoldiers, musterOf, musterPace, musterTime } from '../sim';
 import { BEAST, BEAST_ASLEEP, BEAST_AWAKE, beastBounty, BEAST_GONE, beastHealth, BEAST_NONE, BEAST_ROUSED, beastLeader, beastOf, beastPhase, BOON_NAME, WILD } from '../sim';
 import { Camp, CAMP_GUARDS, CAMP_PRIZE, CAMP_RETURN, campGuards, campLeader, campOf, GUARD, hasCamps } from '../sim';
@@ -306,7 +307,10 @@ export class Hud {
     const teams = [...new Set(state.players.map((p) => p.team))].sort((a, b) => (a === myTeam ? -1 : b === myTeam ? 1 : a - b));
     let html = '<div class="players-title">Players</div>';
     for (const t of teams) {
-      html += `<div class="players-team">${t === myTeam ? 'Your team' : `Team ${t + 1}`}</div>`;
+      // A team whose spies are out says so here, for everybody: nobody has to remember the warning.
+      const spies = teamSpies(state, t)
+        ? `<span class="players-spies" title="${t === myTeam ? 'Your team sees whatever its enemies see.' : 'This team sees whatever its enemies see.'}">spies out</span>` : '';
+      html += `<div class="players-team">${t === myTeam ? 'Your team' : `Team ${t + 1}`}${spies}</div>`;
       for (const p of state.players) {
         if (p.team !== t) continue;
         // Skirmish bots already carry their level in the name.

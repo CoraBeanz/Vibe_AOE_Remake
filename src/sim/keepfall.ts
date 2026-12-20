@@ -179,6 +179,9 @@ function advance(state: GameState, pid: number): void {
   for (const k in TECHS) {
     const t = TECHS[k];
     // Every technology the new age allows; of the age-ups themselves, only the ones now behind the player.
+    // Not one that is priced by the match (Spies, spies.ts): that is bought for what the enemy has left, and
+    // an age that brought it would take the fog out of every Keepfall match at its Banner Age.
+    if (t.perVillager) continue;
     if (t.toAge !== undefined ? t.toAge <= to : t.age <= to) p.techs[k] = true;
   }
   refreshStats(state, pid);

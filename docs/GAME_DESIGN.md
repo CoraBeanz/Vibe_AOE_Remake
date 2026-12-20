@@ -24,7 +24,7 @@ Settings a host can change: map and map size, starting resources, population cap
 3. **Banner Age.** The three military lines open, with the Forge and Watchtowers. First raids, first fights over waystones.
 4. **Citadel Age.** Lancers and siege engines arrive; fortified positions can now be broken.
 5. **Crown Age.** The last upgrades. Large armies, and games that are still open are decided here.
-6. **End.** A player with no buildings left is out (walls and gates do not count). The last team with a player standing wins. If the last teams fall in the same instant the match is a draw. A player may resign at any time. A match can also be set to end by Concord or at a time limit (see "Victory").
+6. **End.** A player with no buildings left is out (walls and gates do not count). The last team with a player standing wins. If the last teams fall in the same instant the match is a draw. A player may resign at any time. A match can also be set to end by Concord or at a time limit (see "Victory"). The last buildings of a beaten player are found with Spies (see "Spies").
 
 ## Ages
 
@@ -254,6 +254,18 @@ Conquest is always on: destroy every building of every enemy team. Two more endi
 - **Time limit.** When the time is up, the team with the highest score wins, and equal best scores are a draw. A team's score is the sum of its players' scores, fallen allies included, but a team with nobody left cannot win. A player's score (`playerScore()`) counts what they destroyed, built, trained, gathered and researched, their age, their population and buildings, and the waystones they hold. Why: some evenings have an end, and a fixed length suits a group that wants one more game.
 
 Conquest still ends a match early under either setting, and the end screen says which way the match was won. Bots play for Concord, each level in its own way (see "Bots"). They send soldiers to break an enemy countdown, guard the waystones of their team, and take the waystones on their side of the map, so against bots a countdown has to be held, not only started. There is no wonder and no relic victory.
+
+## Spies
+
+The owner's request, from test play: "add spies to the game so a player can end", because "otherwise its too hard to find". Conquest asks for every building, and when a town has fallen, what is left of its player is a lumberyard at the far end of a wood, a mining camp behind a hill and a few houses, somewhere under the fog. A bot finds them at once, because a bot sees the whole map. A person does not, and a match that was decided goes on while they look.
+
+**The rule.** Spies are a technology of the Great Hall, from the Banner Age (`TECHS.spies` in `src/sim/defs.ts`; the rules are in `src/sim/spies.ts`). Once a player has researched it, that player's team sees whatever its enemies see: the sight of every enemy unit and building is added to the team's own, for the rest of the match. It is the team's, as all sight is, and it stays with the team when the player who bought it has fallen. Nothing else changes: no unit is stronger, and what nobody owns (the great beast, the guards of the camps) lends no eyes.
+
+**The price.** A floor, and so much more for every villager the buyer's enemies have at the moment of the order (`cost` and `perVillager` of the technology; `techPrice()`). The price is the whole brake on it. Against a player who is beaten it is little: in six games each, an Easy bot had 2 to 18 villagers left when its last hall fell and a Medium bot 3 to 36, with 8 to 43 buildings still standing. Against a side that is whole it is more gold than a match yields: four Hard bots work up to some 270 villagers between them, which makes the price about 11,000 gold, and none of them gathers that in 25 minutes ([BALANCE.md](BALANCE.md#spies-the-price)). So the fog stays in every match that is still a match, and nobody has to hunt for a house in one that is over. Villagers are the measure because they are what a beaten player has lost: an army comes and goes, and buildings are what a beaten player still has. The price shows on the button, so it also tells a player how many villagers the enemy has. That is the one thing it gives away for nothing, and it was accepted: it is a count, not a place.
+
+**Nothing hidden.** Every player is told the moment spies go out, the side that is seen in so many words, and the list of players (hold Tab) marks the teams that have them for as long as the match lasts. There is no answer to spies, and none is needed: by the time they can be paid for, there is little left to hide. An order that is cancelled gives back exactly what was paid, whatever the price has become since.
+
+**What was left out.** Bots do not buy spies: they see the whole map as it is, and a match between bots is, hash for hash, the match it was. Keepfall has none either: it has no Great Hall and no gold, and an age there brings every technology of its age for nothing, which would take the fog out of the mode. A rule that shows a player's buildings to everybody once their last hall has fallen, with nothing to buy, was the other way to do this; it was not built, because spies are what was asked for and because a player without a hall may still be playing.
 
 ## Keepfall, the battle mode
 
