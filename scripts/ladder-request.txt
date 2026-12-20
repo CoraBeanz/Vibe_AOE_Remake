@@ -4,24 +4,23 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# Nothing is asked at present.
-#
-# The last request was round two of "Farmers that carry nothing" (docs/BALANCE.md, under that heading): the
-# six lines below, played by the game as it was (commit 98849b5) and by the game in which a farmer carries
-# nothing and a field gives a tenth less a second (commit 54f9665), 1,224 matches each between Hard bots on
-# seeds 45100 to 46447, with no error in any.
-#
-# What the two rounds said. Side A won 173 of 360 and then 175 of 360 in the duels of every faction against
-# every other, and 100 of 206 and 101 of 206 in the 2v2s. The Stormriders, whose faster villagers no longer
-# shorten a farmer's walk, won 237 of 539 duels and then 240, and 75 of 164 games of the default match and
-# then 73 of 162. Four of Valemark won 39 of 81 and then 43 of 81, and with the Stormriders' two ladders 66
-# of 135 and then 82 of 140, which is written down as a lean to ask (roadmap item 13, "Left" 9). A match is
-# as long as it was; the Citadel Age comes five seconds sooner and the Crown Age ten. Seeds are free from
-# 48000 (45001 to 45008 and 47000 to 47023 were played on a developer's machine).
-#
-# teams=1v1 a=3 b=3 games=360 seed=45100 fa=cycle fb=cycle
-# teams=1v1 a=3 b=3 games=360 seed=45500 fa=stormriders fb=cycle
-# teams=2v2 a=3 b=3 games=216 seed=45900 fa=cycle fb=cycle
-# teams=4v4 a=3 b=3 games=96 seed=46200 fa=stormriders fb=cycle
-# teams=4v4 a=3 b=3 games=96 seed=46300 fa=stormriders fb=cycle
-# teams=4v4 a=3 b=3 games=96 seed=46400 fa=valemark fb=cycle
+# Asked now: heroes that learn faster (the owner's ask after playing with them). Every level takes a quarter
+# less experience (HERO_XP in src/sim/defs.ts) and a villager is worth one point for every 25 of its price
+# where a soldier is worth one for every 10 (HERO_XP_PER in src/sim/heroes.ts). Each line is played twice:
+# by the game as it is now and, with try=oldxp, by the game as it was (scripts/trials.ts), on the same maps.
+# The first six say when the levels come and what that does to a match, in 2v2s and in the default match;
+# the last six set the classes against each other: the two that fight at the front against the two that
+# shoot, and each two among themselves. Seeds 48000 to 48531; free from 48600.
+
+teams=2v2 a=3 b=3 games=96 seed=48000 heroes=1 fa=cycle fb=cycle
+teams=2v2 a=3 b=3 games=96 seed=48000 heroes=1 fa=cycle fb=cycle try=oldxp
+teams=4v4 a=3 b=3 games=48 seed=48100 heroes=1 fa=cycle fb=cycle
+teams=4v4 a=3 b=3 games=48 seed=48100 heroes=1 fa=cycle fb=cycle try=oldxp
+teams=4v4 a=3 b=3 games=48 seed=48500 heroes=1 fa=cycle fb=cycle
+teams=4v4 a=3 b=3 games=48 seed=48500 heroes=1 fa=cycle fb=cycle try=oldxp
+teams=2v2 a=3 b=3 games=96 seed=48200 heroes=1 ha=oathblade,bulwark hb=farshot,wayseer
+teams=2v2 a=3 b=3 games=96 seed=48200 heroes=1 ha=oathblade,bulwark hb=farshot,wayseer try=oldxp
+teams=2v2 a=3 b=3 games=64 seed=48300 heroes=1 ha=oathblade hb=bulwark
+teams=2v2 a=3 b=3 games=64 seed=48300 heroes=1 ha=oathblade hb=bulwark try=oldxp
+teams=2v2 a=3 b=3 games=64 seed=48400 heroes=1 ha=farshot hb=wayseer
+teams=2v2 a=3 b=3 games=64 seed=48400 heroes=1 ha=farshot hb=wayseer try=oldxp

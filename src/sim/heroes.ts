@@ -10,9 +10,9 @@
 //   - A hero is a unit like any other: it takes the orders every soldier takes, it has a stance, it counts
 //     for nothing in the population, and anybody can see it and fight it.
 //   - It gains experience when a unit or building of its team kills an enemy unit, or a guard of a camp,
-//     within HERO_XP_RANGE tiles of it: a share of what that unit costs (HERO_XP_PER), fixed amounts for a
-//     guard and for an enemy hero (heroXp()). Heroes of one team that are in range share it equally.
-//     Buildings give none.
+//     within HERO_XP_RANGE tiles of it: a share of what that unit costs (HERO_XP_PER), a larger share for a
+//     soldier than for a villager, and fixed amounts for a guard and for an enemy hero (heroXp()). Heroes of
+//     one team that are in range share it equally. Buildings give none.
 //   - The great beast is a team's prize, and its experience goes the way of its reward: to the team that did
 //     most of the damage, not to the one that struck last (heroBeast(), called by beastSlain() in wilds.ts).
 //     Every hero of that team within HERO_XP_RANGE of where it fell gains the same fixed amount, more for a
@@ -50,8 +50,15 @@ import { BOUNTY_GROWTH, GUARD, onWildGround } from './wilds';
 
 /** A hero gains experience from what dies within this many tiles of it. */
 export const HERO_XP_RANGE = 10;
-/** An enemy unit is worth one point of experience for every so much food, wood and gold of its price ... */
-export const HERO_XP_PER = 10;
+/**
+ * An enemy unit is worth one point of experience for every so much food, wood and gold of its price: a soldier
+ * (whatever is trained to fight, a siege engine too) for every `soldier` of it, and a unit that gathers or
+ * builds, a villager, for every `worker` of it. So an army teaches a hero more than the people in the fields
+ * do: a swordsman is worth seven points and a villager two, where both were worth a tenth of their price once
+ * (seven and five) and a raid on the fields taught nearly what a battle did. The owner asked for that after
+ * playing with heroes ("Heroes that learn faster" in docs/BALANCE.md) ...
+ */
+export const HERO_XP_PER = { soldier: 10, worker: 25 };
 /** ... a guard of a camp this much ... */
 export const HERO_XP_GUARD = 40;
 /** ... and an enemy hero this much, and HERO_XP_HERO_LEVEL more for every level it has. */
@@ -120,7 +127,8 @@ export function heroXp(state: GameState, t: Entity): number {
   }
   if (t.type === GUARD) return HERO_XP_GUARD;
   if (def.wild) return 0;
-  return Math.max(1, Math.round((def.cost[FOOD] + def.cost[WOOD] + def.cost[GOLD]) / HERO_XP_PER));
+  const per = def.canGather === true || def.canBuild === true ? HERO_XP_PER.worker : HERO_XP_PER.soldier;
+  return Math.max(1, Math.round((def.cost[FOOD] + def.cost[WOOD] + def.cost[GOLD]) / per));
 }
 
 /**

@@ -1192,9 +1192,11 @@ export const HERO_KEYS = Object.keys(HEROES);
 
 /**
  * The experience at which each level begins: HERO_XP[l - 1] for level l. A hero starts at level 1 with none
- * and cannot go past the last level.
+ * and cannot go past the last level. The second level takes 75 and every level after it 30 more than the one
+ * before. (Every level took a third more once: 100, and 40 more each time. The owner asked for levels that
+ * come a little faster after playing with heroes: "Heroes that learn faster" in docs/BALANCE.md.)
  */
-export const HERO_XP = [0, 100, 240, 420, 640, 900, 1200, 1540];
+export const HERO_XP = [0, 75, 180, 315, 480, 675, 900, 1155];
 export const HERO_MAX_LEVEL = HERO_XP.length;
 /** Every level after the first adds this share of the hero's first health and of its first attack (rounded). */
 export const HERO_HP_GROWTH = 0.18;
