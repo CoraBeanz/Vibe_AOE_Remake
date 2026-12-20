@@ -69,6 +69,7 @@
 //       what: 'Thornwood as it is, played again: wood gathering +15.01%',
 //       apply: () => { for (const e of FACTIONS.thornwood.effects) if (e.p === 'gather1') e.mul = 1.1501; },
 //     },
+import { TECHS, UNITS } from '../src/sim';
 import { TRY } from '../src/sim/ai';
 
 export interface Trial {
@@ -78,8 +79,26 @@ export interface Trial {
   apply?: () => void;
 }
 
-/** What is being asked now. Nothing, at present. */
-export const TRIALS: Record<string, Trial> = {};
+/**
+ * What is being asked now: the lancer after a report from a real game that heavy cavalry is far too strong
+ * and that spears and archers do too little to it (docs/BALANCE.md, "The lancer, after test play"). The
+ * change is in src/sim/defs.ts; the trial puts the old numbers back, to play the game as it was on the
+ * maps of the game as it is.
+ */
+export const TRIALS: Record<string, Trial> = {
+  oldcav: {
+    what: 'the lancer as it was: 115 health and 3/2 armour (now 100, 2/1), Heavy Lances +25 health +4 attack (now +20, +2), spearmen +14 against cavalry (now +16)',
+    apply: () => {
+      UNITS.knight.hp = 115;
+      UNITS.knight.armor = [3, 2];
+      for (const e of TECHS.cavalier.effects) {
+        if (e.stat === 'hp') e.add = 25;
+        if (e.stat === 'atk') e.add = 4;
+      }
+      UNITS.spearman.bonus = { cavalry: 14 };
+    },
+  },
+};
 
 /** The switches named with a side ("save.A"): which side of a ladder each holds for. */
 const sided: Record<string, string> = {};
