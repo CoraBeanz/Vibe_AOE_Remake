@@ -53,22 +53,37 @@ export function researchedInKeepfall(key: string): boolean {
 
 /**
  * The free place for a building of `type` nearest (cx,cy), its middle, with WORKS_LANE tiles of clear
- * ground to every other building, no further than WORKS_SEARCH. Null if there is none.
+ * ground to every other building, no further than WORKS_SEARCH. Null if there is none. Of two places
+ * equally near, the one nearer the player's start (sx,sy), and then the one further from the middle of the
+ * map: a start that lies due west of the middle has such pairs, and a choice by the order of the tiles
+ * would set the works of the player in the west a tile further out than those of the player in the east.
  */
-function spotNear(state: GameState, type: string, cx: number, cy: number): { tx: number; ty: number } | null {
+function spotNear(state: GameState, type: string, cx: number, cy: number, sx: number, sy: number): { tx: number; ty: number } | null {
   const size = BUILDINGS[type].size;
   const { w, h } = state.map;
   const bgrid = state.rt.bgrid;
   const ox = Math.floor(cx - size / 2 + 0.5);
   const oy = Math.floor(cy - size / 2 + 0.5);
+  const EPS = 1e-6;
   let best: { tx: number; ty: number } | null = null;
   let bestD = 1e18;
+  let bestS = 0;
+  let bestM = 0;
   for (let ty = oy - WORKS_SEARCH; ty <= oy + WORKS_SEARCH; ty++) {
     for (let tx = ox - WORKS_SEARCH; tx <= ox + WORKS_SEARCH; tx++) {
-      const dx = tx + size / 2 - cx;
-      const dy = ty + size / 2 - cy;
+      const mx = tx + size / 2;
+      const my = ty + size / 2;
+      const dx = mx - cx;
+      const dy = my - cy;
       const d = dx * dx + dy * dy;
-      if (d >= bestD || d > WORKS_SEARCH * WORKS_SEARCH || !canPlace(state, type, tx, ty)) continue;
+      if (d > bestD + EPS || d > WORKS_SEARCH * WORKS_SEARCH) continue;
+      const ds = (mx - sx) * (mx - sx) + (my - sy) * (my - sy);
+      const dm = (mx - w / 2) * (mx - w / 2) + (my - h / 2) * (my - h / 2);
+      if (d >= bestD - EPS) {
+        // As near as the best so far: better only if nearer the start, or as near and further from the middle.
+        if (ds > bestS + EPS || (ds >= bestS - EPS && dm <= bestM + EPS)) continue;
+      }
+      if (!canPlace(state, type, tx, ty)) continue;
       // Clear ground all round, so that soldiers and rams get between the works and the keep.
       let lane = true;
       for (let y = ty - WORKS_LANE; y < ty + size + WORKS_LANE && lane; y++) {
@@ -79,6 +94,8 @@ function spotNear(state: GameState, type: string, cx: number, cy: number): { tx:
       }
       if (!lane) continue;
       bestD = d;
+      bestS = ds;
+      bestM = dm;
       best = { tx, ty };
     }
   }
@@ -104,7 +121,7 @@ export function placeWorks(state: GameState, pid: number): void {
     const side = (i % 2 === 0 ? 1 : -1) * WORKS_ASIDE * (1 + Math.floor(i / 2));
     const cx = s.x + dx * WORKS_BEHIND - dy * side;
     const cy = s.y + dy * WORKS_BEHIND + dx * side;
-    const spot = spotNear(state, KEEPFALL_WORKS[i], cx, cy);
+    const spot = spotNear(state, KEEPFALL_WORKS[i], cx, cy, s.x, s.y);
     if (spot) spawnBuilding(state, KEEPFALL_WORKS[i], pid, spot.tx, spot.ty, true);
   }
 }

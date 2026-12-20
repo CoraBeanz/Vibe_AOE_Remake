@@ -108,18 +108,21 @@ describe('keepfall upgrades: the works of a start', () => {
   });
 
   it('a duel has them at the same place for both, turned by half a circle', () => {
-    const s = game();
-    const { w, h } = s.map;
-    const a = s.map.starts[0];
-    const b = s.map.starts[1];
-    // (The two starts of a duel are not to a hair opposite each other, so compare from each player's own start.)
-    for (const type of KEEPFALL_WORKS) {
-      const wa = work(s, 0, type);
-      const wb = work(s, 1, type);
-      expect(Math.abs((wa.x - a.x) + (wb.x - b.x)), type).toBeLessThanOrEqual(1.5);
-      expect(Math.abs((wa.y - a.y) + (wb.y - b.y)), type).toBeLessThanOrEqual(1.5);
+    // (Where the ground has room at both ends, as on this map: a tree in the way moves a work, and the trees
+    // of the two ends are not each other's picture. Seed 5 has a start due south of the middle, where two
+    // places are equally near the one that is wanted and the choice between them has to turn with the player.)
+    for (const seed of [77, 2, 5]) {
+      const s = game([0, 0], [0, 1], seed);
+      const { w, h } = s.map;
+      const a = s.map.starts[0];
+      const b = s.map.starts[1];
+      expect([a.x + b.x, a.y + b.y]).toEqual([w, h]);
+      for (const type of KEEPFALL_WORKS) {
+        const wa = work(s, 0, type);
+        const wb = work(s, 1, type);
+        expect([wa.x + wb.x, wa.y + wb.y], `${type}, seed ${seed}`).toEqual([w, h]);
+      }
     }
-    expect(w).toBe(h);
   });
 
   it('a standard match has no Guildhall, and nobody can build one', () => {
