@@ -69,7 +69,7 @@ Teammates start side by side, and every player gets the same starting resources.
 
 ### Shelter in the Great Hall
 
-<p align="center"><img src="docs/images/shelter.jpg" alt="Minute twenty-three of a 2v2: enemy soldiers fight the player's behind a mill at the edge of a blue town, and arrows fly at them from the Great Hall. The hall is selected. A disc at the end of its bar says 15, its panel says Sheltering 15 of 15: 15 more arrows in every volley above a row of fifteen villagers, and its command card has Sound the alarm on Z and All clear on X" width="100%"></p>
+<p align="center"><img src="docs/images/shelter.jpg" alt="Minute twenty-three of a 2v2: enemy soldiers fight the player's at the edge of a blue town, and arrows fly at them from the Great Hall. The hall is selected. A disc at the end of its bar says 15, its panel says Sheltering 15 of 15: 15 more arrows in every volley above a row of fifteen villagers, and its command card has Sound the alarm on Z and All clear on X" width="100%"></p>
 
 When raiders come, ring the bell. Select your Great Hall and press Z, and the villagers nearby drop their work and run inside, as many as fifteen; soldiers on foot go in too, with a right-click on the hall. Nothing can harm them in there, and each one inside adds an arrow to every volley, so a full hall shoots sixteen arrows where an empty one shoots one. Six raiding swords last a minute and a half under an empty hall and ten seconds under a full one. Press X when it is over, and every villager walks back to the tree, the ore or the field it left.
 
