@@ -10,7 +10,7 @@ import {
   B_BUILDING, B_RES, B_TERRAIN, BEAST_GROWTH, BEAST_SEAT, BEAST_TEAM, CAMP_R, K_BUILDING, K_UNIT, LAIR_R, NEUTRAL, RT_NONE, T_ROCK, T_VOID,
   T_WATER,
 } from './constants';
-import { BUILDINGS, computePlayerStats, factionCounts, heroFold, PlayerStats, Stats, UNITS, VET_KILLS } from './defs';
+import { BUILDINGS, computePlayerStats, factionCounts, heroFold, KEEPFALL_BOWS, KEEPFALL_RAZE, PlayerStats, Stats, UNITS, VET_KILLS } from './defs';
 import { Pathfinder } from './path';
 
 export interface PlayerSetup {
@@ -628,7 +628,19 @@ function playerStats(state: GameState, p: Player): PlayerStats {
   const ps = computePlayerStats(factionCounts(state.config.mode) ? p.faction : '', p.age, p.techs);
   if (p.hero) heroFold(ps, p.hero.cls, p.hero.level);
   // Keepfall: nothing a villager lays and nothing a building trains has a price (keepfall.ts).
-  if (state.config.mode === 'keepfall') for (const k in ps.types) ps.types[k].cost = NO_PRICE;
+  // And every soldier is of some use against a building (KEEPFALL_RAZE).
+  if (state.config.mode === 'keepfall') {
+    for (const k in ps.types) {
+      const t = ps.types[k];
+      t.cost = NO_PRICE;
+      const u = UNITS[k];
+      if (u && u.atk > 0 && !u.wild && !u.onlyBuildings && u.classes.indexOf('villager') < 0 && u.classes.indexOf('siege') < 0) {
+        t.bonus.building = (t.bonus.building ?? 0) + KEEPFALL_RAZE;
+      }
+      // And an archer has less of an edge on infantry (KEEPFALL_BOWS).
+      if (k === 'archer' && t.bonus.infantry) t.bonus.infantry = Math.max(0, t.bonus.infantry - KEEPFALL_BOWS);
+    }
+  }
   return ps;
 }
 

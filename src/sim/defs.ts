@@ -952,15 +952,28 @@ export interface KeepfallMuster {
  * needs one raze for its villagers where the others need two.
  */
 export const KEEPFALL_MUSTER: Record<string, KeepfallMuster> = {
-  valemark: { unit: 'militia', every: 8, cap: 60, kills: [150, 350], razes: 2 },
-  thornwood: { unit: 'archer', every: 8, cap: 60, kills: [150, 350], razes: 1 },
-  solari: { unit: 'spearman', every: 6.5, cap: 76, kills: [150, 350], razes: 1 },
-  stormriders: { unit: 'scout', every: 9, cap: 52, kills: [150, 350], razes: 2 },
+  valemark: { unit: 'militia', every: 7, cap: 64, kills: [150, 350], razes: 2 },
+  thornwood: { unit: 'archer', every: 9, cap: 52, kills: [180, 400], razes: 2 },
+  solari: { unit: 'spearman', every: 6, cap: 80, kills: [110, 270], razes: 1 },
+  stormriders: { unit: 'scout', every: 7, cap: 60, kills: [150, 350], razes: 1 },
 };
 /** The muster of a player whose faction the table does not know (no such player comes out of normalizeConfig()). */
 export const KEEPFALL_PLAIN: KeepfallMuster = { unit: 'militia', every: 8, cap: 60, kills: [150, 350], razes: 2 };
 /** The age everybody starts a Keepfall match in: the Banner Age, so that two ages are left to fight for. */
 export const KEEPFALL_AGE = 1;
+/**
+ * What every soldier adds to a blow at a building in Keepfall (a bonus against the class 'building', given in
+ * playerStats() in state.ts; engines and villagers go without). In the standard game a building falls to
+ * engines and a soldier's blade does next to nothing to a gate. In Keepfall the first razes are the soldiers'
+ * to make, and a fight that is won at a gate has to open it.
+ */
+export const KEEPFALL_RAZE = 6;
+/**
+ * What Keepfall takes off the archers' bonus against infantry (playerStats() in state.ts). A keep musters one
+ * kind of soldier, so a player's army is that kind by the dozen, and a line of sixty archers that kills a
+ * sword in five arrows won every duel against swords and against spears, whatever their number.
+ */
+export const KEEPFALL_BOWS = 4;
 /** Villagers that every raze brings once a player has razed enough for the first (KeepfallMuster.razes). */
 export const KEEPFALL_VILLAGERS = 2;
 /**

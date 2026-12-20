@@ -62,8 +62,8 @@ const KF_ESCORT = 9;
 /** ... if they are worth this much (a couple of soldiers: one rider does not stop a siege). */
 const KF_ESCORT_WORTH = 140;
 /** Rams a bot wants before it besieges a keep: alone, and as one of a team that brings its own. */
-const KF_RAMS_SOLO = 6;
-const KF_RAMS_TEAM = 4;
+const KF_RAMS_SOLO = 8;
+const KF_RAMS_TEAM = 6;
 /** The rams Easy brings: too few, which is its mistake. */
 const KF_RAMS_EASY = 2;
 /** A bot sets out once it has this share of the soldiers its keeps muster at most. */
@@ -92,8 +92,16 @@ const KF_POP = [0.35, 0.6, 0.8];
 const KF_QUEUE = 2;
 /** How far along the side walls of its fort, from the middle of the fort toward its back, a bot looks for room first. */
 const KF_YARD_BACK = 3;
-/** A wave without rams orders its soldiers onto a building only while the enemy soldiers this near it are worth less than KF_ESCORT_WORTH. */
-const KF_RAZE_CLEAR = 9;
+/** A wave looks this far round its foremost soldier for the enemy it is walking into, */
+const KF_FRONT = 14;
+/** and turns back when that enemy is worth this many times the whole wave and the allies there. */
+const KF_OUTRUN = 1.25;
+/** A raid counts the enemy's soldiers within this of the building it is at, */
+const KF_RAZE_CLEAR = 10;
+/** and its own within this; */
+const KF_RAZE_AT = 12;
+/** it keeps soldiers worth this many times the enemy's free to fight, and the rest go at the building. */
+const KF_RAZE_GUARD = 1.5;
 
 /**
  * The share of army value a bot wants in each kind of soldier, by style (0
@@ -402,12 +410,13 @@ export function thinkKeepfall(state: GameState, p: Player, ai: AIState, lv: Leve
       for (const b of yards) if (!b.built) { site = b; break; }
       if (site) {
         cmd({ t: 'assist', ids: hands, id: site.id });
-      } else if (yards.length < KF_YARDS[grade]) {
-        // A Siege Yard as soon as the age allows one: rams are what ends a match. Then the building of the
-        // kind the army is shortest of, a kind that has no building yet before a second one of any.
+      } else {
+        // A Siege Yard as soon as the age allows one: rams are what ends a match (a place is kept for it
+        // among the buildings the bot allows itself). Then the building of the kind the army is shortest
+        // of, a kind that has no building yet before a second one of any.
         let type = '';
         if (p.age >= BUILDINGS.siegeyard.age && !count.siegeyard) type = 'siegeyard';
-        else {
+        else if (yards.length < KF_YARDS[grade] - (count.siegeyard ? 0 : 1)) {
           let best = -1e18;
           for (const k in mix) {
             const y = yardFor(k);
@@ -571,6 +580,25 @@ export function thinkKeepfall(state: GameState, p: Player, ai: AIState, lv: Leve
     if (all.length > 0) cmd({ t: 'move', ids: ids(all), x: ai.rallyX, y: ai.rallyY });
   };
 
+  /**
+   * Whether the enemy's soldiers where the foremost of `list` stands, on its way to `to`, are worth more than
+   * the whole team's there and all of `list` together, by KF_OUTRUN.
+   */
+  const outrun = (list: Entity[], to: Entity): boolean => {
+    if (list.length === 0) return false;
+    let lead = list[0];
+    let ld = dist(lead.x, lead.y, to.x, to.y);
+    let mine = 0;
+    for (const u of list) {
+      mine += worthOf(state, u);
+      const d = dist(u.x, u.y, to.x, to.y);
+      if (d < ld) { ld = d; lead = u; }
+    }
+    let others = 0;
+    for (const e of friends) if (e.owner !== pid && dist(e.x, e.y, lead.x, lead.y) < KF_FRONT) others += worthOf(state, e);
+    return foeAround(lead.x, lead.y, KF_FRONT) > (mine + others) * KF_OUTRUN;
+  };
+
   // The wave (out on a raid or a siege) and the reserve (everything that has come since).
   const wave: Entity[] = [];
   const waveRams: Entity[] = [];
@@ -675,21 +703,27 @@ export function thinkKeepfall(state: GameState, p: Player, ai: AIState, lv: Leve
       // Nothing left to go for, or nothing left to go with.
       ai.wave++;
       standDown(true);
-    } else if (judge && !full && foeAround(wx, wy, 13) > (teamAround(wx, wy, 13) + 1) * 1.4) {
-      // Outmatched where it stands: pull back and come again with more.
+    } else if (judge && !full && (foeAround(wx, wy, 13) > (teamAround(wx, wy, 13) + 1) * 1.4 || outrun(wave, tgt))) {
+      // Outmatched where it stands, or strung out toward an enemy that the whole of it could not beat: pull
+      // back and come again with more. (A wave that stayed fed the enemy its kills one soldier at a time.)
       ai.wave++;
       standDown(true);
     } else {
       besieging = true;
       // Rams go for the building; soldiers walk a few tiles ahead of the rams, and close in once the rams are near.
+      // (Where the rams are is where the foremost of them is: the wave does not turn back for a ram that has
+      // just rolled out of the yard at home and joined it.)
       let rx = wx;
       let ry = wy;
       if (waveRams.length > 0) {
-        rx = 0;
-        ry = 0;
-        for (const r of waveRams) { rx += r.x; ry += r.y; }
-        rx /= waveRams.length;
-        ry /= waveRams.length;
+        let lead = waveRams[0];
+        let ld = dist(lead.x, lead.y, tgt.x, tgt.y);
+        for (const r of waveRams) {
+          const d = dist(r.x, r.y, tgt.x, tgt.y);
+          if (d < ld) { ld = d; lead = r; }
+        }
+        rx = lead.x;
+        ry = lead.y;
       }
       const dr = dist(rx, ry, tgt.x, tgt.y);
       // On the way, rams that meet enemy soldiers wait for their escort to clear them (not Easy): a ram cannot fight.
@@ -709,17 +743,38 @@ export function thinkKeepfall(state: GameState, p: Player, ai: AIState, lv: Leve
       }
       if (ramIds.length > 0) cmd(blocked ? { t: 'stop', ids: ramIds } : { t: 'attack', ids: ramIds, id: tgt.id });
       if (waveRams.length === 0) {
-        // A raid. Soldiers bring the building down themselves, and turn on whoever comes to stop them.
-        if (foeAround(wx, wy, KF_RAZE_CLEAR) >= KF_ESCORT_WORTH || dist(wx, wy, tgt.x, tgt.y) > 14) {
+        // A raid. Soldiers bring the building down themselves. Whoever comes to stop them is met by soldiers
+        // worth KF_RAZE_GUARD times as much, and everyone else stays on the building: a fort musters a
+        // soldier every few seconds, so a raid that turned on each of them with everybody would raze nothing.
+        const there: Entity[] = [];
+        let at = 0;
+        for (const u of wave) if (dist(u.x, u.y, tgt.x, tgt.y) < KF_RAZE_AT) { there.push(u); at += worthOf(state, u); }
+        const guard = foeAround(tgt.x, tgt.y, KF_RAZE_CLEAR) * KF_RAZE_GUARD;
+        if (there.length < 3 || guard >= at) {
+          // Not there yet, or a fight to win first.
+          const off: number[] = [];
+          for (const u of there) if (u.order && u.order.t === 'attack' && !u.order.auto && u.order.id === tgt.id) off.push(u.id);
+          if (off.length > 0) cmd({ t: 'move', ids: off, x: tgt.x, y: tgt.y, am: true });
           sendArmy(wave, tgt.x, tgt.y);
         } else {
+          // (In the order of their ids, so that the same soldiers guard from one decision to the next.)
           const go: number[] = [];
-          for (const u of wave) {
+          const off: number[] = [];
+          let kept = 0;
+          for (const u of there) {
             const o = u.order;
-            if (!o || o.t !== 'attack' || (o.auto && o.id !== tgt.id)) go.push(u.id);
+            const onIt = !!o && o.t === 'attack' && !o.auto && o.id === tgt.id;
+            if (kept < guard) {
+              kept += worthOf(state, u);
+              if (onIt) off.push(u.id);
+            } else if (!onIt && (!o || o.t !== 'attack' || o.auto || o.id !== tgt.id)) go.push(u.id);
           }
+          if (off.length > 0) cmd({ t: 'move', ids: off, x: tgt.x, y: tgt.y, am: true });
           if (go.length > 0) cmd({ t: 'attack', ids: go, id: tgt.id });
-          kf.px = -1;
+          // The rest of the wave is still on its way.
+          const rest: Entity[] = [];
+          for (const u of wave) if (dist(u.x, u.y, tgt.x, tgt.y) >= KF_RAZE_AT) rest.push(u);
+          sendArmy(rest, tgt.x, tgt.y);
         }
       } else if (dr > 10) {
         // The soldiers walk with the rams, a step ahead, so whatever comes at the rams meets them.
