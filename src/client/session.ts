@@ -8,6 +8,7 @@ import {
 } from '../sim';
 import { buyCost, GOLD, MARKET_LOT, MARKET_MAX_LOTS, RES_NAMES, sellGain, STONE, TRIBUTE_FEE_PCT, WOOD } from '../sim';
 import type { Driver } from '../net/driver';
+import { fights, walkOrder } from './amove';
 import { Audio, getAudio } from './audio';
 import type { CmdButton, GameResult } from './cmd';
 import { Hud } from './hud';
@@ -20,6 +21,8 @@ import { isKeepfall, keepfallAgeDue, makesSoldiers, musterChoices, musterOf, mus
 import { BEAST, beastBounty, beastLeader, isAsleep } from '../sim';
 import { CAMP_PRIZE, CAMP_RETURN, GUARD, hasCamps } from '../sim';
 import { hasHeroes, heroBeastXp, HEROES, heroOf, heroWait } from '../sim';
+import { ALARM_RANGE, canShelter, shelteredIds, shelterRoom } from '../sim';
+import { foeVillagers, SPIES, techPrice } from '../sim';
 import { clock } from './dom';
 import { onSettings, QUALITY, settings } from './settings';
 
@@ -33,6 +36,10 @@ import { SLOT_KEYS, WORKS_KEY } from './cmd';
  * soldiers (YARD_STANCES).
  */
 const RAISE_SLOT = 13;
+/** Shelter: Take shelter on a unit's card (key G), and Sound the alarm and All clear on a Great Hall's (Z and X). */
+const SHELTER_SLOT = 9;
+const ALARM_SLOT = 10;
+const CLEAR_SLOT = 11;
 /** What the screens call the great beast. */
 const BEAST_NAME = UNITS.cairnback.name;
 /** What the screens call the guards of a camp, one and many. */
@@ -40,16 +47,28 @@ const GUARD_NAME = UNITS[GUARD].name;
 /**
  * The colours in which the world answers an order: a ring on the ground for an order on a place, a box round the
  * thing for an order on a thing. Green to go, yellow to work (gather, farm, build, repair), red to attack, blue for
- * a rally point.
+ * a rally point, and a paler blue for a building that units were told to shelter in.
  */
 const ORDER_MOVE = 0x7dff8a;
 const ORDER_WORK = 0xffe066;
 const ORDER_ATTACK = 0xff5a4d;
 const ORDER_RALLY = 0x66c8ff;
+const ORDER_SHELTER = 0x9fd8ff;
 
 export interface SessionOptions {
   onExit: () => void;
 }
+
+/** A unit that fights on its own, and that an attack-move means something to: everything armed except villagers. */
+function soldier(type: string): boolean {
+  const def = UNITS[type];
+  return def.atk > 0 && !def.canGather;
+}
+
+/** What the Attack-move button says of itself: by what a plain right click does (settings.attackMove), and once it is armed. */
+const AMOVE_DESC = 'Left-click a spot: the units go there and fight every enemy they meet on the way. Quicker: hold Ctrl and right-click the spot. Settings can make every right click of your soldiers do this.';
+const AMOVE_DESC_ON = 'Left-click a spot: the units go there and fight every enemy they meet on the way. Your right click does the same (see Settings): hold Ctrl with it for a plain walk that fights nothing.';
+const AMOVE_ARMED = 'Now left-click where they should go, on the map or the minimap: they fight every enemy they meet on the way. Shift+click adds further points. Right click or Esc calls it off.';
 
 /** The stance buttons of the command card: bottom row, keys Z X C. */
 const STANCE_BUTTONS: { s: number; slot: number; icon: string; title: string; desc: string }[] = [
@@ -349,6 +368,28 @@ export class GameSession {
     }
   }
 
+  /**
+   * A player's spies are out (spies.ts). Everybody is told: the team that sees more from now on, and the
+   * players who are seen, who must not have to guess it.
+   */
+  private spiesOut(owner: number, state: GameState): void {
+    const me = this.localPlayer;
+    const who = state.players[owner];
+    if (me < 0) {
+      this.hud.alert(`${who.name} has sent out spies: ${this.teamLabel(who.team)} sees whatever its enemies see.`, 'info');
+    } else if (who.team === this.team) {
+      this.hud.alert(owner === me ? 'Your spies are out: your team sees whatever your enemies see.'
+        : `${who.name}'s spies are out: your team sees whatever your enemies see.`, 'good');
+      this.audio.play('done', 0.5);
+      // (The fog follows by itself: it is worked out afresh every few ticks.)
+    } else {
+      const alone = this.state.players.filter((q) => q.team === who.team).length === 1;
+      this.hud.alert(alone ? `${who.name} has spies among your people and sees whatever you see, for the rest of the match.`
+        : `${who.name} has spies among your people: ${this.teamLabel(who.team)} sees whatever you see, for the rest of the match.`, 'bad');
+      this.audio.play('alarm', 0.5);
+    }
+  }
+
   private resultFor(winner: number): GameResult {
     if (winner === -2) return 'draw';
     if (this.localPlayer < 0) return 'over';
@@ -396,7 +437,9 @@ export class GameSession {
         }
         break;
       case 'tech':
-        if (ev.owner === me) {
+        if (ev.key === SPIES) {
+          this.spiesOut(ev.owner, state);
+        } else if (ev.owner === me) {
           this.hud.alert(`Research complete: ${TECHS[ev.key].name}`, 'good');
           this.audio.play('done', 0.4);
         }
@@ -799,7 +842,9 @@ export class GameSession {
     if (!ids) return;
     const byId = this.state.rt.byId;
     const ents = ids.map((id) => byId.get(id)).filter((e): e is Entity => !!e && !e.dead);
-    this.groups[n] = ents.map((e) => e.id);
+    // (A unit that is sheltering in a building is off the map, not gone: it stays in its group for when it comes out.)
+    const inside = new Set(shelteredIds(this.state, this.localPlayer));
+    this.groups[n] = ids.filter((id) => inside.has(id) || ents.some((e) => e.id === id));
     if (ents.length === 0) return;
     this.select(ents);
     if (center) this.centerOn(ents);
@@ -1235,13 +1280,31 @@ export class GameSession {
     this.renderer.camera.clamp();
   }
 
-  /** Right click: the context-sensitive "do the obvious thing" command. */
-  contextCommand(pick: PickResult, shift: boolean): void {
+  /**
+   * Would a right click send the selected soldiers on an attack-move? The setting says, and Ctrl (`ctrl`) held
+   * with the click turns it round (amove.ts). Never without a soldier in the selection: villagers only walk.
+   */
+  rightClickFights(ctrl: boolean): boolean {
+    if (this.localPlayer < 0 || !fights(settings.attackMove, ctrl)) return false;
+    const byId = this.state.rt.byId;
+    for (const id of this.selection) {
+      const e = byId.get(id);
+      if (e && !e.dead && e.k === K_UNIT && e.owner === this.localPlayer && soldier(e.type)) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Right click: the context-sensitive "do the obvious thing" command. With `ctrl`, or with the setting that
+   * makes it the rule, soldiers that are sent to a place fight what they meet on the way: an attack-move.
+   */
+  contextCommand(pick: PickResult, shift: boolean, ctrl = false): void {
     const state = this.state;
     const me = this.localPlayer;
     const units = this.ownUnits();
     if (units.length > 0) {
       const ids = units.map((u) => u.id);
+      const fight = this.rightClickFights(ctrl);
       const vilIds = units.filter((u) => UNITS[u.type].canGather).map((u) => u.id);
       const e = pick.entity;
       // An order on a thing boxes the thing for a moment: a ring on the ground would lie under a tree or a hall,
@@ -1256,20 +1319,36 @@ export class GameSession {
       if (e && isAsleep(state, e)) {
         this.hud.alert(`The ${BEAST_NAME} sleeps until ${clock(Math.ceil(state.beast.due / TICK_RATE))}. Nothing can harm it before it wakes.`, 'info');
       }
+      // A building of ours that gives shelter: soldiers on foot go inside, and so do villagers, unless it wants
+      // mending, which is what a villager sent at a damaged building has always done (Take shelter on the
+      // card, key G, sends them in whatever its state). Whoever cannot go in walks up to it.
+      if (e && e.owner === me && e.k === K_BUILDING && shelterRoom(e) > 0) {
+        const mend = e.hp < statsOf(state, e).hp;
+        const inIds = units.filter((u) => canShelter(UNITS[u.type]) && !(mend && UNITS[u.type].canBuild)).map((u) => u.id);
+        if (inIds.length > 0) {
+          const mendIds = mend ? vilIds : [];
+          this.send({ t: 'garrison', ids: inIds, id: e.id, q: shift });
+          if (mendIds.length > 0) this.send({ t: 'assist', ids: mendIds, id: e.id, q: shift });
+          this.renderer.boxEntity(e.id, ORDER_SHELTER);
+          this.audio.play('order', 0.3);
+          this.moveRest(ids, [...inIds, ...mendIds], pick, shift, fight);
+          return;
+        }
+      }
       if (e && e.owner === me && e.k === K_BUILDING && vilIds.length > 0) {
         const st = statsOf(state, e);
         if (!e.built || e.hp < st.hp) {
           this.send({ t: 'assist', ids: vilIds, id: e.id, q: shift });
           this.renderer.boxEntity(e.id, ORDER_WORK);
           this.audio.play('order', 0.3);
-          this.moveRest(ids, vilIds, pick, shift);
+          this.moveRest(ids, vilIds, pick, shift, fight);
           return;
         }
         if (e.type === 'farm') {
           this.send({ t: 'farm', ids: vilIds, id: e.id, q: shift });
           this.renderer.boxEntity(e.id, ORDER_WORK);
           this.audio.play('order', 0.3);
-          this.moveRest(ids, vilIds, pick, shift);
+          this.moveRest(ids, vilIds, pick, shift, fight);
           return;
         }
       }
@@ -1277,11 +1356,11 @@ export class GameSession {
         this.send({ t: 'gather', ids: vilIds, tile: pick.tile, q: shift });
         this.renderer.boxTile(pick.tile, ORDER_WORK);
         this.audio.play('order', 0.3);
-        this.moveRest(ids, vilIds, pick, shift);
+        this.moveRest(ids, vilIds, pick, shift, fight);
         return;
       }
-      this.send({ t: 'move', ids, x: pick.x, y: pick.y, q: shift });
-      this.renderer.addMarker(pick.x, pick.y, ORDER_MOVE);
+      this.send(walkOrder(ids, pick.x, pick.y, fight, shift));
+      this.renderer.addMarker(pick.x, pick.y, fight ? ORDER_ATTACK : ORDER_MOVE);
       this.audio.play('order', 0.3);
       return;
     }
@@ -1300,12 +1379,12 @@ export class GameSession {
     }
   }
 
-  /** Non-villagers in a mixed selection just walk to the clicked spot. */
-  private moveRest(all: number[], vil: number[], pick: PickResult, shift: boolean): void {
+  /** Non-villagers in a mixed selection just walk to the clicked spot (on an attack-move, when the click was one). */
+  private moveRest(all: number[], vil: number[], pick: PickResult, shift: boolean, fight = false): void {
     if (vil.length === all.length) return;
     const set = new Set(vil);
     const rest = all.filter((id) => !set.has(id));
-    if (rest.length) this.send({ t: 'move', ids: rest, x: pick.x, y: pick.y, q: shift });
+    if (rest.length) this.send(walkOrder(rest, pick.x, pick.y, fight, shift));
   }
 
   stopSelected(): void {
@@ -1313,9 +1392,104 @@ export class GameSession {
     if (ids.length) this.send({ t: 'stop', ids });
   }
 
+  // ---- Shelter (src/sim/shelter.ts) ----
+
+  /** The local player's finished buildings that give shelter: the Great Halls. */
+  private shelters(): Entity[] {
+    return this.state.ents.filter((b) => b.owner === this.localPlayer && !b.dead && shelterRoom(b) > 0);
+  }
+
+  /**
+   * Take shelter (G): every selected unit that can goes into the nearest of the player's Great Halls that has
+   * room for it, whatever else it was doing.
+   */
+  takeShelter(shift = false): void {
+    const units = this.ownUnits().filter((u) => canShelter(UNITS[u.type]));
+    if (units.length === 0) return;
+    const halls = this.shelters();
+    if (halls.length === 0) {
+      this.hud.alert(`You have no ${BUILDINGS.hall.name} to shelter in.`, 'bad');
+      this.audio.play('deny', 0.4);
+      return;
+    }
+    const sent = this.intoShelters(units, halls, 1e9, shift);
+    if (sent === 0) {
+      this.hud.alert(halls.length > 1 ? `Your ${BUILDINGS.hall.name}s are full.` : `Your ${BUILDINGS.hall.name} is full.`, 'bad');
+      this.audio.play('deny', 0.4);
+      return;
+    }
+    this.audio.play('order', 0.3);
+  }
+
+  /**
+   * Sound the alarm at the selected Great Halls: the villagers within ALARM_RANGE of each come in, the nearest
+   * first, as many as it has room for. Each goes back to its work when it is sent out again.
+   */
+  soundAlarm(halls: Entity[]): void {
+    const vils = this.state.ents.filter((u) => u.owner === this.localPlayer && u.k === K_UNIT && !u.dead && UNITS[u.type].canGather);
+    const sent = this.intoShelters(vils, halls, ALARM_RANGE, false);
+    if (sent === 0) {
+      const full = halls.every((h) => h.gar.length >= shelterRoom(h));
+      this.hud.alert(full ? 'No room left inside.' : 'No villagers near enough to call in.', 'info');
+      this.audio.play('deny', 0.4);
+      return;
+    }
+    this.audio.play('signal', 0.6);
+    this.hud.alert(`The alarm is sounded: ${sent} villager${sent === 1 ? '' : 's'} run${sent === 1 ? 's' : ''} for shelter.`, 'info');
+  }
+
+  /**
+   * Send `units` into `halls`: each into the nearest hall that is within `range` of it and still has room,
+   * counting those already on their way there, the units nearest to a hall first. Returns how many were sent.
+   */
+  private intoShelters(units: Entity[], halls: Entity[], range: number, shift: boolean): number {
+    const room = new Map<number, number>();
+    for (const h of halls) room.set(h.id, shelterRoom(h) - h.gar.length);
+    // Whoever is walking to one already has its place.
+    const picked = new Set(units.map((u) => u.id));
+    for (const u of this.state.ents) {
+      const o = u.order;
+      if (u.owner !== this.localPlayer || u.dead || !o || o.t !== 'garrison' || picked.has(u.id)) continue;
+      const left = room.get(o.id);
+      if (left !== undefined) room.set(o.id, left - 1);
+    }
+    const pairs: { u: Entity; h: Entity; d: number }[] = [];
+    for (const u of units) {
+      for (const h of halls) {
+        const d = Math.hypot(u.x - h.x, u.y - h.y);
+        if (d <= range) pairs.push({ u, h, d });
+      }
+    }
+    pairs.sort((a, b) => a.d - b.d || a.u.id - b.u.id);
+    const going = new Map<number, number[]>();
+    const done = new Set<number>();
+    for (const { u, h } of pairs) {
+      const left = room.get(h.id) ?? 0;
+      if (done.has(u.id) || left <= 0) continue;
+      done.add(u.id);
+      room.set(h.id, left - 1);
+      let ids = going.get(h.id);
+      if (!ids) { ids = []; going.set(h.id, ids); }
+      ids.push(u.id);
+    }
+    // (Each hall that somebody is on the way to is boxed for a moment, as for any order on a thing.)
+    for (const [id, ids] of going) {
+      this.send({ t: 'garrison', ids, id, q: shift });
+      this.renderer.boxEntity(id, ORDER_SHELTER);
+    }
+    return done.size;
+  }
+
+  /** All clear: everybody inside the selected buildings comes out (`unit`: only that one). */
+  sendOut(buildings: number[], unit?: number): void {
+    if (buildings.length === 0) return;
+    this.send(unit === undefined ? { t: 'eject', ids: buildings } : { t: 'eject', ids: buildings, unit });
+    this.audio.play('click', 0.3);
+  }
+
   /** The player's selected units that have a stance: everything armed except villagers. */
   private stanceUnits(): Entity[] {
-    return this.ownUnits().filter((u) => !UNITS[u.type].canGather && UNITS[u.type].atk > 0);
+    return this.ownUnits().filter((u) => soldier(u.type));
   }
 
   /** The stance (STANCE_*) every military unit in the selection shares, or -1: none selected, or they differ. */
@@ -1381,16 +1555,18 @@ export class GameSession {
         out.push({ slot: 1, icon: 'buildMil', title: 'Build: Military', desc: 'Barracks, archery yards, stables, towers and more.', enabled: true, action: () => { this.menu = 'mil'; } });
       }
       if (hasMil) {
+        const marching = this.targeting === 'attackMove';
         out.push({
-          slot: 5, icon: 'attackMove', title: 'Attack-move', desc: 'Left-click a spot: the units go there and fight every enemy they meet on the way.', enabled: true,
-          active: this.targeting === 'attackMove',
+          slot: 5, icon: 'attackMove', title: 'Attack-move',
+          desc: marching ? AMOVE_ARMED : settings.attackMove ? AMOVE_DESC_ON : AMOVE_DESC,
+          enabled: true, active: marching, armed: marching,
           action: () => { this.targeting = 'attackMove'; this.placing = null; },
         });
         out.push({
           slot: 7, icon: 'patrol', title: 'Patrol',
           desc: 'Left-click a spot: the units go to and fro between here and there, fighting what they meet, until you give them another order. Hold Shift and click on for a route of more points: they walk it out and back. A Shift+click where the route began makes it a round.',
           enabled: true,
-          active: this.targeting === 'patrol',
+          active: this.targeting === 'patrol', armed: this.targeting === 'patrol',
           action: () => { this.targeting = 'patrol'; this.placing = null; },
         });
         // The stance in force is the lit button; none is lit when the selected units differ.
@@ -1400,6 +1576,13 @@ export class GameSession {
         }
       }
       out.push({ slot: 6, icon: 'stop', title: 'Stop', desc: 'Drop everything and stand still.', enabled: true, action: () => this.stopSelected() });
+      if (!this.keepfall && units.some((u) => canShelter(UNITS[u.type]))) {
+        out.push({
+          slot: SHELTER_SLOT, icon: 'shelter', title: 'Take shelter',
+          desc: `Into your nearest ${BUILDINGS.hall.name} with room: nothing can harm a unit in there, and each one inside adds an arrow to its volley. Villagers and soldiers on foot only. A right-click on the hall does the same. A villager goes back to its work when you send it out.`,
+          enabled: true, action: (shift) => this.takeShelter(shift),
+        });
+      }
       return out;
     }
 
@@ -1414,6 +1597,7 @@ export class GameSession {
       if (def.muster && this.keepfall) return this.keepCard(out, p, same.filter((b) => b.built));
       const yard = makesSoldiers(type);
       if (yard) this.yardStances(out, same);
+      if (def.shelter) this.shelterCard(out, same.filter((b) => b.built));
       let slot = 0;
       for (const u of def.trains ?? []) {
         const ud = UNITS[u];
@@ -1443,8 +1627,11 @@ export class GameSession {
         if (t.requires && t.requires.some((r) => !p.techs[r])) continue;
         // (The stance buttons of a building that makes soldiers keep their slots, whatever it researches.)
         if (yard && slot === STANCE_BUTTONS[0].slot) slot = STANCE_BUTTONS[STANCE_BUTTONS.length - 1].slot + 1;
+        // (And so do the two shelter buttons of a building that gives shelter.)
+        if (def.shelter && slot === ALARM_SLOT) slot = CLEAR_SLOT + 1;
         if (slot > 14) break;
-        const cost = techCost(t, stats.mods);
+        // (A price that follows the match, Spies: so much for every villager the enemies have right now.)
+        const cost = t.perVillager ? techPrice(state, p.id, t, this.foeCount(p.id)) : techCost(t, stats.mods);
         const busy = p.researching[key];
         const why = busy ? 'Already being researched' : need(t.age) ?? afford(cost);
         out.push({
@@ -1460,6 +1647,35 @@ export class GameSession {
     }
     return out;
   }
+
+  /** The two shelter buttons of a building that gives shelter: call the villagers in, and send everybody out. */
+  private shelterCard(out: CmdButton[], halls: Entity[]): void {
+    const room = halls.reduce((n, h) => n + shelterRoom(h), 0);
+    const inside = halls.reduce((n, h) => n + h.gar.length, 0);
+    const full = inside >= room;
+    out.push({
+      slot: ALARM_SLOT, icon: 'alarm', title: 'Sound the alarm',
+      desc: `Your villagers within ${ALARM_RANGE} tiles drop their work and run inside, the nearest first, ${BUILDINGS.hall.shelter} at most. Nothing can harm them in there, and each adds an arrow to the hall's volley. All clear sends them back to the work they left.`,
+      enabled: !full, why: full ? 'No room left inside' : undefined,
+      action: () => this.soundAlarm(halls),
+    });
+    out.push({
+      slot: CLEAR_SLOT, icon: 'allClear', title: 'All clear',
+      desc: 'Everybody inside comes out. A villager goes back to the work it left, or where the rally point sends it; soldiers wait beside the hall. Click one in the panel to send out only that one.',
+      enabled: inside > 0, why: inside > 0 ? undefined : 'Nobody is inside', badge: inside || undefined,
+      action: () => this.sendOut(halls.filter((h) => h.gar.length > 0).map((h) => h.id)),
+    });
+  }
+
+  /** The villagers the local player's enemies have, counted once a tick at most (the price of Spies goes by it). */
+  private foeCount(pid: number): number {
+    if (this.foes.tick !== this.state.tick) {
+      this.foes.tick = this.state.tick;
+      this.foes.n = foeVillagers(this.state, pid);
+    }
+    return this.foes.n;
+  }
+  private foes = { tick: -1, n: 0 };
 
   /**
    * The stance buttons of buildings that make soldiers: the stance their new soldiers step out with. The lit

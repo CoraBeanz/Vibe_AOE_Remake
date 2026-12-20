@@ -227,6 +227,36 @@ function drawSymbols(): void {
     c.fillStyle = '#d7a64a';
     c.beginPath(); c.arc(66, 52, 5, 0, Math.PI * 2); c.fill();
   }));
+  // Take shelter: a hall's doorway with an arrow going in.
+  cache.set('shelter', symbol('#35587a', (c) => {
+    c.fillStyle = '#c9c7bd';
+    c.beginPath(); c.moveTo(16, 66); c.lineTo(16, 34); c.lineTo(40, 14); c.lineTo(64, 34); c.lineTo(64, 66); c.closePath(); c.fill();
+    c.fillStyle = '#1d2430';
+    c.beginPath(); c.moveTo(30, 66); c.lineTo(30, 46); c.quadraticCurveTo(40, 34, 50, 46); c.lineTo(50, 66); c.closePath(); c.fill();
+    c.strokeStyle = '#ffd95a'; c.lineWidth = 5;
+    c.beginPath(); c.moveTo(40, 70); c.lineTo(40, 52); c.stroke();
+    c.beginPath(); c.moveTo(33, 58); c.lineTo(40, 50); c.lineTo(47, 58); c.stroke();
+  }));
+  // Sound the alarm: a horn and the sound of it.
+  cache.set('alarm', symbol('#8a4a22', (c) => {
+    c.fillStyle = '#e8dcc0';
+    c.beginPath(); c.moveTo(14, 34); c.lineTo(22, 34); c.lineTo(50, 20); c.lineTo(50, 60); c.lineTo(22, 46); c.lineTo(14, 46); c.closePath(); c.fill();
+    c.fillStyle = '#d7a64a';
+    c.fillRect(22, 33, 5, 14);
+    c.strokeStyle = '#ffe9a8'; c.lineWidth = 4;
+    c.beginPath(); c.arc(50, 40, 10, -0.9, 0.9); c.stroke();
+    c.beginPath(); c.arc(50, 40, 18, -0.9, 0.9); c.stroke();
+  }));
+  // All clear: the doorway with an arrow coming out.
+  cache.set('allClear', symbol('#3d6b3a', (c) => {
+    c.fillStyle = '#c9c7bd';
+    c.beginPath(); c.moveTo(16, 66); c.lineTo(16, 34); c.lineTo(40, 14); c.lineTo(64, 34); c.lineTo(64, 66); c.closePath(); c.fill();
+    c.fillStyle = '#1d2430';
+    c.beginPath(); c.moveTo(30, 66); c.lineTo(30, 46); c.quadraticCurveTo(40, 34, 50, 46); c.lineTo(50, 66); c.closePath(); c.fill();
+    c.strokeStyle = '#8dff9a'; c.lineWidth = 5;
+    c.beginPath(); c.moveTo(40, 48); c.lineTo(40, 68); c.stroke();
+    c.beginPath(); c.moveTo(33, 61); c.lineTo(40, 70); c.lineTo(47, 61); c.stroke();
+  }));
   // Aggressive stance: two crossed blades.
   cache.set('stanceAggressive', symbol('#8a2f2a', (c) => {
     c.strokeStyle = '#e9edf3'; c.lineWidth = 6;
@@ -291,10 +321,29 @@ function drawSymbols(): void {
     c.beginPath(); c.moveTo(58, 54); c.lineTo(58, 36); c.lineTo(26, 36); c.stroke();
     c.beginPath(); c.moveTo(38, 24); c.lineTo(24, 36); c.lineTo(38, 48); c.stroke();
   }));
+  // Spies (a technology with a symbol of its own, see OWN_SYMBOL): a hooded head, two eyes in its shadow.
+  cache.set('spies', symbol('#3b3554', (c) => {
+    c.fillStyle = '#59627a';
+    c.beginPath(); c.moveTo(12, 70); c.quadraticCurveTo(14, 26, 40, 10); c.quadraticCurveTo(66, 26, 68, 70); c.closePath(); c.fill();
+    c.fillStyle = '#2b3140';
+    c.beginPath(); c.moveTo(18, 70); c.quadraticCurveTo(19, 30, 40, 17); c.quadraticCurveTo(61, 30, 62, 70); c.closePath(); c.fill();
+    c.fillStyle = '#0d1017';
+    c.beginPath(); c.ellipse(40, 46, 15, 18, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#f0d27a';
+    c.beginPath(); c.ellipse(33.5, 43, 4.2, 2.4, 0.2, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.ellipse(46.5, 43, 4.2, 2.4, -0.2, 0, Math.PI * 2); c.fill();
+  }));
 }
+
+/**
+ * Technologies that improve nothing one could show and have a symbol of their own instead, drawn under their
+ * key in drawSymbols(). Like every symbol it looks the same in every player's colours.
+ */
+const OWN_SYMBOL = new Set(['spies']);
 
 /** What a tech's icon should show: the unit/building it improves. */
 function techBase(key: string): string {
+  if (OWN_SYMBOL.has(key)) return key;
   const t = TECHS[key];
   if (t.toAge !== undefined) return 'hall';
   for (const e of t.effects) {

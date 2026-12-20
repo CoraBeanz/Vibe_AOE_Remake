@@ -6,6 +6,7 @@ import { dist, distToRect } from './dmath';
 import { auraDamage, heroDeath, heroShotType } from './heroes';
 import { keepRazed } from './keepfall';
 import { lineClear } from './path';
+import { leaveShelter } from './shelter';
 import { wildFight, wildHit, wildSlain } from './wilds';
 import {
   areEnemies, blockFor, CELL, classesOfEntity, countBuildings, creditKill, ensureRegions, Entity, GameState,
@@ -248,6 +249,9 @@ export function killEntity(state: GameState, t: Entity, byId: number): void {
   if (t.owner === WILD) wildSlain(state, t, byOwner);
   if (t.k === K_BUILDING) {
     setBuildingTiles(state, t, false);
+    // Whoever sheltered in it is out in the open again, alive, round where it stood. (Before the player's
+    // defeat is looked at: with its last building gone, they go with everything else it had.)
+    if (t.gar.length > 0) leaveShelter(state, t);
     // Keepfall: the stone of a razed keep goes to whoever razed it.
     if (t.owner >= 0 && byOwner >= 0) keepRazed(state, t, byOwner);
     if (t.owner >= 0) checkDefeat(state, t.owner);

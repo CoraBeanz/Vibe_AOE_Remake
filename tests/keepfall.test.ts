@@ -228,8 +228,9 @@ describe('keepfall: ages', () => {
     expect(events.filter((e) => e.t === 'age')).toEqual([{ t: 'age', owner: 0, age: 1 }]);
     for (const key in TECHS) {
       const t = TECHS[key];
-      // (What the Forge and the Guildhall research is the player's to order: the age only opens it.)
-      const due = !researchedInKeepfall(key) && (t.toAge !== undefined ? t.toAge <= 1 : (t.age ?? 0) <= 1);
+      // (What the Forge and the Guildhall research is the player's to order: the age only opens it. And
+      // Spies are bought for what the enemy has left, and no age brings them: tests/spies.test.ts.)
+      const due = researchedInKeepfall(key) || t.perVillager ? false : t.toAge !== undefined ? t.toAge <= 1 : (t.age ?? 0) <= 1;
       expect(!!s.players[0].techs[key], key).toBe(due);
     }
     expect(s.players[1].techs.age2).toBeFalsy();

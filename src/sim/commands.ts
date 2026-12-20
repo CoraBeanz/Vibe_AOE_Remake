@@ -5,8 +5,10 @@
 import { LEVELS } from './ai';
 import { heroRelease } from './ai_heroes';
 import { K_BUILDING, K_UNIT, MAX_QUEUE, RES_NAMES, RT_NONE, RT_TO_RES } from './constants';
+import { followRally } from './buildings';
 import { killEntity, checkDefeat, defeatPlayer, canAttack, canWalkTo } from './combat';
-import { BUILDINGS, MARKET_MAX_LOTS, techCost, TECHS, TRIBUTE_MAX, TRIBUTE_STEP, UNITS } from './defs';
+import { BUILDINGS, canShelter, MARKET_MAX_LOTS, techCost, TECHS, TRIBUTE_MAX, TRIBUTE_STEP, UNITS } from './defs';
+import { techPrice } from './spies';
 import { dist } from './dmath';
 import { raiseKeep, setMuster } from './keepfall';
 import { builtMarket, isTradable, trade, tribute } from './market';
@@ -14,7 +16,8 @@ import {
   blockFor, canAfford, canPlace, countBuildings, ensureRegions, Entity, GameState, nearestFreeTile, Order, pay, refund,
   spawnBuilding, STANCE_AGGRESSIVE, STANCE_DEFENSIVE, STANCE_HOLD, viewTeam, worksProof,
 } from './state';
-import { findResourceNear, isMilitary, isWalkBack, setOrder } from './units';
+import { leaveShelter, shelterRoom } from './shelter';
+import { backToWork, findResourceNear, isMilitary, isWalkBack, setOrder } from './units';
 
 export type Command =
   /** Move (am = attack-move). q = append to the unit's order queue (shift-click). */
@@ -35,6 +38,17 @@ export type Command =
   /** Help construct or repair an existing building. */
   | { t: 'assist'; ids: number[]; id: number; q?: boolean }
   | { t: 'stop'; ids: number[] }
+  /**
+   * Shelter: the units (villagers and soldiers on foot: canShelter()) walk to the player's own building `id`
+   * and go inside, while it has room (shelter.ts). A villager that leaves its work for it remembers the work
+   * and goes back to it when it comes out.
+   */
+  | { t: 'garrison'; ids: number[]; id: number; q?: boolean }
+  /**
+   * Whoever shelters in the listed buildings comes out; with `unit`, only the unit of that id. A villager
+   * goes back to the work it left, or, with none, where the building's rally point sends it.
+   */
+  | { t: 'eject'; ids: number[]; unit?: number }
   /**
    * Patrol: each unit attack-moves to and fro between where it stands when
    * the order begins and (x,y), until it is given another order.
@@ -567,6 +581,51 @@ export function applyCommand(state: GameState, pid: number, c: Command): void {
         u.queue.length = 0;
         setOrder(state, u, null);
         u.gx = -1;
+        // A villager told to stop has no work to go back to (backToWork() in units.ts).
+        u.job = null;
+      }
+      return;
+    }
+    case 'garrison': {
+      const b = num(c.id) ? ownBuilding(state, pid, c.id) : null;
+      if (!b) return;
+      const room = shelterRoom(b);
+      if (room <= 0) return;
+      const units = ownUnits(state, pid, c.ids).filter((u) => canShelter(UNITS[u.type]));
+      if (units.length === 0) return;
+      if (b.gar.length >= room && !c.q) {
+        state.events.push({ t: 'note', player: pid, msg: `The ${rt.stats[pid].types[b.type].name} is full` });
+        return;
+      }
+      for (const u of units) {
+        // A villager called away from its work goes back to it when it comes out, or at once if there turns
+        // out to be no room: the work waits in its queue, behind the order to go in. (One that is already on
+        // its way to shelter keeps what it has waiting.)
+        const o = u.order;
+        const work = c.q || !UNITS[u.type].canGather || !o ? null
+          : o.t === 'garrison' ? u.queue.slice()
+            : o.t === 'gather' || o.t === 'farm' || o.t === 'build' ? [o, ...u.queue].slice(0, 16) : null;
+        give(state, u, { t: 'garrison', id: b.id }, c.q);
+        if (work) for (const w of work) u.queue.push(w);
+      }
+      return;
+    }
+    case 'eject': {
+      const only = c.unit === undefined ? 0 : c.unit;
+      if (!num(only) || only < 0) return;
+      for (const id of cleanIds(c.ids)) {
+        const b = ownBuilding(state, pid, id);
+        if (!b || b.gar.length === 0) continue;
+        const out = leaveShelter(state, b, only, true);
+        if (out.length === 0 && (only === 0 || b.gar.some((u) => u.id === only))) {
+          state.events.push({ t: 'note', player: pid, msg: 'No room to come out: everything around is built up' });
+        }
+        // A villager with nothing waiting for it goes back to the work it did last, if it is a person's and has
+        // any (backToWork() in units.ts); one with none does what a new villager does: the rally point decides.
+        for (const u of out) {
+          if (u.queue.length > 0 || !UNITS[u.type].canGather || backToWork(state, u)) continue;
+          if (b.rx >= 0) followRally(state, b, u);
+        }
       }
       return;
     }
@@ -639,14 +698,17 @@ export function applyCommand(state: GameState, pid: number, c: Command): void {
       if (t.keepfall && state.config.mode !== 'keepfall') return;
       if (t.requires) for (const r of t.requires) if (!p.techs[r]) return;
       if (b.q.length >= MAX_QUEUE) return;
-      const cost = techCost(t, rt.stats[pid].mods);
+      // (The price of a technology can follow the match: Spies, spies.ts.)
+      const cost = techPrice(state, pid, t);
       if (!canAfford(p, cost)) {
         state.events.push({ t: 'note', player: pid, msg: 'Not enough resources' });
         return;
       }
       pay(p, cost);
       p.researching[c.tech] = true;
-      b.q.push({ tech: c.tech, p: 0 });
+      // Such a price is remembered with the order, so that a cancel gives back what was paid.
+      if (t.perVillager) b.q.push({ tech: c.tech, p: 0, paid: cost });
+      else b.q.push({ tech: c.tech, p: 0 });
       return;
     }
     case 'cancel': {
@@ -662,7 +724,7 @@ export function applyCommand(state: GameState, pid: number, c: Command): void {
       if (idx === 0) b.stall = false;
       if (item.u) refund(p, rt.stats[pid].types[item.u].cost);
       else if (item.tech) {
-        refund(p, techCost(TECHS[item.tech], rt.stats[pid].mods));
+        refund(p, item.paid ?? techCost(TECHS[item.tech], rt.stats[pid].mods));
         delete p.researching[item.tech];
       }
       return;
@@ -683,6 +745,9 @@ export function applyCommand(state: GameState, pid: number, c: Command): void {
         b.ry = Math.min(h - 0.3, Math.max(0.3, c.y));
         b.rTile = num(c.tile) && c.tile >= 0 && c.tile < w * h ? Math.floor(c.tile) : -1;
         b.rId = target;
+        // What the tile holds now is what villagers are sent for, also when it has been used up (spawnAtBuilding()).
+        const held = b.rTile >= 0 ? state.map.resT[b.rTile] : RT_NONE;
+        b.rRes = held !== RT_NONE ? RT_TO_RES[held] : -1;
       }
       return;
     }
@@ -743,7 +808,7 @@ export function applyCommand(state: GameState, pid: number, c: Command): void {
           // (A keep's muster was never paid for.)
           for (const item of BUILDINGS[e.type].muster ? [] : e.q) {
             if (item.u) refund(p, rt.stats[pid].types[item.u].cost);
-            else if (item.tech) refund(p, techCost(TECHS[item.tech], rt.stats[pid].mods));
+            else if (item.tech) refund(p, item.paid ?? techCost(TECHS[item.tech], rt.stats[pid].mods));
           }
         }
         killEntity(state, e, 0);

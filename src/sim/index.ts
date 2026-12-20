@@ -15,6 +15,8 @@ export * from './victory';
 export * from './mapgen';
 export * from './wilds';
 export * from './heroes';
+export * from './shelter';
+export * from './spies';
 export { findResourceNear, findDropSite, findFreeFarm } from './units';
 export { targetDist, canAttack } from './combat';
 export { AI_NAMES } from './ai';

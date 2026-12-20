@@ -186,6 +186,9 @@ function advance(state: GameState, pid: number): void {
     // What the player researches at the Forge and the Guildhall is only opened by the age (keepfall_works.ts).
     if (researchedInKeepfall(k)) continue;
     // Every other technology the new age allows; of the age-ups themselves, only the ones now behind the player.
+    // Not one that is priced by the match (Spies, spies.ts): that is bought for what the enemy has left, and
+    // an age that brought it would take the fog out of every Keepfall match at its Banner Age.
+    if (t.perVillager) continue;
     if (t.toAge !== undefined ? t.toAge <= to : t.age <= to) p.techs[k] = true;
   }
   refreshStats(state, pid);
