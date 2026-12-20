@@ -1088,7 +1088,8 @@ export class Hud {
   }
 
   private updateTooltip(): void {
-    const b = this.hoverSlot >= 0 ? this.card.find((x) => x.slot === this.hoverSlot) : undefined;
+    // The button under the pointer, or else the one whose order is armed and waits for a click on the map.
+    const b = (this.hoverSlot >= 0 ? this.card.find((x) => x.slot === this.hoverSlot) : undefined) ?? this.card.find((x) => x.armed);
     if (!b) {
       if (!this.tooltip.hidden) { this.tooltip.hidden = true; this.tipSig = ''; }
       return;

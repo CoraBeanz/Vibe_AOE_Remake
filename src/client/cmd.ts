@@ -19,6 +19,8 @@ export interface CmdButton {
   badge?: number;
   /** Highlighted: the mode this button starts is active right now. */
   active?: boolean;
+  /** The button has armed an order that waits for a click on the map: its tooltip stays up until then, to say so. */
+  armed?: boolean;
   action: (shift: boolean) => void;
 }
 
