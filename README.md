@@ -184,7 +184,7 @@ Up to eight players per room, with bots filling empty seats. A dropped player ca
 
 ## Controls
 
-Left click selects, right click gives the order that fits what is under the pointer, and the command card is laid out like the left side of the keyboard. The full guide is in the game under **How to play**.
+Left click selects, right click gives the order that fits what is under the pointer, and the command card is laid out like the left side of the keyboard. An order is answered where it was given: a ring on the ground, or a box that closes round the tree, the mine, the farm or the enemy it was given on. The full guide is in the game under **How to play**.
 
 <details>
 <summary><b>Every control</b></summary>
