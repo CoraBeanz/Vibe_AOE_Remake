@@ -763,7 +763,7 @@ export function howToContent(): HTMLElement {
     el('ul', null, [
       el('li', null, 'Spearmen beat cavalry. Archers and swords beat spearmen.'),
       el('li', null, 'Archers shred slow infantry. Skirmishers and cavalry beat archers.'),
-      el('li', null, 'Lancers ride down archers and siege, and fear spears.'),
+      el('li', null, 'Lancers ride down archers and siege, and fear spears: a line of spearmen with archers behind it stops them.'),
       el('li', null, 'Rams flatten buildings and shrug off arrows. Catapults hit an area: spread out.'),
       el('li', null, 'Units that score kills earn ranks: each rank adds attack and health.'),
     ]),
