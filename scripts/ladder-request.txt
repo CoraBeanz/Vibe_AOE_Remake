@@ -4,24 +4,30 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# Asked at present: the lancer after test play (docs/BALANCE.md, "The lancer, after test play"). The owner
-# reported from a real game that heavy cavalry is far too strong and that pikemen and archers do too little
-# to it. The lancer has 100 health and 2/1 armour now (it had 115 and 3/2), Heavy Lances give +20 health and
-# +2 attack (+25 and +4), and a spearman has +16 against cavalry (+14). Each ladder is played twice on the
-# same maps between Hard bots: by the game as it is now, and with `try=oldcav`, which puts the old numbers
-# back. The three armies of the bots against each other in 2v2s, the riders' army against the archers' in
-# the default match, and the Stormriders, whose lancers cost less and whose bots mostly field the riders'
-# army, in duels and in the default match. Seeds 52000 to 53499; free from 54000.
+# Asked at present: the bots' armies after the lancer was brought down (docs/BALANCE.md, "The lancer, after
+# test play"). The round before this one played six ladders twice between Hard bots, by the game with the new
+# lancer and with `try=oldcav`, the old one (GitHub run 50578851864, seeds 52000 to 53499, 2,544 matches, no
+# error in any). With the new lancer a side of the archers' army won 161 of 229 2v2s against a side of the
+# riders' army, where it won 114 of 232; the infantry army won 142 of 235 against the riders', where it won
+# 116 of 235, and 91 of 227 against the archers', where it won 116 of 228; in the default match the archers'
+# army won 64 of 83 against the riders', where it won 49 of 81; and the Stormriders won 136 of 360 duels
+# against the other three factions and 19 of 82 games of the default match, where they won 165 of 359 and 34
+# of 80. So the two armies with lancers in them fell, the riders' furthest.
+#
+# This round tries other plans for those two (scripts/trials.ts), each against the armies it lost to and on
+# the maps of the ladders above, so that every line stands beside one already played: 161 of 229 for the
+# first line of each pair of the riders' army, 142 of 235 for the second; 91 of 227 and 142 of 235 for the
+# infantry army's. Seeds free from 56000 (54000 to 55349 were Keepfall, on a developer's machine).
 
-teams=2v2 a=3 b=3 games=240 seed=52000 sa=archers sb=riders
-teams=2v2 a=3 b=3 games=240 seed=52000 sa=archers sb=riders try=oldcav
-teams=2v2 a=3 b=3 games=240 seed=52300 sa=infantry sb=riders
-teams=2v2 a=3 b=3 games=240 seed=52300 sa=infantry sb=riders try=oldcav
-teams=2v2 a=3 b=3 games=240 seed=52600 sa=infantry sb=archers
-teams=2v2 a=3 b=3 games=240 seed=52600 sa=infantry sb=archers try=oldcav
-teams=1v1 a=3 b=3 games=360 seed=52900 fa=stormriders fb=cycle
-teams=1v1 a=3 b=3 games=360 seed=52900 fa=stormriders fb=cycle try=oldcav
-teams=4v4 a=3 b=3 games=96 seed=53300 fa=stormriders fb=cycle
-teams=4v4 a=3 b=3 games=96 seed=53300 fa=stormriders fb=cycle try=oldcav
-teams=4v4 a=3 b=3 games=96 seed=53400 sa=archers sb=riders
-teams=4v4 a=3 b=3 games=96 seed=53400 sa=archers sb=riders try=oldcav
+teams=2v2 a=3 b=3 games=240 seed=52000 sa=archers sb=riders try=rarch
+teams=2v2 a=3 b=3 games=240 seed=52300 sa=infantry sb=riders try=rarch
+teams=2v2 a=3 b=3 games=240 seed=52000 sa=archers sb=riders try=rsword
+teams=2v2 a=3 b=3 games=240 seed=52300 sa=infantry sb=riders try=rsword
+teams=2v2 a=3 b=3 games=240 seed=52000 sa=archers sb=riders try=rcat
+teams=2v2 a=3 b=3 games=240 seed=52300 sa=infantry sb=riders try=rcat
+teams=2v2 a=3 b=3 games=240 seed=52000 sa=archers sb=riders try=rboth
+teams=2v2 a=3 b=3 games=240 seed=52300 sa=infantry sb=riders try=rboth
+teams=2v2 a=3 b=3 games=240 seed=52600 sa=infantry sb=archers try=iskirm
+teams=2v2 a=3 b=3 games=240 seed=52300 sa=infantry sb=riders try=iskirm
+teams=2v2 a=3 b=3 games=240 seed=52600 sa=infantry sb=archers try=icat
+teams=2v2 a=3 b=3 games=240 seed=52300 sa=infantry sb=riders try=icat

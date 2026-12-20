@@ -70,7 +70,7 @@
 //       apply: () => { for (const e of FACTIONS.thornwood.effects) if (e.p === 'gather1') e.mul = 1.1501; },
 //     },
 import { TECHS, UNITS } from '../src/sim';
-import { TRY } from '../src/sim/ai';
+import { COMPOSITION, TRY } from '../src/sim/ai';
 
 export interface Trial {
   /** One line: what is changed. */
@@ -80,10 +80,12 @@ export interface Trial {
 }
 
 /**
- * What is being asked now: the lancer after a report from a real game that heavy cavalry is far too strong
- * and that spears and archers do too little to it (docs/BALANCE.md, "The lancer, after test play"). The
- * change is in src/sim/defs.ts; the trial puts the old numbers back, to play the game as it was on the
- * maps of the game as it is.
+ * What is being asked now: the bots' armies after the lancer was brought down (docs/BALANCE.md, "The lancer,
+ * after test play"). With the lancer as it is now a whole side of the riders' army loses 70 2v2s in a hundred
+ * to a side of the archers' and 60 to a side of the infantry army, and the infantry army loses 60 to the
+ * archers', where the three were level. The plans of the two that fell were written round the old lancer, so
+ * other plans for them are tried here, each against the armies it lost to, on the maps of those ladders.
+ * `oldcav` is the lancer as it was, for a fight or a ladder beside the game as it is.
  */
 export const TRIALS: Record<string, Trial> = {
   oldcav: {
@@ -96,6 +98,48 @@ export const TRIALS: Record<string, Trial> = {
         if (e.stat === 'atk') e.add = 4;
       }
       UNITS.spearman.bonus = { cavalry: 14 };
+    },
+  },
+  rarch: {
+    what: 'bots, the riders\' army: fewer lancers and more archers behind them (Citadel 3 lancers to 2.5 archers, Crown 3.5 to 3.5; it was 4 to 1.5 and 5 to 2)',
+    apply: () => {
+      COMPOSITION[1][2] = { knight: 3, scout: 1, archer: 2.5, catapult: 0.4 };
+      COMPOSITION[1][3] = { knight: 3.5, archer: 3.5, catapult: 0.6 };
+    },
+  },
+  rsword: {
+    what: 'bots, the riders\' army: swords beside the lancers, to break the spears that stop them (Citadel 3 lancers, 2 swords, 1.5 archers; Crown 3.5, 2.5, 2)',
+    apply: () => {
+      COMPOSITION[1][2] = { knight: 3, militia: 2, archer: 1.5, catapult: 0.4 };
+      COMPOSITION[1][3] = { knight: 3.5, militia: 2.5, archer: 2, catapult: 0.6 };
+    },
+  },
+  rcat: {
+    what: 'bots, the riders\' army: more catapults behind the lancers, for the spears and archers that stand close (1 and 1.3 parts; it was 0.4 and 0.6)',
+    apply: () => {
+      COMPOSITION[1][2] = { knight: 4, scout: 1, archer: 1.5, catapult: 1 };
+      COMPOSITION[1][3] = { knight: 5, archer: 2, catapult: 1.3 };
+    },
+  },
+  rboth: {
+    what: 'bots, the riders\' army: fewer lancers, more archers and more catapults (Citadel 3, 2.5 and 1; Crown 3.5, 3.5 and 1.3)',
+    apply: () => {
+      COMPOSITION[1][2] = { knight: 3, scout: 1, archer: 2.5, catapult: 1 };
+      COMPOSITION[1][3] = { knight: 3.5, archer: 3.5, catapult: 1.3 };
+    },
+  },
+  iskirm: {
+    what: 'bots, the infantry army: skirmishers in place of half its lancers (Citadel 1 lancer and 1.5 skirmishers, Crown 1.25 and 1.75; it was 2 and 0.5, 2.5 and 0.5)',
+    apply: () => {
+      COMPOSITION[2][2] = { militia: 3, spearman: 1.5, knight: 1, skirmisher: 1.5, catapult: 0.6 };
+      COMPOSITION[2][3] = { militia: 3.5, spearman: 1.5, knight: 1.25, skirmisher: 1.75, catapult: 0.8 };
+    },
+  },
+  icat: {
+    what: 'bots, the infantry army: more catapults (1.2 and 1.5 parts; it was 0.6 and 0.8)',
+    apply: () => {
+      COMPOSITION[2][2] = { militia: 3, spearman: 1.5, knight: 2, skirmisher: 0.5, catapult: 1.2 };
+      COMPOSITION[2][3] = { militia: 3.5, spearman: 1.5, knight: 2.5, skirmisher: 0.5, catapult: 1.5 };
     },
   },
 };
