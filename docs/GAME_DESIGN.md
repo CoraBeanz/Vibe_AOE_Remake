@@ -81,7 +81,7 @@ Nine units, one roster for everyone:
 | Archer | Archery Yard | Ranged damage; strong against slow infantry. |
 | Skirmisher | Archery Yard | Cheap ranged unit whose job is to beat archers. |
 | Outrider | Stable | Fast scout and raider. |
-| Lancer | Stable | Heavy cavalry: rides down archers and siege. |
+| Lancer | Stable | Heavy cavalry: the strongest soldier one against one, rides down archers and siege, and loses to spears. |
 | Battering Ram | Siege Yard | Destroys buildings, shrugs off arrows, cannot attack ordinary units. |
 | Catapult | Siege Yard | Area damage at long range, with a minimum range. |
 
@@ -89,7 +89,7 @@ The counter system as the game teaches it (the How to play screen, `howToContent
 
 - Spearmen beat cavalry. Archers and swords beat spearmen.
 - Archers shred slow infantry. Skirmishers and cavalry beat archers.
-- Lancers ride down archers and siege, and fear spears.
+- Lancers ride down archers and siege, and fear spears: a line of spearmen with archers behind it stops them.
 - Rams flatten buildings and shrug off arrows. Catapults hit an area: spread out.
 - Units that score kills earn ranks, and each rank adds attack and health.
 

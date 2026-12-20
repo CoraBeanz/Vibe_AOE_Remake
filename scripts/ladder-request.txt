@@ -4,27 +4,24 @@
 # this file on any branch but main and GitHub plays them; the "report" job of the run lists every game
 # and prints each summary. Lines that start with # are ignored. What stands here is the last request.
 
-# Nothing is asked at present.
-#
-# The last request was round two of "Heroes that learn faster, and without end" (docs/BALANCE.md, under that
-# heading): the six lines below between Hard bots with heroes, on seeds 48000 to 48531. Round one (commit
-# f0a838e) played each twice, 832 matches: by the game in which every level takes a quarter less experience
-# and a villager is worth a point for every 25 of its price, still with eight levels, and by the game as it
-# was (a trial, oldxp, which is gone again). Round two (commit b4dd798) played them by the game as it is, with
-# no last level, 416 matches. No match of the 1,248 had an error.
-#
-# What the two rounds said. Half the heroes have their second skill at minute 22, where it was 25, and their
-# third at minute 28 to 30, where it was 33 to 34. With no last level a hero ends a match at level 8 or 9 and
-# the highest of a match is 11 to 13 on average (21 at most). Side A won 51 of 95 2v2s by the old game, 51 of
-# 96 with the faster levels and 48 of 86 with no last level; in the default match 48 of 81, 52 of 91 and 53 of
-# 89. The classes stand as they stood: the two at the front won 63, 61 and 62 2v2s of 91 to 93 against the two
-# that shoot. One thing is open: 19 of the 320 2v2s had no winner within the hour with no last level, where
-# 10 had none with eight levels and 6 by the old game (the default match: 7 of 96, 5 and 15). Seeds are free
-# from 48600.
-#
-# teams=2v2 a=3 b=3 games=96 seed=48000 heroes=1 fa=cycle fb=cycle
-# teams=4v4 a=3 b=3 games=48 seed=48100 heroes=1 fa=cycle fb=cycle
-# teams=4v4 a=3 b=3 games=48 seed=48500 heroes=1 fa=cycle fb=cycle
-# teams=2v2 a=3 b=3 games=96 seed=48200 heroes=1 ha=oathblade,bulwark hb=farshot,wayseer
-# teams=2v2 a=3 b=3 games=64 seed=48300 heroes=1 ha=oathblade hb=bulwark
-# teams=2v2 a=3 b=3 games=64 seed=48400 heroes=1 ha=farshot hb=wayseer
+# Asked at present: the lancer after test play (docs/BALANCE.md, "The lancer, after test play"). The owner
+# reported from a real game that heavy cavalry is far too strong and that pikemen and archers do too little
+# to it. The lancer has 100 health and 2/1 armour now (it had 115 and 3/2), Heavy Lances give +20 health and
+# +2 attack (+25 and +4), and a spearman has +16 against cavalry (+14). Each ladder is played twice on the
+# same maps between Hard bots: by the game as it is now, and with `try=oldcav`, which puts the old numbers
+# back. The three armies of the bots against each other in 2v2s, the riders' army against the archers' in
+# the default match, and the Stormriders, whose lancers cost less and whose bots mostly field the riders'
+# army, in duels and in the default match. Seeds 52000 to 53499; free from 54000.
+
+teams=2v2 a=3 b=3 games=240 seed=52000 sa=archers sb=riders
+teams=2v2 a=3 b=3 games=240 seed=52000 sa=archers sb=riders try=oldcav
+teams=2v2 a=3 b=3 games=240 seed=52300 sa=infantry sb=riders
+teams=2v2 a=3 b=3 games=240 seed=52300 sa=infantry sb=riders try=oldcav
+teams=2v2 a=3 b=3 games=240 seed=52600 sa=infantry sb=archers
+teams=2v2 a=3 b=3 games=240 seed=52600 sa=infantry sb=archers try=oldcav
+teams=1v1 a=3 b=3 games=360 seed=52900 fa=stormriders fb=cycle
+teams=1v1 a=3 b=3 games=360 seed=52900 fa=stormriders fb=cycle try=oldcav
+teams=4v4 a=3 b=3 games=96 seed=53300 fa=stormriders fb=cycle
+teams=4v4 a=3 b=3 games=96 seed=53300 fa=stormriders fb=cycle try=oldcav
+teams=4v4 a=3 b=3 games=96 seed=53400 sa=archers sb=riders
+teams=4v4 a=3 b=3 games=96 seed=53400 sa=archers sb=riders try=oldcav
