@@ -2,7 +2,7 @@
 
 import { DT, GOLD, K_UNIT, RT_NONE, RT_TO_RES, TICK_RATE } from './constants';
 import { findTarget, fireProjectile, targetDist } from './combat';
-import { BUILDINGS, TechDef, TECHS, techTime, UNITS } from './defs';
+import { BUILDINGS, SHELTER_ARROW_GAP, TechDef, TECHS, techTime, UNITS } from './defs';
 import { dist } from './dmath';
 import { isKeepfall, musterPace, musterTime } from './keepfall';
 import { CELL, Entity, GameState, maxHpOf, Player, refreshStats, spawnUnit, STANCE_AGGRESSIVE, statsOf, teamOf } from './state';
@@ -98,21 +98,29 @@ export function spawnAtBuilding(state: GameState, b: Entity, type: string, rally
   const def = UNITS[type];
   // A soldier steps out with the stance its building holds for it (the `stance` command on the building).
   if (b.stance !== STANCE_AGGRESSIVE && isMilitary(def)) u.stance = b.stance;
-  if (hasRally) {
-    if (def.canGather && b.rTile >= 0 && state.map.resT[b.rTile] !== RT_NONE) {
-      setOrder(state, u, { t: 'gather', tile: b.rTile, res: RT_TO_RES[state.map.resT[b.rTile]] });
-    } else if (def.canGather && b.rTile >= 0 && b.rRes >= 0 && nextOfKind(state, b, u)) {
-      // (The tree the flag stood on is felled, and the villager has gone for the next one.)
-    } else if (def.canGather && b.rId) {
-      const t = state.rt.byId.get(b.rId);
-      if (t && !t.dead && t.owner === b.owner && t.type === 'farm') setOrder(state, u, { t: 'farm', id: t.id });
-      else if (t && !t.dead && t.owner === b.owner && !t.built) setOrder(state, u, { t: 'build', id: t.id });
-      else setOrder(state, u, { t: 'move', x: b.rx, y: b.ry });
-    } else {
-      setOrder(state, u, { t: 'move', x: b.rx, y: b.ry, am: false });
-    }
-  }
+  if (hasRally) followRally(state, b, u);
   return u;
+}
+
+/**
+ * Unit `u`, which has just stepped out of building `b`, goes where the building's rally point sends it: a
+ * villager to the resource, the farm or the foundation the point is on, anybody else (and a villager whose
+ * point is on bare ground) to the point. The caller has checked that there is a rally point.
+ */
+export function followRally(state: GameState, b: Entity, u: Entity): void {
+  const def = UNITS[u.type];
+  if (def.canGather && b.rTile >= 0 && state.map.resT[b.rTile] !== RT_NONE) {
+    setOrder(state, u, { t: 'gather', tile: b.rTile, res: RT_TO_RES[state.map.resT[b.rTile]] });
+  } else if (def.canGather && b.rTile >= 0 && b.rRes >= 0 && nextOfKind(state, b, u)) {
+    // (The tree the flag stood on is felled, and the villager has gone for the next one.)
+  } else if (def.canGather && b.rId) {
+    const t = state.rt.byId.get(b.rId);
+    if (t && !t.dead && t.owner === b.owner && t.type === 'farm') setOrder(state, u, { t: 'farm', id: t.id });
+    else if (t && !t.dead && t.owner === b.owner && !t.built) setOrder(state, u, { t: 'build', id: t.id });
+    else setOrder(state, u, { t: 'move', x: b.rx, y: b.ry });
+  } else {
+    setOrder(state, u, { t: 'move', x: b.rx, y: b.ry, am: false });
+  }
 }
 
 export function completeTech(state: GameState, p: Player, t: TechDef): void {
@@ -145,7 +153,37 @@ function updateDefense(state: GameState, b: Entity): void {
     const def = BUILDINGS[b.type];
     fireProjectile(state, b, b.x, b.y, t, def.projSpeed ?? 10, 0, 0, stats.range + b.size / 2);
     b.cd = Math.round(stats.reload * TICK_RATE);
+  } else if (b.gar.length > 0 && b.cd > 0) {
+    shelterVolley(state, b, t);
   }
+}
+
+/**
+ * The arrows of the units sheltering in `b`: one from each of them after every arrow of the building's own,
+ * leaving one after another (SHELTER_ARROW_GAP ticks apart, or closer if the building reloads too fast for
+ * that), each the building's own arrow in everything. They go for what the building is shooting at, and for
+ * the next enemy in range when that one is down. Nothing is kept for it: which arrow of the volley is due
+ * this tick is read off the building's reload.
+ */
+function shelterVolley(state: GameState, b: Entity, t: Entity | undefined): void {
+  const stats = statsOf(state, b);
+  const reload = Math.round(stats.reload * TICK_RATE);
+  const n = b.gar.length;
+  const gap = Math.max(1, Math.min(SHELTER_ARROW_GAP, Math.floor((reload - 1) / n)));
+  const since = reload - b.cd; // ticks since the building's own arrow left
+  if (since <= 0 || since % gap !== 0) return;
+  const k = since / gap; // the arrow that is due: 1 is the first unit's
+  if (k > n) return;
+  const reach = stats.range + b.size / 2;
+  if (!t) {
+    t = findTarget(state, b, reach, true) ?? undefined;
+    if (!t) return;
+    b.tgt = t.id;
+  }
+  // (They do not all leave from one point: an arrow slit for each, round the middle of the building.)
+  const ox = ((k * 7) % 5 - 2) * 0.22 * (b.size / 4);
+  const oy = ((k * 3) % 5 - 2) * 0.22 * (b.size / 4);
+  fireProjectile(state, b, b.x + ox, b.y + oy, t, BUILDINGS[b.type].projSpeed ?? 10, 0, 0, reach);
 }
 
 /** A waystone is taken, and kept from being taken, by the units that stand within this many tiles of its middle. */

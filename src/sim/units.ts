@@ -10,6 +10,7 @@ import { BASE_CARRY, BUILDINGS, FARM_RATE, GATHER_RATE, Stats, UnitDef, UNITS } 
 import { dist, distToRect } from './dmath';
 import { heroCleave, heroShotSplash } from './heroes';
 import { face, PATH_FAIL, PATH_OK, PATH_WAIT, pathToPoint, pathToRect, stepAlongPath } from './move';
+import { enterShelter, shelterRoom } from './shelter';
 import {
   blockedAt, blockFor, ensureRegions, Entity, GameState, maxHpOf, nearestFreeTile, Order, removeResource, SOLID_AT, solidify,
   STANCE_AGGRESSIVE, STANCE_DEFENSIVE, STANCE_HOLD, statsOf, viewTeam,
@@ -92,6 +93,7 @@ export function updateUnit(state: GameState, e: Entity): void {
     case 'farm': orderFarm(state, e, o, stats); break;
     case 'build': orderBuild(state, e, o, stats); break;
     case 'patrol': orderPatrol(state, e, o, def, stats); break;
+    case 'garrison': orderGarrison(state, e, o, stats); break;
   }
 }
 
@@ -776,6 +778,19 @@ function orderBuild(state: GameState, e: Entity, o: Extract<Order, { t: 'build' 
       b.hp = Math.min(maxHp, b.hp + (maxHp * DT * rate) / (total * 3));
     }
   }
+}
+
+/**
+ * Shelter: walk up to the building and go inside (shelter.ts). A building that is gone, is somebody else's or
+ * has no room left when the unit gets there ends the order, and the unit takes up what it left to come here,
+ * which waits in its queue.
+ */
+function orderGarrison(state: GameState, e: Entity, o: Extract<Order, { t: 'garrison' }>, stats: Stats): void {
+  const b = state.rt.byId.get(o.id);
+  if (!b || b.dead || b.owner !== e.owner || shelterRoom(b) <= 0 || e.fail > 12) { finishOrder(state, e); return; }
+  if (!approachRect(state, e, b.tx, b.ty, b.tx + b.size - 1, b.ty + b.size - 1, stats.speed)) return;
+  if (b.gar.length >= shelterRoom(b)) { finishOrder(state, e); return; }
+  enterShelter(state, e, b);
 }
 
 export function completeBuilding(state: GameState, b: Entity): void {

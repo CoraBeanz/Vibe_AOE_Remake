@@ -3049,6 +3049,57 @@ Every match of the standard game in which somebody farms is another match, the E
 - *What was changed.* `orderFarm()` in `src/sim/units.ts`: the food of a field goes to `Player.res` and to the score as it is grown, and a load of food that the villager came with goes to a drop site first. `FARM_RATE` in `src/sim/defs.ts`, and the lines players read: the farm's and the granary's descriptions, the farm's panel, and How to play.
 - *Tests.* `tests/farming.test.ts`, nine cases: the food comes a food at a time and the farmer never leaves its field or holds anything; a farm yields the same beside a granary, far from everything and with no drop site standing; the farming upgrades count and the carts do not; the rate is under the bushes' and under what it was; a snapshot taken while a farmer works goes on as the game does; berries in hand go to a drop site and not to the farm; with no drop site they stay in hand until one is built; wood in hand is put down; and a farmer whose field is razed takes home a load it still holds. Seven of the nine fail on the game as it was.
 
+## Shelter in the Great Hall
+
+The owner asked on 19 December 2026, from test play, for "a way of housing units in town centers such that they will shoot more arrows and be safe from attack". What was built is in [GAME_DESIGN.md](GAME_DESIGN.md#shelter-in-the-great-hall). This section is what its numbers do in a fight, so that they can be changed with open eyes. The request named none of them.
+
+**In short.** A hall holds fifteen, and each unit inside adds one arrow of the hall's own to every volley: 5 piercing damage at a range of 6.5 tiles, once in two seconds, whatever the unit is. A full hall therefore shoots sixteen arrows where it shot one. That ends a raid of a handful of soldiers in seconds and with next to no harm to the hall, and it changes little against rams or against an army of the late ages, which bring a full hall down nearly as fast as an empty one. So shelter is an answer to raids and not a second set of walls. It was not measured in matches: bots do not shelter, so no ladder can ask it, and every match between bots is the match it was.
+
+**What the arrows do.** A finished hall on cleared ground, villagers inside, and raiders eight tiles off with an order to attack the hall, stepped until the raiders are dead, the hall is down or three minutes have passed (a scratch script, not in the repository). Nothing researched unless the row says so.
+
+| Raiders | Inside | What happened | The hall lost, of 2,400 |
+|---|---|---|---|
+| 6 Militia | 0 | all dead after 98 s | 624 |
+| | 5 | all dead after 22 s | 108 |
+| | 10 | all dead after 13 s | 52 |
+| | 15 | all dead after 10 s | 36 |
+| 6 Outriders | 0 | 2 still there after 180 s | 336 |
+| | 5 | all dead after 43 s | 64 |
+| | 10 | all dead after 25 s | 36 |
+| | 15 | all dead after 18 s | 25 |
+| 20 Militia | 0 | the hall fell after 75 s, 16 left | 2,400 |
+| | 15 | all dead after 27 s | 352 |
+| 4 Battering Rams | 0 | the hall fell after 32 s | 2,400 |
+| | 15 | the hall fell after 37 s, 3 rams left | 2,400 |
+| 4 Battering Rams and 12 Militia | 0 | the hall fell after 28 s | 2,400 |
+| | 15 | the hall fell after 30 s, 14 of the 16 left | 2,400 |
+| 20 of the Crown Age's infantry (all three drills, both mails, the three forge technologies for the blade) | 0 | the hall fell after 25 s, 20 left | 2,400 |
+| | 15 | the hall fell after 30 s, 11 left | 2,400 |
+| 12 Lancers of the Crown Age (Heavy Lances, both bardings, two forge technologies) | 0 | the hall fell after 35 s, 12 left | 2,400 |
+| | 15 | the hall fell after 37 s, 11 left | 2,400 |
+
+Three things to read off it.
+
+- *The first five count most.* Five inside cut the time six swords last from 98 seconds to 22; the next ten bring it to 10. A player who rings the bell with a third of a hall has most of what a full one gives, which is as it should be: the price is paid per villager and the first ones buy the most.
+- *The early ages are where it decides.* Twenty Militia bring an empty hall down and lose four; under a full one all twenty are dead in under half a minute. That is a large swing for the Hearth and Banner Ages, and it is the one to watch in play: a rush on a town can no longer end at the hall itself while the defender has villagers to put in it. What the rush still takes is the gathering of every villager inside for as long as it stays, and everything a hall's arrows do not reach.
+- *Armour and rams undo it.* An arrow of the hall takes one point off a ram and off a Lancer with both bardings, and three off a soldier on foot in the Crown Age's mail, who has 70 health by then, so sixteen arrows are sixteen scratches: a full hall buys two to five seconds and a few of the attackers. Whoever is inside then comes out alive in the middle of the army that did it.
+
+**The other numbers.** The alarm calls the villagers within `ALARM_RANGE` (16 tiles) of the hall, which takes in a hall's own fields, the wood and the gold beside it and not a camp at the far end of the town. The arrows of a volley leave `SHELTER_ARROW_GAP` (two ticks) apart, so a volley of sixteen takes a second and a half of the two the hall reloads in: it reads as a stream, and a target that falls in the middle of it leaves the rest for the next one. Who may go in is `canShelter()`: villagers and soldiers on foot. An archer inside adds what a villager adds, on purpose for a first version: the count on the hall's bar is then all an attacker has to read.
+
+**What it does not touch.** Nothing in a match in which nobody shelters: a building's `gar` is mixed into the hash only when somebody is inside, and four bot matches replayed to the hash they had before the change, among them the default 4v4, a Keepfall game and a game with heroes.
+
+| Match | Hash, before and after |
+|---|---|
+| `npx tsx scripts/bench.ts 4 30 steppe 7 3,3,3,3 teams=2v2` | 3953581067 |
+| `npx tsx scripts/bench.ts 8 22 gloamwood 11 3,3,3,3,2,2,2,2 teams=4v4` | 3069091522 |
+| `npx tsx scripts/bench.ts 4 20 steppe 11 3,3,3,3 teams=2v2 mode=keepfall` | 1272186409 |
+| `npx tsx scripts/bench.ts 4 25 marchwood 9 4,4,2,2 teams=2v2 heroes=1` | 134059099 |
+
+**Left.** Bots that shelter their villagers, with the rule for when to ring and when to stop measured by `scripts/town.ts raid` and then by ladders for one side alone. Whether fifteen and one arrow each are right is a question for play between people, and the two dials are `shelter` on the hall and, for an arrow that should be worth more or less than the hall's own, `shelterVolley()` in `src/sim/buildings.ts`.
+
+- *What was changed.* `src/sim/shelter.ts` (new), the `garrison` and `eject` commands, `orderGarrison()` in `units.ts`, `shelterVolley()` in `buildings.ts`, `killEntity()` in `combat.ts` for a hall that falls, the hash, and on the client the buttons, the hall's panel and the number on its bar.
+- *Tests.* `tests/shelter.test.ts`, 29 cases in eight groups: who goes in, that nothing can harm whoever is inside, an arrow for each, out again, when the hall falls, the state, what counts a player's villagers (the price of Spies), and bots.
+
 ## Spies: the price
 
 Spies let a team see whatever its enemies see, for the rest of the match (`src/sim/spies.ts`; [GAME_DESIGN.md](GAME_DESIGN.md#spies)). They are there so that a match that is won can be ended, and the price is the only thing that keeps them out of a match that is not: `TECHS.spies` costs a floor in gold and so much more for every villager the buyer's enemies have at the moment of the order. Two things were measured to set the two numbers, both on 20 December 2026 with the game as it was after pull request 34. No ladder was played: bots do not buy spies, and a match between bots has the hash it had (three were replayed before and after, a duel, 25 minutes of the default 4v4 and a 2v2 with heroes, and a Keepfall 4v4).
