@@ -11,7 +11,7 @@ import {
   musterOf, musterOfFaction, normalizeConfig, popRoom, serializeState, SimEvent, spawnBuilding, spawnUnit, step, TECHS, TICK_RATE, UNITS, viewTeam,
   WON_BY_CONQUEST,
 } from '../src/sim';
-import { killEntity } from '../src/sim/combat';
+import { applyDamage, killEntity } from '../src/sim/combat';
 import { FORT_GATE, FORT_POSTERN, FORT_R, fortPlan } from '../src/sim/fort';
 import { parseClientMsg, validateCommand } from '../src/net/protocol';
 
@@ -253,6 +253,27 @@ describe('keepfall: the muster', () => {
     expect(t.ram.bonus.building).toBe(UNITS.ram.bonus.building);
     expect(t.villager.bonus.building).toBe(UNITS.villager.bonus.building);
     expect(t.archer.bonus.infantry).toBe(Math.max(0, UNITS.archer.bonus.infantry - KEEPFALL_BOWS));
+  });
+
+  it('a keep stays proof against soldiers with every upgrade and falls to rams, while a gate opens to a blade', () => {
+    const s = game();
+    s.players[0].score.kills = 100000;
+    run(s, 3);
+    expect(s.players[0].age).toBe(KEEPFALL_AGE + 2);
+    const keep = own(s, 1, 'keep')[0];
+    const gate = own(s, 1, 'gate')[0];
+    const t = s.rt.stats[0].types;
+    const hit = (k: string, b: Entity): number => {
+      const before = b.hp;
+      applyDamage(s, 0, 0, t[k], UNITS[k].atkType, 0, b);
+      return before - b.hp;
+    };
+    for (const k of ['militia', 'spearman', 'archer', 'skirmisher', 'scout', 'knight']) expect(hit(k, keep), k).toBe(1);
+    expect(hit('ram', keep)).toBeGreaterThan(80);
+    expect(hit('militia', gate)).toBeGreaterThan(KEEPFALL_RAZE);
+    // Without what the mode adds, the same blade would do less to the gate by exactly that much.
+    const plain = t.militia.atk + (UNITS.militia.bonus.building ?? 0) - s.rt.stats[1].types.gate.armorM;
+    expect(hit('militia', gate)).toBe(Math.max(1, plain) + KEEPFALL_RAZE);
   });
 });
 

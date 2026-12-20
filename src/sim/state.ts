@@ -635,7 +635,9 @@ function playerStats(state: GameState, p: Player): PlayerStats {
       t.cost = NO_PRICE;
       const u = UNITS[k];
       if (u && u.atk > 0 && !u.wild && !u.onlyBuildings && u.classes.indexOf('villager') < 0 && u.classes.indexOf('siege') < 0) {
+        // (Not against a keep, which stays proof against soldiers and falls to rams: classesOfEntity().)
         t.bonus.building = (t.bonus.building ?? 0) + KEEPFALL_RAZE;
+        t.bonus.keep = (t.bonus.keep ?? 0) - KEEPFALL_RAZE;
       }
       // And an archer has less of an edge on infantry (KEEPFALL_BOWS).
       if (k === 'archer' && t.bonus.infantry) t.bonus.infantry = Math.max(0, t.bonus.infantry - KEEPFALL_BOWS);
@@ -985,9 +987,11 @@ export function areEnemies(state: GameState, a: number, b: number): boolean {
 
 export function classesOfEntity(e: Entity): string[] {
   if (e.k === K_UNIT) return UNITS[e.type].classes;
-  return BUILDING_CLASSES;
+  return BUILDINGS[e.type].muster ? KEEP_CLASSES : BUILDING_CLASSES;
 }
 const BUILDING_CLASSES = ['building'];
+/** A keep (Keepfall) is a building of a class of its own, so that what soldiers gain against buildings there can leave it out. */
+const KEEP_CLASSES = ['building', 'keep'];
 
 /** Remove a resource node from a tile (depleted). */
 export function removeResource(state: GameState, tile: number): void {

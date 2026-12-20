@@ -944,12 +944,12 @@ export interface KeepfallMuster {
 }
 /**
  * Keepfall by faction. No faction's bonuses count in this mode (factionCounts()): what a faction decides
- * there is the soldier its keeps turn out, and with it how the player fights. Equal value arrives at equal
- * speed: a keep takes a soldier's whole price divided by 8.75 for one, and the cap is what 4,200 resources
- * buy of the kind, so that a cheap soldier comes faster and in greater number than a dear one and the
- * counters of the standard game decide the fights here too. The kills for an age and the razes for villagers
- * are the dials to level the factions with: a kind that is poor at bringing buildings down (arrows, spears)
- * needs one raze for its villagers where the others need two.
+ * there is the soldier its keeps turn out, and with it how the player fights. The numbers began as equal
+ * value at equal speed (a soldier's whole price divided by 8.75 in seconds, and for a cap what 4,200
+ * resources buy of the kind), so that a cheap soldier comes faster and in greater number than a dear one,
+ * and were then moved by ladders of duels between bots, a step at a time (docs/BALANCE.md, "Keepfall as the
+ * castle battle"). The kills for an age and the razes for villagers are dials as well: the spear and the
+ * outrider, which stand worst alone, need one raze for their villagers where the others need two.
  */
 export const KEEPFALL_MUSTER: Record<string, KeepfallMuster> = {
   valemark: { unit: 'militia', every: 7, cap: 64, kills: [150, 350], razes: 2 },
@@ -965,7 +965,8 @@ export const KEEPFALL_AGE = 1;
  * What every soldier adds to a blow at a building in Keepfall (a bonus against the class 'building', given in
  * playerStats() in state.ts; engines and villagers go without). In the standard game a building falls to
  * engines and a soldier's blade does next to nothing to a gate. In Keepfall the first razes are the soldiers'
- * to make, and a fight that is won at a gate has to open it.
+ * to make, and a fight that is won at a gate has to open it. A keep is left out (the same number is taken
+ * off against the class 'keep'): its armour stays above every soldier's blow, and it falls to rams.
  */
 export const KEEPFALL_RAZE = 6;
 /**

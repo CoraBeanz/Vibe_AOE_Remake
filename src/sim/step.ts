@@ -33,7 +33,7 @@ export function step(state: GameState, commands: PlayerCommand[]): void {
 
   buildSpatial(state);
   updateMarket(state);
-  // Keepfall matches only: ages by kills, keeps that build themselves, the pace of the muster.
+  // Keepfall matches only: how many of their keeps' soldiers everybody has, and the ages that kills have earned.
   updateKeepfall(state);
   // Matches with wilds only: the great beast's clock, its mending, the boon of the team that slew it.
   updateWilds(state);
